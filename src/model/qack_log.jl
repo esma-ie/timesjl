@@ -1,9 +1,9 @@
 # M1.3 (25b-2): pp_qack.mod's quality checks, written to the QA log
 # (src/prep/qalog.jl), and the ERRLEV abort.
 #
-# GAMS (v4.9.7): pp_qack.mod L37-41 (QLOG reopened: NW=10, ND=2, PW=150;
-# PUTGRP = 0), L62-201 (the checks every run makes), L203-372 (the extended
-# checks, with %VDA% YES and %XTQA% YES or %DEBUG% YES), L374-387 (ERRLEV 33:
+# GAMS (v4.9.8): pp_qack.mod L37-41 (QLOG reopened: NW=10, ND=2, PW=150;
+# PUTGRP = 0), L62-208 (the checks every run makes), L210-379 (the extended
+# checks, with %VDA% YES and %XTQA% YES or %DEBUG% YES), L381-394 (ERRLEV 33:
 # an alert; above 33: ABORT; 'ALL QUALITY CHECKS PASSED' when nothing was
 # written; the scalars cleared; PUTCLOSE).
 #
@@ -11,12 +11,12 @@
 # (qack_prep.jl) calls `qack_checks!` at each point, in GAMS order. Every
 # LOOP runs in GAMS order (`gams_sort!`). Where pp_qack.mod sets PUTGRP to 0
 # only before one of two loops, the second goes on in the first one's group
-# (L81-90: 'Commodity in CG ...' and 'No commodities in CG ...'; L216-230 and
-# L233-240: the IRE checks), as in GAMS. `x.TE(x)` of an assigned record is
+# (L81-90: 'Commodity in CG ...' and 'No commodities in CG ...'; L223-237 and
+# L240-247: the IRE checks), as in GAMS. `x.TE(x)` of an assigned record is
 # its labels joined by '.' (G53).
 #
 # %TIMESED% YES (L95-110) and RD_SHAR data (L127) are translated since M1.3
-# change 69. Not translated: the EXECERROR block (L183-201) assumes no
+# change 69. Not translated: the EXECERROR block (L183-196) assumes no
 # execution error, as TIMES.jl stops at the first one. L148
 # (`IF(ERRLEV=33,SOLVESTAT(J)$=QASTAT(J))`) changes only the text of
 # SOLVESTAT('1'), which err_stat.mod declares with that member.
@@ -38,9 +38,10 @@ as it is there:
 - `:yrfr` L62-71, `:topology` L72-91, `:commodity` L111-123,
   `:demand` L124-138, `:phantom` L139-149, `:pcg` L150-159 (before L160),
 - `:fsemit` L161-167, `:refit` L168-172, `:afx` L173-182 (after L160),
-- `:xtqa` L203-372 (with %VDA% and %XTQA% or %DEBUG%).
+- `:bounds` L197-208 (v4.9.8 adds them: zero PRC_ACTFLO in the PG; ACT_BND LO above UP),
+- `:xtqa` L210-379 (with %VDA% and %XTQA% or %DEBUG%).
 
-GAMS: pp_qack.mod L62-372, v4.9.7.
+GAMS: pp_qack.mod L62-379, v4.9.8.
 """
 function qack_checks!(tm, part::Symbol)
     d = tm.data
@@ -218,6 +219,54 @@ function qack_checks!(tm, part::Symbol)
             end
             qa_group!(tm)                                                               # L177
         end
+    elseif part == :bounds
+        # v4.9.8 L197-202 (in v4.9.7 the first check was inside the EXECERROR block, with TRACKPC):
+        #   RTP_CG(RTPC(R,T,P,C),'IN')$(PRC_ACTFLO(RTPC)=0) $= RPC_PG(R,P,C);
+        #   IF(CARD(RTP_CG), OPTION TRACKPG < RTP_CG; LOOP(TRACKPG(R,P,C), pp_qaput 99
+        #   'Process with zero PRC_ACTFLO for C in PG'; PUT QLOG ' FATAL ERROR   -     R=',%RL%,' P=',%PL%,' C=',%CL%);
+        #   OPTION CLEAR=RTP_CG,CLEAR=TRACKPC; PUTGRP=0)
+        # RTP_CG is empty before L197 (pp_qafs.mod L108). TRACKPG is not cleared (L202 clears TRACKPC).
+        tmem = Set(k[1] for k in Sk("MILESTONYR", 1))
+        actflo = P("PRC_ACTFLO", 4).values
+        pg = S("RPC_PG", 3)
+        trackpg = Set{NTuple{3,String}}((r, p, c) for (r, t, p, c) in Sk("RTPC", 4)
+                                        if t in tmem && (r, p, c) in pg && get(actflo, (r, t, p, c), 0.0) == 0.0)
+        if !isempty(trackpg)
+            for (r, p, c) in sorted(trackpg)
+                put(99, "Process with zero PRC_ACTFLO for C in PG",
+                    " FATAL ERROR   -     R=" * q12(r) * " P=" * q12(p) * " C=" * q12(c))
+            end
+            gput!(tm, "TRACKPG", trackpg)
+            gput!(tm, "RTP_CG", Set{NTuple{5,String}}())
+            gput!(tm, "TRACKPC", Set{NTuple{3,String}}())
+            qa_group!(tm)
+        end
+        # v4.9.8 L203-208: RVPS(RTP,S)$((ACT_BND(RTP,S,'LO')>ACT_BND(RTP,S,'UP'))$ACT_BND(RTP,S,'UP'))=YES;
+        #   IF(CARD(RVPS),RVPS(R,T,P,S)$(NOT RPS_PRCTS(R,P,S)$RTP_VARA(R,T,P))=NO; OPTION PRC_YMIN<RVPS;
+        #   LOOP(RP(R,P)$PRC_YMIN(RP), pp_qaput 99 'Process has inconsistent ACT_BND(LO/UP) - Infeasible.';
+        #   PUT QLOG ' FATALE ERROR  -     R=',%RL%,' P=',%PL%); OPTION CLEAR=RVPS,CLEAR=PRC_YMIN; PUTGRP=0)
+        # `NOT a$b` is NOT (a$b), and an EPS upper bound counts as given (checked with GAMS 54.6.1). The removal runs over the milestones T only, so a member of
+        # another year of RTP stays. 'FATALE' is the source's spelling.
+        actbnd = P("ACT_BND", 5).values
+        rtp = S("RTP", 3)
+        rvps = Set{NTuple{4,String}}()
+        for (k, up) in actbnd
+            (k[5] == "UP" && (k[1], k[2], k[3]) in rtp) || continue
+            get(actbnd, (k[1], k[2], k[3], k[4], "LO"), 0.0) > up && push!(rvps, (k[1], k[2], k[3], k[4]))
+        end
+        if !isempty(rvps)
+            prcts = S("RPS_PRCTS", 3)
+            vara = S("RTP_VARA", 3)
+            filter!(k -> !(k[2] in tmem) || ((k[1], k[3], k[4]) in prcts && (k[1], k[2], k[3]) in vara), rvps)
+            hit = Set{NTuple{2,String}}((k[1], k[3]) for k in rvps)
+            for (r, p) in sorted(k for k in Sk("RP", 2) if k[1] in regset && k in hit)
+                put(99, "Process has inconsistent ACT_BND(LO/UP) - Infeasible.",
+                    " FATALE ERROR  -     R=" * q12(r) * " P=" * q12(p))
+            end
+            gput!(tm, "RVPS", Set{NTuple{4,String}}())
+            gput!(tm, "PRC_YMIN", Dict{NTuple{2,String},Float64}())
+            qa_group!(tm)
+        end
     elseif part == :xtqa
         qack_xtqa!(tm)
     else
@@ -229,14 +278,14 @@ end
 """
     qack_xtqa!(tm) -> tm
 
-pp_qack.mod L207-372, the extended checks (%VDA% YES with %XTQA% YES or
+pp_qack.mod L214-379, the extended checks (%VDA% YES with %XTQA% YES or
 %DEBUG% YES): the same commodity in and out, IRE processes with flow
 parameters, ACT_EFF groups, FLO_SUM commodities, PTRANS both ways, topology
 entries no flow parameter covers, empty groups, NCAP_AF with NCAP_AFA,
 COM_FR sums, commodity lead times, CHP parameters. The scratch sets these
 checks use are left to `pp_qack_data!`.
 
-GAMS: pp_qack.mod L207-372, v4.9.7.
+GAMS: pp_qack.mod L214-379, v4.9.8.
 """
 function qack_xtqa!(tm)
     d = tm.data
@@ -253,15 +302,15 @@ function qack_xtqa!(tm)
     gmap = S("COM_GMAP", 3)
     rp_ire = S("RP_IRE", 2)
 
-    # L207-211: LOOP(RPC(RP_STD(R,P),C)$(TOP(R,P,C,'IN')*TOP(R,P,C,'OUT')), pp_qaput 01
+    # L214-218: LOOP(RPC(RP_STD(R,P),C)$(TOP(R,P,C,'IN')*TOP(R,P,C,'OUT')), pp_qaput 01
     #   'Same Commodity IN and OUT of a regular process'; PUT QLOG ' WARNING       -     R=',%RL%,' P=',%PL%,' C=',C.TL)
     std = S("RP_STD", 2)
     for (r, p, c) in sorted(k for k in rpc if k[1] in regset && (k[1], k[2]) in std && (k..., "IN") in top && (k..., "OUT") in top)
         put(1, "Same Commodity IN and OUT of a regular process", " WARNING       -     R=" * q12(r) * " P=" * q12(p) * " C=" * c)
     end
-    qa_group!(tm)                                                                       # L212
+    qa_group!(tm)                                                                       # L219
 
-    # L214-224: UNCD7(R,the Zth ALLYEAR,P,...) from FLO_FUNC (Z=1), FLO_SUM (2), FLO_SHAR (3), ACT_EFF (4) of IRE processes;
+    # L221-231: UNCD7(R,the Zth ALLYEAR,P,...) from FLO_FUNC (Z=1), FLO_SUM (2), FLO_SHAR (3), ACT_EFF (4) of IRE processes;
     #   LOOP(UNCD7(R,LL,P,CG,U2,U3,U4), Z = ORD(LL); pp_qaput 01 'IRE Process with invalid Parameters'; ...)
     years = [k[1] for k in Sk("ALLYEAR", 1)]
     allts = [k[1] for k in Sk("ALL_TS", 1)]
@@ -278,7 +327,7 @@ function qack_xtqa!(tm)
         (r, y, p, cg) = u[1:4]
         put(1, "IRE Process with invalid Parameters", what[y] * q12(r) * " P=" * q12(p) * (y == years[3] ? " C=" : " CG=") * cg)
     end
-    # L225-229: LOOP(UC_QAFLO('1',UCN,SIDE,R,P,C)$(NOT UC_CAPFLO(UCN,SIDE,R,P,C)),RXX(R,P,UCN)=YES); LOOP(RXX(R,P,UC_N), pp_qaput 01
+    # L232-236: LOOP(UC_QAFLO('1',UCN,SIDE,R,P,C)$(NOT UC_CAPFLO(UCN,SIDE,R,P,C)),RXX(R,P,UCN)=YES); LOOP(RXX(R,P,UC_N), pp_qaput 01
     #   'IRE Process with invalid Parameters'; PUT QLOG ' WARNING       - IRE with UC_FLO:   R=',%RL%,' P=',%PL%,' UC_N=',UC_N.TL)
     qaflo = Sk("UC_QAFLO", 6)
     capflo = S("UC_CAPFLO", 5)
@@ -286,21 +335,21 @@ function qack_xtqa!(tm)
     for (r, p, u) in sorted(rxx)
         put(1, "IRE Process with invalid Parameters", " WARNING       - IRE with UC_FLO:   R=" * q12(r) * " P=" * q12(p) * " UC_N=" * u)
     end
-    qa_group!(tm)                                                                       # L230
-    # L231-234: LOOP(PRC_MAP(R,'IRE',P)$(RP(R,P)$(NOT RP_IRE(R,P))), pp_qaput 09 'Standard Flow Process with invalid Attributes';
+    qa_group!(tm)                                                                       # L237
+    # L238-241: LOOP(PRC_MAP(R,'IRE',P)$(RP(R,P)$(NOT RP_IRE(R,P))), pp_qaput 09 'Standard Flow Process with invalid Attributes';
     #   PUT QLOG ' SEVERE ERROR  - Process Group is IRE:  R=',%RL%,' P=',%PL%)
     for (r, _, p) in sorted(k for k in Sk("PRC_MAP", 3) if k[2] == "IRE" && k[1] in regset && (k[1], k[3]) in rp && !((k[1], k[3]) in rp_ire))
         put(9, "Standard Flow Process with invalid Attributes", " SEVERE ERROR  - Process Group is IRE:  R=" * q12(r) * " P=" * q12(p))
     end
-    # L235-238: LOOP(UC_QAFLO('2',UC_N,SIDE,RPC(R,P,C)), pp_qaput 01 'Standard Flow Process with invalid Parameters';
+    # L242-245: LOOP(UC_QAFLO('2',UC_N,SIDE,RPC(R,P,C)), pp_qaput 01 'Standard Flow Process with invalid Parameters';
     #   PUT QLOG ' WARNING       - FLO flow with UC_IRE:  R=',%RL%,' P=',%PL%,' C=',%CL%,' UC_N=',UC_N.TL)
     for k in sorted(k for k in qaflo if k[1] == "2" && (k[4], k[5], k[6]) in rpc && k[4] in regset)
         put(1, "Standard Flow Process with invalid Parameters",
             " WARNING       - FLO flow with UC_IRE:  R=" * q12(k[4]) * " P=" * q12(k[5]) * " C=" * q12(k[6]) * " UC_N=" * k[2])
     end
-    qa_group!(tm)                                                                       # L240
+    qa_group!(tm)                                                                       # L247
 
-    # L242-252: ACT_EFF groups: OPTION RP_GRP < ACT_EFF less RPC_ACE, RPC_PG and the groups of RPG_ACE and RPG_1ACE;
+    # L249-259: ACT_EFF groups: OPTION RP_GRP < ACT_EFF less RPC_ACE, RPC_PG and the groups of RPG_ACE and RPG_1ACE;
     #   LOOP(RP_GRP(R,P,CG), IF(NOT SUM((TOP(R,P,C(CG),IO),COM_GMAP(R,CG2,C))$RPG_ACE(R,P,CG2,IO),1), pp_qaput 01
     #   'Invalid Commodity / Group used in ACT_EFF - parameter ignored'; PUT QLOG ' WARNING       -     R=',%RL%,' P=',%PL%,' CG=',CG.TL))
     actef = P("ACT_EFF", 5)
@@ -323,9 +372,9 @@ function qack_xtqa!(tm)
                       " WARNING       -     R=" * q12(r) * " P=" * q12(p) * " CG=" * cg)
         end
     end
-    qa_group!(tm)                                                                       # L253
+    qa_group!(tm)                                                                       # L260
 
-    # L255-261: OPTION FSCK <= FLO_SUM; FSCK(RPC_EMIS(R,P,CG),C,CG)$RPC(R,P,C) = NO; LOOP(FSCK(R,P,CG,C,CG2)$(NOT RPC(R,P,C)),
+    # L262-268: OPTION FSCK <= FLO_SUM; FSCK(RPC_EMIS(R,P,CG),C,CG)$RPC(R,P,C) = NO; LOOP(FSCK(R,P,CG,C,CG2)$(NOT RPC(R,P,C)),
     #   pp_qaput 01 'FLO_SUM Commodity Not in RPC - parameter ignored'; ' WARNING       -     R=',%RL%,' P=',%PL%,' CG=',CG.TL,' C=',C.TL)
     emis = S("RPC_EMIS", 3)
     fsck = Set{NTuple{5,String}}((k[1], k[3], k[4], k[5], k[6]) for k in keys(P("FLO_SUM", 7).values))
@@ -333,16 +382,16 @@ function qack_xtqa!(tm)
     for (r, p, cg, c, _) in sorted(k for k in fsck if k[1] in regset && !((k[1], k[2], k[4]) in rpc))
         put(1, "FLO_SUM Commodity Not in RPC - parameter ignored", " WARNING       -     R=" * q12(r) * " P=" * q12(p) * " CG=" * cg * " C=" * c)
     end
-    qa_group!(tm)                                                                       # L262
-    # L264-268: FSCK(RPC(R,P,COM),C,COM)$RPCC_FFUNC(R,P,COM,COM) = NO; LOOP(FSCK(R,P,CG,C,CG2)$(NOT COM_GMAP(R,CG,C)), pp_qaput 01
+    qa_group!(tm)                                                                       # L269
+    # L271-275: FSCK(RPC(R,P,COM),C,COM)$RPCC_FFUNC(R,P,COM,COM) = NO; LOOP(FSCK(R,P,CG,C,CG2)$(NOT COM_GMAP(R,CG,C)), pp_qaput 01
     #   'FLO_SUM Commodity Not in CG1 - parameter ignored'; ' WARNING       -     R=',%RL%,' P=',%PL%,' CG1=',CG.TL,' C=',C.TL)
     ccff = S("RPCC_FFUNC", 4)
     filter!(k -> !(k[5] == k[3] && (k[1], k[2], k[3]) in rpc && (k[1], k[2], k[3], k[3]) in ccff), fsck)
     for (r, p, cg, c, _) in sorted(k for k in fsck if k[1] in regset && !((k[1], k[3], k[4]) in gmap))
         put(1, "FLO_SUM Commodity Not in CG1 - parameter ignored", " WARNING       -     R=" * q12(r) * " P=" * q12(p) * " CG1=" * cg * " C=" * c)
     end
-    qa_group!(tm)                                                                       # L269
-    # L271-277: FSCK(RP,C,COM,C)=NO; CG_GRP(R,P,CG1,CG2) from FSCK and from FLO_FUNC both ways;
+    qa_group!(tm)                                                                       # L276
+    # L278-284: FSCK(RP,C,COM,C)=NO; CG_GRP(R,P,CG1,CG2) from FSCK and from FLO_FUNC both ways;
     #   LOOP(CG_GRP(R,P,CG1,CG2)$CG_GRP(R,P,CG2,CG1), pp_qaput 10 'PTRANS between CG1 and CG2 in both directions';
     #   PUT QLOG ' FATAL ERROR   -     R=',%RL%,' P=',%PL%,' CG1=',CG1.TL,' CG2=',CG2.TL)
     filter!(k -> !(k[3] == k[5] && (k[1], k[2]) in rp), fsck)
@@ -354,44 +403,44 @@ function qack_xtqa!(tm)
     for (r, p, a, b) in sorted(k for k in cg_grp if k[1] in regset && (k[1], k[2], k[4], k[3]) in cg_grp)
         put(10, "PTRANS between CG1 and CG2 in both directions", " FATAL ERROR   -     R=" * q12(r) * " P=" * q12(p) * " CG1=" * a * " CG2=" * b)
     end
-    qa_group!(tm)                                                                       # L280
+    qa_group!(tm)                                                                       # L287
 
-    # L282-304: the topology entries that no ACTFLO, FLO_SHAR, FLO_FUNC or FLO_SUM covers
+    # L289-311: the topology entries that no ACTFLO, FLO_SHAR, FLO_FUNC or FLO_SUM covers
     cg_grp = Set{NTuple{4,String}}()
     foreach(k -> push!(cg_grp, (k[1], k[3], k[5], k[6])), keys(P("COEF_PTRAN", 7).values))   # OPTION RP_CCG < COEF_PTRAN (G26, G52)
     foreach(k -> push!(cg_grp, (k[1], k[3], k[4], k[5])), keys(P("FLO_SHAR", 7).values))     # OPTION RP_CCG < FLO_SHAR
     rp_grp = Set{NTuple{3,String}}((k[1], k[2], k[4]) for k in cg_grp)                 # OPTION RP_GRP < CG_GRP
     env = S("ENV", 2)
-    filter!(k -> !(!((k[1], k[3]) in env) && (k[1], k[4]) in env), cg_grp)             # L289
-    trackpc = Set{NTuple{3,String}}((k[1], k[2], k[3]) for k in cg_grp)                # L290
-    foreach(k -> k in rpc || push!(rp_grp, k), collect(trackpc))                       # L291
-    foreach(k -> k in rpc && push!(trackpc, k), rp_grp)                                # L292
+    filter!(k -> !(!((k[1], k[3]) in env) && (k[1], k[4]) in env), cg_grp)             # L296
+    trackpc = Set{NTuple{3,String}}((k[1], k[2], k[3]) for k in cg_grp)                # L297
+    foreach(k -> k in rpc || push!(rp_grp, k), collect(trackpc))                       # L298
+    foreach(k -> k in rpc && push!(trackpc, k), rp_grp)                                # L299
     filter!(k -> !(k in rpc), rp_grp)
     gmap_of = Dict{NTuple{2,String},Vector{String}}()
     foreach(k -> push!(get!(() -> String[], gmap_of, (k[1], k[2])), k[3]), gmap)
-    for (r, p, cg) in rp_grp, c in get(gmap_of, (r, cg), String[])                     # L293
+    for (r, p, cg) in rp_grp, c in get(gmap_of, (r, cg), String[])                     # L300
         (r, p, c) in rpc && push!(trackpc, (r, p, c))
     end
-    rpc_ace = S("RPC_ACE", 3)                                                           # L294 (RPG_ACE is defined)
+    rpc_ace = S("RPC_ACE", 3)                                                           # L301 (RPG_ACE is defined)
     ace_rp = Set((k[1], k[2]) for k in Sk("RPG_ACE", 4))
     foreach(k -> (k[1], k[2]) in ace_rp && push!(trackpc, k), rpc_ace)
-    union!(trackpc, S("RPC_PG", 3))                                                     # L295
-    foreach(k -> (k[1], k[2]) in rp_ire && push!(trackpc, k), rpc)                     # L296
+    union!(trackpc, S("RPC_PG", 3))                                                     # L302
+    foreach(k -> (k[1], k[2]) in rp_ire && push!(trackpc, k), rpc)                     # L303
     stg = S("RPC_STG", 3)
-    foreach(k -> k in stg && push!(trackpc, k), S("RPC_SPG", 3))                        # L297
-    union!(trackpc, S("RPC_NOFLO", 3), S("RPC_FFUNC", 3))                               # L298-299
+    foreach(k -> k in stg && push!(trackpc, k), S("RPC_SPG", 3))                        # L304
+    union!(trackpc, S("RPC_NOFLO", 3), S("RPC_FFUNC", 3))                               # L305-306
     vflo = Set((k[1], k[2], k[3]) for k in Sk("OBJ_VFLO", 5))
-    foreach(k -> k in vflo && push!(trackpc, k), S("RMKC", 3))                          # L300
-    vara = S("RTP_VARA", 3)                                                             # L301
+    foreach(k -> k in vflo && push!(trackpc, k), S("RMKC", 3))                          # L307
+    vara = S("RTP_VARA", 3)                                                             # L308
     trackp = Set{NTuple{2,String}}(k for k in std if any(t -> (k[1], t[1], k[2]) in vara, T))
     for (r, p, c, io) in sorted(k for k in top if k[1] in regset && (k[1], k[2], k[3]) in rpc && (k[1], k[2]) in trackp &&
                                                   !((k[1], k[2], k[3]) in trackpc))
         put(1, "RPC in TOP not found in any ACTFLO/FLO_SHAR/FLO_FUNC/FLO_SUM",
             " WARNING       -     R=" * q12(r) * " P=" * q12(p) * " C=" * q12(c) * " IO=" * io)
     end
-    qa_group!(tm)                                                                       # L307
+    qa_group!(tm)                                                                       # L314
 
-    # L309-315: RP_GRP(RP_PG(R,P,CG))$(NOT SUM(RPC_PG(R,P,C),1)) = YES; RP_GRP(R,P,%PGPRIM%) = NO;
+    # L316-322: RP_GRP(RP_PG(R,P,CG))$(NOT SUM(RPC_PG(R,P,C),1)) = YES; RP_GRP(R,P,%PGPRIM%) = NO;
     #   LOOP(RP_GRP(RP(R,P),CG)$(NOT SUM(RPC(R,P,C)$COM_GMAP(R,CG,C),1)), pp_qaput 01 'Empty Group in FLO_SUM/FLO_FUNC/FLO_SHAR'; ...)
     pg_rp = Set((k[1], k[2]) for k in S("RPC_PG", 3))
     foreach(k -> ((k[1], k[2]) in pg_rp) || push!(rp_grp, k), Sk("RP_PG", 3))
@@ -401,9 +450,9 @@ function qack_xtqa!(tm)
                                                  !any(c -> (k[1], k[2], c) in rpc, get(gmap_of, (k[1], k[3]), String[])))
         put(1, "Empty Group in FLO_SUM/FLO_FUNC/FLO_SHAR", " WARNING       -     R=" * q12(r) * " P=" * q12(p) * " CG=" * cg)
     end
-    qa_group!(tm)                                                                       # L316
+    qa_group!(tm)                                                                       # L323
 
-    # L318-322: RVP(RTP(R,V,P))$(SUM(BD$NCAP_AFA(RTP,BD),1)$PRC_TSL(R,P,'ANNUAL')) = YES;
+    # L325-329: RVP(RTP(R,V,P))$(SUM(BD$NCAP_AFA(RTP,BD),1)$PRC_TSL(R,P,'ANNUAL')) = YES;
     #   LOOP((RVP(R,V,P),BD)$((NCAP_AF(R,V,P,'ANNUAL',BD) NE 1)$NCAP_AF(R,V,P,'ANNUAL',BD)), pp_qaput 01
     #   'Both NCAP_AF and NCAP_AFA specified for same process'; PUT QLOG ' WARNING       -     R=',%RL%,' P=',%PL%,' V=',V.TL)
     afa, af = P("NCAP_AFA", 4), P("NCAP_AF", 5)
@@ -416,9 +465,9 @@ function qack_xtqa!(tm)
         (x !== nothing && x != 1) || continue
         put(1, "Both NCAP_AF and NCAP_AFA specified for same process", " WARNING       -     R=" * q12(r) * " P=" * q12(p) * " V=" * v)
     end
-    qa_group!(tm)                                                                       # L324
+    qa_group!(tm)                                                                       # L331
 
-    # L326-329: LOOP(RTC(R,T,C)$(ABS(SUM(COM_TS(R,C,S),COM_FR(R,T,C,S))-1) GT 3E-3), pp_qaput 01
+    # L333-336: LOOP(RTC(R,T,C)$(ABS(SUM(COM_TS(R,C,S),COM_FR(R,T,C,S))-1) GT 3E-3), pp_qaput 01
     #   'Commodity fractions do not sum up to 1'; PUT QLOG ' WARNING       -     R=',%RL%,' C=',%CL%,' T=',T.TL)
     comfr = P("COM_FR", 4)
     cts = Dict{NTuple{2,String},Vector{String}}()
@@ -427,9 +476,9 @@ function qack_xtqa!(tm)
         s = sum((gv(comfr, (r, t, c, ts)).v for ts in get(cts, (r, c), String[])); init=0.0)
         abs(s - 1) > 3e-3 && put(1, "Commodity fractions do not sum up to 1", " WARNING       -     R=" * q12(r) * " C=" * q12(c) * " T=" * t)
     end
-    qa_group!(tm)                                                                       # L330
+    qa_group!(tm)                                                                       # L337
 
-    # L332-335: LOOP((R,V,P,C)$NCAP_CLED(R,V,P,C), IF(NCAP_CLED(R,V,P,C) > COEF_ILED(R,V,P), pp_qaput 01
+    # L339-342: LOOP((R,V,P,C)$NCAP_CLED(R,V,P,C), IF(NCAP_CLED(R,V,P,C) > COEF_ILED(R,V,P), pp_qaput 01
     #   'Too Long Commodity Lead Time'; PUT QLOG ' WARNING       -     R=',%RL%,' P=',%PL%,' C=',C.TL))
     iled = P("COEF_ILED", 3)
     cled = P("NCAP_CLED", 4)
@@ -437,9 +486,9 @@ function qack_xtqa!(tm)
         cled[k] > Float64(gv(iled, (k[1], k[2], k[3]))) || continue
         put(1, "Too Long Commodity Lead Time", " WARNING       -     R=" * q12(k[1]) * " P=" * q12(k[3]) * " C=" * k[4])
     end
-    qa_group!(tm)                                                                       # L336
+    qa_group!(tm)                                                                       # L343
 
-    # L338-347: the CHP parameters of non-CHP processes (UNCD7('1'..'3',R,V,P,...)); LOOP(UNCD7(J,R,V,P,U2,U3,U4), Z=ORD(J);
+    # L345-354: the CHP parameters of non-CHP processes (UNCD7('1'..'3',R,V,P,...)); LOOP(UNCD7(J,R,V,P,U2,U3,U4), Z=ORD(J);
     #   pp_qaput 01 'CHP parameter specified for Non-CHP process'; ' WARNING       -     NCAP_' BPME/CHPR/'CEH ' ': R=',%RL%,' P=',%PL%,' V=',V.TL)
     chp = S("CHP", 2)
     bdupx = Set(k[1] for k in Sk("BDUPX", 1))
@@ -457,9 +506,9 @@ function qack_xtqa!(tm)
             " WARNING       -     NCAP_" * (j == "1" ? "BPME" : j == "2" ? "CHPR" : "CEH ") * ": R=" * q12(r) * " P=" * q12(p) * " V=" * v)
         gput_scalar!(tm, "Z", jpos[j])
     end
-    qa_group!(tm)                                                                       # L348
+    qa_group!(tm)                                                                       # L355
 
-    # L350-354: LOOP(CHP(RP_PGACT(R,P)), IF(SUM((T,BD)$NCAP_CHPR(R,T,P,BD),1), pp_qaput 01
+    # L357-361: LOOP(CHP(RP_PGACT(R,P)), IF(SUM((T,BD)$NCAP_CHPR(R,T,P,BD),1), pp_qaput 01
     #   'PG of CHP process consists of single commodity yet has a CHP-ratio'; PUT QLOG ' SEVERE ERROR  -     R=',%RL%,' P=',%PL%))
     chpr = P("NCAP_CHPR", 4)
     pgact = S("RP_PGACT", 2)
@@ -468,9 +517,9 @@ function qack_xtqa!(tm)
         any(t -> (r, t[1], p) in chpr_rt, T) || continue
         put(1, "PG of CHP process consists of single commodity yet has a CHP-ratio", " SEVERE ERROR  -     R=" * q12(r) * " P=" * q12(p))
     end
-    qa_group!(tm)                                                                       # L355
+    qa_group!(tm)                                                                       # L362
 
-    # L357-362: TRACKP(CHP(R,P))=SUM(RTP(R,T,P)$(NOT SUM(BD$NCAP_CHPR(R,T,P,BD),1)),1); LOOP(R, Z=SUM(TRACKP(R,P)$(NOT RP_PGACT(R,P)),1);
+    # L364-369: TRACKP(CHP(R,P))=SUM(RTP(R,T,P)$(NOT SUM(BD$NCAP_CHPR(R,T,P,BD),1)),1); LOOP(R, Z=SUM(TRACKP(R,P)$(NOT RP_PGACT(R,P)),1);
     #   IF(Z, pp_qaput 01 'Found CHP processes without CHP-ratio defined';
     #   PUT QLOG ' WARNING       -     R=',%RL%,' Number of PRCs without ratio: ',Z:0:0))
     for r in reg
@@ -482,18 +531,18 @@ function qack_xtqa!(tm)
         z == 0 || put(1, "Found CHP processes without CHP-ratio defined",
                       " WARNING       -     R=" * q12(r) * " Number of PRCs without ratio: " * qnum(z, 0, 0))
     end
-    qa_group!(tm)                                                                       # L363
+    qa_group!(tm)                                                                       # L370
 
-    # L365-367: LOOP((CHP_ELC(R,P,C),RPG_PACE(R,P,CG)), pp_qaput 01 'Found CHP processes with PG commodity efficiencies -
+    # L372-374: LOOP((CHP_ELC(R,P,C),RPG_PACE(R,P,CG)), pp_qaput 01 'Found CHP processes with PG commodity efficiencies -
     #   unsupported'; PUT QLOG ' WARNING       -     R=',%RL%,' P=',%PL%)
     pace = Dict{NTuple{2,String},Int}()
     foreach(k -> (pace[(k[1], k[2])] = get(pace, (k[1], k[2]), 0) + 1), Sk("RPG_PACE", 3))
     for (r, p, _) in sorted(k for k in Sk("CHP_ELC", 3) if k[1] in regset), _ in 1:get(pace, (r, p), 0)
         put(1, "Found CHP processes with PG commodity efficiencies - unsupported", " WARNING       -     R=" * q12(r) * " P=" * q12(p))
     end
-    qa_group!(tm)                                                                       # L368
+    qa_group!(tm)                                                                       # L375
 
-    # L370-372: LOOP(CHP(R,P)$(NOT SUM(RPC_PG(R,P,C)$NRG_TMAP(R,'ELC',C),1)), pp_qaput 01
+    # L377-379: LOOP(CHP(R,P)$(NOT SUM(RPC_PG(R,P,C)$NRG_TMAP(R,'ELC',C),1)), pp_qaput 01
     #   'Found CHP processes without electricity in the PG'; PUT QLOG ' WARNING       -     R=',%RL%,' P=',%PL%)
     elc = Set((k[1], k[3]) for k in Sk("NRG_TMAP", 3) if k[2] == "ELC")
     pgc_of = Dict{NTuple{2,String},Vector{String}}()
@@ -507,13 +556,13 @@ end
 """
     qack_finish!(tm) -> tm
 
-pp_qack.mod L374-387: ERRLEV 33 writes the alert 'Found severe modeling
+pp_qack.mod L381-394: ERRLEV 33 writes the alert 'Found severe modeling
 errors' (the run goes on, its solution unreliable); a higher ERRLEV aborts
 the run (here an error); with nothing written the log gets 'ALL QUALITY
 CHECKS PASSED ***' (`PUTOUT\$PUTOUT` leaves PUTOUT 0); PUTOUT, PUTGRP and
 ERRLEV are cleared and the log closed.
 
-GAMS: pp_qack.mod L374-387, v4.9.7.
+GAMS: pp_qack.mod L381-394, v4.9.8.
 """
 function qack_finish!(tm)
     errlev = gscalar(tm, "ERRLEV")
@@ -524,15 +573,15 @@ function qack_finish!(tm)
             qput!(qalog(tm), " ERROR ALERT   -     Model Solution is Unreliable         ")
         else
             qclose!(qalog(tm))
-            error("pp_qack.mod L380: ABORT '*** FATAL QA ERROR - Check the QA_CHECK.LOG file for details ***' (ERRLEV = $errlev)")
+            error("pp_qack.mod L387: ABORT '*** FATAL QA ERROR - Check the QA_CHECK.LOG file for details ***' (ERRLEV = $errlev)")
         end
     end
-    # L384: $BATINCLUDE pp_qaput PUTOUT$PUTOUT PUTOUT * 'ALL QUALITY CHECKS PASSED ***'
+    # L391: $BATINCLUDE pp_qaput PUTOUT$PUTOUT PUTOUT * 'ALL QUALITY CHECKS PASSED ***'
     if iszero(gscalar(tm, "PUTOUT"))
         pp_qaput!(tm, nothing, "ALL QUALITY CHECKS PASSED ***"; grp=false)
         put_qa_scalar!(tm, "PUTOUT", 0)                                                 # PUTOUT$PUTOUT = 1 assigns nothing
     end
-    # L385-386: OPTION CLEAR = PUTOUT, CLEAR = PUTGRP, CLEAR = ERRLEV; PUTCLOSE QLOG
+    # L392-393: OPTION CLEAR = PUTOUT, CLEAR = PUTGRP, CLEAR = ERRLEV; PUTCLOSE QLOG
     foreach(n -> put_qa_scalar!(tm, n, 0), ("PUTOUT", "PUTGRP", "ERRLEV"))
     qclose!(qalog(tm))
     return tm
