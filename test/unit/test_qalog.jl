@@ -35,7 +35,7 @@ end
     TIMES.pp_qaput!(tm, 11, "Group one")
     TIMES.pp_qaput!(tm, 1, "Group one")
     qput!(TIMES.qalog(tm), " WARNING       - x:   R=" * qlab12("REG1") * " P=REG1")
-    @test qa_text(tm) == "              ******          TIMES -- VERSION 4.9.7           ******\r\n" *
+    @test qa_text(tm) == "              ******          TIMES -- VERSION 4.9.8           ******\r\n" *
                          "              **************   QUALITY ASSURANCE LOG   **************\r\n\r\n" *
                          " *** Group one\r\n *11\r\n *01 WARNING       - x:   R=REG1         P=REG1\r\n"
     @test TIMES.gscalar(tm, "PUTOUT") == 1 && TIMES.gscalar(tm, "PUTGRP") == 1 && TIMES.gscalar(tm, "ERRLEV") == 11
@@ -53,6 +53,8 @@ end
 # The crafted cases (reference/crafted.toml, M1.3 change 25b-3): demo12 with data the QA checks
 # complain about, every step from the input dump on one TimesModel, the QA log against GAMS's.
 # demo12_qa: warnings, the run goes on; demo12_qa99: a FATAL error, pp_qack.mod L380 aborts.
+# demo12_v498q (28 Nov 2026): the checks TIMES v4.9.8 adds or changes (ppmain.mod L539-544: NCAP_BND LO above UP;
+# pp_qack.mod L197-208: zero PRC_ACTFLO in the PG, ACT_BND LO above UP, both FATAL), reference made with GAMS v4.9.8.
 using TIMES: init_ext!, ppmain_head!, ppmain_years!, timslice!, ppmain_rtp!, preppm!, prep_ext!, preppm_shape!,
              ppmain_topo!, ppmain_tslvl!, ppmain_life!, pp_prelv!, pp_qafs!, ppmain_dflt!, ppmain_tsattr!, ppmain_flo!,
              ppmain_flofs!, ppmain_ire!, ppmain_bnd!, ppmain_cum!, ppmain_stg!, ppmain_uc!, ppmain_ucmap!, ppmain_blend!,
@@ -68,7 +70,7 @@ const QA_CHAIN = (init_ext!, ppmain_head!, ppmain_years!, timslice!, ppmain_rtp!
 
 @testset "QA log: crafted cases against GAMS" begin
     fx = only(filter(f -> f["prefix"] == "demo12_off", TOML.parsefile(joinpath(FIXTURES, "public_fixtures.toml"))["fixture"]))
-    for (prefix, aborts) in (("demo12_qa", false), ("demo12_qa99", true))
+    for (prefix, aborts) in (("demo12_qa", false), ("demo12_qa99", true), ("demo12_v498q", true))
         tm = TimesModel(joinpath(FIXTURES, prefix * "_input"); switches=fx["switches"])   # demo12.run's switches
         err = nothing
         try

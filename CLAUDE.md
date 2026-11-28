@@ -10,8 +10,9 @@ Claude Code in the terminal, VS Code, or the desktop app).
   Version (James, 11 Nov 2026): v4.9.7 (`d9a6a25`) until the M1.3 gate
   closed (25 Nov 2026); then the whole baseline moves to v4.9.8: the source
   download re-pinned (26 Nov 2026), its diff translated, every GAMS reference
-  rerun with it. Until the diff is translated, the v4.9.8 changes to
-  ppmain.mod, pp_qack.mod, pp_chp.mod, coef_obj.mod and prepret.dsc are not
+  rerun with it. The diff was translated on 28 Nov 2026 (ppmain.mod,
+  pp_qack.mod, pp_chp.mod, coef_obj.mod, prepret.dsc; docs/m13-plan.md,
+  "The move to v4.9.8"); the suite references with v4.9.8 follow
   (docs/translation-guide.md, "Source of truth").
 - Equation reference: `jamesglynn/TIMES_Documentation`, Part II.
 - If the GAMS code and the documentation disagree, follow the GAMS code and

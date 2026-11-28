@@ -219,7 +219,7 @@ stacks, when every step must reproduce the original's results?
 
 | Item | Value |
 | --- | --- |
-| TIMES GAMS source | v4.9.8, [etsap-TIMES/TIMES_model](https://github.com/etsap-TIMES/TIMES_model) @ `7064680` (v4.9.7 @ `d9a6a25` until 26 Nov 2026; the v4.9.8 diff is being translated) |
+| TIMES GAMS source | v4.9.8, [etsap-TIMES/TIMES_model](https://github.com/etsap-TIMES/TIMES_model) @ `7064680` (v4.9.7 @ `d9a6a25` until 26 Nov 2026; the v4.9.8 changes translated on 28 Nov) |
 | Equation reference | TIMES Documentation, Part II |
 | Julia | 1.10 or later (developed on 1.13) |
 
@@ -270,9 +270,13 @@ marks `main` before any speed change. First results on that branch are in
 its `docs/phase2-notes.md`; they are provisional.
 
 **Baseline move.** The TIMES source moved from v4.9.7 to v4.9.8 on 26 Nov.
-The source download is re-pinned; the v4.9.8 changes to five GAMS files
-are still to be translated, and the GAMS reference runs are being redone
-with v4.9.8. Until then the results below are against v4.9.7.
+The v4.9.8 changes to five GAMS files were translated on 28 Nov, each
+checked against GAMS v4.9.8 on crafted demo12 cases. GAMS v4.9.8 itself
+gives the same data, matrix and objective as v4.9.7 on demo12 and all 90
+earlier crafted cases, so the CI fixtures hold. The reference runs of the
+larger models are being redone with v4.9.8; until then the probe results
+below are against v4.9.7
+([`docs/m13-plan.md`](docs/m13-plan.md), "The move to v4.9.8").
 
 ## Progress
 
@@ -292,7 +296,7 @@ As of 28 Nov 2026 (`main`):
   See [Probes against GAMS](#probes-against-gams) below. TIMES.jl has not
   been run on a global model yet: the test suite has none, because a test
   model needs an open licence ([`docs/test-models.md`](docs/test-models.md)).
-- **CI.** Every pull request runs 36,123 tests (all pass on 28 Nov): demo12
+- **CI.** Every pull request runs 36,152 tests (all pass on 28 Nov, local run): demo12
   and crafted variants of it that add features demo12 itself does not use,
   each against fixtures from GAMS.
 - **Features.** The core and VDA formulations are translated. The M1.3
@@ -313,14 +317,14 @@ As of 28 Nov 2026 (`main`):
   not.
 - **Not translated yet.** These features stop generation with an error
   that names the GAMS file. Still to come in Phase 1: the stochastic
-  model, the remaining run options (M1.5), TIMES's report parameters and
-  VEDA files (M1.6), and the v4.9.8 changes. Moved after the Phase 1
+  model, the remaining run options (M1.5), and TIMES's report parameters
+  and VEDA files (M1.6). Moved after the Phase 1
   release (26 and 27 Nov): MACRO; the mixed-integer and nonlinear
   features (ETL, the DSC lumpy investments, discrete unit commitment,
   TIMES-Micro, nonlinear damage costs); the other extensions (climate,
   ABS, ECB, IER, ...); and the run options VALIDATE, PREP_ANS and
   INTEXT_ONLY ([`docs/m13-plan.md`](docs/m13-plan.md)).
-- **Discrepancies.** 46 places where the GAMS code and the documentation
+- **Discrepancies.** 47 places where the GAMS code and the documentation
   disagree are logged in [`docs/discrepancies.md`](docs/discrepancies.md).
   Four known differences between TIMES.jl
   and GAMS are listed in [`docs/known-differences.md`](docs/known-differences.md).
