@@ -1,0 +1,170 @@
+* TIMES.jl crafted case demo12_v498 (reference/crafted.toml, 28 Nov 2026): records that reach
+* the lines TIMES v4.9.8 (etsap-TIMES/TIMES_model @ 7064680) changes against v4.9.7, none of
+* which demo12 or the other crafted cases reach. Added to TIMES_Demo demo12
+* (etsap-TIMES/TIMES_Demo @ 962db86, CC BY 4.0) after olife.dd of demo12_scapin.
+* - ppmain.mod L124-126: NCAP_PASTY spreads a past investment over the years before it. 2.5
+*   years for ELCREHYD00 of 1980 in REG1 (v4.9.8 rounds it to 3), and 4 years for a past
+*   investment of 1970 in REG2, a year the input's PASTYEAR does not list (v4.9.8 takes the
+*   years of NCAP_PASTY; v4.9.7 looped over PASTYEAR and left it unspread).
+* - coef_obj.mod L66: G_RFRIR replaces the discount rate only where it is positive: -0.03 in
+*   REG1 (kept out by v4.9.8), 0.04 in REG2.
+* - pp_chp.mod L14, L17, L27, L39: three combined heat and power plants on gas in REG1, with
+*   the heat commodity HETX and the output group CHPOUT. CHPGAS1 has NCAP_CDME above NCAP_BPME
+*   (v4.9.8 caps their ratio at 1: a slope NCAP_CEH of 1, 1.34 with v4.9.7), CHPGAS2 below
+*   it, CHPGAS3 no NCAP_BPME and an EPS NCAP_CDME in 2020 (dropped by L14: from 2020 it is a
+*   back-pressure plant with v4.9.8; v4.9.7 keeps the EPS and gives it a slope).
+* - prepret.dsc L107: NCAP_OLIFE of 0.5 year on the 1995 vintage of ELCTECOA00 (olife.dd gives
+*   20): v4.9.8 divides by MAX(1,NCAP_OLIFE).
+$ONEMPTY
+$ONEPS
+$ONWARNING
+SET COM_GRP
+/
+HETX
+CHPOUT
+/
+
+SET COM
+/
+HETX 'Heat of the crafted CHP plants'
+/
+
+SET COM_TMAP
+/
+REG1.NRG.HETX
+/
+
+SET COM_TSL
+/
+REG1.HETX.ANNUAL
+/
+
+SET COM_UNIT
+/
+REG1.HETX.PJ
+/
+
+SET COM_GMAP
+/
+REG1.CHPOUT.ELC
+REG1.CHPOUT.HETX
+/
+
+SET PRC
+/
+CHPGAS1
+CHPGAS2
+CHPGAS3
+/
+
+SET PRC_MAP
+/
+REG1.CHP.CHPGAS1
+REG1.CHP.CHPGAS2
+REG1.CHP.CHPGAS3
+/
+
+SET PRC_TSL
+/
+REG1.CHPGAS1.DAYNITE
+REG1.CHPGAS2.DAYNITE
+REG1.CHPGAS3.DAYNITE
+/
+
+SET PRC_ACTUNT
+/
+REG1.CHPGAS1.CHPOUT.PJ
+REG1.CHPGAS2.CHPOUT.PJ
+REG1.CHPGAS3.CHPOUT.PJ
+/
+
+SET TOP
+/
+REG1.CHPGAS1.ELCGAS.IN
+REG1.CHPGAS1.ELC.OUT
+REG1.CHPGAS1.HETX.OUT
+REG1.CHPGAS2.ELCGAS.IN
+REG1.CHPGAS2.ELC.OUT
+REG1.CHPGAS2.HETX.OUT
+REG1.CHPGAS3.ELCGAS.IN
+REG1.CHPGAS3.ELC.OUT
+REG1.CHPGAS3.HETX.OUT
+/
+
+PARAMETER
+NCAP_CHPR ' '/
+REG1.2005.CHPGAS1.UP 1.2
+REG1.2005.CHPGAS2.UP 0.9
+REG1.2005.CHPGAS3.UP 1.1
+/
+
+PARAMETER
+NCAP_CDME ' '/
+REG1.2005.CHPGAS1 0.45
+REG1.2005.CHPGAS2 0.42
+REG1.2005.CHPGAS3 0.4
+REG1.2020.CHPGAS3 EPS
+/
+
+PARAMETER
+NCAP_BPME ' '/
+REG1.2005.CHPGAS1 0.38
+REG1.2005.CHPGAS2 0.5
+/
+
+PARAMETER
+NCAP_COST ' '/
+REG1.2005.CHPGAS1.MEuro05 900
+REG1.2005.CHPGAS2.MEuro05 900
+REG1.2005.CHPGAS3.MEuro05 900
+/
+
+PARAMETER
+NCAP_START ' '/
+REG1.CHPGAS1 2010
+REG1.CHPGAS2 2010
+REG1.CHPGAS3 2010
+/
+
+PARAMETER
+NCAP_TLIFE ' '/
+REG1.2005.CHPGAS1 25
+REG1.2005.CHPGAS2 25
+REG1.2005.CHPGAS3 25
+/
+
+PARAMETER
+NCAP_AFA ' '/
+REG1.2005.CHPGAS1.UP 0.8
+REG1.2005.CHPGAS2.UP 0.8
+REG1.2005.CHPGAS3.UP 0.8
+/
+
+PARAMETER
+PRC_CAPACT ' '/
+REG1.CHPGAS1 31.536
+REG1.CHPGAS2 31.536
+REG1.CHPGAS3 31.536
+/
+
+PARAMETER
+NCAP_PASTY ' '/
+REG1.1980.ELCREHYD00 2.5
+REG2.1970.ELCREHYD00 4
+/
+
+PARAMETER
+NCAP_PASTI ' '/
+REG2.1970.ELCREHYD00 10
+/
+
+PARAMETER
+G_RFRIR ' '/
+REG1.2005 -0.03
+REG2.2005 0.04
+/
+
+PARAMETER
+NCAP_OLIFE ' '/
+REG1.1995.ELCTECOA00 0.5
+/

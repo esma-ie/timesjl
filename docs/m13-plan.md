@@ -2479,6 +2479,95 @@ The M1.4 gate (#117): its criteria of 14 Nov 2026 pass in the same pass (the cha
   (its User_Notes folder has no unit-commitment note). The translation follows the GAMS
   source alone (discrepancies.md D40).
 
+## The move to v4.9.8 (28 Nov 2026)
+
+The diff of TIMES v4.9.8 (`7064680`, Version.log: "Added AI suggested QA
+checks", "Added divide by zero prevention") against v4.9.7 (`d9a6a25`),
+translated one commit per GAMS file. initsys.mod changes only its title.
+
+| GAMS file | What v4.9.8 changes | TIMES.jl |
+| --- | --- | --- |
+| ppmain.mod L124-126 | The spread of past investments loops over the years of NCAP_PASTY (`OPTION PASTYEAR < NCAP_PASTY`; v4.9.7: over the input's PASTYEAR), and the number of years is rounded (`ROUND`, half away from zero). | `ppmain_head!` (src/prep/ppmain.jl) |
+| ppmain.mod L539-544 | The warning of a lower capacity bound above the upper one also covers NCAP_BND, with a new heading; RVP holds the cases until L554 clears it. A message only. | `ppmain_life!` (src/prep/ppmain_life.jl) |
+| pp_qack.mod L196-208 | `PUTGRP=0` after the currency check; 'Process with zero PRC_ACTFLO for C in PG' moves out of the EXECERROR block (every run makes it); a new FATAL check of ACT_BND LO above UP ('FATALE ERROR', the source's spelling). | `qack_checks!(tm, :bounds)` (src/model/qack_log.jl) |
+| pp_chp.mod L14, L17, L27, L39 | EPS NCAP_CDME dropped; the slope NCAP_CEH divides NCAP_CDME by `MAX(NCAP_CDME,NCAP_BPME)` (v4.9.7: by NCAP_BPME); RVP over RTP; PRC_ACTFLO of the PG only with `COEF_RTP>0`. | `pp_chp!` (src/prep/ppmain_flo.jl) |
+| coef_obj.mod L66 | G_RFRIR replaces the discount rate only where it is positive (v4.9.7: wherever it is given, an EPS or a negative value too). L28, L62 and L107 are rewritten without a change of meaning. | `coef_obj!` (src/coef/coef_obj.jl) |
+| prepret.dsc L107 | EQL_SCAP divides the activity by `MAX(1,NCAP_OLIFE)` (v4.9.7: by NCAP_OLIFE). L78 is rewritten without a change of meaning. | `eq_scap!` (src/ext/dsc/prepret.jl) |
+
+**What GAMS itself says (v4.9.8 against v4.9.7).** demo12 and the 90
+crafted cases of 27 Nov 2026 were run again with v4.9.8 (GAMS 54.6.1,
+`D:\workspace\timesjl-ref-v498-crafted` on the workstation; 182 variants)
+and compared with their v4.9.7 references, GAMS against GAMS: every set and
+parameter at every checkpoint, the CONVERT matrix, the objective, the
+statuses and the sizes are the same in all 182. What differs: the QA log's
+title line, the solver's timings, a clock value some runs leave in DUR_MAX,
+and in 37 variants files of the solver's solution, at the same objective
+to 1e-9 (not examined further). So no existing case reaches a changed line, and
+the CI fixtures made with v4.9.7 stay as they are; the three QA log
+fixtures take the v4.9.8 title, and are then equal to GAMS v4.9.8's logs.
+
+**The checks of the changed lines.**
+- Unit fixtures remade with GAMS v4.9.8 (`scripts/make_ppmain_head_unit.jl`,
+  `make_ppmain_flo_unit.jl`, `make_coef_obj_unit.jl`, `make_ppm_ext_unit.jl`):
+  the files GAMS changes are exactly those of the changed lines (NCAP_PASTI
+  and PASTYEAR of the case "pasty"; NCAP_CEH, PRC_ACTFLO, FLO_SUM and VDA_CEH
+  of the CHP cases; OBJ_RFR), and TIMES.jl matches them at 1e-9. The CHP
+  case gets an EPS NCAP_CDME, and NCAP_CDME is compared too.
+- demo12_v498 (new; reference/dd): NCAP_PASTY, a negative G_RFRIR, three CHP
+  plants, NCAP_OLIFE under one year. The case tells the versions apart: run
+  with GAMS v4.9.7 it gives another spread of NCAP_PASTI, OBJ_RFR -0.03 in
+  REG1 (0.05 with v4.9.8), another NCAP_CEH, NCAP_CDME and FLO_SUM for the
+  CHP plants, 12 more rows and another objective
+  (`D:\workspace\timesjl-ref-v497-v498case`). From its DD files TIMES.jl matches GAMS
+  v4.9.8 at every checkpoint, the QA log, the matrix (8,984 rows with REDUCE
+  off, 3,522 as run) and the optimum (1e-15 and 7e-15), both variants
+  (`scripts/m13_gate.jl --from-dd --solve`). In CI as the fixture
+  `demo12_v498` (layers 2 and 3).
+- demo12_v498q (new): the changed warning and the two FATAL checks; the run
+  aborts in pp_qack.mod. TIMES.jl's QA log equals GAMS v4.9.8's
+  (test/unit/test_qalog.jl).
+
+**Not checked yet.** The suite models (OTNYC, OTCGEN, TIMES-NZ, OTUS9r) with
+v4.9.8: their references are rerun on James's workstation
+(`scripts/run_references.ps1 -Out D:\workspace\timesjl-reference-v498
+-Postsolve -Resume`). Their v4.9.7 input dumps hold no NCAP_PASTY, G_RFRIR,
+NCAP_CDME, NCAP_BPME or NCAP_OLIFE, so no changed line but the QA checks is
+expected to be reached. The stochastic form of EQL_SCAP's divisor (%SOW%)
+has no case.
+
+**Findings in the v4.9.8 source** (not reported; each report to ETSAP needs
+James's yes).
+- pp_chp.mod L17: `NCAP_CDME/MAX(NCAP_CDME,NCAP_BPME)` (Version.log:
+  "divide by zero prevention") also caps the ratio at 1 wherever NCAP_CDME
+  is above NCAP_BPME. On the unit case (NCAP_CDME 0.5, NCAP_BPME 0.4,
+  NCAP_CHPR 1) GAMS v4.9.7 gives NCAP_CEH 1.5 and PRC_ACTFLO 0.8333; v4.9.8
+  gives 1 and 1. On demo12_v498 (CHPGAS1: 0.45, 0.38, NCAP_CHPR 1.2) v4.9.7
+  gives 1.3377, v4.9.8 gives 1. Part II (§4.1.2.2) gives NCAP_BPME as the
+  efficiency in full CHP mode, which is normally above the condensing
+  efficiency NCAP_CDME, so the cap concerns only data with NCAP_CDME above
+  NCAP_BPME; a model with such a plant gets other results with v4.9.8.
+  Part II gives no formula for the slope, so this is no entry of
+  docs/discrepancies.md. The comment above the line still reads
+  "(CDEF/BPEF*(1+CHPR)-1)/CHPR". A plant without NCAP_BPME (CHPGAS3) ran
+  without an execution error in v4.9.7 too.
+- prepret.dsc L107: Part II's EQL_SCAP divides by NCAP_OLIFE; the code now
+  by MAX(1,NCAP_OLIFE) (docs/discrepancies.md, D47).
+- coef_obj.mod L66: Part II gives no rule for a G_RFRIR that is not
+  positive (its range reads as (0,1]); NCAP_PASTY is described in one line
+  ("number of years over which to distribute past investments"), with
+  nothing on a number that is not whole or on PASTYEAR. No entries.
+- pp_qack.mod L202: `OPTION CLEAR=RTP_CG,CLEAR=TRACKPC` after a loop over
+  TRACKPG, which stays set (the run aborts there, so nothing reads it).
+- pp_qack.mod L207: 'FATALE ERROR'.
+- ppmain.mod L124: PASTYEAR as the input gives it is no longer read by the
+  spread; L134 sets it from NCAP_PASTI as before.
+
+**Departures from the plan, for James** (the decision log, 28 Nov 2026):
+the diff was translated before the suite references were rerun; the five
+files are five commits of one daily PR, not five PRs (the rule of 26 Nov
+2026); the fixtures made with v4.9.7 were kept; the citations of unchanged
+lines still say `v4.9.7`.
+
 ## Plan: the stochastic extension (approved by James, 20 Nov 2026)
 
 Asked as q2 at the check-in of 19 Nov 2026 ("yes show me the plan"); James

@@ -632,6 +632,20 @@ rows = 3279
 cols = 4571
 nonzeros = 18867
 
+# Crafted case TIMES_Demo-demo12_v498 (reference/crafted.toml: demo12 + olife.dd + v498.dd), 28 Nov 2026
+# (GAMS 54.6.1 + CPLEX and HiGHS on James's workstation; TIMES v4.9.8 @ 7064680): the lines v4.9.8
+# changes against v4.9.7 (ppmain.mod L124-126, coef_obj.mod L66, pp_chp.mod L14-39, prepret.dsc L107),
+# the whole model. Layers 2 and 3 only.
+[[fixture]]
+prefix   = "demo12_v498"
+model    = "TIMES_Demo-demo12_v498"
+variant  = "as_run"
+reduce   = true
+switches = { BOTIME = "1960", DATAGDX = "YES", DEBUG = "NO", DSCAUTO = "YES", DUMPSOL = "NO", OBJ = "MOD", REDUCE = "YES", RUN_NAME = "demo12", SOLVEDA = "YES", SOLVE_NOW = "YES", VAR_UC = "YES", VDA = "YES", VEDAVDD = "YES", XTQA = "YES" }
+rows = 3522
+cols = 4826
+nonzeros = 19884
+
 # Crafted case TIMES_Demo-demo12_ipslin (reference/crafted.toml: demo12_ips under OBJ LIN), 17 Nov 2026
 # (GAMS 54.6.1 + CPLEX and HiGHS on James's workstation; TIMES v4.9.7 @ d9a6a25): inter-period storage
 # under OBJ LIN (eqstgips.lin L12-66, eqstgaux.lin L25-31), the whole model. Layers 2 and 3 only.
