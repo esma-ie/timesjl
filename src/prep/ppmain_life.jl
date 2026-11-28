@@ -312,13 +312,19 @@ function ppmain_life!(tm)
     # L538: RTP_VARP(RTP(R,T,P))$(CAP_BND(RTP,'UP')*CAP_BND(RTP,'LO')) = YES   (EPS*x is EPS, G6)
     foreach(k -> (onT(k) && !iszero(gv(cap, (k..., "UP")) * gv(cap, (k..., "LO")))) && push!(varp, k), rtp)
     gput!(tm, "RTP_VARP", varp)
-    # L539-542: PUTGRP=0; LOOP(RTP(RTP_VARP)$((CAP_BND(RTP,'LO')>CAP_BND(RTP,'UP'))$CAP_BND(RTP,'UP')),
-    #   pp_qaput 1 'Inconsistent CAP_BND(UP/LO/FX) defined for process capacity';
-    #   PUT ' WARNING       - Lower bound set equal to upper bound,   R.T.P= ',RTP.TE(RTP))   (a message only)
+    # L539-544 (v4.9.8): OPTION CLEAR=RVP; PUTGRP = 0;
+    #   RVP(RTP_VARP(R,T,P))$(CAP_BND(R,T,P,'LO')>CAP_BND(R,T,P,'UP')) $= CAP_BND(R,T,P,'UP');
+    #   RVP(RTP)$((NCAP_BND(RTP,'LO')>NCAP_BND(RTP,'UP'))$NCAP_BND(RTP,'UP')) = YES;
+    #   LOOP(RVP, pp_qaput 1 'Inconsistent CAP_BND(UP/LO) or NCAP_BND(UP/LO) defined for process capacity';
+    #   PUT ' WARNING       - Lower bound set equal to upper bound,   R.T.P= ',RVP.TE(RVP))
+    # A message only: no bound is changed here. RVP keeps these members until L554 clears it; nothing reads it between.
+    # An EPS upper bound counts as given in both lines (a stored record).
     qa_group!(tm)
-    lo_up = [k for k in rtp if k in varp && haskey(cap, (k..., "UP")) && get(cap, (k..., "LO"), 0.0) > cap[(k..., "UP")]]
-    for k in gams_sort!(lo_up, d)
-        pp_qaput!(tm, 1, "Inconsistent CAP_BND(UP/LO/FX) defined for process capacity")
+    empty!(rvp)
+    foreach(k -> (haskey(cap, (k..., "UP")) && get(cap, (k..., "LO"), 0.0) > cap[(k..., "UP")]) && push!(rvp, k), Iterators.filter(onT, varp))
+    foreach(k -> (haskey(nbnd, (k..., "UP")) && get(nbnd, (k..., "LO"), 0.0) > nbnd[(k..., "UP")]) && push!(rvp, k), rtp)
+    for k in gams_sort!(collect(rvp), d)
+        pp_qaput!(tm, 1, "Inconsistent CAP_BND(UP/LO) or NCAP_BND(UP/LO) defined for process capacity")
         qput!(qalog(tm), " WARNING       - Lower bound set equal to upper bound,   R.T.P= " * join(k, "."))
     end
 

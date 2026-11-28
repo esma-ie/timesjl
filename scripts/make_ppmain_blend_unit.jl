@@ -37,7 +37,7 @@ possibly modified): the symbols of PPMAIN_BLEND_OUTPUTS at L1333
 (scripts/ppmain_replay.jl).
 """
 function ppmain_blend_replay(tm, times_dir; kw...)
-    occursin("RU_FEQ(R,OPR,T)\$(NOT RU_FEQ(R,OPR,T)) = 1", readlines(joinpath(times_dir, "ppmain.mod"))[1333]) ||
+    occursin("RU_FEQ(R,OPR,T)\$(NOT RU_FEQ(R,OPR,T)) = 1", ppmain_lines(times_dir)[1333]) ||
         error("ppmain.mod L1333 is not the RU_FEQ default: is this TIMES v4.9.7?")
     return ppmain_replay(tm, times_dir, 1333; outputs=PPMAIN_BLEND_OUTPUTS,
                          declared=vcat(PPMAIN_DFLT_DECLARED, PPMAIN_TSATTR_DECLARED_NEW, PPMAIN_FLO_DECLARED_NEW, PPMAIN_FLOFS_DECLARED_NEW, PPMAIN_IRE_DECLARED_NEW, PPMAIN_BND_DECLARED_NEW, PPMAIN_CUM_DECLARED_NEW, PPMAIN_STG_DECLARED_NEW, PPMAIN_UC_DECLARED_NEW, PPMAIN_UCMAP_DECLARED_NEW, PPMAIN_BLEND_DECLARED_NEW), kw...)

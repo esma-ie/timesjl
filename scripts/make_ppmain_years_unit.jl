@@ -27,7 +27,7 @@ function main(times_dir, gams...)
         tm = ppmain_years_start(fixtures, name)
         work = mktempdir()
         head = joinpath(work, "ppmain_years.mod")                    # ppmain.mod L1-191, unchanged
-        write(head, join(first(readlines(joinpath(times_dir, "ppmain.mod")), 191), "\n") * "\n")
+        write(head, join(first(ppmain_lines(times_dir), 191), "\n") * "\n")
         glob = merge(tm.switches, Dict("DFLBL" => "'0'", "PGPRIM" => "\"'ACT'\"", "DATAGDX" => "NO", "G2X6" => "NO"))
         gams_replay(tm, [head => "mod"], PPMAIN_YEARS_OUTPUTS; times_dir, also_scan=["filparam.gms"],
                     skip=union(PPMAIN_HEAD_DECLARED, ["MINYR"]), setglobals=glob, workdir=work, kw...)   # MINYR: L167

@@ -35,7 +35,7 @@ possibly modified): the symbols of PPMAIN_UC_OUTPUTS at L1179
 (scripts/ppmain_replay.jl).
 """
 function ppmain_uc_replay(tm, times_dir; kw...)
-    occursin("G_UDS(S,'RHS',TS)", readlines(joinpath(times_dir, "ppmain.mod"))[1179]) ||
+    occursin("G_UDS(S,'RHS',TS)", ppmain_lines(times_dir)[1179]) ||
         error("ppmain.mod L1179 is not the G_UDS of RHS levels: is this TIMES v4.9.7?")
     return ppmain_replay(tm, times_dir, 1179; outputs=PPMAIN_UC_OUTPUTS,
                          declared=vcat(PPMAIN_DFLT_DECLARED, PPMAIN_TSATTR_DECLARED_NEW, PPMAIN_FLO_DECLARED_NEW, PPMAIN_FLOFS_DECLARED_NEW, PPMAIN_IRE_DECLARED_NEW, PPMAIN_BND_DECLARED_NEW, PPMAIN_CUM_DECLARED_NEW, PPMAIN_STG_DECLARED_NEW, PPMAIN_UC_DECLARED_NEW), kw...)

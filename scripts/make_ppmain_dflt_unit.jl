@@ -27,7 +27,7 @@ GAMS's own ppmain.mod L616-682 on the state `tm` (a prelv checkpoint,
 possibly modified): the symbols of PPMAIN_DFLT_OUTPUTS at L682.
 """
 function ppmain_dflt_replay(tm, times_dir; workdir=mktempdir(), kw...)
-    ppm = readlines(joinpath(times_dir, "ppmain.mod"))
+    ppm = ppmain_lines(times_dir)
     startswith(strip(ppm[13]), "FILE QLOG") || error("ppmain.mod L13 is not FILE QLOG: is this TIMES v4.9.7?")
     main_ = joinpath(workdir, "ppm_dflt.mod")                      # ppmain.mod L13 and L616-682, unchanged
     write(main_, join(vcat(ppm[13:13], ppm[616:682]), "\n") * "\n")

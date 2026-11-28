@@ -149,3 +149,24 @@ function gams_replay(tm, includes, outputs; times_dir, also_scan=String[], skip=
 end
 
 replay_python() = get(ENV, "TJL_PYTHON", "python3")
+
+"""
+    ppmain_lines(times_dir) -> Vector{String}
+
+ppmain.mod of the TIMES clone `times_dir`, indexed by its v4.9.7 line
+numbers, which the replay scripts and the citations of src/prep/ use.
+v4.9.8 (`7064680`) rewrites v4.9.7's L539-542 as six lines (L539-544: the
+CAP_BND and NCAP_BND check) and changes L124-126 in place; everything after
+is two lines lower. For a v4.9.8 clone the six lines are returned as the
+four entries 539-542 (the first holds three of them), so a slice by v4.9.7
+numbers gives the v4.9.8 text of the same statements.
+"""
+function ppmain_lines(times_dir)
+    ls = readlines(joinpath(times_dir, "ppmain.mod"))
+    occursin("VERSION 4.9.7", readline(joinpath(times_dir, "initsys.mod"))) && return ls
+    occursin("VERSION 4.9.8", readline(joinpath(times_dir, "initsys.mod"))) || error("$times_dir is neither TIMES v4.9.7 nor v4.9.8")
+    (occursin("OPTION CLEAR=RVP; PUTGRP = 0;", ls[539]) && occursin("RVP.TE(RVP)", ls[544])) ||
+        error("ppmain.mod L539-544 are not the v4.9.8 CAP_BND/NCAP_BND check")
+    return vcat(ls[1:538], [join(ls[539:541], "
+")], ls[542:end])
+end

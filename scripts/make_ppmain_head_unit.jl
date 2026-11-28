@@ -23,7 +23,7 @@ function main(times_dir, gams...)
         tm = ppmain_head_start(fixtures, name)
         work = mktempdir()
         head = joinpath(work, "ppmain_head.mod")                     # ppmain.mod L1-137, unchanged
-        write(head, join(first(readlines(joinpath(times_dir, "ppmain.mod")), 137), "\n") * "\n")
+        write(head, join(first(ppmain_lines(times_dir), 137), "\n") * "\n")
         glob = merge(tm.switches, Dict("DFLBL" => "'0'", "PGPRIM" => "\"'ACT'\"", "DATAGDX" => "NO", "G2X6" => "NO"))
         gams_replay(tm, [head => "mod"], PPMAIN_HEAD_OUTPUTS; times_dir, skip=PPMAIN_HEAD_DECLARED, setglobals=glob,
                     workdir=work, kw...)

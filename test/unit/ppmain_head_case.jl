@@ -35,9 +35,10 @@ The cases:
   process, also gets a non-ENV one), a group label (skipped, G27), and one
   on COTNCOA1, which has no activity unit here (skipped).
 - "pasty": NCAP_PASTY (L124-130) of 3 at 1980 (with an unspread PASTI at
-  1979 to add to, L132), 2.5 at 1980 (lags 1.5 and 0.5, rounded, G29), 2 on
+  1979 to add to, L132), 2.5 at 1980 (v4.9.8: rounded to 3 years), 2 on
   an EPS PASTI, 2 at 1960 (the lag to 1959 is outside ALLYEAR), 1 (not
-  spread), 3 at 2004 (not a PASTYEAR at this checkpoint: not spread); a
+  spread), 3 at 2004 (not a PASTYEAR at this checkpoint: spread all the
+  same since v4.9.8, which loops over the years of NCAP_PASTY); a
   PASTI at '0' (L135: INT_DEFAULT('PASTI'), '0' left out of PASTYEAR).
 """
 const PPMAIN_HEAD_CASES = ["nopg", "pasty", "storage", "stslim"]
