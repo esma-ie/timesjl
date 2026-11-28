@@ -29,7 +29,7 @@
 
 The symbols pp_qafs.mod settles that nothing later in the prelv -> ppm
 segment changes (for the layer-1 check at the ppm checkpoint): RPG_RED and
-the work sets it clears. Left out: FLO_SHAR (pp_chp.mod L53-58, pp_lvlbr.mod
+the work sets it clears. Left out: FLO_SHAR (pp_chp.mod L54-59 of v4.9.8, pp_lvlbr.mod
 at ppmain.mod L840), RTP_GRP (pp_lvlpk.mod L23), UNCD7 and the scratch Z, F,
 MY_F (used again at once). Their values at L682 are checked by replay
 (test/unit/test_m13_ppmain_dflt.jl, scripts/m13_replay.jl).

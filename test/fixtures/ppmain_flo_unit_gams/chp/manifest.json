@@ -1176,6 +1176,20 @@
    "description": "",
    "records": 48,
    "file": "RPC_ACT.arrow"
+  },
+  {
+   "name": "NCAP_CDME",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 3,
+   "domain": [
+    "REG",
+    "ALLYEAR",
+    "PRC"
+   ],
+   "description": "",
+   "records": 2,
+   "file": "NCAP_CDME.arrow"
   }
  ]
 }
