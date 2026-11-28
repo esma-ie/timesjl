@@ -31,13 +31,14 @@ Ordered by priority (James, 27 Nov 2026): first the questions that hold work bac
 
 | Asked | Where | Question | Recommended | Status |
 | --- | --- | --- | --- | --- |
-
-None on 27 Nov 2026: James answered p2-q8 and p2-q5 the same day (the log of #208, rows 1 and 2).
+| 28 Nov 2026 | #210 d1 | v498-q1: when to merge #210 (the version switch breaks the QA log's first line against v4.9.7 references). Holds the merge of #210 and the nightly on v4.9.8. | Run the v4.9.8 references first, then merge. | Open. |
+| 28 Nov 2026 | #210 d2, d3, d4, d5 | v498-q2 to q5: the order of work, the fixtures kept, the citations, the `CLAUDE.md` wording. Rule-level: the merge of #210 does not answer them. | Yes to each; citations (a). | Open. |
 
 ### Not blocking
 
 | Asked | Where | Question | Recommended | Status |
 | --- | --- | --- | --- | --- |
+| 28 Nov 2026 | #210 d6 | v498-q6: four findings in the v4.9.8 source to report to ETSAP. | With the seven waiting reports. | Open. |
 | 27 Nov 2026 | chat | m16-q10, the M1.6 harness: a stochastic run's `.vd` is made with `times2veda_stc.vdd`, the others with `times2veda.vdd`. Add the stochastic one when the stochastic changes (71, 72, 74 to 76) are in? | yes | Open; not built. |
 | 27 Nov 2026 | chat | m16-q11, disk space: the `postsolve/` dump and the `vd/` files add to every reference; `timesjl-reference` holds 285 GB on C: today. Write the v4.9.8 references to `D:\workspace\timesjl-reference-v498`, as the command of 27 Nov 2026 does, and keep the v4.9.7 ones until the v4.9.8 diff is translated? | yes | Open; the command given to James already writes to D:. |
 | 27 Nov 2026 | chat | pool-q2, the run pool: the workstation's batch scripts beside the repository (`run_overnight.ps1` and the others) start their Julia runs through `pool_run.py`? They are James's files, outside the repository. | yes, in one edit James reviews | Open; not changed. |
@@ -190,6 +191,19 @@ On 26 Nov 2026 James answered the question of 14 Nov 2026 on counting the workst
 | 11 Nov 2026 | Keep this decision log, with its rule. | `docs/decisions.md` |
 
 ## Log by pull request
+
+### #210 Daily PR, 29 Nov 2026: the v4.9.8 diff translated, speed work on phase2-speed (open)
+
+| # | Question | Decided | How |
+| --- | --- | --- | --- |
+| 1 | v498-q1: when to merge. The last commit moves `TIMES_GAMS_VERSION` to 4.9.8, so the QA log's first line differs from every reference made with v4.9.7 (the nightly batch, the gates) until they read v4.9.8 references. Recommended: run the v4.9.8 references first, then merge. No built-in default. | Open (Open decisions). | |
+| 2 | v498-q2: the order of work. The diff was translated before the suite references were rerun (the guide had the rerun first), checked against v4.9.8 references of demo12 and its crafted cases that Claude made on the workstation (182 variants, `D:\workspace\timesjl-ref-v498-crafted`). A departure from the plan: rule-level, needs an explicit yes. | Open (Open decisions). | |
+| 3 | v498-q3: the fixtures made with v4.9.7 are kept (GAMS v4.9.8 gives the same data, matrix and objective on all of them); four unit fixtures remade, the three QA logs with the new title. The guide had the fixtures move with the version. Rule-level: needs an explicit yes. | Open (Open decisions). | |
+| 4 | v498-q4: citations. Unchanged docstrings keep `v4.9.7`, and `ppmain.mod` citations keep v4.9.7 line numbers: (a) until the M1.7 release; (b) move them all now. Recommended (a). Built in as (a); a departure from the guide's per-file move, so it needs an explicit yes. | Open (Open decisions). | |
+| 5 | v498-q5: `CLAUDE.md`, Baseline: "Until the diff is translated ..." replaced by "The diff was translated on 28 Nov 2026 ...". A rule file: needs an explicit yes. | Open (Open decisions). | |
+| 6 | v498-q6: reports to ETSAP from the v4.9.8 source: (a) pp_chp.mod L17 caps NCAP_CDME/NCAP_BPME at 1; (b) pp_qack.mod L202 clears TRACKPC, not TRACKPG; (c) "FATALE ERROR" (L207); (d) D47, prepret.dsc L107. Recommended: with the seven waiting reports. Rule-level: each needs an explicit yes. | Open (Open decisions). | |
+| 7 | m16-q11 (asked again): the v4.9.8 suite references go to `D:\workspace\timesjl-reference-v498`. A choice about the workstation. | Open (Open decisions). | |
+| 8 | The reading of James's answer of 28 Nov 2026 as both (a) the tag and (b) speed work off `main` (the chat row of 28 Nov 2026). Built in. | A merge does not settle it (rule-level); it stands unless James says otherwise. | |
 
 ### #208 Daily PR, 28 Nov 2026: the answers of 27 Nov 2026 built, the M1.6 harness, Phase 2 change 0 (merged 27 Nov 2026)
 
