@@ -493,9 +493,9 @@ function renderGlance(){
   const l2=checks.filter(c=>c.layer===2&&c.unit==='matrix'), ents=l2.reduce((a,c)=>a+(c.n_compared||0),0);
   const l3=checks.filter(c=>c.layer===3), worst=l3.length?Math.max(...l3.map(c=>c.rel_diff||0)):NaN;
   const fullParity=runs.filter(r=>{const cs=checks.filter(c=>c.run===r.id); return cs.length&&cs.every(c=>c.status==='pass'||c.status==='skipped');}).length;
-  const g=M13_GATE.runs.length*2;
+  const gr=M13_GATE.runs.flatMap(r=>[r.off,r.as]), gp=gr.filter(t=>typeof t==='number'||(t&&t.st==='pass')).length;   // a number: PASS with its seconds; the local board adds {st,text,tip}
   const k=[
-    [`${g}<small> / ${g}</small>`,"M1.3 chain runs that match GAMS from the raw input to the pre-solve point"],
+    [`${gp}<small> / ${gr.length}</small>`,"M1.3 chain runs that match GAMS from the raw input to the pre-solve point"],
     [`${fullParity}<small> / ${runs.length}</small>`,"runs at full parity on every check run"],
     [`${fmt(pass)}<small> / ${fmt(checks.length)}</small>`,`checks passing · ${fail} failing · ${refused} refused in these runs`],
     [big(syms),"coefficient records equal to GAMS's at 1e-9"],
@@ -529,7 +529,7 @@ function renderCoverage(){
     });
   s+='</svg>';
   const rank={review:0,wip:1,todo:2,after:3}, open=PIPELINE.filter(p=>p[3]!=='done').sort((a,b)=>rank[a[3]]-rank[b[3]]), shown=12;
-  set('coverage-sub',`${fmt(clear+sum('wip'))} of ${fmt(total)} lines of TIMES GAMS translated (${Math.round(100*(clear+sum('wip'))/total)}%) · ${fmt(clear)} with nothing left for Phase 1 · yellow: the file still has one open path`);
+  set('coverage-sub',`${fmt(clear+sum('wip'))} of ${fmt(total)} lines of TIMES GAMS translated (${Math.round(100*(clear+sum('wip'))/total)}%) · ${fmt(clear)} with nothing left for Phase 1 · yellow: a file with an open path`);
   set('coverage-body',`${s}<div class="legend" style="margin:4px 0 16px">${order.filter(k=>sum(k)).map(k=>`<span><i class="sw ${k}"></i>${names[k]}</span>`).join('')}</div>
     <div style="font-size:16px;font-weight:700;margin-bottom:8px">Files with something left, Phase 1 work first</div><ul class="open">${open.slice(0,shown).map(p=>`<li><i class="sw ${p[3]}"></i><b>${p[1]}</b> · ${p[4]}</li>`).join('')}</ul>`);
   set('coverage-foot',`numbers: lines of GAMS${open.length>shown?` · ${open.length-shown} more files with paths that come after Phase 1 (docs/m13-plan.md)`:''} · refused: TIMES.jl stops with a message rather than give a wrong answer · the v4.9.8 changes to five files are not counted`);
@@ -547,22 +547,22 @@ function renderChanges(){
 
 // ---- 4: M1.3 chain ------------------------------------------------------------------------------
 function renderChain(){
-  const rows=M13_GATE.runs, L=300, cw=200, rh=36, gap=6, top=48;
+  const rows=M13_GATE.runs, small=rows.length>9, L=300, cw=200, rh=small?25:36, gap=small?4:6, top=48;
   let s=svgOpen(top+rows.length*(rh+gap),L+2*cw+20);
   s+=`<text x="0" y="22" font-size="16" font-weight="700" fill="${css('--ink')}">Model or test case</text>`;
   [["REDUCE off",0],["as run (REDUCE on)",1]].forEach(([t,i])=>{s+=`<text x="${L+i*(cw+16)+cw/2}" y="22" font-size="16" font-weight="700" text-anchor="middle" fill="${css('--ink')}">${t}</text>`;});
   s+=`<line x1="0" x2="${L+2*cw+16}" y1="34" y2="34" stroke="${css('--ink')}" stroke-width="1"/>`;
   rows.forEach((r,j)=>{const y=top+j*(rh+gap);
-    s+=`<text x="0" y="${y+16}" font-size="16" font-weight="700" fill="${css('--ink')}">${shortModel(r.model)}</text><text x="0" y="${y+33}" font-size="14" fill="${css('--muted')}">${r.licence}</text>`;
-    [[r.off,0],[r.as,1]].forEach(([t,i])=>{const x=L+i*(cw+16);
-      s+=cell(x,y,cw,rh,'pass',`PASS · ${t.toFixed(1)} s`,`<b>${r.model}</b> · ${i?'as run':'REDUCE off'}<br>input → init → prep → prelv → ppm → coef → pre-solve: every symbol at 1e-9<br>TIMES.jl ${fmt(t,1)} s`);});});
+    s+=small?`<text x="0" y="${y+17}" font-size="14" font-weight="700" fill="${css('--ink')}">${shortModel(r.model)}</text>`:`<text x="0" y="${y+16}" font-size="16" font-weight="700" fill="${css('--ink')}">${shortModel(r.model)}</text><text x="0" y="${y+33}" font-size="14" fill="${css('--muted')}">${r.licence}</text>`;
+    [[r.off,0],[r.as,1]].forEach(([t,i])=>{const x=L+i*(cw+16), o=typeof t==='number'?{st:'pass',text:`PASS · ${t.toFixed(1)} s`,tip:`TIMES.jl ${fmt(t,1)} s`}:(t||{st:null,text:'',tip:'not run'});
+      s+=cell(x,y,cw,rh,o.st,o.text,`<b>${r.model}</b> · ${i?'as run':'REDUCE off'}<br>input → init → prep → prelv → ppm → coef → pre-solve: every symbol at 1e-9<br>${o.tip}`);});});
   s+='</svg>';
   set('chain-sub',"TIMES.jl repeats GAMS's whole data preparation; every set and parameter equals GAMS's at 1e-9");
   set('chain-body',`<div class="chain"><div>${s}</div><div class="note">
     <p><b>6 Nov:</b> 10 runs (5 models) matched GAMS to the end of preprocessing.</p>
     <p><b>9 Nov:</b> 20 runs (6 models, 4 crafted cases) match GAMS through the coefficient stage and the objective, bound and quality-check data, up to the point where GAMS builds the equations.</p>
     <p><b>12 Nov:</b> 14 runs (7 open scenarios, OTUS9r tax1 now included) matched on main, with the grid node allocation (27a-2).</p>
-    <p><b>14 Nov:</b> ${rows.length*2} of ${rows.length*2} runs match on main to #104. Each model now runs in its own process, so its REDUCE off time includes loading and compiling TIMES.jl.</p>
+    <p><b>14 Nov:</b> 14 of 14 runs match on main to #104. Each model now runs in its own process, so its REDUCE off time includes loading and compiling TIMES.jl.</p>
     <p>The equations, matrix and objective that follow are checked separately: slides 6 to 9.</p>
     <p>Times are TIMES.jl's, for the whole chain; speed is Phase 2 work.</p></div></div>`);
   set('chain-foot',`${M13_GATE.meta} · before: ${M13_GATE.before}`);
