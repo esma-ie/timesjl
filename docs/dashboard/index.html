@@ -82,7 +82,7 @@ svg text{font-family:var(--sans)}
 /* legends */
 .legend{display:flex;gap:26px;flex-wrap:wrap;font-size:15px;color:var(--muted);align-items:center}
 .sw{display:inline-block;width:18px;height:18px;vertical-align:-3px;margin-right:8px;border:1px solid transparent}
-.sw.done,.sw.pass{background:var(--pass)} .sw.fail{background:var(--fail)} .sw.refused,.sw.partial{background:var(--refused)}
+.sw.done,.sw.pass{background:var(--pass)} .sw.fail{background:var(--fail)} .sw.refused,.sw.partial{background:var(--refused)} .sw.after{background:var(--pass);opacity:.45} .sw.wip,.sw.active{background:var(--dark-yellow)}
 .sw.review{background:repeating-linear-gradient(135deg,var(--dark-yellow) 0 4px,transparent 4px 7px);border-color:var(--dark-yellow)}
 .sw.todo,.sw.notrun{border:1.5px dashed var(--edge)} .sw.next{border:3px solid var(--dark-yellow)}
 
@@ -93,10 +93,10 @@ svg text{font-family:var(--sans)}
 .open b{font-weight:700}
 
 /* slide 3 */
-.tiles{display:grid;grid-template-columns:repeat(10,1fr);gap:7px}
-.tile{height:60px;padding:5px 7px;background:var(--tint);border:1.5px dashed var(--edge);overflow:hidden}
-.tile .id{font-size:15px;font-weight:700;line-height:1.1}
-.tile .t{font-size:13px;line-height:1.15;margin-top:2px}
+.tiles{display:grid;grid-template-columns:repeat(14,1fr);gap:6px}
+.tile{height:50px;padding:4px 6px;background:var(--tint);border:1.5px dashed var(--edge);overflow:hidden}
+.tile .id{font-size:14px;font-weight:700;line-height:1.1}
+.tile .t{font-size:11.5px;line-height:1.12;margin-top:1px}
 .tile.done{background:var(--pass);border-color:transparent;color:var(--on-pass)}
 .tile.review{background:repeating-linear-gradient(135deg,rgba(234,170,0,.38) 0 6px,var(--tint) 6px 12px);border:2px solid var(--dark-yellow)}
 .tile.next{border:3px solid var(--dark-yellow)}
@@ -164,46 +164,46 @@ html.export .frame.only{display:block}
 <script id="gpu-cuopt-reference" type="application/json" data-src="WSL2 nightly on James's workstation">{"checks":[{"cuopt_seconds":137.45,"detail":["cuOpt: NUMERICAL_ERROR, primal UNKNOWN_RESULT_STATUS (cuOptModelStatusNumericalError)"],"gams_objective":9656876.734907433,"gams_solver":"CPLEX","gate":true,"julia_objective":null,"julia_solver":"cuOpt 26.10.0, barrier + crossover","layer":3,"method":"barrier","n_compared":1,"n_excluded":0,"n_mismatch":1,"rel_diff":null,"run":"OTNYC-s1_nyc_ref-reduce_off","solve_seconds":145.68,"status":"fail","termination":"NUMERICAL_ERROR","unit":"CPLEX vs cuOpt barrier"},{"cuopt_seconds":346.9,"detail":[],"gams_objective":9656876.734907433,"gams_solver":"CPLEX","gate":false,"julia_objective":9658361.113155453,"julia_solver":"cuOpt 26.10.0, pdlp + crossover","layer":3,"method":"pdlp","mine_in_gams_violation":3.64080431775049e-09,"n_compared":1,"n_excluded":0,"n_mismatch":1,"rel_diff":0.0001537120425958686,"run":"OTNYC-s1_nyc_ref-reduce_off","solve_seconds":357.11,"status":"fail","termination":"OPTIMAL","unit":"CPLEX vs cuOpt pdlp"},{"cuopt_seconds":7.4,"detail":["cuOpt: NUMERICAL_ERROR, primal UNKNOWN_RESULT_STATUS (cuOptModelStatusNumericalError)"],"gams_objective":734425529.7095145,"gams_solver":"CPLEX","gate":true,"julia_objective":null,"julia_solver":"cuOpt 26.10.0, barrier + crossover","layer":3,"method":"barrier","n_compared":1,"n_excluded":0,"n_mismatch":1,"rel_diff":null,"run":"OTCGEN-gc_ref-reduce_off","solve_seconds":20.88,"status":"fail","termination":"NUMERICAL_ERROR","unit":"CPLEX vs cuOpt barrier"},{"cuopt_seconds":44.19,"detail":["cuOpt: NUMERICAL_ERROR, primal UNKNOWN_RESULT_STATUS (cuOptModelStatusNumericalError)"],"gams_objective":734425529.7095145,"gams_solver":"CPLEX","gate":false,"julia_objective":null,"julia_solver":"cuOpt 26.10.0, pdlp + crossover","layer":3,"method":"pdlp","n_compared":1,"n_excluded":0,"n_mismatch":1,"rel_diff":null,"run":"OTCGEN-gc_ref-reduce_off","solve_seconds":67.74,"status":"fail","termination":"NUMERICAL_ERROR","unit":"CPLEX vs cuOpt pdlp"}],"meta":{"commit":"95b3249b0","cuopt_version":"26.10.0","date":"2026-11-28T01:25:30.737","gate":["barrier"],"gpu":"Quadro RTX 4000, 596.71, 8192 MiB, 7.5","gpu_share":100,"julia":"1.13.3","lane":"cuopt","methods":["barrier","pdlp"],"mps":"off","parameters":{"barrier":{"crossover":true,"cudss_deterministic":true,"method":3},"pdlp":{"absolute_dual_tolerance":1e-06,"absolute_gap_tolerance":1e-06,"absolute_primal_tolerance":1e-06,"crossover":true,"method":1,"relative_dual_tolerance":1e-06,"relative_gap_tolerance":1e-06,"relative_primal_tolerance":1e-06}},"pdlp_tol":1e-06,"threads":12,"time_limit":3600.0,"times_version":"4.9.7 @ d9a6a25"},"runs":[{"cols":858299,"generate_seconds":90.015,"id":"OTNYC-s1_nyc_ref-reduce_off","layer2":"pass","licence":"CC-BY-SA-4.0","model":"OTNYC-s1_nyc_ref","nonzeros":2531196,"redistribute":"public","rows":504698,"source":"reference run (local)","variant":"reduce_off"},{"cols":1507223,"generate_seconds":759.975,"id":"OTCGEN-gc_ref-reduce_off","layer2":"pass","licence":"CC-BY-SA-4.0","model":"OTCGEN-gc_ref","nonzeros":6732783,"redistribute":"public","rows":1257132,"source":"reference run (local)","variant":"reduce_off"}]}</script>
 <script>
 // ---- static context (written by hand; see README.md) -------------------------------------------
-// stage, GAMS file or range, GAMS lines, status (done | partial | review | todo), note (short: it is printed on slide 2)
+// stage, GAMS file or range, GAMS lines, status (done | after: translated, what is refused in it comes after the Phase 1 release | wip: translated, Phase 1 work left in it | review | todo), note (short: it is printed on slide 2)
 const PIPELINE = [
   ["Preprocessing","init_ext",142,"done","1, 1b"],
   ["Preprocessing","ppmain L1-247, timslice",393,"done","2-5"],
   ["Preprocessing","preppm L1-212 + macros",465,"done","6a; currency conversion 26"],
-  ["Preprocessing","prep_ext",110,"partial","VINTOPT 1 and PTDF grids refused"],
+  ["Preprocessing","prep_ext",110,"wip","VINTOPT 1: M1.5"],
   ["Preprocessing","preshape, ppmain L249-328",164,"done","7a"],
   ["Preprocessing","ppmain L329-460",132,"done","7b"],
   ["Preprocessing","ppmain L461-611",151,"done","8a"],
-  ["Preprocessing","pp_prelv, pp_lvlfc",153,"partial","TS_OFF refused"],
+  ["Preprocessing","pp_prelv, pp_lvlfc",153,"done","8b; TS_OFF: 63"],
   ["Preprocessing","ppmain L616-682, pp_qafs, filshape",203,"done","9"],
-  ["Preprocessing","ppmain L683-797",225,"partial","TIMES-Micro refused"],
+  ["Preprocessing","ppmain L683-797",225,"after","TIMES-Micro: after Phase 1"],
   ["Preprocessing","ppmain L800-821, pp_chp",93,"done","11a"],
   ["Preprocessing","ppmain L823-843, pp_lvlff/fs",212,"done","11b"],
   ["Preprocessing","ppmain L846-933, pp_lvlif",127,"done","12"],
-  ["Preprocessing","ppmain L936-1001, pp_lvlbd",113,"partial","MACRO and MICRO refused"],
+  ["Preprocessing","ppmain L936-1001, pp_lvlbd",113,"after","MACRO, TIMES-Micro: after Phase 1"],
   ["Preprocessing","ppmain L1003-1099",96,"done","13b, 14"],
   ["Preprocessing","ppmain L1101-1226, pp_lvlus",182,"done","15a, 15b"],
   ["Preprocessing","ppmain L1228-1333",106,"done","16; blending: 37"],
-  ["Preprocessing","ppmain L1336-1357, pp_reduce",210,"partial","dynslite refused"],
-  ["Preprocessing","ppm_ext, pp_actef",419,"partial","GR_VARGEN and stochastic data refused"],
+  ["Preprocessing","ppmain L1336-1357, pp_reduce",210,"after","ETL, MACRO: after Phase 1"],
+  ["Preprocessing","ppm_ext, pp_actef",419,"wip","stochastic data: 71-76"],
   ["Preprocessing","curex",84,"done","26"],
-  ["Preprocessing","powerflo PREP and main block",204,"partial","PTDF and gas grids refused"],
+  ["Preprocessing","powerflo PREP and main block",204,"after","PTDF candidate lines (MIP): after Phase 1"],
   ["Preprocessing","pp_qack, pp_qaput",403,"done","25-4, 25b: QA checks and log"],
-  ["Coefficients","coef_cpt",63,"partial","shaped availability: 66; VALIDATE refused"],
-  ["Coefficients","coef_nio",71,"partial","capacity-related flows: 53, 54"],
+  ["Coefficients","coef_cpt",63,"after","VALIDATE: after Phase 1"],
+  ["Coefficients","coef_nio",71,"done","capacity-related flows: 53, 54"],
   ["Coefficients","coef_ptr",54,"done","reduced flows: 25c"],
-  ["Coefficients","coef_obj",205,"partial","elastic demand shapes: 69; VALIDATE refused"],
-  ["Coefficients","coef_alt",161,"partial","stepped runs, OBJ LIN and ALT: M1.5"],
-  ["Coefficients","coef_shp",97,"partial","capacity flows and transfer: 54, 59"],
-  ["Coefficients","coef_ext",83,"partial","CSTBAL: 50; WAVER refused"],
-  ["Equations","core + VDA families",1750,"partial","market trade: 51; elastic demand: 69"],
+  ["Coefficients","coef_obj",205,"after","VALIDATE: after Phase 1"],
+  ["Coefficients","coef_alt",161,"wip","FIXBOH: M1.5"],
+  ["Coefficients","coef_shp",97,"done","capacity flows and transfer: 54, 59"],
+  ["Coefficients","coef_ext",83,"wip","WAVER: M1.5; MACRO after Phase 1"],
+  ["Equations","core + VDA families",1750,"done","market trade: 51; elastic demand: 69"],
   ["Equations","eqmain.mod data",262,"done","25-3"],
-  ["Equations","prepret.dsc: early retirement",162,"partial","NCAP_OLIFE rows: 48; RCAP_BLK (DSC) refused"],
-  ["Equations","objective (eqobj*)",840,"partial","elastic demand: 69; MICRO, ETL, MACRO refused"],
-  ["Equations","other eq*/vda",1297,"partial","28-69 done; stochastic: DD reader only (70)"],
-  ["Equations","powerflo DECL, POWFLO",165,"partial","allocation rows (27b-2), GR_XBND (41), PTDF (57) done; PTDF candidate lines (MIP) refused"],
-  ["Bounds","bndmain + bnd_*",547,"partial","stepped runs: M1.5; elastic demand: 69"],
-  ["Solve","solve.mod, solve.stp",377,"partial","the stepped (myopic) solve, M1.5: #126 to #134 merged"],
-  ["Reporting","rpt*",1013,"todo","M1.6"],
+  ["Equations","prepret.dsc: early retirement",162,"after","block retirements (DSC, MIP): after Phase 1"],
+  ["Equations","objective (eqobj*)",840,"after","TIMES-Micro, ETL, MACRO: after Phase 1"],
+  ["Equations","other eq*/vda",1297,"wip","the stochastic model: 71-76; VAR_UC not YES: M1.5"],
+  ["Equations","powerflo DECL, POWFLO",165,"after","PTDF candidate lines (MIP): after Phase 1"],
+  ["Bounds","bndmain + bnd_*",547,"wip","trade bounds from an earlier run: M1.5"],
+  ["Solve","solve.mod, solve.stp",377,"wip","stepped solve done; other run options: M1.5"],
+  ["Reporting","rpt*",1013,"todo","M1.6, started 27 Nov: the reference harness first"],
 ];
 // cuOpt lane (scripts/cuopt/README.md), the last slide: what the embedded reports cannot say. Written by hand; check it
 // against `gh run list --workflow nightly-gpu.yml` when the gpu-cuopt-* blocks are refreshed.
@@ -214,19 +214,19 @@ const CUOPT_NOTES = {
 const KEY_DATES = [
   ["30 Oct","repository public"],
   ["6 Nov","preprocessing matches GAMS"],
-  ["9 Nov","M1.3 chain to pre-solve"],
   ["10 Nov","solves from DD files"],
   ["12 Nov","7 open runs at full parity"],
   ["14 Nov","13 refused features translated"],
   ["23 Nov","ETSAP webinar"],
   ["25 Nov","M1.3 and M1.4 gates passed"],
+  ["26 Nov","baseline: v4.9.8"],
 ];
 // docs/translation-guide.md (status) and docs/m13-plan.md: update when a gate passes or a change merges
 const MILESTONES = [
   ["M1.0","foundations","done","gate 18 Oct"],
   ["M1.1","model generation","done","gate 21 Oct"],
   ["M1.2","coefficients","done","gate 31 Oct"],
-  ["M1.3","preprocessing","done","gate 25 Nov"],
+  ["M1.3","preprocessing","active","open: stochastic, v4.9.8"],
   ["M1.4","DD-file reader","done","gate 25 Nov"],
   ["M1.5","run options","active","started 14 Nov"],
   ["M1.6","reporting: Arrow, .vd","active","started 27 Nov"],
@@ -334,10 +334,17 @@ const M13_CHANGES = [
   ["67",null,"dynamic timeslices: the RTS(S) rows of the storage, dispatching, ASHAR, CAPFLO, UC, RLDC, grid families (demo12_tsoff_*)","","done","dynamic TS rows"],
   ["68",null,"dynslite.vda L94-102: the re-interpolation under dynamic timeslices (demo12_tsoff_rint)","","done","TS re-interpolation"],
   ["69",null,"readbprice.mod, bnd_elas.mod, eqobjels.mod: elastic demand, linear form (demo12_edbase, demo12_ed, demo12_edagg)","","done","elastic demand"],
+  ["69b",null,"wrtbprice.mod L21-25, readbprice.mod L24-25, L37-45: damage costs as elastic supply curves carried from a base run (DAM_ELAST 'N'); after the gate, before Phase 1 closes","","todo","damage: base run"],
   ["70",null,"initmty.stc: the stochastic extension's DD reader (eight crafted cases)","","done","stochastic: reader"],
+  ["71",null,"prep_ext.stc, recurrin.stc L18-50: preprocessing of the uncertain attributes and the MX macros","","todo","stochastic: prep"],
+  ["72",null,"stages.stc, fillsow.stc: the event tree and the uncertain attributes copied down it","","todo","stochastic: tree"],
   ["73",null,"setglobs.gms L348, stages.stc L12-15: the SOW tags of the stochastic extension; every deterministic LP stays identical","","done","SOW tags"],
+  ["74",null,"the stochastic model: the ES_ and VAS_ rows and columns, the uncertain data in the equations and bounds, the stochastic objective","","todo","stochastic: model"],
+  ["75",null,"recurrin.stc L52-182, eqmain.mod L30-37, mod_equa.mod L213: SPINES","","todo","SPINES"],
+  ["76",null,"the solve loops: decomposed deterministic runs, the tradeoff phases, SENSIS","","todo","stochastic: solves"],
+  ["v4.9.8",null,"the TIMES v4.9.8 diff: ppmain.mod, pp_qack.mod, pp_chp.mod, coef_obj.mod, prepret.dsc (pull request #210)","","review","v4.9.8 diff"],
 ];
-const M13_NOTE = "docs/m13-plan.md · merged to main up to #207 (27 Nov) · 28 to 70: features refused until now · gate passed 25 Nov · 73: after the gate";
+const M13_NOTE = "docs/m13-plan.md · merged to main up to #209 (28 Nov) · gate passed 25 Nov, scope narrowed · 69b, 71 to 76, v4.9.8: before Phase 1 closes";
 // scripts/m13_gate.jl on James's workstation: the chain from GAMS's input dump through every checkpoint to the
 // pre-solve dump, every symbol at 1e-9. TIMES.jl seconds for the whole chain.
 const M13_GATE = {
@@ -488,16 +495,16 @@ function renderGlance(){
   const fullParity=runs.filter(r=>{const cs=checks.filter(c=>c.run===r.id); return cs.length&&cs.every(c=>c.status==='pass'||c.status==='skipped');}).length;
   const g=M13_GATE.runs.length*2;
   const k=[
-    [`${g}<small> / ${g}</small>`,"M1.3 chain runs that match GAMS from the raw input to the pre-solve point","gate"],
+    [`${g}<small> / ${g}</small>`,"M1.3 chain runs that match GAMS from the raw input to the pre-solve point"],
     [`${fullParity}<small> / ${runs.length}</small>`,"runs at full parity on every check run"],
-    [`${fmt(pass)}<small> / ${fmt(checks.length)}</small>`,`checks passing · ${fail} failing · ${refused} refused (untranslated path)`],
+    [`${fmt(pass)}<small> / ${fmt(checks.length)}</small>`,`checks passing · ${fail} failing · ${refused} refused in these runs`],
     [big(syms),"coefficient records equal to GAMS's at 1e-9"],
     [big(ents),"matrix entries (rows, columns, coefficients) equal to GAMS's at 1e-9"],
     [sci(worst),"largest objective difference, relative (the gate is 1e-6)"],
   ];
-  set('glance-sub',"Phase 1: a faithful translation of TIMES v4.9.7 · every figure here is checked against GAMS");
+  set('glance-sub',"Phase 1: a faithful translation of TIMES v4.9.8 · the references here: v4.9.7 · every figure is checked against GAMS");
   set('glance-body',`<div class="kpis">${k.map(([v,l,c])=>`<div class="kpi ${c||''}"><div class="v num">${v}</div><div class="l">${l}</div></div>`).join('')}</div>
-    <div class="miles-h">Milestones · Phase 1 (faithful translation), then Phase 2 (performance)</div>
+    <div class="miles-h">Milestones · Phase 1 (faithful translation), then Phase 2 (performance) <span class="legend" style="display:inline-flex;margin-left:14px;font-weight:400"><span><i class="sw done"></i>complete</span><span><i class="sw wip"></i>work left</span><span><i class="sw todo"></i>not started</span></span></div>
     <div class="miles">${MILESTONES.map(x=>`<div class="mile ${x[2]}"><div class="id">${x[0]}${x[2]==='done'?' ✓':''}</div><div class="t">${x[1]}</div>${x[3]?`<div class="n">${x[3]}</div>`:''}</div>`).join('')}</div>
     <div style="display:flex;justify-content:space-between;gap:10px;margin-top:14px;font-size:14px;line-height:1.25;color:${css('--muted')}">${KEY_DATES.map(([d,t])=>`<div><b style="color:${css('--ink')}">${d}</b><br>${t}</div>`).join('')}</div>`);
   set('glance-foot',`${runs.length} runs from ${m.n} parity reports, ${m.span} · commits ${m.commits.join(', ')} · Julia ${m.julia.join(', ')} · TIMES ${m.times}`);
@@ -505,27 +512,27 @@ function renderGlance(){
 
 // ---- 2: coverage --------------------------------------------------------------------------------
 function renderCoverage(){
-  const order=["done","partial","review","todo"], names={done:"translated",partial:"translated, some paths refused",review:"in review",todo:"not started"};
-  const stages=[]; for(const p of PIPELINE){let s=stages.find(x=>x.name===p[0]); if(!s){s={name:p[0],lines:0,by:{done:0,partial:0,review:0,todo:0},files:[]}; stages.push(s);} s.lines+=p[2]; s.by[p[3]]+=p[2]; s.files.push(p);}
-  const total=stages.reduce((a,s)=>a+s.lines,0), started=stages.reduce((a,s)=>a+s.lines-s.by.todo,0);
-  const fill={done:css('--pass'),partial:css('--refused'),review:css('--dark-yellow'),todo:'none'};
-  const fg={done:css('--on-pass'),partial:css('--on-refused'),review:'#004539',todo:css('--muted')};
+  const order=["done","after","wip","review","todo"], names={done:"translated",after:"translated; the rest comes after Phase 1",wip:"translated; the file has Phase 1 work left",review:"in review",todo:"not started"};
+  const stages=[]; for(const p of PIPELINE){let s=stages.find(x=>x.name===p[0]); if(!s){s={name:p[0],lines:0,by:{done:0,after:0,wip:0,review:0,todo:0},files:[]}; stages.push(s);} s.lines+=p[2]; s.by[p[3]]+=p[2]; s.files.push(p);}
+  const total=stages.reduce((a,s)=>a+s.lines,0), sum=k=>stages.reduce((a,s)=>a+s.by[k],0), clear=sum('done')+sum('after');
+  const fill={done:css('--pass'),after:css('--pass'),wip:css('--dark-yellow'),review:css('--dark-yellow'),todo:'none'}, op={after:.45};
+  const fg={done:css('--on-pass'),after:css('--ink'),wip:'#004539',review:'#004539',todo:css('--muted')};
   const L=230, BW=938, rh=34, gap=9;
   let s=svgOpen(6*(rh+gap));
   stages.forEach((st,i)=>{const y=i*(rh+gap); let x=L;
     s+=`<text x="0" y="${y+15}" font-size="17" font-weight="700" fill="${css('--ink')}">${st.name}</text><text x="0" y="${y+33}" font-size="14" fill="${css('--muted')}">${fmt(st.lines)} lines of GAMS</text>`;
     for(const k of order){const v=st.by[k]; if(!v) continue; const w=BW*v/st.lines;
       s+= k==='todo' ? `<rect x="${x+.75}" y="${y+.75}" width="${w-1.5}" height="${rh-1.5}" fill="none" stroke="${css('--edge')}" stroke-width="1.5" stroke-dasharray="4 3"/>`
-                     : `<rect x="${x}" y="${y}" width="${w-2}" height="${rh}" fill="${fill[k]}"/>`;
+                     : `<rect x="${x}" y="${y}" width="${w-2}" height="${rh}" fill="${fill[k]}"${op[k]?` fill-opacity="${op[k]}"`:''}/>`;
       if(w>70) s+=`<text x="${x+10}" y="${y+rh/2+5}" font-size="15" fill="${fg[k]}" class="num">${fmt(v)}</text>`;
       x+=w;}
     });
   s+='</svg>';
-  const rank={review:0,todo:1,partial:2}, open=PIPELINE.filter(p=>p[3]!=='done').sort((a,b)=>rank[a[3]]-rank[b[3]]), shown=12;
-  set('coverage-sub',`${fmt(started)} of ${fmt(total)} lines of TIMES v4.9.7 GAMS translated or in review (${Math.round(100*started/total)}%)`);
-  set('coverage-body',`${s}<div class="legend" style="margin:4px 0 16px">${order.map(k=>`<span><i class="sw ${k}"></i>${names[k]}</span>`).join('')}<span>· numbers: lines of GAMS</span></div>
-    <div style="font-size:16px;font-weight:700;margin-bottom:8px">Files not yet complete</div><ul class="open">${open.slice(0,shown).map(p=>`<li><i class="sw ${p[3]}"></i><b>${p[1]}</b> · ${p[4]}</li>`).join('')}</ul>`);
-  set('coverage-foot',`${open.length>shown?`${open.length-shown} more files translated with refused paths (docs/m13-plan.md) · `:''}refused: TIMES.jl stops with a message rather than give a wrong answer`);
+  const rank={review:0,wip:1,todo:2,after:3}, open=PIPELINE.filter(p=>p[3]!=='done').sort((a,b)=>rank[a[3]]-rank[b[3]]), shown=12;
+  set('coverage-sub',`${fmt(clear+sum('wip'))} of ${fmt(total)} lines of TIMES GAMS translated (${Math.round(100*(clear+sum('wip'))/total)}%) · ${fmt(clear)} with nothing left for Phase 1 · yellow: the file still has one open path`);
+  set('coverage-body',`${s}<div class="legend" style="margin:4px 0 16px">${order.filter(k=>sum(k)).map(k=>`<span><i class="sw ${k}"></i>${names[k]}</span>`).join('')}</div>
+    <div style="font-size:16px;font-weight:700;margin-bottom:8px">Files with something left, Phase 1 work first</div><ul class="open">${open.slice(0,shown).map(p=>`<li><i class="sw ${p[3]}"></i><b>${p[1]}</b> · ${p[4]}</li>`).join('')}</ul>`);
+  set('coverage-foot',`numbers: lines of GAMS${open.length>shown?` · ${open.length-shown} more files with paths that come after Phase 1 (docs/m13-plan.md)`:''} · refused: TIMES.jl stops with a message rather than give a wrong answer · the v4.9.8 changes to five files are not counted`);
 }
 
 // ---- 3: M1.3 changes ----------------------------------------------------------------------------
