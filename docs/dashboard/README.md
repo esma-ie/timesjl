@@ -68,7 +68,7 @@ slides, "Primary" on dark ones), embedded unaltered. It is ESMA's mark
       julia --project=test scripts/parity_report.jl docs/dashboard/demo12.json --embed
 
   Set `meta.host` to `"workstation"` in both copies before committing. Now:
-  37 fixture runs, 1048 checks, all pass (16 Nov 2026). With more than 20 CI
+  66 fixture runs, 1875 checks, all pass (29 Nov 2026). With more than 20 CI
   runs, slide 6 shows them in two panels and the seven coefficient files of
   layer 1 in one cell per run (the tooltip lists the files).
 
