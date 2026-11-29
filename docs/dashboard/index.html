@@ -559,7 +559,9 @@ function renderCoverage(){
     for(const k of order){const v=st.by[k]; if(!v) continue; const w=BW*v/st.lines;
       s+= k==='todo' ? `<rect x="${x+.75}" y="${y+.75}" width="${w-1.5}" height="${rh-1.5}" fill="none" stroke="${css('--edge')}" stroke-width="1.5" stroke-dasharray="4 3"/>`
                      : `<rect x="${x}" y="${y}" width="${w-2}" height="${rh}" fill="${fill[k]}"${op[k]?` fill-opacity="${op[k]}"`:''}/>`;
-      if(w>70) s+=`<text x="${x+10}" y="${y+rh/2+5}" font-size="15" fill="${fg[k]}" class="num">${fmt(v)}</text>`;
+      // the segment's share of its stage's lines (#212 d4): never 0% for a segment that is there, never 100% for one beside another
+      const r=Math.round(100*v/st.lines), pc=(v<st.lines&&r>=100?99:r<1?'<1':r)+'%', lab=w>120?`${fmt(v)} · ${pc}`:w>46?pc:'';
+      if(lab) s+=`<text x="${x+(w>120?10:6)}" y="${y+rh/2+5}" font-size="15" fill="${fg[k]}" class="num">${lab}</text>`;
       x+=w;}
     });
   s+='</svg>';
@@ -567,7 +569,7 @@ function renderCoverage(){
   set('coverage-sub',`${fmt(clear+sum('wip'))} of ${fmt(total)} lines of TIMES GAMS translated (${Math.round(100*(clear+sum('wip'))/total)}%) · ${fmt(clear)} with nothing left for Phase 1 · yellow: a file with an open path`);
   set('coverage-body',`${s}<div class="legend" style="margin:4px 0 16px">${order.filter(k=>sum(k)).map(k=>`<span><i class="sw ${k}"></i>${names[k]}</span>`).join('')}</div>
     <div style="font-size:16px;font-weight:700;margin-bottom:8px">Files with something left, Phase 1 work first</div><ul class="open">${open.slice(0,shown).map(p=>`<li><i class="sw ${p[3]}"></i><b>${p[1]}</b> · ${p[4]}</li>`).join('')}</ul>`);
-  set('coverage-foot',`numbers: lines of GAMS${open.length>shown?` · ${open.length-shown} more files with paths that come after Phase 1 (docs/m13-plan.md)`:''} · refused: TIMES.jl stops with a message rather than give a wrong answer · the v4.9.8 changes to five files are not counted`);
+  set('coverage-foot',`numbers: lines of GAMS and their share of the stage${open.length>shown?` · ${open.length-shown} more files with paths that come after Phase 1 (docs/m13-plan.md)`:''} · refused: TIMES.jl stops with a message rather than give a wrong answer · the v4.9.8 changes to five files are not counted`);
 }
 
 // ---- 3: M1.3 changes ----------------------------------------------------------------------------

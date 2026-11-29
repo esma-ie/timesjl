@@ -320,6 +320,8 @@ numbers elsewhere in this file are those of before.
   VALIDATE, PTDF candidate lines); `wip` (translated; the file has Phase 1
   work left: an M1.5 option or the stochastic model); `todo`. A whole file
   takes the colour of one open path, so the subtitle gives both counts.
+  Each bar segment shows its lines and its share of the stage's lines
+  (James, 29 Nov 2026; #212 d4); a narrow segment shows the share alone.
 - Slide 3, `M13_CHANGES`: the open changes have tiles too (69b, 71, 72, 74 to
   76 `todo`; the v4.9.8 diff `review` while its pull request is open). Set
   them to `done` as they merge.
