@@ -455,8 +455,10 @@ function coef_obj!(tm)
         v in modlyear && (obj_rfr[(r, v, c)] = x)
     end
     g_rfrir = gparam_opt(tm.data, "G_RFRIR", 2)
-    for (r, c) in rdcur.keys, ((r2, v), x) in g_rfrir.values         # L66
-        (r2 == r && v in modlyear) && (obj_rfr[(r, v, c)] = x)
+    # L66 (v4.9.8): OBJ_RFR(R,V,CUR)$((G_RFRIR(R,V)>0)$RDCUR(R,CUR)) $= G_RFRIR(R,V)
+    # v4.9.7 had no (G_RFRIR(R,V)>0): a negative or EPS G_RFRIR no longer replaces the rate.
+    for (r, c) in rdcur.keys, ((r2, v), x) in g_rfrir.values
+        (r2 == r && v in modlyear && x > 0) && (obj_rfr[(r, v, c)] = x)
     end
     gput!(tm, "OBJ_RFR", obj_rfr)
 

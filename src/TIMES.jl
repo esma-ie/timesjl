@@ -5,22 +5,24 @@ Julia/JuMP translation of the IEA-ETSAP TIMES model generator.
 
 Phase 1 translates TIMES v4.9.8 (`etsap-TIMES/TIMES_model` @ `7064680`) with
 exact numerical parity. The baseline moved from v4.9.7 (`d9a6a25`) on 26 Nov 2026,
-after the M1.3 gate: the source download is v4.9.8; until their pull requests merge,
-`TIMES_GAMS_VERSION` stays 4.9.7 and the v4.9.8 changes to
-ppmain.mod, pp_qack.mod, pp_chp.mod, coef_obj.mod and prepret.dsc are not yet translated
-(docs/translation-guide.md, "Source of truth"). The `TIMES.Reference` submodule reads GAMS reference
+after the M1.3 gate; the v4.9.8 changes to ppmain.mod, pp_qack.mod, pp_chp.mod,
+coef_obj.mod and prepret.dsc are translated since 28 Nov 2026 (docs/translation-guide.md,
+"Source of truth"). Docstrings written before the move still cite `v4.9.7`: the two
+versions are the same there, and line numbers after ppmain.mod L542, pp_qack.mod L199 and
+pp_chp.mod L13 are two, seven and one higher in v4.9.8. The `TIMES.Reference` submodule reads GAMS reference
 dumps and compares them with TIMES.jl output; the model itself is added
 milestone by milestone from M1.1.
 """
 module TIMES
 
-"""TIMES GAMS version this code is translated from and its CI fixtures were made with: 4.9.7 until the
-last v4.9.8 diff pull request, which moves it with the fixtures. The QA log's title (%SYSTEM.TITLE%,
-initsys.mod L1) is taken from it (src/prep/qalog.jl `qa_title`)."""
-const TIMES_GAMS_VERSION = v"4.9.7"
+"""TIMES GAMS version this code is translated from: 4.9.8 since 28 Nov 2026 (4.9.7 before). The CI
+fixtures made with v4.9.7 stay: GAMS v4.9.8 gives the same data, matrix and objective on every one of
+them (docs/m13-plan.md, "The move to v4.9.8"). The QA log's title (%SYSTEM.TITLE%, initsys.mod L1) is
+taken from it (src/prep/qalog.jl `qa_title`)."""
+const TIMES_GAMS_VERSION = v"4.9.8"
 
 "Commit of `etsap-TIMES/TIMES_model` this code is translated from (see `TIMES_GAMS_VERSION`)."
-const TIMES_GAMS_COMMIT = "d9a6a25"
+const TIMES_GAMS_COMMIT = "7064680"
 
 import JuMP
 import HiGHS   # the default solver of run_model (src/run.jl)

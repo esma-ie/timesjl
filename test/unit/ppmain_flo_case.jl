@@ -33,7 +33,9 @@ The cases run by GAMS:
   NCAP_BPME (a slope below 1) in 2010, FX with LO (LO dropped) and no
   NCAP_CDME in 2015, with COM_LIM 'N' on DSL (back-pressure: NCAP_CEH
   -0.5, the DSL ACTFLO from the slope) and FLO_EFF (the ACT flows of L60),
-  UP with a slope above 1 in 2020, PRC_PKAF (NCAP_PKCNT per unit of
+  an EPS NCAP_CDME in 2030 (dropped by pp_chp.mod L14 of v4.9.8),
+  UP with NCAP_CDME above NCAP_BPME in 2020 (a slope of 1 since v4.9.8,
+  1.5 in v4.9.7), PRC_PKAF (NCAP_PKCNT per unit of
   electricity, L64); ELCTEGAS00 a CHP with a one-commodity primary group
   (UP in 2010, LO in 2015: the heat share of ELCCO2, L58).
 - "chpnrg": "chp" with ELCCO2 in the NRG group, so ELCTEGAS00 gets the
@@ -75,7 +77,7 @@ function ppmain_flo_case!(tm, name)
         add!("CHP", 2, (r, q), (r, p)); add!("PRC_PKAF", 2, (r, q)); add!("COM_LIM", 3, (r, "DSL", "N"))
         put!("NCAP_CHPR", 4, (r, "2010", q, "UP") => 2.0, (r, "2010", q, "LO") => 0.5, (r, "2015", q, "FX") => 1.5,
              (r, "2015", q, "LO") => 0.3, (r, "2020", q, "UP") => 1.0, (r, "2010", p, "UP") => 0.6, (r, "2015", p, "LO") => 0.2)
-        put!("NCAP_CDME", 3, (r, "2010", q) => 0.4, (r, "2020", q) => 0.5)
+        put!("NCAP_CDME", 3, (r, "2010", q) => 0.4, (r, "2020", q) => 0.5, (r, "2030", q) => 0.0)   # 2030: EPS (pp_chp.mod L14, v4.9.8)
         put!("NCAP_BPME", 3, (r, "2010", q) => 0.9, (r, "2020", q) => 0.4)
         put!("FLO_EFF", 6, (r, "2015", q, "OIL", "ELC", "ANNUAL") => 0.3)
         name == "chpnrg" && add!("COM_GMAP", 3, (r, "NRG", "ELCCO2"))
@@ -88,6 +90,9 @@ end
 "What ppmain.mod L800-821 writes, on top of ppmain.mod L616-797, compared at L821, scratch included."
 const PPMAIN_FLO_NEW = ["FLO_COST", "FLO_DELIV", "FLO_SUB", "FLO_TAX", "FLO_BDLVL", "ACT_FLO", "CHP_ELC", "COEF_RTP", "NCAP_CEH",
                         "FLO_SUM", "PRC_ACT", "RVP", "RP_GRP", "TRACKPG", "RP_PRC", "PRC_ACTFLO", "RPC_ACT"]
+
+"NCAP_CDME, which pp_chp.mod L14 changes since v4.9.8: compared at L821 only (the later fixtures do not hold it)."
+const PPMAIN_FLO_V498 = ["NCAP_CDME"]
 
 "What ppmain.mod L800-821 and the files it includes declare themselves (pp_chp.mod L9)."
 const PPMAIN_FLO_DECLARED_NEW = ["CHP_ELC"]

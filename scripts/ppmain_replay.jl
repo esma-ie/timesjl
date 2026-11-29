@@ -35,7 +35,7 @@ at line `last`. `declared` lists the symbols those lines and the files they
 include declare themselves (left out of the state written for GAMS).
 """
 function ppmain_replay(tm, times_dir, last; outputs, declared, workdir=mktempdir(), kw...)
-    ppm = readlines(joinpath(times_dir, "ppmain.mod"))
+    ppm = ppmain_lines(times_dir)
     tsl = readlines(joinpath(times_dir, "timslice.mod"))
     startswith(strip(ppm[13]), "FILE QLOG") || error("ppmain.mod L13 is not FILE QLOG: is this TIMES v4.9.7?")
     occursin("MACRO RTS(S)", tsl[39]) || error("timslice.mod L39 is not the RTS macro: is this TIMES v4.9.7?")
@@ -66,7 +66,7 @@ exits at once with %DSC% NO (init_ext.dsc L15). `bare` names the symbols
 have none, as in a TIMES run.
 """
 function ppm_ext_replay(tm, times_dir, last; outputs, declared, bare=Set(["GR_VARGEN"]), workdir=mktempdir(), kw...)
-    ppm = readlines(joinpath(times_dir, "ppmain.mod"))
+    ppm = ppmain_lines(times_dir)
     tsl = readlines(joinpath(times_dir, "timslice.mod"))
     ext = readlines(joinpath(times_dir, "ppm_ext.vda"))
     startswith(strip(ppm[13]), "FILE QLOG") || error("ppmain.mod L13 is not FILE QLOG: is this TIMES v4.9.7?")

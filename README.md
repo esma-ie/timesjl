@@ -3,16 +3,17 @@
 A Julia/JuMP translation of the IEA-ETSAP TIMES model generator, validated
 against the GAMS code for numerical parity.
 
-> **Status (27 Nov 2026): Phase 1. M1.0 to M1.4 passed; M1.5 and M1.6 under
-> way; the Phase 2 speed work has started alongside.**
+> **Status (29 Nov 2026): Phase 1. M1.0 to M1.4 passed; M1.5 and M1.6 under
+> way; the Phase 2 speed work runs alongside, on its own branch.**
 > TIMES.jl reads a TIMES model from its own `.run` and DD files,
 > preprocesses it, builds it and solves it without GAMS. It runs city,
 > national and multi-regional models: New York City (OTNYC, OTCGEN), New
 > Zealand (TIMES-NZ) and the United States in nine regions (OTUS9r, 2.5
 > million rows). On every open test model it builds the same matrix as GAMS,
 > and its optimum agrees with GAMS's
-> ([Probes against GAMS](#probes-against-gams)). It has no release yet, it
-> does not write TIMES's report parameters or VEDA files yet (M1.6), a few
+> ([Probes against GAMS](#probes-against-gams)). It has no release yet (a
+> tagged pre-release of 27 Nov marks the translation before any speed
+> change; see [Phases](#phases)), it does not write TIMES's report parameters or VEDA files yet (M1.6), a few
 > TIMES features are not translated yet, and its interfaces may still
 > change. It is still much slower than GAMS at building a model; that is
 > the Phase 2 work. See [Progress](#progress).
@@ -218,7 +219,7 @@ stacks, when every step must reproduce the original's results?
 
 | Item | Value |
 | --- | --- |
-| TIMES GAMS source | v4.9.8, [etsap-TIMES/TIMES_model](https://github.com/etsap-TIMES/TIMES_model) @ `7064680` (v4.9.7 @ `d9a6a25` until 26 Nov 2026; the v4.9.8 diff is being translated) |
+| TIMES GAMS source | v4.9.8, [etsap-TIMES/TIMES_model](https://github.com/etsap-TIMES/TIMES_model) @ `7064680` (v4.9.7 @ `d9a6a25` until 26 Nov 2026; the v4.9.8 changes translated on 28 Nov) |
 | Equation reference | TIMES Documentation, Part II |
 | Julia | 1.10 or later (developed on 1.13) |
 
@@ -238,7 +239,7 @@ CC BY 4.0, IEA-ETSAP) come the same way (`TIMES.times_demo_dir()`).
 equations and coefficients as GAMS, with GAMS names kept. Ported from the
 equations outwards:
 
-| Milestone | Scope | Status (27 Nov 2026) |
+| Milestone | Scope | Status (29 Nov 2026) |
 | --- | --- | --- |
 | M1.0 | Repository, CI, GAMS reference harness, comparison tool | passed 18 Oct |
 | M1.1 | Variables, core + VDA equations, bounds, objective, built from GAMS-dumped data | passed 21 Oct |
@@ -253,22 +254,33 @@ equations outwards:
 hand-off, each change held to parity with GAMS. Since 26 Nov the speed work
 runs alongside the rest of Phase 1, limited to changes that leave the
 generated LP identical (the same rows, columns and order). The target is
-model generation within five times GAMS's time on every open model, aimed
-for 2 Dec 2026 ([`docs/phase2-notes.md`](docs/phase2-notes.md)). It started
-on 27 Nov with the measuring tools: an exact identity check of the LP, a
-timing script and a profile. The first profile, on the two largest open
-models of the first round (OTCGEN and TIMES-NZ), found one function of the
-commodity balance taking most of the generation time; the first speed
-changes, under way, address it.
+preprocessing, coefficients and generation together within five times
+GAMS's time on every open model, on one thread, aimed for 2 Dec 2026
+([`docs/phase2-notes.md`](docs/phase2-notes.md)). It started on 27 Nov with
+the measuring tools: an exact identity check of the LP, a timing script and
+a profile.
+
+The speed changes are kept off `main` until the Phase 1 release (28 Nov):
+they are on the branch
+[`phase2-speed`](https://github.com/esma-ie/TIMESjl/tree/phase2-speed), each
+one checked to leave the LP bit for bit identical, and `main` holds the
+source as translated from GAMS. The tag
+[`faithful-2026-11-27`](https://github.com/esma-ie/TIMESjl/releases/tag/faithful-2026-11-27)
+marks `main` before any speed change. First results on that branch are in
+its `docs/phase2-notes.md`; they are provisional.
 
 **Baseline move.** The TIMES source moved from v4.9.7 to v4.9.8 on 26 Nov.
-The source download is re-pinned; the v4.9.8 changes to five GAMS files
-are still to be translated, and the GAMS reference runs are being redone
-with v4.9.8. Until then the results below are against v4.9.7.
+The v4.9.8 changes to five GAMS files were translated on 28 Nov, each
+checked against GAMS v4.9.8 on crafted demo12 cases. GAMS v4.9.8 itself
+gives the same data, matrix and objective as v4.9.7 on demo12 and all 90
+earlier crafted cases, so the CI fixtures hold. The reference runs of the
+larger models are being redone with v4.9.8; until then the probe results
+below are against v4.9.7
+([`docs/m13-plan.md`](docs/m13-plan.md), "The move to v4.9.8").
 
 ## Progress
 
-As of 27 Nov 2026 (`main`):
+As of 29 Nov 2026 (`main`):
 
 - **Runs without GAMS.** `run_model` ([`src/run.jl`](src/run.jl); see
   [Quick start](#quick-start)) takes a model's `.run` file and DD files,
@@ -284,7 +296,7 @@ As of 27 Nov 2026 (`main`):
   See [Probes against GAMS](#probes-against-gams) below. TIMES.jl has not
   been run on a global model yet: the test suite has none, because a test
   model needs an open licence ([`docs/test-models.md`](docs/test-models.md)).
-- **CI.** Every pull request runs 36,123 tests (all pass on 27 Nov): demo12
+- **CI.** Every pull request runs 36,152 tests (all pass in CI on 28 Nov; one fewer on Julia LTS): demo12
   and crafted variants of it that add features demo12 itself does not use,
   each against fixtures from GAMS.
 - **Features.** The core and VDA formulations are translated. The M1.3
@@ -305,14 +317,14 @@ As of 27 Nov 2026 (`main`):
   not.
 - **Not translated yet.** These features stop generation with an error
   that names the GAMS file. Still to come in Phase 1: the stochastic
-  model, the remaining run options (M1.5), TIMES's report parameters and
-  VEDA files (M1.6), and the v4.9.8 changes. Moved after the Phase 1
+  model, the remaining run options (M1.5), and TIMES's report parameters
+  and VEDA files (M1.6). Moved after the Phase 1
   release (26 and 27 Nov): MACRO; the mixed-integer and nonlinear
   features (ETL, the DSC lumpy investments, discrete unit commitment,
   TIMES-Micro, nonlinear damage costs); the other extensions (climate,
   ABS, ECB, IER, ...); and the run options VALIDATE, PREP_ANS and
   INTEXT_ONLY ([`docs/m13-plan.md`](docs/m13-plan.md)).
-- **Discrepancies.** 46 places where the GAMS code and the documentation
+- **Discrepancies.** 47 places where the GAMS code and the documentation
   disagree are logged in [`docs/discrepancies.md`](docs/discrepancies.md).
   Four known differences between TIMES.jl
   and GAMS are listed in [`docs/known-differences.md`](docs/known-differences.md).
@@ -332,7 +344,9 @@ run twice, with REDUCE off and as its run file sets it. The table is from
 the workstation's nightly batch of 18-19 Nov 2026 (GAMS 54.6.1, CPLEX;
 TIMES.jl with HiGHS; TIMES v4.9.7). The batch of 23 Nov 2026, on the code
 the M1.3 and M1.4 gates were passed on, gave the same verdicts: every
-preprocessing step, all 14 matrices and all 281 checks.
+preprocessing step, all 14 matrices and all 281 checks. So did the batch
+of 27 Nov, and the night of 27-28 Nov, on `main` as tagged
+`faithful-2026-11-27`, passed all 281 checks again.
 
 | Model | Scale | Based on | Rows (REDUCE off) | Preprocessing steps | Matrix | Optimum vs GAMS/CPLEX |
 | --- | --- | --- | ---: | --- | --- | --- |
@@ -349,7 +363,7 @@ What each column checks:
 - **Preprocessing steps** ([`scripts/m13_probe.jl`](scripts/m13_probe.jl)):
   each of TIMES's 35 preprocessing steps, run from GAMS's own data before
   the step and compared with GAMS's data after it, at 1e-9. 490 of 490
-  steps match (batches of 17 and 23 Nov).
+  steps match (batches of 17, 23 and 27 Nov).
 - **Matrix** ([`scripts/m13_gate.jl`](scripts/m13_gate.jl) `--from-dd`):
   the whole run from the model's DD files, with every set and parameter
   compared with GAMS at six checkpoints along the way, then every row,

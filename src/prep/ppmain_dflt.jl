@@ -26,7 +26,7 @@ ppm segment changes (for the layer-1 check at the ppm checkpoint). Left out:
 UC_CAPFLO (L1189), RPC_NOFLO (L843, ppm_ext.vda L71, L86), RPCS_VAR
 (L783), TRACKPC, UNCD7 and the scalars (used again); NCAP_BPME when CHP
 has members and NCAP_CHPR when CHP has members or NCAP_CHPR an FX record
-(pp_chp.mod L12, L31, L34). Their values at L682 are checked by replay
+(pp_chp.mod L12, L32, L35 of v4.9.8). Their values at L682 are checked by replay
 (test/unit/test_m13_ppmain_dflt.jl, scripts/m13_replay.jl).
 """
 function ppmain_dflt_symbols(tm)

@@ -36,7 +36,7 @@ function main(times_dir, gams...)
         tm = preppm_start(fixtures, name)
         work = mktempdir()
         head = joinpath(work, "preppm_head.mod")                     # ppmain.mod L1-247 and preppm.mod L1-212, unchanged
-        write(head, join(vcat(first(readlines(joinpath(times_dir, "ppmain.mod")), 247), pre), "\n") * "\n")
+        write(head, join(vcat(first(ppmain_lines(times_dir), 247), pre), "\n") * "\n")
         # %OBMAC% is YES on any GAMS from 23.0 (initmty.mod L21); %RL% as setglobs.gms L317 sets it without G2X6 (L230)
         glob = merge(tm.switches, Dict("DFLBL" => "'0'", "PGPRIM" => "\"'ACT'\"", "DATAGDX" => "NO", "G2X6" => "NO", "OBMAC" => "YES",
                                        "RL" => "'R.TL:MAX(12,CARD(R.TL))'", "RETIRE" => "'YES'",

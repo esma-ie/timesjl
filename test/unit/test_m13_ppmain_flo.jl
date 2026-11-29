@@ -20,7 +20,7 @@ import TOML
     names = ppmain_flo_symbols(tm)
     r = layer1(tm, DumpData(joinpath(FIXTURES, "demo12_off_ppm")), names)
     foreach(d -> ispass(d) || println(d, " ", d.examples), r)
-    @test length(names) == 14 && all(ispass, r)
+    @test length(names) == 15 && all(ispass, r)
     # L814-817: FLO_PKCOI 1 for the ELC inputs of the FTE processes, at their RPCS_VAR timeslices
     @test length(gparam(tm, "FLO_PKCOI").values) == 168 && all(==(1.0), values(gparam(tm, "FLO_PKCOI").values))
 end
@@ -28,7 +28,7 @@ end
 isdefined(@__MODULE__, :PPMAIN_DFLT_OUTPUTS) || include("ppmain_dflt_case.jl")
 isdefined(@__MODULE__, :PPMAIN_TSATTR_NEW) || include("ppmain_tsattr_case.jl")
 include("ppmain_flo_case.jl")
-const PPMAIN_FLO_ALL = unique(vcat(PPMAIN_DFLT_OUTPUTS, PPMAIN_TSATTR_NEW, PPMAIN_FLO_NEW))
+const PPMAIN_FLO_ALL = unique(vcat(PPMAIN_DFLT_OUTPUTS, PPMAIN_TSATTR_NEW, PPMAIN_FLO_NEW, PPMAIN_FLO_V498))
 
 @testset "ppmain.mod L616-821 against GAMS on crafted states" begin
     for name in PPMAIN_FLO_CASES
@@ -39,7 +39,7 @@ const PPMAIN_FLO_ALL = unique(vcat(PPMAIN_DFLT_OUTPUTS, PPMAIN_TSATTR_NEW, PPMAI
         ppmain_flo!(tm)
         r = layer1(tm, DumpData(joinpath(FIXTURES, "ppmain_flo_unit_gams", name)), PPMAIN_FLO_ALL)
         foreach(d -> ispass(d) || println(name, ": ", d, " ", d.examples), r)
-        @test length(r) == 82 && all(ispass, r)
+        @test length(r) == 83 && all(ispass, r)
         v(n) = gparam(tm, n).values
         g(k...) = get(v(k[1]), k[2:end], nothing)
         if name == "flo"
@@ -58,12 +58,17 @@ const PPMAIN_FLO_ALL = unique(vcat(PPMAIN_DFLT_OUTPUTS, PPMAIN_TSATTR_NEW, PPMAI
             @test !any(k -> k[3] in ("FTE-AGRELC", "FTE-COMELC") && k[2] != "2010", keys(v("FLO_PKCOI")))
         else
             q = "REFEOIL00"
-            # pp_chp.mod L12: LO dropped where FX is given; L16: the slopes; L30-32: back-pressure units at 0.5
+            # pp_chp.mod L12: LO dropped where FX is given; L17 (v4.9.8): the slopes, NCAP_CDME over the larger of
+            # NCAP_CDME and NCAP_BPME, so 1 in 2020 (NCAP_CDME 0.5 above NCAP_BPME 0.4; v4.9.7: 1.5); L31-33:
+            # back-pressure units at 0.5
             @test g("NCAP_CHPR", "REG1", "2015", q, "LO") === nothing
-            @test g("NCAP_CEH", "REG1", "2010", q) ≈ (0.4 / 0.9 * 3 - 1) / 2 && g("NCAP_CEH", "REG1", "2020", q) ≈ 1.5
+            # L14 (v4.9.8): the EPS NCAP_CDME of 2030 is dropped, so 2030 keeps the back-pressure slope
+            @test g("NCAP_CDME", "REG1", "2030", q) === nothing && g("NCAP_CDME", "REG1", "2020", q) == 0.5
+            @test g("NCAP_CEH", "REG1", "2010", q) ≈ (0.4 / 0.9 * 3 - 1) / 2 && g("NCAP_CEH", "REG1", "2020", q) ≈ 1.0
             @test g("NCAP_CEH", "REG1", "2015", q) == 0.5 && g("NCAP_BPME", "REG1", "2015", q) ≈ -0.75
-            # L39-42: PRC_ACTFLO of the PG from the slope: (1-BPME) below 1, (1+(1/CEH-1)/(1+1/CHPR)) above
-            @test g("PRC_ACTFLO", "REG1", "2015", q, "ELC") ≈ 1.75 && g("PRC_ACTFLO", "REG1", "2020", q, "ELC") ≈ 1 + (1 / 1.5 - 1) / 2
+            # L40-43: PRC_ACTFLO of the PG from the slope: (1-BPME) up to 1, (1+(1/CEH-1)/(1+1/CHPR)) above
+            # (2020: 1 at the slope of 1; v4.9.7: 1+(1/1.5-1)/2)
+            @test g("PRC_ACTFLO", "REG1", "2015", q, "ELC") ≈ 1.75 && g("PRC_ACTFLO", "REG1", "2020", q, "ELC") ≈ 1.0
             # L18, L44, L60: the overall efficiency, the heat FLO_SUM, the ACT flows
             @test g("FLO_SUM", "REG1", "2010", q, "ELC", "OIL", "ELC", "ANNUAL") == 0.4
             @test g("FLO_SUM", "REG1", "2015", q, "OIL", "ELC", "OIL", "ANNUAL") ≈ 0.3 / 1.75

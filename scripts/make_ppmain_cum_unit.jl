@@ -33,7 +33,7 @@ possibly modified): the symbols of PPMAIN_CUM_OUTPUTS at L1056
 (scripts/ppmain_replay.jl).
 """
 function ppmain_cum_replay(tm, times_dir; kw...)
-    occursin("NE NA\$BDUPX(BD))) = YES;", readlines(joinpath(times_dir, "ppmain.mod"))[1056]) ||
+    occursin("NE NA\$BDUPX(BD))) = YES;", ppmain_lines(times_dir)[1056]) ||
         error("ppmain.mod L1056 is not the end of the RHS_COMPRD statement: is this TIMES v4.9.7?")
     return ppmain_replay(tm, times_dir, 1056; outputs=PPMAIN_CUM_OUTPUTS,
                          declared=vcat(PPMAIN_DFLT_DECLARED, PPMAIN_TSATTR_DECLARED_NEW, PPMAIN_FLO_DECLARED_NEW, PPMAIN_FLOFS_DECLARED_NEW, PPMAIN_IRE_DECLARED_NEW, PPMAIN_BND_DECLARED_NEW, PPMAIN_CUM_DECLARED_NEW), kw...)

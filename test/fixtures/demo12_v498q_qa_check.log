@@ -1,0 +1,17 @@
+              ******          TIMES -- VERSION 4.9.8           ******
+              **************   QUALITY ASSURANCE LOG   **************
+
+ *** Inconsistent CAP_BND(UP/LO) or NCAP_BND(UP/LO) defined for process capacity
+ *01 WARNING       - Lower bound set equal to upper bound,   R.T.P= REG1.2010.ELCREHYD00
+ *01 WARNING       - Lower bound set equal to upper bound,   R.T.P= REG2.2015.COTEBIO
+
+ *** COM_FR does not sum to unity (T=first year)
+ *01 WARNING       - Normalized to 1,   R=REG1         C=DRAP         (T=2005)
+ *01 WARNING       - Normalized to 1,   R=REG2         C=DRAP         (T=2005)
+
+
+ *** Process with zero PRC_ACTFLO for C in PG
+ *99 FATAL ERROR   -     R=REG2         P=ELCTECOA00   C=ELC
+
+ *** Process has inconsistent ACT_BND(LO/UP) - Infeasible.
+ *99 FATALE ERROR  -     R=REG1         P=ELCTEGAS00
