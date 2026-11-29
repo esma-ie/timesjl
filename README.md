@@ -3,7 +3,7 @@
 A Julia/JuMP translation of the IEA-ETSAP TIMES model generator, validated
 against the GAMS code for numerical parity.
 
-> **Status (28 Nov 2026): Phase 1. M1.0 to M1.4 passed; M1.5 and M1.6 under
+> **Status (29 Nov 2026): Phase 1. M1.0 to M1.4 passed; M1.5 and M1.6 under
 > way; the Phase 2 speed work runs alongside, on its own branch.**
 > TIMES.jl reads a TIMES model from its own `.run` and DD files,
 > preprocesses it, builds it and solves it without GAMS. It runs city,
@@ -239,7 +239,7 @@ CC BY 4.0, IEA-ETSAP) come the same way (`TIMES.times_demo_dir()`).
 equations and coefficients as GAMS, with GAMS names kept. Ported from the
 equations outwards:
 
-| Milestone | Scope | Status (28 Nov 2026) |
+| Milestone | Scope | Status (29 Nov 2026) |
 | --- | --- | --- |
 | M1.0 | Repository, CI, GAMS reference harness, comparison tool | passed 18 Oct |
 | M1.1 | Variables, core + VDA equations, bounds, objective, built from GAMS-dumped data | passed 21 Oct |
@@ -280,7 +280,7 @@ below are against v4.9.7
 
 ## Progress
 
-As of 28 Nov 2026 (`main`):
+As of 29 Nov 2026 (`main`):
 
 - **Runs without GAMS.** `run_model` ([`src/run.jl`](src/run.jl); see
   [Quick start](#quick-start)) takes a model's `.run` file and DD files,
@@ -296,7 +296,7 @@ As of 28 Nov 2026 (`main`):
   See [Probes against GAMS](#probes-against-gams) below. TIMES.jl has not
   been run on a global model yet: the test suite has none, because a test
   model needs an open licence ([`docs/test-models.md`](docs/test-models.md)).
-- **CI.** Every pull request runs 36,152 tests (all pass on 28 Nov, local run): demo12
+- **CI.** Every pull request runs 36,152 tests (all pass in CI on 28 Nov; one fewer on Julia LTS): demo12
   and crafted variants of it that add features demo12 itself does not use,
   each against fixtures from GAMS.
 - **Features.** The core and VDA formulations are translated. The M1.3
