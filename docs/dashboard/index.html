@@ -184,7 +184,7 @@ const PIPELINE = [
   ["Preprocessing","ppmain L1101-1226, pp_lvlus",182,"done","15a, 15b"],
   ["Preprocessing","ppmain L1228-1333",106,"done","16; blending: 37"],
   ["Preprocessing","ppmain L1336-1357, pp_reduce",210,"after","ETL, MACRO: after Phase 1"],
-  ["Preprocessing","ppm_ext, pp_actef",419,"wip","stochastic data: 71-76"],
+  ["Preprocessing","ppm_ext, pp_actef",419,"after","early retirement in blocks (DSC, MIP): after Phase 1"],
   ["Preprocessing","curex",84,"done","26"],
   ["Preprocessing","powerflo PREP and main block",204,"after","PTDF candidate lines (MIP): after Phase 1"],
   ["Preprocessing","pp_qack, pp_qaput",403,"done","25-4, 25b: QA checks and log"],
@@ -417,16 +417,16 @@ const M14_DD = {
 const M15_OPTIONS = [
   ["done","Stepped (myopic) runs: TIMESTEP, G_OVERLAP","solve.stp · changes 1 to 5, 7 · demo12_step, _step2, _step3: every step's matrix and objective"],
   ["done","OBJ ALT and OBJ LIN in a stepped run","coef_alt.lin STP · change 6"],
-  ["done","The solver option file","the run's own solver options are read and passed on"],
-  ["todo","FIXBOH: a run fixed to an earlier solution","solve.stp L28-39 · needs a restart point (the Arrow folder of M1.6)"],
+  ["done","The solver option file","highs.opt in the run file's folder is read, as GAMS reads <solver>.opt"],
+  ["todo","FIXBOH and REG_FIXT: a run fixed to an earlier solution","solve.stp · need a restart point (part 2 of docs/m15-plan.md)"],
   ["todo","OBJANN YES: the annualized objective","eqobjann.tm"],
   ["todo","VINTOPT 1","fillvint.gms"],
   ["todo","WAVER YES","fillwave.gms"],
   ["todo","User constraints with VAR_UC not YES","eqmain.mod L204-207, L229-232; equcwrap.mod L13"],
   ["todo","Trade bounds and prices from an earlier run","GDX_IREBND, GDX_IPRIC · bnd_ire.vda, init_ext.vda L137-151"],
-  ["todo","The M1.5 gate","every option above on a crafted demo12 case, layers 1 to 3"],
+  ["todo","The rest of the M1.5 scope","OBJ variants, MID_YEAR and others (docs/translation-guide.md): no plan of their own yet"],
   ["after","VALIDATE, PREP_ANS, INTEXT_ONLY","moved after the Phase 1 release (James, 27 Nov 2026)"],
-  ["after","DSCAUTO and the other mixed-integer options","with the DSC lumpy investments, after the Phase 1 release (James, 26 Nov 2026)"],
+  ["after","DSCAUTO","with the DSC lumpy investments (mixed-integer), after the Phase 1 release"],
 ];
 const COEF_FILES = ["coef_cpt","coef_nio","coef_ptr","coef_obj","coef_alt","coef_shp","coef_ext"];
 const SOLVERS = ["CPLEX","HIGHS"];
@@ -649,7 +649,7 @@ function renderM14(){
 function renderM15(){
   const g=k=>M15_OPTIONS.filter(o=>o[0]===k), heads={done:"Translated and checked against GAMS",todo:"Still refused: to do in M1.5",after:"Moved after the Phase 1 release"}, sw={done:'done',todo:'todo',after:'after'};
   const col=k=>`<div><div style="font-size:17px;font-weight:700;margin-bottom:10px;padding-bottom:6px;border-bottom:2px solid ${css('--dark-yellow')}">${heads[k]} · ${g(k).length}</div>${g(k).map(o=>`<div style="position:relative;padding-left:26px;margin-bottom:12px;font-size:15.5px;line-height:1.3"><i class="sw ${sw[k]}" style="position:absolute;left:0;top:2px"></i><b>${esc(o[1])}</b><br><span style="color:${css('--muted')};font-size:14px">${esc(o[2])}</span></div>`).join('')}</div>`;
-  set('m15-sub',`Run options: ${g('done').length} translated · ${g('todo').length} to do before the M1.5 gate · ${g('after').length} moved after the Phase 1 release`);
+  set('m15-sub',`Run options: ${g('done').length} translated · ${g('todo').length} still to do · ${g('after').length} moved after the Phase 1 release`);
   set('m15-body',`<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:36px">${['done','todo','after'].map(col).join('')}</div>`);
   set('m15-foot',"docs/m15-plan.md, docs/m13-plan.md (Gate) · started 14 Nov; the gate is not passed · a refused option stops the run with a message");
 }
@@ -716,17 +716,17 @@ function renderParity(kind){
 function renderFamilies(){
   const checks=allChecks().filter(c=>c.layer===2&&c.unit!=='matrix'), runsN=allRuns().length;
   const fams=[...new Set(checks.map(c=>c.unit))].sort();
-  const per=Math.ceil(fams.length/3), colW=372, gap=26, rh=Math.min(26,Math.floor(470/per)), lw=150, bw=150;
+  const nc=fams.length>100?4:3, gap=26, per=Math.ceil(fams.length/nc), colW=(1168-(nc-1)*gap)/nc, rh=Math.min(26,Math.floor(470/per)), lw=nc>3?122:150, bw=nc>3?84:150, fs=Math.min(15,rh-1);   // four columns and a smaller type from 100 families on
   const maxN=Math.max(...fams.map(f=>checks.filter(c=>c.unit===f).length));
   let s=svgOpen(500);
-  [0,1,2].forEach(b=>{const x0=b*(colW+gap);
+  [...Array(nc).keys()].forEach(b=>{const x0=b*(colW+gap);
     s+=`<text x="${x0}" y="18" font-size="15" font-weight="700" fill="${css('--ink')}">Family</text><text x="${x0+lw}" y="18" font-size="15" font-weight="700" fill="${css('--ink')}">runs compared</text>`;
     fams.slice(b*per,(b+1)*per).forEach((f,j)=>{const y=30+j*rh, cs=checks.filter(c=>c.unit===f), p=cs.filter(c=>c.status==='pass').length, fl=cs.filter(c=>c.status==='fail').length, rf=cs.length-p-fl;
-      s+=`<text x="${x0}" y="${y+rh/2+5}" font-size="15" fill="${css('--ink')}">${f}</text>`;
-      let x=x0+lw; const seg=(n,col)=>{if(!n)return; const w=bw*n/maxN; s+=`<rect x="${x}" y="${y+4}" width="${w}" height="${rh-8}" fill="${col}"/>`; x+=w;};
+      s+=`<text x="${x0}" y="${y+rh/2+fs/3}" font-size="${fs}" fill="${css('--ink')}">${f}</text>`;
+      let x=x0+lw; const seg=(n,col)=>{if(!n)return; const w=bw*n/maxN; s+=`<rect x="${x}" y="${y+(rh>16?4:3)}" width="${w}" height="${rh-(rh>16?8:6)}" fill="${col}"/>`; x+=w;};
       seg(p,css('--pass')); seg(fl,css('--fail')); seg(rf,css('--refused'));
       s+=`<g data-tip="${esc(`<b>${f}</b><br>pass ${p} · fail ${fl} · other ${rf}<br>${cs.map(c=>c.run).join(', ')}`)}"><rect x="${x0}" y="${y}" width="${colW}" height="${rh}" fill="transparent"/></g>`;
-      s+=`<text x="${x0+lw+bw+10}" y="${y+rh/2+5}" font-size="15" fill="${css('--ink')}" class="num">${p} / ${cs.length}</text>`;});});
+      s+=`<text x="${x0+lw+bw+10}" y="${y+rh/2+fs/3}" font-size="${fs}" fill="${css('--ink')}" class="num">${p} / ${cs.length}</text>`;});});
   s+='</svg>';
   const all=checks.length, p=checks.filter(c=>c.status==='pass').length;
   set('families-sub',`${fams.length} families · ${fmt(p)} of ${fmt(all)} family checks pass · rows, columns and coefficients vs GAMS's CONVERT dump at 1e-9`);
@@ -740,15 +740,16 @@ function renderObjective(){
   const parts=[runs.filter(isCI),runs.filter(r=>!isCI(r))], titles=["CI test cases (demo12 and crafted variants)","Public reference models"];
   const lo=-16, hi=-3, PW=564, lw=210, ax0=lw+10, ax1=PW-10, X=v=>ax0+(Math.log10(Math.max(v,10**lo))-lo)/(hi-lo)*(ax1-ax0);
   let s=svgOpen(500);
-  parts.forEach((rs,b)=>{const x0=b*(PW+40), rh=Math.min(36,Math.floor(400/Math.max(rs.length,1))), top=70, yEnd=top+rs.length*rh;
+  parts.forEach((rs,b)=>{const x0=b*(PW+40), rh=Math.min(36,Math.floor(400/Math.max(rs.length,1))), top=70, yEnd=top+rs.length*rh, dense=rs.length>28;   // dense: a row is too low for its name
     s+=`<text x="${x0}" y="18" font-size="16" font-weight="700" fill="${css('--ink')}">${titles[b]}</text>`;
     for(let e=lo;e<=hi;e++){const xx=x0+X(10**e); s+=`<line x1="${xx}" x2="${xx}" y1="${top-8}" y2="${yEnd}" stroke="${css('--grid')}" stroke-width="${e%3===0?1:.5}"/>`; if(e%3===0) s+=`<text x="${xx}" y="${top-16}" font-size="14" text-anchor="middle" fill="${css('--muted')}">1e−${-e}</text>`;}
     const gx=x0+X(1e-6); s+=`<line x1="${gx}" x2="${gx}" y1="${top-8}" y2="${yEnd}" stroke="${css('--dark-yellow')}" stroke-width="3" stroke-dasharray="7 4"/><text x="${gx+6}" y="${yEnd+20}" font-size="14" font-weight="700" fill="${css('--ink')}">gate 1e−6</text>`;
     rs.forEach((r,j)=>{const y=top+j*rh+rh/2;
-      s+=`<text x="${x0}" y="${y+5}" font-size="15" fill="${css('--ink')}"><tspan font-weight="700">${shortModel(r.model).replace('-reference','').replace('-v308','')}</tspan> · ${variantName(r.variant)}</text>`;
+      if(!dense) s+=`<text x="${x0}" y="${y+5}" font-size="15" fill="${css('--ink')}"><tspan font-weight="700">${shortModel(r.model).replace('-reference','').replace('-v308','')}</tspan> · ${variantName(r.variant)}</text>`;
+      else if(j===0) s+=`<text x="${x0}" y="${top+16}" font-size="15" fill="${css('--muted')}">${rs.length} runs, one row each</text><text x="${x0}" y="${top+38}" font-size="15" fill="${css('--muted')}">(names: slide 6, or hover)</text>`;
       SOLVERS.forEach((sv,k)=>{const ck=checks.find(c=>c.run===r.id&&String(c.unit).toUpperCase()===sv); if(!ck||ck.rel_diff==null) return;
         const xx=x0+X(ck.rel_diff), ok=ck.status==='pass', col=k?css('--highs'):css('--cplex');
-        const mk=k?`<path d="${triUp(xx,y)}" fill="${ok?col:css('--fail')}"/>`:`<circle cx="${xx}" cy="${y}" r="7" fill="${ok?col:css('--fail')}"/>`;
+        const mk=k?`<path d="${triUp(xx,y)}"${dense?` transform="translate(${xx} ${y}) scale(.5) translate(${-xx} ${-y})"`:''} fill="${ok?col:css('--fail')}"/>`:`<circle cx="${xx}" cy="${y}" r="${dense?3.5:7}" fill="${ok?col:css('--fail')}"/>`;
         s+=`<g data-tip="${esc(`<b>${r.model}</b> · ${variantName(r.variant)}<br>against GAMS with ${sv}: ${ck.rel_diff.toExponential(2)}<br>GAMS ${fmt(ck.gams_objective,2)} · TIMES.jl ${fmt(ck.julia_objective,2)}`)}">${mk}</g>`;});});});
   s+=`<g transform="translate(${PW+40},400)" font-size="15" fill="${css('--ink')}"><circle cx="8" cy="-5" r="7" fill="${css('--cplex')}"/><text x="24" y="0">TIMES.jl against GAMS with CPLEX</text><path d="${triUp(8,27)}" fill="${css('--highs')}"/><text x="24" y="32">TIMES.jl against GAMS with HiGHS</text><text x="0" y="66" fill="${css('--muted')}">Values below 1e−16 are drawn at 1e−16.</text></g>`;
   s+='</svg>';

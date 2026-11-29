@@ -304,3 +304,31 @@ language and the shape is the solver, wherever a slide draws them.
     normal vision 14.6 (under the floor) and deuteranopia 7.3.
   - The legends and slide 12's table name the language as well, so no
     reading depends on colour alone.
+
+## Slides added on 29 Nov 2026 (14 slides)
+
+The public page has 14 slides: M1.4 and M1.5 are slides 10 and 11, the run
+timings 12 and 13, cuOpt 14 (`scripts/dashboard_png.ps1` renders 14). Slide
+numbers elsewhere in this file are those of before.
+
+- Slide 1, `MILESTONES`: a milestone is `done` (green, a tick) only when
+  nothing of it is left. M1.3 stays `active` (yellow) until the stochastic
+  changes (71, 72, 74 to 76) and the v4.9.8 diff are merged (James, 29 Nov
+  2026), although its gate passed on 25 Nov.
+- Slide 2, `PIPELINE` statuses: `done`; `after` (translated; what is refused
+  in the file comes after the Phase 1 release: MACRO, TIMES-Micro, ETL, DSC,
+  VALIDATE, PTDF candidate lines); `wip` (translated; the file has Phase 1
+  work left: an M1.5 option or the stochastic model); `todo`. A whole file
+  takes the colour of one open path, so the subtitle gives both counts.
+- Slide 3, `M13_CHANGES`: the open changes have tiles too (69b, 71, 72, 74 to
+  76 `todo`; the v4.9.8 diff `review` while its pull request is open). Set
+  them to `done` as they merge.
+- Slide 10, `M14_DD`: the runs from DD files of a workstation pass. Make its
+  rows with `python scripts/dashboard_m14_rows.py <nightly-parts folder>`
+  (it reads the `dd-<model>.log` files of the open models only) and paste
+  them into `runs`; update `meta`.
+- Slide 11, `M15_OPTIONS`: written by hand from docs/m15-plan.md,
+  docs/m13-plan.md ("Gate") and the refusals in the source. Move an option
+  to `done` when its change merges.
+- Slides 8 and 9 switch to a denser layout from 100 families and from 28 runs
+  in a panel (no run names on slide 9: they are on slide 6).
