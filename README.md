@@ -244,7 +244,7 @@ equations outwards:
 | M1.0 | Repository, CI, GAMS reference harness, comparison tool | passed 18 Oct |
 | M1.1 | Variables, core + VDA equations, bounds, objective, built from GAMS-dumped data | passed 21 Oct |
 | M1.2 | Coefficients (`coefmain.mod`, `coef_*.mod`) | passed 31 Oct |
-| M1.3 | Preprocessing (`ppmain.mod`, `pp_*.mod`, VDA prep, REDUCE) | passed 25 Nov; the stochastic extension, moved out of the gate, is being translated (2 of its 7 changes merged) |
+| M1.3 | Preprocessing (`ppmain.mod`, `pp_*.mod`, VDA prep, REDUCE) | gate passed 25 Nov; open: the stochastic changes (2 of 7 merged) and v4.9.8 (its diff translated 28 Nov; the suite references still to rerun) |
 | M1.4 | GAMS-free DD and `.run` reader | passed 25 Nov |
 | M1.5 | Run options (OBJ variants, MID_YEAR, DSCAUTO, VAR_UC, FIXBOH, ...) | under way since 14 Nov: stepped (myopic) runs, the solver option file; more options remain |
 | M1.6 | Reporting and Veda `.vd` output | started 27 Nov, with the reference harness (GAMS's solution before its report, and its `.vd` files) |
