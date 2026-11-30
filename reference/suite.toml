@@ -28,7 +28,7 @@
 #              (DD export of 28 Oct 2026 for the esma-ie     SHA-256 of dd/manifest.json:
 #              fork of EECA-NZ/TIMES-NZ-Model-Files)         a4b7514e65143c5aebf4dcf48b2ca0e9
 #                                                            8076545bd4f1b1516d2785fe7e081b45
-# otai         local folder timesjl-sources/OTAI             James's DD scenarios (26 Nov 2026),
+# otai         local folder timesjl-sources/OTAI             James's DD scenarios (26, 29 Nov 2026),
 #              (unpublished; local only until the model      local until published; pinned in
 #              is published; nothing derived committed)      scripts/run_references.ps1
 # tim          local folder timesjl-sources/TIM              James's DD export of 28 Oct 2026
@@ -328,6 +328,64 @@ kind = "run"
 run_file = "{otai}/dd/s3/s3.run"
 idirs = ["{otai}/dd/s3"]
 solver_opt_dir = "{otai}/dd/s3"
+solvers = ["CPLEX"]
+
+# OTAI-s1, s2, s4 and s5 (James, 29 Nov 2026): four more of his scenarios, imported on 29 Nov 2026 under
+# neutral names, with the rules of OTAI-s3.
+[[model]]
+name = "OTAI-s1"
+tier = "milestone"
+source_repo = "esma-ie/otai"
+licence_url = "https://github.com/esma-ie/otai/blob/main/LICENSE-CC-BY-SA"
+licence_checked = "2026-11-26"
+licence = "CC-BY-SA-4.0"
+redistribute = "private"
+kind = "run"
+run_file = "{otai}/dd/s1/s1.run"
+idirs = ["{otai}/dd/s1"]
+solver_opt_dir = "{otai}/dd/s1"
+solvers = ["CPLEX"]
+
+[[model]]
+name = "OTAI-s2"
+tier = "milestone"
+source_repo = "esma-ie/otai"
+licence_url = "https://github.com/esma-ie/otai/blob/main/LICENSE-CC-BY-SA"
+licence_checked = "2026-11-26"
+licence = "CC-BY-SA-4.0"
+redistribute = "private"
+kind = "run"
+run_file = "{otai}/dd/s2/s2.run"
+idirs = ["{otai}/dd/s2"]
+solver_opt_dir = "{otai}/dd/s2"
+solvers = ["CPLEX"]
+
+[[model]]
+name = "OTAI-s4"
+tier = "milestone"
+source_repo = "esma-ie/otai"
+licence_url = "https://github.com/esma-ie/otai/blob/main/LICENSE-CC-BY-SA"
+licence_checked = "2026-11-26"
+licence = "CC-BY-SA-4.0"
+redistribute = "private"
+kind = "run"
+run_file = "{otai}/dd/s4/s4.run"
+idirs = ["{otai}/dd/s4"]
+solver_opt_dir = "{otai}/dd/s4"
+solvers = ["CPLEX"]
+
+[[model]]
+name = "OTAI-s5"
+tier = "milestone"
+source_repo = "esma-ie/otai"
+licence_url = "https://github.com/esma-ie/otai/blob/main/LICENSE-CC-BY-SA"
+licence_checked = "2026-11-26"
+licence = "CC-BY-SA-4.0"
+redistribute = "private"
+kind = "run"
+run_file = "{otai}/dd/s5/s5.run"
+idirs = ["{otai}/dd/s5"]
+solver_opt_dir = "{otai}/dd/s5"
 solvers = ["CPLEX"]
 
 # JRC-EU-TIMES, PSI WIMBY version (James, 29 Oct 2026: one scenario for now).
