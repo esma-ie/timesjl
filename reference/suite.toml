@@ -388,6 +388,37 @@ idirs = ["{otai}/dd/s5"]
 solver_opt_dir = "{otai}/dd/s5"
 solvers = ["CPLEX"]
 
+# OTAI-s6 and s7 (James, 30 Nov 2026): two more of his scenarios, imported on 30 Nov 2026 under neutral
+# names, with the rules of OTAI-s3. They take the place of the eight other JRC-EU-TIMES scenarios as the
+# large cases (James, 30 Nov 2026).
+[[model]]
+name = "OTAI-s6"
+tier = "milestone"
+source_repo = "esma-ie/otai"
+licence_url = "https://github.com/esma-ie/otai/blob/main/LICENSE-CC-BY-SA"
+licence_checked = "2026-11-26"
+licence = "CC-BY-SA-4.0"
+redistribute = "private"
+kind = "run"
+run_file = "{otai}/dd/s6/s6.run"
+idirs = ["{otai}/dd/s6"]
+solver_opt_dir = "{otai}/dd/s6"
+solvers = ["CPLEX"]
+
+[[model]]
+name = "OTAI-s7"
+tier = "milestone"
+source_repo = "esma-ie/otai"
+licence_url = "https://github.com/esma-ie/otai/blob/main/LICENSE-CC-BY-SA"
+licence_checked = "2026-11-26"
+licence = "CC-BY-SA-4.0"
+redistribute = "private"
+kind = "run"
+run_file = "{otai}/dd/s7/s7.run"
+idirs = ["{otai}/dd/s7"]
+solver_opt_dir = "{otai}/dd/s7"
+solvers = ["CPLEX"]
+
 # JRC-EU-TIMES, PSI WIMBY version (James, 29 Oct 2026: one scenario for now).
 # EU27 + CH, NO, UK; 12 time slices; milestone years 2019-2050; TIMES v4.8.3 at PSI.
 # PSI's repository holds only GAMS DUMPOPT=11 dumps of nine scenarios; the DD files
