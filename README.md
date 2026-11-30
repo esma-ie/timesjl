@@ -3,7 +3,7 @@
 A Julia/JuMP translation of the IEA-ETSAP TIMES model generator, validated
 against the GAMS code for numerical parity.
 
-> **Status (29 Nov 2026): Phase 1. M1.0 to M1.4 passed; M1.5 and M1.6 under
+> **Status (30 Nov 2026): Phase 1. M1.0 to M1.4 passed; M1.5 and M1.6 under
 > way; the Phase 2 speed work runs alongside, on its own branch.**
 > TIMES.jl reads a TIMES model from its own `.run` and DD files,
 > preprocesses it, builds it and solves it without GAMS. It runs city,
@@ -239,12 +239,12 @@ CC BY 4.0, IEA-ETSAP) come the same way (`TIMES.times_demo_dir()`).
 equations and coefficients as GAMS, with GAMS names kept. Ported from the
 equations outwards:
 
-| Milestone | Scope | Status (29 Nov 2026) |
+| Milestone | Scope | Status (30 Nov 2026) |
 | --- | --- | --- |
 | M1.0 | Repository, CI, GAMS reference harness, comparison tool | passed 18 Oct |
 | M1.1 | Variables, core + VDA equations, bounds, objective, built from GAMS-dumped data | passed 21 Oct |
 | M1.2 | Coefficients (`coefmain.mod`, `coef_*.mod`) | passed 31 Oct |
-| M1.3 | Preprocessing (`ppmain.mod`, `pp_*.mod`, VDA prep, REDUCE) | gate passed 25 Nov; open: the stochastic changes (2 of 7 merged) and v4.9.8 (its diff translated 28 Nov; the suite references still to rerun) |
+| M1.3 | Preprocessing (`ppmain.mod`, `pp_*.mod`, VDA prep, REDUCE) | gate passed 25 Nov; open: the stochastic changes (2 of 7 merged) and v4.9.8 (its diff translated 28 Nov; the suite references made with GAMS v4.9.8 on 29 Nov, TIMES.jl still to be checked against them) |
 | M1.4 | GAMS-free DD and `.run` reader | passed 25 Nov |
 | M1.5 | Run options (OBJ variants, MID_YEAR, DSCAUTO, VAR_UC, FIXBOH, ...) | under way since 14 Nov: stepped (myopic) runs, the solver option file; more options remain |
 | M1.6 | Reporting and Veda `.vd` output | started 27 Nov, with the reference harness (GAMS's solution before its report, and its `.vd` files) |
@@ -274,13 +274,14 @@ The v4.9.8 changes to five GAMS files were translated on 28 Nov, each
 checked against GAMS v4.9.8 on crafted demo12 cases. GAMS v4.9.8 itself
 gives the same data, matrix and objective as v4.9.7 on demo12 and all 90
 earlier crafted cases, so the CI fixtures hold. The reference runs of the
-larger models are being redone with v4.9.8; until then the probe results
-below are against v4.9.7
+larger open models were made again with GAMS v4.9.8 on 29 Nov. TIMES.jl
+has not been checked against them yet, so the probe results below are
+still against v4.9.7
 ([`docs/m13-plan.md`](docs/m13-plan.md), "The move to v4.9.8").
 
 ## Progress
 
-As of 29 Nov 2026 (`main`):
+As of 30 Nov 2026 (`main`):
 
 - **Runs without GAMS.** `run_model` ([`src/run.jl`](src/run.jl); see
   [Quick start](#quick-start)) takes a model's `.run` file and DD files,
@@ -296,7 +297,7 @@ As of 29 Nov 2026 (`main`):
   See [Probes against GAMS](#probes-against-gams) below. TIMES.jl has not
   been run on a global model yet: the test suite has none, because a test
   model needs an open licence ([`docs/test-models.md`](docs/test-models.md)).
-- **CI.** Every pull request runs 36,152 tests (all pass in CI on 28 Nov; one fewer on Julia LTS): demo12
+- **CI.** Every pull request runs 36,152 tests (all pass in CI on 29 Nov; one fewer on Julia LTS): demo12
   and crafted variants of it that add features demo12 itself does not use,
   each against fixtures from GAMS.
 - **Features.** The core and VDA formulations are translated. The M1.3
@@ -346,7 +347,11 @@ TIMES.jl with HiGHS; TIMES v4.9.7). The batch of 23 Nov 2026, on the code
 the M1.3 and M1.4 gates were passed on, gave the same verdicts: every
 preprocessing step, all 14 matrices and all 281 checks. So did the batch
 of 27 Nov, and the night of 27-28 Nov, on `main` as tagged
-`faithful-2026-11-27`, passed all 281 checks again.
+`faithful-2026-11-27`, passed all 281 checks again. The batch of 29 Nov
+was the first with the v4.9.8 code, still beside the v4.9.7 references:
+all 490 preprocessing steps match, and the differences are where the
+version itself shows (the title line of the QA log, and the list of
+TIMES source files read from the DD files).
 
 | Model | Scale | Based on | Rows (REDUCE off) | Preprocessing steps | Matrix | Optimum vs GAMS/CPLEX |
 | --- | --- | --- | ---: | --- | --- | --- |
