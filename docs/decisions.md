@@ -191,6 +191,13 @@ On 26 Nov 2026 James answered the question of 14 Nov 2026 on counting the workst
 
 ## Log by pull request
 
+### #214 Suite: drop the eight JRC-EU-TIMES variants, keep cli_ll (opened 30 Nov 2026)
+
+| # | Question | Decided | How |
+| --- | --- | --- | --- |
+| 1 | Remove the other eight JRC-EU-TIMES WIMBY scenarios (cli_hh to cli_mm; #94) from the suite and delete their reference folders (about 33 GB each)? They share 47 of 48 DD files with cli_ll and none produced a finding of its own. Their sizes and CPLEX optima are kept in `timesjl-reference/summary-matrix-before-jrc-removal-2026-11-30-1228.csv` (local). | Yes: "remove the other jrc runs except the cli_ll one"; "ok change the suite.toml". The folders were deleted on 30 Nov 2026. | James, 30 Nov 2026, in the chat |
+| 2 | Update the docs that describe the eight scenarios (`docs/test-models.md`, `docs/m13-plan.md`)? | Yes ("update the docs"); done in this PR. | James, 30 Nov 2026, in the chat |
+
 ### #210 Daily PR, 29 Nov 2026: the v4.9.8 diff translated, speed work on phase2-speed (merged 29 Nov 2026)
 
 | # | Question | Decided | How |
