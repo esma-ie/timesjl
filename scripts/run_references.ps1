@@ -173,7 +173,7 @@ $LocalSources = @(
     @{ Root = 'tim';          Dir = 'TIM';          Pin = 'dd/manifest.json';
        Sha256 = '3ccfc10e1b8df9b6b428988107930d45b2e8790d74abccd547c66fc1dd3f93ef' },
     @{ Root = 'otai';         Dir = 'OTAI';         Pin = 'dd/manifest.json';
-       Sha256 = 'a1fac5c1c9924298636d4ab564522f60e8bb99b46d95ad7803cb8dcde3bb1adb' }
+       Sha256 = '88c62bd17c4df538c53ecbd8634c7775c18bf527155f77c8fd811f2c16a3446d' }
 )
 
 # Models the M1.1 gate needs. Only openly licensed models, plus TIM as a named

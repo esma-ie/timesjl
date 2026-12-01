@@ -388,6 +388,37 @@ idirs = ["{otai}/dd/s5"]
 solver_opt_dir = "{otai}/dd/s5"
 solvers = ["CPLEX"]
 
+# OTAI-s6 and s7 (James, 30 Nov 2026): two more of his scenarios, imported on 30 Nov 2026 under neutral
+# names, with the rules of OTAI-s3. They take the place of the eight other JRC-EU-TIMES scenarios as the
+# large cases (James, 30 Nov 2026).
+[[model]]
+name = "OTAI-s6"
+tier = "milestone"
+source_repo = "esma-ie/otai"
+licence_url = "https://github.com/esma-ie/otai/blob/main/LICENSE-CC-BY-SA"
+licence_checked = "2026-11-26"
+licence = "CC-BY-SA-4.0"
+redistribute = "private"
+kind = "run"
+run_file = "{otai}/dd/s6/s6.run"
+idirs = ["{otai}/dd/s6"]
+solver_opt_dir = "{otai}/dd/s6"
+solvers = ["CPLEX"]
+
+[[model]]
+name = "OTAI-s7"
+tier = "milestone"
+source_repo = "esma-ie/otai"
+licence_url = "https://github.com/esma-ie/otai/blob/main/LICENSE-CC-BY-SA"
+licence_checked = "2026-11-26"
+licence = "CC-BY-SA-4.0"
+redistribute = "private"
+kind = "run"
+run_file = "{otai}/dd/s7/s7.run"
+idirs = ["{otai}/dd/s7"]
+solver_opt_dir = "{otai}/dd/s7"
+solvers = ["CPLEX"]
+
 # JRC-EU-TIMES, PSI WIMBY version (James, 29 Oct 2026: one scenario for now).
 # EU27 + CH, NO, UK; 12 time slices; milestone years 2019-2050; TIMES v4.8.3 at PSI.
 # PSI's repository holds only GAMS DUMPOPT=11 dumps of nine scenarios; the DD files
@@ -410,111 +441,9 @@ run_file = "{jrc_eu_times}/dd/cli_ll/cli_ll.run"
 idirs = ["{jrc_eu_times}/dd/cli_ll"]
 solver_opt_dir = "{jrc_eu_times}/dd/cli_ll"
 
-# The other eight WIMBY scenarios (James, 11 Nov 2026), to accelerate towards the 23 Nov webinar:
-# the same 47 of 48 DD files as cli_ll, only uc_elcpot_wind_xy.dd (wind potentials) differs
-# ({jrc_eu_times}/dd/README.md). Milestone tier; their pre-solve checkpoints and CONVERT matrix
-# need no solve (cli_ll: 197 s pre-solve, 975 s CONVERT), so the M1.4 DD probe and the M1.3 chain
-# run on them; a CPLEX solve (~2.4 h each) only for layer 3.
-[[model]]
-name = "JRC-EU-TIMES-cli_hh"
-tier = "milestone"
-source_repo = "gitea.psi.ch/WIMBY/JRC-EU-TIMES"
-licence_url = "https://gitea.psi.ch/WIMBY/JRC-EU-TIMES/src/branch/main/LICENSE"
-licence_checked = "2026-10-29"
-licence = "GPL-3.0-or-later"
-redistribute = "summary"
-kind = "run"
-run_file = "{jrc_eu_times}/dd/cli_hh/cli_hh.run"
-idirs = ["{jrc_eu_times}/dd/cli_hh"]
-solver_opt_dir = "{jrc_eu_times}/dd/cli_hh"
-
-[[model]]
-name = "JRC-EU-TIMES-cli_hl"
-tier = "milestone"
-source_repo = "gitea.psi.ch/WIMBY/JRC-EU-TIMES"
-licence_url = "https://gitea.psi.ch/WIMBY/JRC-EU-TIMES/src/branch/main/LICENSE"
-licence_checked = "2026-10-29"
-licence = "GPL-3.0-or-later"
-redistribute = "summary"
-kind = "run"
-run_file = "{jrc_eu_times}/dd/cli_hl/cli_hl.run"
-idirs = ["{jrc_eu_times}/dd/cli_hl"]
-solver_opt_dir = "{jrc_eu_times}/dd/cli_hl"
-
-[[model]]
-name = "JRC-EU-TIMES-cli_hm"
-tier = "milestone"
-source_repo = "gitea.psi.ch/WIMBY/JRC-EU-TIMES"
-licence_url = "https://gitea.psi.ch/WIMBY/JRC-EU-TIMES/src/branch/main/LICENSE"
-licence_checked = "2026-10-29"
-licence = "GPL-3.0-or-later"
-redistribute = "summary"
-kind = "run"
-run_file = "{jrc_eu_times}/dd/cli_hm/cli_hm.run"
-idirs = ["{jrc_eu_times}/dd/cli_hm"]
-solver_opt_dir = "{jrc_eu_times}/dd/cli_hm"
-
-[[model]]
-name = "JRC-EU-TIMES-cli_lh"
-tier = "milestone"
-source_repo = "gitea.psi.ch/WIMBY/JRC-EU-TIMES"
-licence_url = "https://gitea.psi.ch/WIMBY/JRC-EU-TIMES/src/branch/main/LICENSE"
-licence_checked = "2026-10-29"
-licence = "GPL-3.0-or-later"
-redistribute = "summary"
-kind = "run"
-run_file = "{jrc_eu_times}/dd/cli_lh/cli_lh.run"
-idirs = ["{jrc_eu_times}/dd/cli_lh"]
-solver_opt_dir = "{jrc_eu_times}/dd/cli_lh"
-
-[[model]]
-name = "JRC-EU-TIMES-cli_lm"
-tier = "milestone"
-source_repo = "gitea.psi.ch/WIMBY/JRC-EU-TIMES"
-licence_url = "https://gitea.psi.ch/WIMBY/JRC-EU-TIMES/src/branch/main/LICENSE"
-licence_checked = "2026-10-29"
-licence = "GPL-3.0-or-later"
-redistribute = "summary"
-kind = "run"
-run_file = "{jrc_eu_times}/dd/cli_lm/cli_lm.run"
-idirs = ["{jrc_eu_times}/dd/cli_lm"]
-solver_opt_dir = "{jrc_eu_times}/dd/cli_lm"
-
-[[model]]
-name = "JRC-EU-TIMES-cli_mh"
-tier = "milestone"
-source_repo = "gitea.psi.ch/WIMBY/JRC-EU-TIMES"
-licence_url = "https://gitea.psi.ch/WIMBY/JRC-EU-TIMES/src/branch/main/LICENSE"
-licence_checked = "2026-10-29"
-licence = "GPL-3.0-or-later"
-redistribute = "summary"
-kind = "run"
-run_file = "{jrc_eu_times}/dd/cli_mh/cli_mh.run"
-idirs = ["{jrc_eu_times}/dd/cli_mh"]
-solver_opt_dir = "{jrc_eu_times}/dd/cli_mh"
-
-[[model]]
-name = "JRC-EU-TIMES-cli_ml"
-tier = "milestone"
-source_repo = "gitea.psi.ch/WIMBY/JRC-EU-TIMES"
-licence_url = "https://gitea.psi.ch/WIMBY/JRC-EU-TIMES/src/branch/main/LICENSE"
-licence_checked = "2026-10-29"
-licence = "GPL-3.0-or-later"
-redistribute = "summary"
-kind = "run"
-run_file = "{jrc_eu_times}/dd/cli_ml/cli_ml.run"
-idirs = ["{jrc_eu_times}/dd/cli_ml"]
-solver_opt_dir = "{jrc_eu_times}/dd/cli_ml"
-
-[[model]]
-name = "JRC-EU-TIMES-cli_mm"
-tier = "milestone"
-source_repo = "gitea.psi.ch/WIMBY/JRC-EU-TIMES"
-licence_url = "https://gitea.psi.ch/WIMBY/JRC-EU-TIMES/src/branch/main/LICENSE"
-licence_checked = "2026-10-29"
-licence = "GPL-3.0-or-later"
-redistribute = "summary"
-kind = "run"
-run_file = "{jrc_eu_times}/dd/cli_mm/cli_mm.run"
-idirs = ["{jrc_eu_times}/dd/cli_mm"]
-solver_opt_dir = "{jrc_eu_times}/dd/cli_mm"
+# The other eight WIMBY scenarios (cli_hh, hl, hm, lh, lm, mh, ml, mm; in the suite from 11 Nov 2026)
+# left the suite on 30 Nov 2026 (James): the same 47 of 48 DD files as cli_ll, only
+# uc_elcpot_wind_xy.dd (wind potentials) differs ({jrc_eu_times}/dd/README.md), and none produced
+# a finding of its own. Their reference folders (about 33 GB each) are deleted; their sizes and
+# CPLEX optima stay in timesjl-reference/summary-matrix-before-jrc-removal-2026-11-30-1228.csv.
+# To bring one back, add a [[model]] like cli_ll's with its own run_file, idirs and solver_opt_dir.
