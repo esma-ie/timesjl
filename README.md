@@ -3,7 +3,7 @@
 A Julia/JuMP translation of the IEA-ETSAP TIMES model generator, validated
 against the GAMS code for numerical parity.
 
-> **Status (30 Nov 2026): Phase 1. M1.0 to M1.4 passed; M1.5 and M1.6 under
+> **Status (1 Dec 2026): Phase 1. M1.0 to M1.4 passed; M1.5 and M1.6 under
 > way; the Phase 2 speed work runs alongside, on its own branch.**
 > TIMES.jl reads a TIMES model from its own `.run` and DD files,
 > preprocesses it, builds it and solves it without GAMS. It runs city,
@@ -239,7 +239,7 @@ CC BY 4.0, IEA-ETSAP) come the same way (`TIMES.times_demo_dir()`).
 equations and coefficients as GAMS, with GAMS names kept. Ported from the
 equations outwards:
 
-| Milestone | Scope | Status (30 Nov 2026) |
+| Milestone | Scope | Status (1 Dec 2026) |
 | --- | --- | --- |
 | M1.0 | Repository, CI, GAMS reference harness, comparison tool | passed 18 Oct |
 | M1.1 | Variables, core + VDA equations, bounds, objective, built from GAMS-dumped data | passed 21 Oct |
@@ -281,7 +281,7 @@ still against v4.9.7
 
 ## Progress
 
-As of 30 Nov 2026 (`main`):
+As of 1 Dec 2026 (`main`):
 
 - **Runs without GAMS.** `run_model` ([`src/run.jl`](src/run.jl); see
   [Quick start](#quick-start)) takes a model's `.run` file and DD files,
@@ -297,7 +297,7 @@ As of 30 Nov 2026 (`main`):
   See [Probes against GAMS](#probes-against-gams) below. TIMES.jl has not
   been run on a global model yet: the test suite has none, because a test
   model needs an open licence ([`docs/test-models.md`](docs/test-models.md)).
-- **CI.** Every pull request runs 36,152 tests (all pass in CI on 29 Nov; one fewer on Julia LTS): demo12
+- **CI.** Every pull request runs 36,152 tests (all pass in CI on 1 Dec; one fewer on Julia LTS): demo12
   and crafted variants of it that add features demo12 itself does not use,
   each against fixtures from GAMS.
 - **Features.** The core and VDA formulations are translated. The M1.3
@@ -351,7 +351,9 @@ of 27 Nov, and the night of 27-28 Nov, on `main` as tagged
 was the first with the v4.9.8 code, still beside the v4.9.7 references:
 all 490 preprocessing steps match, and the differences are where the
 version itself shows (the title line of the QA log, and the list of
-TIMES source files read from the DD files).
+TIMES source files read from the DD files). The batch of 30 Nov gave the
+same. The nightly batch is paused from 1 Dec while the workstation is
+needed for other runs.
 
 | Model | Scale | Based on | Rows (REDUCE off) | Preprocessing steps | Matrix | Optimum vs GAMS/CPLEX |
 | --- | --- | --- | ---: | --- | --- | --- |
@@ -388,8 +390,9 @@ What each column checks:
 
 JRC-EU-TIMES, a multi-country model of the European energy system, is
 followed too; its licence lets us publish summary results only. Its DD
-files compile to the same 851 sets and parameters as GAMS in all nine of
-its scenarios. Run from GAMS's input dump (scenario cli_ll, REDUCE off and
+files compiled to the same 851 sets and parameters as GAMS in all nine
+scenarios the suite then held; eight of them, variants of one input, left
+the suite on 30 Nov, and cli_ll stays. Run from GAMS's input dump (scenario cli_ll, REDUCE off and
 as run), TIMES.jl now matches GAMS for all 850 sets and parameters at
 every checkpoint to the end of preprocessing, and its QA log is identical.
 Its matrix and optimum are not compared with GAMS yet.
