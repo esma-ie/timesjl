@@ -454,6 +454,43 @@ TIMES.jl builds on two earlier pieces of work:
 
 See [`AUTHORS.md`](AUTHORS.md) for the authors of TIMES itself.
 
+## How to cite
+
+If you use TIMES.jl in academic work, please cite it, and cite the TIMES
+model generator it is translated from. TIMES.jl has no release and no DOI
+yet, so give the commit you used (the first seven characters of its hash)
+and the date you accessed it. The authors are those in
+[`AUTHORS.md`](AUTHORS.md).
+
+> Glynn, J., & TIMES.jl contributors (2026). *TIMES.jl: a Julia/JuMP
+> translation of the IEA-ETSAP TIMES model generator* (version 0.0.1,
+> commit `<hash>`) [Computer software]. ESMA Ltd.
+> https://github.com/esma-ie/TIMESjl (accessed `<date>`).
+
+```bibtex
+@software{TIMESjl,
+  author    = {Glynn, James and {TIMES.jl contributors}},
+  title     = {{TIMES.jl}: a {Julia}/{JuMP} translation of the {IEA-ETSAP} {TIMES} model generator},
+  year      = {2026},
+  version   = {0.0.1},
+  publisher = {ESMA Ltd},
+  url       = {https://github.com/esma-ie/TIMESjl},
+  note      = {Commit <hash>, accessed <date>}
+}
+```
+
+For TIMES itself:
+
+> IEA Energy Technology Systems Analysis Programme (ETSAP) (2026). *The Integrated
+> MARKAL-EFOM System - TIMES* (version 4.9.8) [Computer software].
+> https://github.com/etsap-TIMES/TIMES_model
+
+Its equations are described in the
+[TIMES documentation](https://github.com/etsap-TIMES/TIMES_Documentation)
+(Part II is the reference manual). The same citation is in
+[`CITATION.cff`](CITATION.cff), which GitHub shows under "Cite this
+repository".
+
 ## Licence
 
 GPL-3.0-or-later, the same licence as the TIMES GAMS code. See
