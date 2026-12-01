@@ -391,7 +391,7 @@ What each column checks:
 JRC-EU-TIMES, a multi-country model of the European energy system, is
 followed too; its licence lets us publish summary results only. Its DD
 files compiled to the same 851 sets and parameters as GAMS in all nine
-scenarios the suite then held; eight of them, variants of one input, left
+scenarios the suite then held; eight of them, wind-potential variants, left
 the suite on 30 Nov, and cli_ll stays. Run from GAMS's input dump (scenario cli_ll, REDUCE off and
 as run), TIMES.jl now matches GAMS for all 850 sets and parameters at
 every checkpoint to the end of preprocessing, and its QA log is identical.
