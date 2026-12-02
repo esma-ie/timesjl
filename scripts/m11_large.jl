@@ -91,7 +91,7 @@ function stage_solve(model, work)
     try
         HiGHS.Highs_setBoolOptionValue(h, "log_to_console", 0)
         # local run limit (James, 29 Oct 2026): at most 12 threads per run
-        HiGHS.Highs_setIntOptionValue(h, "threads", parse(Int, get(ENV, "TIMESJL_THREADS", "12")))
+        HiGHS.Highs_setIntOptionValue(h, "threads", TIMES.pool_gate(parse(Int, get(ENV, "TIMESJL_THREADS", "12"))))   # the job scheduler's solve gate
         HiGHS.Highs_setStringOptionValue(h, "log_file", joinpath(work, "highs.log"))
         HiGHS.Highs_setStringOptionValue(h, "solver", "ipm")    # interior point, then crossover
         sense = s.objsense == :min ? HiGHS.kHighsObjSenseMinimize : HiGHS.kHighsObjSenseMaximize
@@ -102,6 +102,7 @@ function stage_solve(model, work)
         st == HiGHS.kHighsStatusError && error("Highs_passLp failed")
         A = nothing; GC.gc(true)
         t = @elapsed HiGHS.Highs_run(h)
+        TIMES.pool_release()
         TIMES.pool_phase("reporting")     # the run pool (reference/python/pool_run.py): the one solve of this process is over
         ms = HiGHS.Highs_getModelStatus(h)
         ok = ms == HiGHS.kHighsModelStatusOptimal
