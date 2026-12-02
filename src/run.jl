@@ -161,10 +161,12 @@ function run_model(runfile::AbstractString; dd=String[], out=nothing, solve::Boo
     # after it, so that a later solve in the same session with HiGHS's own default is not refused.
     reset_highs() = highs && HiGHS.Highs_resetGlobalScheduler(1)
     # The job scheduler's solve gate (src/pool.jl): under `tq` the solve waits for its threads and may be
-    # granted fewer than `threads`; any other run goes on at once with `threads`.
+    # granted fewer than it asks for. It asks for the threads the solve is set to (`threads`, or fewer
+    # from the option file); any other run goes on at once with those.
     function gate!()
-        n = pool_gate(threads)
         k = findfirst(p -> first(p) == "threads", attrs)
+        want = k === nothing ? Int(threads) : Int(last(attrs[k]))
+        n = pool_gate(want)
         k === nothing || (attrs[k] = "threads" => n)
         return n
     end
