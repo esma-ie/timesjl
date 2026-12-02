@@ -14,7 +14,15 @@ The rules (James, 2 Dec 2026, q1 to q8):
   seen to use (CPU time of its process tree) lowers its charge while it runs, and is the limit of
   the next grant for that job (``history.json``).
 * **A timing run keeps a fixed class** from its start to its end (``fixed``; q3), and may ask for
-  the machine to itself (``exclusive``: the quiet window, q7).
+  the machine to itself (``exclusive``: the quiet window, q7). The queue's jobs are let to end first,
+  but for the ``light`` ones (a solve on the GPU); runs outside the queue are waited for 2 hours.
+  A solve whose time is compared with others' waits for all its threads (``full_grant``).
+* **A GAMS run outside the queue** holds 1 thread while GAMS generates and has its class earmarked
+  (runlimits.py): jobs of 1 thread may start on earmarked threads, solves may not take them.
+* **What a finished job tells** is kept: its times per stage and commit, the ratio to GAMS per stage
+  from a timing record (``record``; it sets ``gap`` for later jobs on the model), how much a timing
+  varies (``spread``), and, for a slowdown, the job run again on the commits between
+  (``bisect_table``).
 * **Runs it does not own are counted as they are measured** (q4): the load and the free RAM of the
   machine, and the entries other programs keep in the run pool's ledger (make_reference.py, the
   cuOpt night).
@@ -102,6 +110,7 @@ class Cfg:
     deadline_margin_s: float = 600.0
     gate_patience_s: float = 600.0           # a solve that waited this long takes the threads there are
     quiet_cpus: float = 4.0                  # an exclusive job starts when fewer CPUs than this are busy
+    quiet_patience_s: float = 7200.0         # ... or after this long at the head, once the queue's own jobs are over
     measure_after_s: float = 60.0            # a solve is charged its class for this long, then what it uses
     tick_s: float = 5.0
 
@@ -195,6 +204,7 @@ def new_job(name: str, cmd: list[str], **kw) -> dict:
         "ram_gb": None, "ram_guess_gb": None, "est_s": None, "large": False, "after": [], "group": None, "ladder": False,
         "deadline": None, "not_before": None, "model": None, "stages": [], "commit": None, "always": False,
         "failed_before": False, "no_promote": False, "protect_after_s": None, "submitted": time.time(), "note": "",
+        "full_grant": False, "record": None, "repo": None, "bisect": None, "light": False,
     }
     unknown = set(kw) - set(job)
     if unknown:
@@ -277,6 +287,8 @@ def protected(job: dict, now: float, hist: dict, cfg: Cfg) -> bool:
     limit = cfg.protect_after_s if limit is None else limit
     if is_large(job, hist, cfg) and limit and not job.get("no_promote") and now - job["submitted"] >= limit:
         return True
+    if job.get("exclusive"):            # the quiet window: the queue drains for it (its time: ``not_before``)
+        return True
     if job.get("deadline"):
         est = job_est(job, hist) or cfg.default_est_s
         return now >= float(job["deadline"]) - est - cfg.deadline_margin_s
@@ -326,20 +338,28 @@ class Machine:
     busy: float = 0.0            # CPUs busy as measured
     exclusive_running: bool = False
     running: int = 0
+    earmarked: float = 0.0       # threads GAMS runs outside the queue take when their solve starts (runlimits.py)
+    heavy: int | None = None     # running jobs that disturb a timing run: all but the light ones (a solve on the GPU)
 
 
-def fits(job: dict, m: Machine, hist: dict, cfg: Cfg) -> str:
+def fits(job: dict, m: Machine, hist: dict, cfg: Cfg, now: float | None = None) -> str:
     """Empty if the job can start now, else why not."""
     if m.exclusive_running:
         return "a timing run has the machine to itself"
     if job.get("exclusive"):
-        if m.running or m.others:
-            return f"needs the machine to itself: {m.running + m.others} runs"
-        if m.busy > cfg.quiet_cpus:
+        heavy = m.running if m.heavy is None else m.heavy
+        if heavy:
+            return f"needs the machine to itself: {heavy} jobs of the queue run"
+        since = max(float(job.get("not_before") or 0.0), job["submitted"])
+        patient = now is None or now - since < cfg.quiet_patience_s
+        if patient and m.others:                 # runs outside the queue may last days: it does not wait for ever
+            return f"needs the machine to itself: {m.others} runs outside the queue"
+        if patient and m.busy > cfg.quiet_cpus:
             return f"needs the machine to itself: {m.busy:.0f} CPUs busy"
     c, ram = start_charge(job), job_ram(job, hist)
-    if m.used + c > m.cap:
-        return f"{m.used:.0f} of {m.cap} threads charged, {c} needed"
+    taken = m.used + (m.earmarked if c > 1 else 0)          # a job of 1 thread may start on earmarked threads
+    if taken + c > m.cap:
+        return f"{taken:.0f} of {m.cap} threads charged, {c} needed"
     if c > m.free_measured:
         return f"{m.busy:.0f} CPUs busy (measured), {c} needed"
     if m.running and m.used + m.promised + promise(job, hist) > cfg.overbook * m.cap:
@@ -359,6 +379,8 @@ def _take(job: dict, m: Machine, hist: dict) -> None:
     m.ram_reserved += ram
     m.ram_avail -= ram
     m.running += 1
+    if m.heavy is not None and not job.get("light"):
+        m.heavy += 1
     m.exclusive_running = m.exclusive_running or bool(job.get("exclusive"))
 
 
@@ -408,7 +430,7 @@ def plan(jobs: list[dict], m: Machine, now: float, hist: dict, cfg: Cfg) -> tupl
     starts, booked = [], None
     spare_thr = spare_ram = 0.0
     for j in cand:
-        w = fits(j, m, hist, cfg)
+        w = fits(j, m, hist, cfg, now)
         if w:
             why[j["id"]] = w
             if booked is None:                                    # the first job that does not fit is booked
@@ -431,14 +453,16 @@ def plan(jobs: list[dict], m: Machine, now: float, hist: dict, cfg: Cfg) -> tupl
     return starts, why, booked
 
 
-def grant(want: int, limit: int, free: float, waited_s: float, cfg: Cfg) -> int:
+def grant(want: int, limit: int, free: float, waited_s: float, cfg: Cfg, full: bool = False) -> int:
     """Threads for a solve that asks for ``want``: all of them if they are free; what is free if that is half
     or more; after ``gate_patience_s`` whatever is free, 1 at least; else 0: wait. ``free`` counts the 1 thread
-    the job is charged already."""
+    the job is charged already. ``full``: all of them or wait (a solve whose time is compared with others')."""
     want = max(1, min(int(want), int(limit)))
     free = int(math.floor(free))
     if free >= want:
         return want
+    if full:
+        return 0
     if free >= max(1, math.ceil(want / 2)):
         return free
     if waited_s >= cfg.gate_patience_s:
@@ -559,6 +583,7 @@ def record_history(hist: dict, job: dict) -> None:
 
 def result_line(job: dict, times: dict, verdicts: dict) -> dict:
     keep = ("id", "name", "key", "model", "stages", "kind", "commit", "state", "exit", "fail_lines", "wall_s", "cpu_s",
+            "busy_at_start", "exclusive", "fixed", "bisect", "ratios",
             "peak_ram_gb", "waited_s", "threads", "solve_grant", "solve_cpus", "phases", "started", "ended")
     return {**{k: job.get(k) for k in keep}, "times": times, "verdicts": verdicts}
 
@@ -712,3 +737,112 @@ def phase_charge(job: dict, phase: str) -> int | None:
 
 def cfg_dict(cfg: Cfg) -> dict:
     return asdict(cfg)
+
+
+# ---------------------------------------------------------------- timing records: the ratio to GAMS per stage
+
+RECORD_STAGES = (("prep", "prep_s"), ("coef", "coef_s"), ("model", "generate_s"))     # stage of stages.toml, key of the record
+
+
+def record_metrics(path: Path) -> tuple[dict[str, float], dict[str, float], str | None]:
+    """From a record of scripts/p2_timing.jl (``--out``): TIMES.jl's seconds per stage (the minimum of the warm
+    repeats), their ratio to GAMS's where GAMS's time is recorded, and the model. Empty if there is none."""
+    rec = read_json(path)
+    if not isinstance(rec, dict) or not isinstance(rec.get("julia"), dict):
+        return {}, {}, None
+    model = (rec.get("meta") or {}).get("model")
+    julia, gams = rec["julia"], rec.get("gams") or {}
+    times, ratios = {}, {}
+    for stage, key in RECORD_STAGES:
+        mine = julia.get(key)
+        mine = mine.get("min") if isinstance(mine, dict) else mine
+        if not isinstance(mine, (int, float)):
+            continue
+        times[f"{model} | {stage}"] = float(mine)
+        theirs = gams.get(key)
+        if isinstance(theirs, (int, float)) and theirs > 0:
+            ratios[stage] = round(float(mine) / float(theirs), 2)
+    return times, ratios, model
+
+
+def gap_for(job: dict, gaps: dict) -> float:
+    """How far the job's model is from GAMS, for the order: the largest ratio among the job's stages (all
+    stages if it names none), from the last timing record of the model; 0 if there is none."""
+    g = (gaps.get(job.get("model") or "") or {}).get("ratios") or {}
+    stages = [s for s in (job.get("stages") or []) if s in g] or list(g)
+    return max((float(g[s]) for s in stages), default=0.0)
+
+
+# ---------------------------------------------------------------- how much a timing varies
+
+def spread(results: list[dict], patterns: list[str] | None = None, min_s: float = 0.5) -> list[dict]:
+    """For each job and each of its times, over the runs on one commit: how many, the least, the median, the
+    most, and the spread (most less least, over the median). The noise a slowdown must pass to count."""
+    series: dict[tuple, list[float]] = {}
+    busy: dict[tuple, list[float]] = {}
+    for r in results:
+        if r.get("state") != DONE:
+            continue
+        if patterns and not any(fnmatch.fnmatch(r["key"].lower(), p.lower()) for p in patterns):
+            continue
+        for what, s in (r.get("times") or {}).items():
+            k = (r["key"], what, r.get("commit"))
+            series.setdefault(k, []).append(float(s))
+            busy.setdefault(k, []).append(float(r.get("busy_at_start") or 0.0))
+    out = []
+    for (key, what, commit), xs in series.items():
+        xs = sorted(xs)
+        med = xs[len(xs) // 2] if len(xs) % 2 else 0.5 * (xs[len(xs) // 2 - 1] + xs[len(xs) // 2])
+        if len(xs) < 2 or med < min_s:
+            continue
+        b = busy[(key, what, commit)]
+        out.append({"job": key, "what": what, "commit": commit, "n": len(xs), "min_s": xs[0], "median_s": round(med, 3),
+                    "max_s": xs[-1], "spread": round((xs[-1] - xs[0]) / med, 3), "busy_cpus": round(sum(b) / len(b), 1)})
+    return sorted(out, key=lambda x: (x["job"], x["what"]))
+
+
+# ---------------------------------------------------------------- which commit made it slower
+
+def commits_between(repo: Path, a: str, b: str, most: int = 8) -> tuple[list[str], list[str]]:
+    """The commits of the first-parent line after ``a`` up to ``b`` (``b`` last), and those of them to run to
+    find where a time changed: all before ``b``, or ``most`` spread evenly if there are more. Empty if git
+    cannot tell."""
+    try:
+        p = subprocess.run(["git", "-C", str(repo), "rev-list", "--first-parent", "--reverse", f"{a}..{b}"],
+                           capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return [], []
+    if p.returncode != 0:
+        return [], []
+    line = [c for c in p.stdout.split() if c]
+    inner = line[:-1]
+    if len(inner) > most > 0:
+        inner = [inner[round(k * (len(inner) - 1) / (most - 1))] for k in range(most)] if most > 1 else [inner[len(inner) // 2]]
+        inner = list(dict.fromkeys(inner))
+    return line, inner
+
+
+def bisect_table(results: list[dict], noise: float = 0.10) -> list[dict]:
+    """For each slowdown that was followed up (jobs with ``bisect``): the time on each commit from the one
+    before to the one after, in the commits' order, and the first commit on which it is slower than on the
+    first by more than ``noise``."""
+    out = []
+    asked: dict[tuple, dict] = {}
+    for r in results:
+        b = r.get("bisect")
+        if isinstance(b, dict):
+            asked.setdefault((b["key"], b["what"], b["from"], b["to"]), b)
+    for (key, what, a, z), b in asked.items():
+        order = [a] + list(b.get("order") or []) + ([z] if z not in (b.get("order") or []) else [])
+        seen: dict[str, float] = {}
+        for r in sorted(results, key=lambda r: r.get("ended") or 0):
+            mine = r["key"] == key or (isinstance(r.get("bisect"), dict) and r["bisect"].get("key") == key)
+            s = ({**(r.get("times") or {}), "whole job": r.get("wall_s")}).get(what)
+            if mine and r.get("state") == DONE and s is not None and r.get("commit") in order:
+                seen[r["commit"]] = float(s)
+        rows = [{"commit": c, "s": seen.get(c)} for c in dict.fromkeys(order)]
+        base = seen.get(a)
+        first = next((x["commit"] for x in rows[1:] if base and x["s"] is not None and x["s"] > base * (1 + noise)), None)
+        out.append({"job": key, "what": what, "rows": rows, "first_slower": first,
+                    "open": sum(1 for x in rows if x["s"] is None)})
+    return out

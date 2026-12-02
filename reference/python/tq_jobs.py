@@ -1,0 +1,126 @@
+"""Timing jobs for the TIMES job scheduler (James, 2 Dec 2026, q7; tq.py, sched.py).
+
+    python reference/python/tq_jobs.py timing --ref <reference dir> --model TIMES-NZ-steady-v308 --quiet
+    python reference/python/tq_jobs.py noise  --ref <reference dir> --model TIMES_Demo-demo12 -n 5
+
+``timing`` queues scripts/p2_timing.jl for a model: TIMES.jl's seconds per stage, warm, against GAMS's
+(its record is read when the job ends: the times go to ``tq report``, the ratios to GAMS set the order
+of later jobs on that model). A timing job keeps one thread from start to end (``fixed``). With
+``--quiet`` it runs with the machine to itself (``exclusive``) and not before ``--not-before`` (02:00):
+the quiet window of the night. The queue's own jobs are let to end first; runs outside the queue are
+waited for 2 hours, then the job runs anyway, and its result says how many CPUs were busy.
+
+``noise`` measures how much a timing varies: the same timing ``-n`` times in the quiet window and
+``-n`` times beside whatever else runs. ``tq spread "noise-*"`` then shows the spread of each: the
+threshold for ``tq report --noise``, and the answer to whether timings need the quiet window.
+
+Timings of both sides compare only when made on one machine (scripts/p2_timing.jl). The records stay
+in the queue's folder (``records/``).
+
+Standard library only.
+"""
+
+from __future__ import annotations
+
+import argparse
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+import sched  # noqa: E402
+import tq  # noqa: E402
+
+STAGES = {"presolve": ["model"], "input": ["prep", "coef", "model"]}
+
+
+def head_commit(repo: Path) -> str | None:
+    try:
+        p = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return p.stdout.strip() if p.returncode == 0 else None
+
+
+def timing_specs(records: Path, ref: str, model: str, *, repo: Path = sched.REPO, variant: str = "reduce_off",
+                 start: str = "presolve", roots: list[str] | None = None, repeats: int = 3, count: int = 1,
+                 quiet: bool = False, not_before: str | None = "02:00", prefix: str = "timing", priority: int = 60,
+                 always: bool = False, julia: str = "julia", commit: str | None = None, extra: list[str] | None = None) -> list[dict]:
+    """The job specs of ``count`` runs of scripts/p2_timing.jl on one model."""
+    if start not in STAGES:
+        raise ValueError(f"--from {start}: presolve or input")
+    key = f"{prefix}-{model}-{variant}" + ("" if start == "presolve" else f"-from-{start}")
+    commit = commit or head_commit(repo)
+    specs = []
+    for k in range(1, count + 1):
+        name = key if count == 1 else f"{key}-{k}"
+        record = Path(records) / f"{name}-{(commit or 'nocommit')[:12]}.json"
+        cmd = [julia, "-t", "1", f"--project={repo / 'test'}", str(repo / "scripts" / "p2_timing.jl"), str(ref),
+               "--variant", variant, "--from", start, "--repeats", str(repeats), "--threads", "1"]
+        for r in roots or []:
+            cmd += ["--root", r]
+        cmd += list(extra or []) + ["--out", str(record), model]
+        spec = {"name": name, "key": key, "cmd": cmd, "kind": "timing", "threads": 1, "fixed": True, "model": model,
+                "stages": STAGES[start], "commit": commit, "repo": str(repo), "record": str(record), "priority": priority,
+                "always": always, "cwd": str(repo)}
+        if quiet:
+            spec["exclusive"] = True
+            if not_before:
+                spec["not_before"] = not_before
+        specs.append(spec)
+    return specs
+
+
+def noise_specs(records: Path, ref: str, model: str, n: int = 5, **kw) -> list[dict]:
+    """``n`` timings in the quiet window and ``n`` beside whatever runs, each always run."""
+    kw = {**kw, "always": True, "count": n}
+    return (timing_specs(records, ref, model, quiet=True, prefix="noise-quiet", **kw)
+            + timing_specs(records, ref, model, quiet=False, prefix="noise-busy", **kw))
+
+
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser(prog="tq_jobs.py", description="Queue timing jobs (scripts/p2_timing.jl) in the TIMES job scheduler.")
+    p.add_argument("what", choices=("timing", "noise"))
+    p.add_argument("--queue", type=Path, default=None, help="the queue's folder (default as tq)")
+    p.add_argument("--ref", required=True, help="the reference folder (timesjl-reference)")
+    p.add_argument("--model", required=True, action="append", help="a model of reference/suite.toml (may repeat)")
+    p.add_argument("--variant", default="reduce_off")
+    p.add_argument("--from", dest="start", default="presolve", choices=tuple(STAGES),
+                   help="presolve: generation only; input: preprocessing, coefficients and generation")
+    p.add_argument("--root", action="append", default=[], metavar="NAME=PATH", help="as scripts/p2_timing.jl (may repeat)")
+    p.add_argument("--repeats", type=int, default=3, help="warm repeats inside one run (default 3)")
+    p.add_argument("-n", "--count", type=int, default=None, help="runs: 1 for timing, 5 each for noise")
+    p.add_argument("--quiet", action="store_true", help="timing: the machine to itself, in the quiet window")
+    p.add_argument("--not-before", default="02:00", help="when the quiet window opens (default 02:00; '' for now)")
+    p.add_argument("--priority", type=int, default=60)
+    p.add_argument("--always", action="store_true", help="run it even if the stages did not change since its last pass")
+    p.add_argument("--repo", type=Path, default=sched.REPO, help="the checkout to time (default: this one)")
+    p.add_argument("--julia", default="julia")
+    p.add_argument("--plan", action="store_true", help="print the jobs, queue nothing")
+    a = p.parse_args(argv)
+    q = sched.Queue(a.queue).init()
+    records = q.dir / "records"
+    specs = []
+    for model in a.model:
+        kw = dict(repo=a.repo, variant=a.variant, start=a.start, roots=a.root, repeats=a.repeats, not_before=a.not_before or None,
+                  priority=a.priority, julia=a.julia)
+        if a.what == "noise":
+            specs += noise_specs(records, a.ref, model, n=a.count or 5, **kw)
+        else:
+            specs += timing_specs(records, a.ref, model, count=a.count or 1, quiet=a.quiet, always=a.always, **kw)
+    if a.plan:
+        for s in specs:
+            print(s["name"], "|", " ".join(s["cmd"]))
+        return 0
+    records.mkdir(parents=True, exist_ok=True)
+    with q.lock():
+        for s in specs:
+            j = tq.add_job(q, s, a.repo)
+            print(f"{j['id']}  {j['state']}  {j['note']}".rstrip())
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

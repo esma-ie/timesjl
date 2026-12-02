@@ -21,6 +21,7 @@ sys.path.insert(0, str(HERE))
 
 import sched  # noqa: E402
 import tq  # noqa: E402
+import tq_jobs  # noqa: E402
 from sched import Cfg, Machine, Queue, new_job  # noqa: E402
 
 NOW = 1_800_000_000.0
@@ -175,6 +176,30 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(booked["name"], "t")
         self.assertEqual(names(starts), ["short"])
 
+    def test_the_quiet_window(self):
+        cfg = Cfg()
+        t = job("t", 1, exclusive=True, fixed=True, threads=1, priority=90)
+        self.assertTrue(sched.protected(t, NOW, {}, cfg))                    # at the head once its time has come
+        # runs outside the queue: it waits for them 2 hours, then runs anyway; the queue's own jobs it always waits for
+        self.assertIn("outside the queue", sched.fits(t, machine(others=1), {}, cfg, NOW + 60))
+        self.assertIn("CPUs busy", sched.fits(t, machine(busy=20.0), {}, cfg, NOW + 60))
+        self.assertEqual(sched.fits(t, machine(others=1, busy=20.0), {}, cfg, NOW + cfg.quiet_patience_s + 1), "")
+        self.assertIn("jobs of the queue", sched.fits(t, machine(running=1), {}, cfg, NOW + cfg.quiet_patience_s + 1))
+        late = job("late", 2, exclusive=True, not_before=NOW + 3600)         # its patience starts when the window opens
+        self.assertIn("outside the queue", sched.fits(late, machine(others=1), {}, cfg, NOW + cfg.quiet_patience_s + 1))
+
+    def test_threads_earmarked_by_gams_runs_outside_the_queue(self):
+        cfg = Cfg()
+        m = machine(used=20, earmarked=24)                                   # 2 free beyond what GAMS will take
+        self.assertEqual(sched.fits(job("one", 1, gate=True), m, {}, cfg), "")          # 1 thread: may start on them
+        self.assertIn("44 of 46 threads charged, 6 needed", sched.fits(job("six", 2, threads=6), m, {}, cfg))
+
+    def test_a_solve_whose_time_is_compared_waits_for_all_its_threads(self):
+        cfg = Cfg()
+        self.assertEqual(sched.grant(12, 12, 7, 0, cfg, full=True), 0)
+        self.assertEqual(sched.grant(12, 12, 7, cfg.gate_patience_s * 10, cfg, full=True), 0)
+        self.assertEqual(sched.grant(12, 12, 12, 0, cfg, full=True), 12)
+
     def test_after_and_not_before(self):
         a, b = job("a", 1), job("b", 2, after=["a"])
         c = job("c", 3, not_before=NOW + 60)
@@ -270,6 +295,78 @@ class LearningTests(unittest.TestCase):
         self.assertEqual([(x["what"], x["change"]) for x in r["faster"]], [("X | generated", -0.483)])
         self.assertEqual(r["failing"][0]["fail"], 1)
         self.assertEqual(sched.report([res(1, "aaa", 600.0, 100.0), res(2, "bbb", 630.0, 101.0)])["slower"], [])    # within the noise
+
+    def test_a_timing_record_gives_seconds_and_ratios_to_gams(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "r.json"
+            f.write_text(json.dumps({"meta": {"model": "M"}, "ratio": {"generate": 3.0},
+                                     "julia": {"prep_s": {"min": 40.0, "median": 44.0}, "coef_s": {"min": 9.0}, "generate_s": {"min": 30.0}},
+                                     "gams": {"prep_s": 10.0, "coef_s": None, "generate_s": 10.0}}))
+            times, ratios, model = sched.record_metrics(f)
+            self.assertEqual((times, ratios, model), ({"M | prep": 40.0, "M | coef": 9.0, "M | model": 30.0}, {"prep": 4.0, "model": 3.0}, "M"))
+            f.write_text("{}")
+            self.assertEqual(sched.record_metrics(f), ({}, {}, None))
+            self.assertEqual(sched.record_metrics(Path(d) / "none.json"), ({}, {}, None))
+        gaps = {"M": {"ratios": {"prep": 4.0, "model": 3.0}}}
+        self.assertEqual(sched.gap_for(job("a", model="M", stages=["model", "solve"]), gaps), 3.0)
+        self.assertEqual(sched.gap_for(job("a", model="M"), gaps), 4.0)                 # no stages named: the largest
+        self.assertEqual(sched.gap_for(job("a", model="other"), gaps), 0.0)
+
+    def test_spread(self):
+        def res(k, key, s, commit="c1", busy=0.0, state="done"):
+            return {"id": f"j{k}", "key": key, "state": state, "commit": commit, "times": {"M | model": s}, "busy_at_start": busy}
+        rs = [res(1, "noise-quiet-M", 10.0), res(2, "noise-quiet-M", 10.2), res(3, "noise-quiet-M", 10.4),
+              res(4, "noise-busy-M", 10.0, busy=30), res(5, "noise-busy-M", 13.0, busy=40), res(6, "noise-busy-M", 99.0, state="failed"),
+              res(7, "once", 5.0), res(8, "noise-quiet-M", 50.0, commit="c2")]
+        rows = {x["job"]: x for x in sched.spread(rs)}
+        self.assertEqual(set(rows), {"noise-quiet-M", "noise-busy-M"})                  # run twice or more on one commit
+        self.assertEqual((rows["noise-quiet-M"]["n"], rows["noise-quiet-M"]["median_s"], rows["noise-quiet-M"]["spread"]), (3, 10.2, 0.039))
+        self.assertEqual((rows["noise-busy-M"]["spread"], rows["noise-busy-M"]["busy_cpus"]), (0.261, 35.0))
+        self.assertEqual([x["job"] for x in sched.spread(rs, ["*quiet*"])], ["noise-quiet-M"])
+
+    def test_which_commit_made_it_slower(self):
+        b = {"key": "dd-X", "what": "X | generated", "from": "a0", "to": "a4", "order": ["a1", "a2", "a3", "a4"]}
+        def res(k, commit, s, bisect=None):
+            return {"id": f"j{k}", "key": "bisect:dd-X" if bisect else "dd-X", "state": "done", "commit": commit, "ended": k,
+                    "times": {"X | generated": s}, "wall_s": 1.0, "bisect": bisect}
+        rs = [res(1, "a0", 100.0), res(2, "a4", 150.0), res(3, "a1", 101.0, b), res(4, "a3", 149.0, b)]
+        (t,) = sched.bisect_table(rs)
+        self.assertEqual([(x["commit"], x["s"]) for x in t["rows"]], [("a0", 100.0), ("a1", 101.0), ("a2", None), ("a3", 149.0), ("a4", 150.0)])
+        self.assertEqual((t["first_slower"], t["open"]), ("a3", 1))
+        self.assertEqual(sched.bisect_table(rs[:2]), [])
+
+    def test_commits_between(self):
+        with tempfile.TemporaryDirectory() as d:
+            def git(*a):
+                return subprocess.run(["git", "-C", d, "-c", "user.name=t", "-c", "user.email=t@t", *a],
+                                      capture_output=True, text=True, check=True).stdout.strip()
+            git("init", "-q")
+            cs = []
+            for k in range(6):
+                (Path(d) / "f").write_text(str(k))
+                git("add", "."), git("commit", "-q", "-m", f"c{k}")
+                cs.append(git("rev-parse", "HEAD"))
+            line, inner = sched.commits_between(Path(d), cs[0], cs[5])
+            self.assertEqual((line, inner), (cs[1:], cs[1:5]))
+            self.assertEqual(sched.commits_between(Path(d), cs[0], cs[5], most=2)[1], [cs[1], cs[4]])
+            self.assertEqual(sched.commits_between(Path(d), cs[0], cs[1]), ([cs[1]], []))       # nothing between: it is the one
+            self.assertEqual(sched.commits_between(Path(d), "0" * 40, cs[1]), ([], []))
+
+    def test_timing_and_noise_jobs(self):
+        (s,) = tq_jobs.timing_specs(Path("R"), "ref", "M", repo=Path("repo"), quiet=True, commit="abcdef0123456789", roots=["a=b"])
+        self.assertEqual((s["name"], s["kind"], s["fixed"], s["exclusive"], s["not_before"], s["threads"], s["stages"]),
+                         ("timing-M-reduce_off", "timing", True, True, "02:00", 1, ["model"]))
+        self.assertEqual(s["cmd"][-3:], ["--out", str(Path("R") / "timing-M-reduce_off-abcdef012345.json"), "M"])
+        self.assertIn("--root", s["cmd"])
+        self.assertEqual(s["record"], s["cmd"][-2])
+        (s,) = tq_jobs.timing_specs(Path("R"), "ref", "M", repo=Path("repo"), start="input", commit="c")
+        self.assertEqual((s["stages"], "exclusive" in s, s["key"]), (["prep", "coef", "model"], False, "timing-M-reduce_off-from-input"))
+        ns = tq_jobs.noise_specs(Path("R"), "ref", "M", n=3, repo=Path("repo"), commit="c")
+        self.assertEqual([x["name"] for x in ns], [f"noise-quiet-M-reduce_off-{k}" for k in (1, 2, 3)] + [f"noise-busy-M-reduce_off-{k}" for k in (1, 2, 3)])
+        self.assertEqual({x["key"] for x in ns}, {"noise-quiet-M-reduce_off", "noise-busy-M-reduce_off"})
+        self.assertTrue(all(x["always"] and x["fixed"] for x in ns))
+        self.assertEqual([bool(x.get("exclusive")) for x in ns], [True] * 3 + [False] * 3)
+        self.assertEqual(len({x["record"] for x in ns}), 6)
 
     def test_history(self):
         h = {}
@@ -473,6 +570,69 @@ class DaemonTests(unittest.TestCase):
         self.assertEqual(self.job(a)["state"], "running")
         self.flag("e")
         self.until(lambda: self.job(b)["state"] == "done", "b done")
+
+    def test_a_timing_record_is_read_and_sets_the_order_of_later_jobs(self):
+        rec = self.d / "rec.json"
+        rec.write_text(json.dumps({"meta": {"model": "M"}, "julia": {"generate_s": {"min": 30.0}}, "gams": {"generate_s": 5.0}}))
+        j = self.add("timing-M", "exit:0", record=str(rec), kind="timing", fixed=True, model="M", commit="c1")
+        self.until(lambda: self.job(j)["state"] == "done", "done")
+        res = [json.loads(ln) for ln in (self.q.dir / "results.jsonl").read_text().splitlines()]
+        self.assertEqual((res[0]["times"], res[0]["ratios"]), ({"M | model": 30.0}, {"model": 6.0}))
+        self.assertEqual(sched.read_json(self.q.dir / "gaps.json")["M"]["ratios"], {"model": 6.0})
+        self.assertEqual(self.add("chain-M", "exit:0", model="M", stages=["model"])["gap"], 6.0)
+        self.assertEqual(self.add("chain-N", "exit:0", model="N")["gap"], 0.0)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            tq.main(["--queue", str(self.q.dir), "report"])
+        self.assertIn("M: model 6.0", out.getvalue())
+
+    def test_a_solve_that_must_have_all_its_threads_waits_for_them(self):
+        g, e = str(self.d / "g"), str(self.d / "e")
+        hold = self.add("hold", f"wait:{e}", threads=4)
+        a = self.add("a", f"wait:{g}", "ask:1,6", "rel:1", threads=6, gate=True, full_grant=True)
+        self.until(lambda: self.job(a)["state"] == "running" and self.job(hold)["state"] == "running", "both run")
+        self.flag("g")
+        self.until(lambda: self.job(a).get("waiting_gate"), "a waits: 4 of its 6 are free")
+        self.flag("e")
+        self.until(lambda: self.job(a)["state"] == "done", "a done")
+        self.assertEqual(self.job(a)["solve_grant"], 6)
+
+    def test_a_slowdown_is_followed_up_on_the_commits_between(self):
+        repo = self.d / "repo"
+        repo.mkdir()
+        def git(*a):
+            return subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *a],
+                                  capture_output=True, text=True, check=True).stdout.strip()
+        git("init", "-q")
+        cs = []
+        for k in range(4):                                    # the job prints the time its commit's file holds
+            (repo / "t.txt").write_text("== X step: PASS (made in %d.0 s)\n" % (10 if k < 2 else 20))
+            (repo / "k.txt").write_text(str(k))
+            (repo / "show.py").write_text("import sys; print(open(sys.argv[1]).read(), end='')\n")
+            git("add", "."), git("commit", "-q", "-m", f"c{k}")
+            cs.append(git("rev-parse", "HEAD"))
+        def run_on(commit):
+            git("checkout", "-q", commit)
+            with self.q.lock():
+                j = tq.add_job(self.q, {"name": "show", "cmd": [sys.executable, str(repo / "show.py"), str(repo / "t.txt")],
+                                        "threads": 1, "commit": commit, "repo": str(repo)})
+            self.until(lambda: self.job(j)["state"] == "done", f"done on {commit[:7]}")
+        run_on(cs[0]), run_on(cs[3])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            tq.main(["--queue", str(self.q.dir), "report", "--bisect"])
+        self.assertIn("queued", out.getvalue())
+        queued = [j for j in self.q.load() if j.get("bisect")]
+        self.assertEqual(sorted(j["commit"] for j in queued), sorted(cs[1:3]))
+        self.until(lambda: not self.q.load(), "the runs on the commits between are over", timeout=90)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            tq.main(["--queue", str(self.q.dir), "report", "--bisect"])
+        text = out.getvalue()
+        self.assertIn(f"first slower on {cs[2][:7]}", text)
+        self.assertIn("queued or run already", text)                                 # asked again: nothing new
+        self.assertEqual(self.q.load(), [])
+        self.assertEqual(git("worktree", "list").count("\n"), 0)                     # the worktrees of the runs are removed
 
     def test_cancel_a_running_job(self):
         j = self.add("r", f"wait:{self.d / 'never'}")

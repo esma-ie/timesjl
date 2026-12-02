@@ -8,7 +8,11 @@
     tq hold PATTERN / tq release PATTERN
     tq cancel PATTERN [--running]     take waiting jobs out; with --running also stop running ones
     tq wait [--group G] [PATTERN ...] return when those jobs are over (exit code 1 if one did not pass)
-    tq report                         where the time goes, what got slower or faster, what fails
+    tq report [--bisect]              where the time goes, the ratio to GAMS, what got slower or faster, what
+                                      fails; --bisect queues the runs that find the commit behind a slowdown
+    tq bisect KEY --from A --to B     queue a job again on the commits between A and B
+    tq spread [PATTERN]               how much each time varies over repeated runs on one commit (the noise)
+    tq alive                          exit code 0 if a scheduler is running on the queue, else 1
     tq stop                           the scheduler ends after its next look; running jobs go on
 
 PATTERN is matched against a job's name and id (``*`` and ``?`` as in file names; no capitals needed).
@@ -148,7 +152,9 @@ class Daemon:
                        free_measured=(ncpu - cfg.keep_free - busy) if self.measure else 1e6,
                        ram_total=total, ram_reserved=sum(sched.job_ram(j, hist) for j in own) + sum(float(r.get("ram_gb", 0)) for r in others),
                        ram_avail=avail - still, others=sum(1 for r in others if int(r.get("threads", 0)) > 2), busy=busy,
-                       exclusive_running=any(j.get("exclusive") for j in running), running=len(running))
+                       exclusive_running=any(j.get("exclusive") for j in running), running=len(running),
+                       heavy=sum(1 for j in running if not j.get("light")),
+                       earmarked=sum(max(0, int(r.get("earmark", 0)) - int(r.get("threads", 0))) for r in others))
 
     # -- running jobs
 
@@ -208,8 +214,9 @@ class Daemon:
         rt.setdefault("asked", now)
         limit = int(job["threads"]) if job.get("fixed") else sched.solve_limit(job, self.hist)
         held = job.get("charge", 1)
-        free = min(m.cap - m.used, m.free_measured) + held
-        n = int(job["threads"]) if job.get("fixed") or job.get("self_pooled") else sched.grant(int(req.get("want", limit)), limit, free, now - rt["asked"], self.cfg)
+        free = min(m.cap - m.used - m.earmarked, m.free_measured) + held
+        n = (int(job["threads"]) if job.get("fixed") or job.get("self_pooled") else
+             sched.grant(int(req.get("want", limit)), limit, free, now - rt["asked"], self.cfg, full=bool(job.get("full_grant"))))
         if n <= 0:
             job["waiting_gate"] = True
             return
@@ -249,6 +256,14 @@ class Daemon:
         except OSError:
             times, verdicts = {}, {}
         job["fail_lines"] = verdicts.get("FAIL", 0)             # exit code 0 with FAIL lines: done, not passed
+        if job.get("record") and job["state"] == DONE:           # a record of p2_timing.jl: seconds per stage, ratio to GAMS
+            rtimes, ratios, model = sched.record_metrics(Path(job["record"]))
+            times.update(rtimes)
+            if ratios and model:
+                job["ratios"] = ratios
+                gaps = sched.read_json(self.q.dir / "gaps.json") or {}
+                gaps[model] = {"ratios": ratios, "commit": job.get("commit"), "date": stamp(now), "job": job["name"]}
+                sched.write_json(self.q.dir / "gaps.json", gaps)
         sched.record_history(self.hist, job)
         self.q.save_history(self.hist)
         with open(self.q.dir / "results.jsonl", "a", encoding="utf-8") as f:
@@ -278,7 +293,7 @@ class Daemon:
 
     def _start(self, job: dict, now: float) -> None:
         job.update(state=RUNNING, started=now, phase="start", charge=sched.start_charge(job),
-                   waited_s=round(now - job["submitted"], 1), phases=[])
+                   waited_s=round(now - job["submitted"], 1), phases=[], busy_at_start=round(self.busy, 1))
         env = dict(os.environ)
         env.update({k: str(v) for k, v in (job.get("env") or {}).items()})
         env[sched.JOB_ENV], env[sched.GATE_ENV] = job["id"], str(self.q.gate)
@@ -303,6 +318,7 @@ class Daemon:
         busy = (cpus_busy(1.0) or 0.0) if self.measure else 0.0
         mem = ram_gb() if self.measure else None
         now = time.time() if now is None else now
+        self.busy = busy
         with self.q.lock():
             jobs = self.q.load()
             self.hist = self.q.history()
@@ -395,6 +411,22 @@ class Daemon:
 
 # ---------------------------------------------------------------- the commands
 
+def alive(q: Queue, within_s: float = 120.0) -> bool:
+    """A scheduler looked at the queue in the last ``within_s`` seconds."""
+    st = sched.read_json(q.dir / "status.json") or {}
+    return time.time() - float(st.get("heartbeat", 0)) < within_s and not st.get("stopping")
+
+
+def wait_for(q: Queue, ids: set[str], poll_s: float = 15.0, timeout_s: float | None = None) -> list[dict] | None:
+    """Wait until the jobs with these ids are over; returns them, or None after ``timeout_s``."""
+    t0 = time.time()
+    while {j["id"] for j in q.load()} & ids:
+        if timeout_s and time.time() - t0 > timeout_s:
+            return None
+        time.sleep(poll_s)
+    return [j for j in q.load(done=True) if j["id"] in ids]
+
+
 def add_job(q: Queue, spec: dict, repo: Path | None = None) -> dict:
     """Put one job in the queue (under the lock). A job whose stages did not change is kept as skipped."""
     now = time.time()
@@ -413,6 +445,10 @@ def add_job(q: Queue, spec: dict, repo: Path | None = None) -> dict:
     hist = q.history()
     job["id"] = q.next_id(name)
     job["failed_before"] = (hist.get(job["key"]) or {}).get("last_state") == FAILED
+    if not job.get("gap"):
+        job["gap"] = sched.gap_for(job, sched.read_json(q.dir / "gaps.json") or {})
+    if repo is not None and not job.get("repo"):
+        job["repo"] = str(repo)
     why = sched.unchanged_since(job, hist, repo or sched.REPO)
     if why:
         job.update(state=SKIPPED, note=why, ended=now)
@@ -446,6 +482,7 @@ def cmd_add(a, cmd: list[str]) -> int:
             "ram_gb": a.ram_gb, "est_min": a.est_min, "large": a.large, "after": a.after, "group": a.group, "ladder": a.ladder,
             "deadline": a.deadline, "not_before": a.not_before, "model": a.model, "stages": a.stages, "commit": a.commit,
             "always": a.always, "cwd": a.cwd, "log": a.log, "env": dict(e.split("=", 1) for e in a.env),
+            "full_grant": a.full_grant, "record": a.record, "light": a.light,
         }.items() if not (v is None or v is False or v == [] or v == {})}]
     with q.lock():
         for s in specs:
@@ -507,7 +544,7 @@ def cmd_cancel(a) -> int:
 def cmd_list(a) -> int:
     q = Queue(a.queue).init()
     st = sched.read_json(q.dir / "status.json") or {}
-    alive = st and time.time() - st.get("heartbeat", 0) < 120
+    alive = bool(st) and time.time() - st.get("heartbeat", 0) < 120
     jobs = q.load()
     if a.json:
         print(json.dumps({"scheduler": "running" if alive else "not running", "status": st if alive else None,
@@ -554,16 +591,11 @@ def cmd_wait(a) -> int:
     q = Queue(a.queue).init()
     ids = {j["id"] for j in match(q.load(), a.pattern, a.group)}
     ids |= {j["id"] for j in match(q.load(done=True), a.pattern, a.group)} if a.group else set()
-    t0 = time.time()
-    while True:
-        open_ids = {j["id"] for j in q.load()} & ids
-        if not open_ids:
-            break
-        if a.timeout_hours and time.time() - t0 > a.timeout_hours * 3600:
-            print(f"{len(open_ids)} jobs still open after {a.timeout_hours} h")
-            return 3
-        time.sleep(a.poll_s)
-    bad = [j for j in q.load(done=True) if j["id"] in ids and j["state"] in (FAILED, CANCELLED)]
+    over = wait_for(q, ids, a.poll_s, a.timeout_hours * 3600 if a.timeout_hours else None)
+    if over is None:
+        print(f"{len({j['id'] for j in q.load()} & ids)} jobs still open after {a.timeout_hours} h")
+        return 3
+    bad = [j for j in over if j["state"] in (FAILED, CANCELLED)]
     for j in bad:
         print(f"{j['id']}  {j['name']}: {j['state']} (exit {j.get('exit')}) {j.get('note', '')}")
     return 1 if bad else 0
@@ -579,6 +611,10 @@ def cmd_report(a) -> int:
     except OSError:
         pass
     r = sched.report(results, noise=a.noise, top=a.top)
+    r["gams"] = sched.read_json(q.dir / "gaps.json") or {}
+    r["bisect"] = sched.bisect_table(results, noise=a.noise)
+    if a.bisect:
+        r["queued"] = queue_bisects(q, r["slower"], results, most=a.most)
     if a.json:
         print(json.dumps(r, indent=1))
         return 0
@@ -593,7 +629,143 @@ def cmd_report(a) -> int:
     print("\nnot passing:" + ("" if r["failing"] else " none"))
     for x in r["failing"]:
         print(f"  {x['job']}: {x['state']}, exit {x['exit']}, {x['fail']} FAIL lines  ({(x['commit'] or '?')[:7]})")
+    print("\nTIMES.jl / GAMS per stage (the last timing record of each model; the target is 5 or less):" + ("" if r["gams"] else " none yet"))
+    for model, g in sorted(r["gams"].items(), key=lambda kv: -max(kv[1]["ratios"].values(), default=0)):
+        print(f"  {model}: " + ", ".join(f"{s} {v}" for s, v in g["ratios"].items()) + f"  ({(g.get('commit') or '?')[:7]}, {g.get('date', '')[:10]})")
+    if r["bisect"]:
+        print("\nwhich commit made it slower:")
+    for b in r["bisect"]:
+        line = "  ".join(f"{x['commit'][:7]} {'%.1f s' % x['s'] if x['s'] is not None else '...'}" for x in b["rows"])
+        verdict = (f"first slower on {b['first_slower'][:7]}" if b["first_slower"] else "not slower on any commit run") + \
+                  (f"; {b['open']} runs still to come" if b["open"] else "")
+        print(f"  {b['job']}: {b['what']}\n      {line}\n      {verdict}")
+    for line in r.get("queued", []):
+        print(line)
     return 0
+
+
+def find_job(q: Queue, key: str) -> dict | None:
+    """The last finished job kept under ``key``."""
+    hit = [j for j in q.load(done=True) if j.get("key") == key and not j.get("bisect")]
+    return max(hit, key=lambda j: j.get("ended") or 0) if hit else None
+
+
+def bisect_specs(q: Queue, job: dict, what: str, a: str, z: str, most: int = 8) -> tuple[list[dict], str]:
+    """The jobs that run ``job`` again on the commits between ``a`` and ``z``; and why there are none."""
+    repo = job.get("repo")
+    if not repo:
+        return [], f"{job['key']}: its checkout is not recorded (tq add --repo), so it cannot be run on another commit"
+    line, inner = sched.commits_between(Path(repo), a, z, most)
+    if not line:
+        return [], f"{job['key']}: git does not give the commits between {a[:7]} and {z[:7]} in {repo}"
+    if not inner:
+        return [], f"{job['key']}: {z[:7]} is the only commit after {a[:7]}: it is the one"
+    have = {(j.get("bisect") or {}).get("key") + "@" + (j.get("commit") or "") for j in q.load() + q.load(done=True) if j.get("bisect")}
+    specs = []
+    for c in inner:
+        if f"{job['key']}@{c}" in have:
+            continue
+        spec = {k: job[k] for k in ("threads", "gate", "fixed", "full_grant", "self_pooled", "ram_gb", "ram_guess_gb", "model",
+                                    "stages", "rung", "kind", "env", "repo") if job.get(k) not in (None, [], {}, False)}
+        spec.update(name=f"bisect-{job['key']}-{c[:7]}", key=f"bisect:{job['key']}", commit=c, always=True, priority=80,
+                    group=f"bisect-{job['key']}", bisect={"key": job["key"], "what": what, "from": a, "to": z, "order": line},
+                    cmd=[sys.executable, str(HERE / "tq.py"), "--queue", str(q.dir), "_at", repo, c, "--", *job["cmd"]])
+        specs.append(spec)
+    return specs, "" if specs else f"{job['key']}: the commits between {a[:7]} and {z[:7]} are queued or run already"
+
+
+def queue_bisects(q: Queue, slower: list[dict], results: list[dict], most: int = 8) -> list[str]:
+    """For each slowdown of ``tq report``: queue the job on the commits between. Returns what was done, as lines."""
+    said = []
+    with q.lock():
+        for x in slower:
+            if not x.get("from") or not x.get("to"):
+                continue
+            job = find_job(q, x["job"])
+            if job is None:
+                said.append(f"  {x['job']}: no finished job to run again")
+                continue
+            specs, why = bisect_specs(q, job, x["what"], x["from"], x["to"], most)
+            for s in specs:
+                j = add_job(q, s)
+                said.append(f"  queued {j['id']} ({x['what']})")
+            if why:
+                said.append("  " + why)
+    return ["\nruns to find the commit:"] + said if said else []
+
+
+def cmd_bisect(a) -> int:
+    q = Queue(a.queue).init()
+    with q.lock():
+        job = find_job(q, a.key)
+        if job is None:
+            print(f"no finished job with the key {a.key}")
+            return 1
+        specs, why = bisect_specs(q, job, a.what, a.from_, a.to, a.most)
+        for s in specs:
+            print(add_job(q, s)["id"])
+    if why:
+        print(why)
+    return 0
+
+
+def cmd_spread(a) -> int:
+    q = Queue(a.queue).init()
+    results = []
+    try:
+        results = [json.loads(ln) for ln in (q.dir / "results.jsonl").read_text(encoding="utf-8").splitlines() if ln.strip()]
+    except OSError:
+        pass
+    rows = sched.spread(results, a.pattern)
+    if a.json:
+        print(json.dumps(rows, indent=1))
+        return 0
+    print("how much each time varies over repeated runs on one commit (spread: most less least, over the median):" + ("" if rows else " no job has run twice on one commit"))
+    for x in rows:
+        print(f"  {x['spread']:>6.1%}  n={x['n']:<2} {x['min_s']:.1f} / {x['median_s']:.1f} / {x['max_s']:.1f} s  "
+              f"{x['job']}: {x['what']}  ({(x['commit'] or '?')[:7]}; {x['busy_cpus']:.0f} CPUs busy at the start)")
+    if rows:
+        print(f"the largest spread is {max(x['spread'] for x in rows):.1%}: a slowdown below it is not told from noise "
+              f"(tq report --noise)")
+    return 0
+
+
+def run_at(queue_dir: Path, repo: str, commit: str, cmd: list[str]) -> int:
+    """Run ``cmd`` on another commit: in a worktree of ``repo`` at ``commit`` (under the queue's ``wt/``), with
+    the paths of ``repo`` in the command pointing into it; a Julia test environment there is set up first. The
+    worktree is removed at the end."""
+    wt = Path(queue_dir) / "wt" / f"{commit[:12]}-{os.getpid()}"
+    wt.parent.mkdir(parents=True, exist_ok=True)
+    p = subprocess.run(["git", "-C", repo, "worktree", "add", "--detach", str(wt), commit])
+    if p.returncode != 0:
+        return p.returncode or 1
+    try:
+        old = [str(Path(repo)), str(Path(repo)).replace("\\", "/")]
+        def there(arg: str) -> str:
+            for o in old:
+                k = arg.lower().find(o.lower())
+                if k >= 0:
+                    return arg[:k] + str(wt) + arg[k + len(o):]
+            return arg
+        cmd = [there(x) for x in cmd]
+        if (wt / "test" / "Project.toml").exists() and shutil.which("julia"):
+            print(f"## tq _at {commit[:7]}: setting up {wt / 'test'}", flush=True)
+            subprocess.run(["julia", f"--project={wt / 'test'}", "-e", "using Pkg; Pkg.resolve(); Pkg.instantiate()"])
+        print(f"## tq _at {commit[:7]}: {' '.join(cmd)}", flush=True)
+        exe = shutil.which(cmd[0])
+        if exe is None:
+            print(f"## tq _at: no program {cmd[0]}", flush=True)
+            return 127
+        return subprocess.run([exe, *cmd[1:]], cwd=str(wt)).returncode
+    finally:
+        subprocess.run(["git", "-C", repo, "worktree", "remove", "--force", str(wt)], capture_output=True)
+
+
+def cmd_alive(a) -> int:
+    q = Queue(a.queue)
+    ok = alive(q)
+    print(f"a scheduler is running on {q.dir}" if ok else f"no scheduler is running on {q.dir}")
+    return 0 if ok else 1
 
 
 def cmd_stop(a) -> int:
@@ -612,6 +784,10 @@ def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] == ["_run"]:
         return run_job(argv[1], argv[2])
+    if "_at" in argv and "--" in argv and argv.index("_at") < argv.index("--"):      # tq [--queue Q] _at REPO COMMIT -- cmd
+        k, d = argv.index("_at"), argv.index("--")
+        qd = Path(argv[argv.index("--queue") + 1]) if "--queue" in argv[:k] else sched.default_queue_dir()
+        return run_at(qd, argv[k + 1], argv[k + 2], argv[d + 1:])
     cmd = []
     if "--" in argv:
         i = argv.index("--")
@@ -643,6 +819,9 @@ def main(argv=None) -> int:
     s.add_argument("--gate", action="store_true", help="the command asks for its threads when it solves (TIMES.pool_gate): charged 1 until then")
     s.add_argument("--fixed", action="store_true", help="a timing run: --threads from start to end")
     s.add_argument("--exclusive", action="store_true", help="the machine to itself (the quiet window)")
+    s.add_argument("--full-grant", action="store_true", help="its solve waits for all its threads (a solve whose time is compared)")
+    s.add_argument("--light", action="store_true", help="a run that leaves the CPUs alone (a solve on the GPU): a timing run does not wait for it")
+    s.add_argument("--record", help="a JSON record the command writes (scripts/p2_timing.jl --out): its times and ratios to GAMS are kept")
     s.add_argument("--self-pooled", action="store_true", help="the command reserves in the run pool itself (make_reference.py)")
     s.add_argument("--ram-gb", type=float)
     s.add_argument("--est-min", type=float, help="how long it is expected to run (default: as last time)")
@@ -687,11 +866,26 @@ def main(argv=None) -> int:
     s.add_argument("--timeout-hours", type=float, default=0.0)
     s.add_argument("--poll-s", type=float, default=15.0)
     s.set_defaults(fn=cmd_wait)
-    s = sub.add_parser("report", help="hot spots, regressions, failures")
-    s.add_argument("--noise", type=float, default=0.10)
+    s = sub.add_parser("report", help="hot spots, the ratio to GAMS, regressions, failures")
+    s.add_argument("--noise", type=float, default=0.10, help="a change below this share is not reported (default 0.10; see tq spread)")
     s.add_argument("--top", type=int, default=15)
+    s.add_argument("--bisect", action="store_true", help="queue the runs that find the commit behind each slowdown")
+    s.add_argument("--most", type=int, default=8, help="the most commits to run per slowdown (default 8)")
     s.add_argument("--json", action="store_true")
     s.set_defaults(fn=cmd_report)
+    s = sub.add_parser("bisect", help="queue a finished job again on the commits between two")
+    s.add_argument("key")
+    s.add_argument("--from", dest="from_", required=True, metavar="COMMIT")
+    s.add_argument("--to", required=True, metavar="COMMIT")
+    s.add_argument("--what", default="whole job", help="the time to follow (default: the whole job)")
+    s.add_argument("--most", type=int, default=8)
+    s.set_defaults(fn=cmd_bisect)
+    s = sub.add_parser("spread", help="how much each time varies over repeated runs (the noise)")
+    s.add_argument("pattern", nargs="*")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_spread)
+    s = sub.add_parser("alive", help="exit code 0 if a scheduler is running on the queue")
+    s.set_defaults(fn=cmd_alive)
     s = sub.add_parser("stop", help="end the scheduler; running jobs go on")
     s.set_defaults(fn=cmd_stop)
 
