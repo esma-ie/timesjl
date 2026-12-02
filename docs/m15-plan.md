@@ -899,10 +899,10 @@ LP or its optimum value).
 
 ## Gate
 
-**Proposed on 2 Dec 2026; not passed.** A milestone gate is a rule-level
-decision: these criteria apply once James says yes to them, and the gate is
-passed when he says so, on the evidence listed under each criterion. It
-waits for the M1.3 and M1.4 gates (both passed, 25 Nov 2026). Every
+**Criteria agreed by James on 2 Dec 2026 ("m15-g1 to g5 and m16-g1 to g5
+yes, as recommended"); not passed.** A milestone gate is a rule-level
+decision: the gate is passed when James says so, on the evidence listed
+under each criterion. It waits for the M1.3 and M1.4 gates (both passed, 25 Nov 2026). Every
 reference is made with GAMS 54 and TIMES v4.9.8 @ `7064680`, on James's
 workstation, within the run pool. Line numbers in this section are v4.9.8
 unless a row says otherwise; the sections above cite v4.9.7.
@@ -932,14 +932,12 @@ sets the option, not that the code is wrong.
 | SPOINT, LPOINT, RPOINT (restart points) | spoint.mod (87 lines); maindrv.mod L104-105, L123; initmty.mod L441-442 | refused with its message | to make: a run that saves and a run that loads |
 | FIXBOH, REG_FIXT | initmty.mod L444-447; solve.stp (v4.9.7: L46-49, L158, L177, L180-181, L186-189, L234-264, L315-317, L330) | refused with its message; needs a restart point | to make, after the restart points |
 
-Not confirmed from the record: `CLAUDE.md` says "three M1.5 options read
-report outputs" (m16-q1). The decision log does not name them. The source
-shows three that do: GDX_IREBND loads PAR_IRE (written by sol_ire.rpt
+`CLAUDE.md` says "three M1.5 options read report outputs" (m16-q1). They
+are (James, 2 Dec 2026, m15-g4), as the source shows: GDX_IREBND loads PAR_IRE (written by sol_ire.rpt
 L13-14); GDX_IPRIC loads PAR_IPRIC (written by cost_ann.rpt L126-152); and
 the base prices of an elastic-demand run under ANNCOST LEV, where
 wrtbprice.mod L30 reads REG_ACOST (refused in `src/prep/elastic.jl` until
 M1.6). A restart point holds levels and marginals, not report output.
-James to confirm (m15-g4).
 
 ### Criteria
 
@@ -979,8 +977,10 @@ James to confirm (m15-g4).
    objective, on fixtures from open models only.
 8. **Unreached branches are listed.** A branch of a translated file that no
    open case reaches is named in this file with its lines (as "What
-   demo12_step reaches" does) and in `docs/discrepancies.md` (U-rows). See
-   m15-g2 for whether a listing is enough.
+   demo12_step reaches" does) and in `docs/discrepancies.md` (U-rows). It
+   gets a crafted case wherever one can be made from demo12 data; a listing
+   is enough only where it cannot, because the branch needs a refused
+   feature or a private model (m15-g2).
 9. **Records.** Discrepancies and known differences logged; the README's
    status and the "Not translated yet" list updated; the stage timings of
    the new cases logged against GAMS, with no figure from a CPLEX run in
@@ -1005,9 +1005,9 @@ James to confirm (m15-g4).
   are checked once that parameter passes layer 4, so this gate cannot
   close before those parts of M1.6 are in.
 
-### Decisions for James
+### Decisions (James, 2 Dec 2026: all five yes, as recommended)
 
-| # | Question | Recommended |
+| # | Question | Decided |
 | --- | --- | --- |
 | m15-g1 | Are these the criteria of the M1.5 gate? Rule-level. | yes |
 | m15-g2 | A branch no open case reaches: is "translated as written and listed" enough for the gate, or does each need a crafted case? | A crafted case wherever one can be made from demo12 data; listed where it cannot (it needs a refused feature or a private model). |

@@ -1,7 +1,7 @@
 # M1.6 reporting and Veda `.vd` output: scope and gate (2 Dec 2026)
 
 Source: TIMES v4.9.8, etsap-TIMES/TIMES_model @ `7064680`. This file holds
-what is decided about M1.6 and the proposed gate. The list of changes, one
+what is decided about M1.6 and its gate. The list of changes, one
 GAMS file or family each, is added when the translation starts; no report
 code is written yet. M1.6 started on 27 Nov 2026 with the reference harness
 (harness 0.3.10, #208), before the M1.5 gate (James, 27 Nov 2026, m16-q1).
@@ -54,13 +54,13 @@ YES without VDA; m16-q6), `rpt_ext.ecb` (BENCOST), `rptmain.tm`,
 `rpt_ext.msa` and `rpt_ext.mlf` (MACRO), `rpt_ext.cli`, `rpt_ext.ier`,
 `atlearn.etl` (ETL). `rptmain.stc` comes with the stochastic changes
 (`docs/m13-plan.md`, changes 71 to 76). `dumpsol.mod` (DUMPSOL YES) and
-`solputta.ans` (SOLANS YES): see m16-g4.
+`solputta.ans` (SOLANS YES): refused with a message (m16-g4).
 
 ## Gate
 
-**Proposed on 2 Dec 2026; not passed.** A milestone gate is a rule-level
-decision: these criteria apply once James says yes to them, and the gate is
-passed when he says so. It waits for the M1.5 gate. References: GAMS 54,
+**Criteria agreed by James on 2 Dec 2026 ("m15-g1 to g5 and m16-g1 to g5
+yes, as recommended"); not passed.** A milestone gate is a rule-level
+decision: the gate is passed when James says so. It waits for the M1.5 gate. References: GAMS 54,
 TIMES v4.9.8, harness 0.3.10 or later, James's workstation, the run pool.
 
 Layer 4 runs TIMES.jl's report code on GAMS's own solution: the levels and
@@ -91,7 +91,10 @@ several optima cannot fail the check for that reason.
    control variable the report files test; none is silently ignored.
 4. **Stepped runs.** A stepped run has no `postsolve/` (solve.stp changes
    levels and marginals after its last solve). Its report is checked on
-   demo12_step, step2 and step3 as m16-g2 decides.
+   demo12_step, step2 and step3 (m16-g2, a): TIMES.jl runs its stepped
+   chain fed GAMS's levels of each step, applies solve.stp's statements
+   after the last solve itself, reports, and is compared with `final/` and
+   `vd/` at 1e-6.
 5. **End to end.** `run_model` from a run file and DD files, with HiGHS,
    writes by default the Arrow v1 solution, the report parameters and the
    Veda files. On demo12 and the crafted cases: the objective equals
@@ -122,9 +125,9 @@ several optima cannot fail the check for that reason.
 - Opening the `.vd` files in Veda itself: the check is against
   `gdx2veda`'s files, not against the Veda application.
 
-### Decisions for James
+### Decisions (James, 2 Dec 2026: all five yes, as recommended)
 
-| # | Question | Recommended |
+| # | Question | Decided |
 | --- | --- | --- |
 | m16-g1 | Are these the criteria of the M1.6 gate? Rule-level. | yes |
 | m16-g2 | The report of a stepped run, with no `postsolve/`: (a) TIMES.jl runs its stepped chain fed GAMS's levels of each step (as M1.5 change 4 does), applies solve.stp's statements after the last solve itself, reports, and is compared with `final/` and `vd/` at 1e-6; (b) the harness gets a dump after solve.stp's last statement, if a hook can be placed there; (c) stepped reports are left out of the gate. | (a) |
