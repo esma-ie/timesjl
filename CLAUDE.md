@@ -167,6 +167,25 @@ Any mismatch blocks the merge. Justified differences go in
   load. Any other script
   started on that machine keeps to the same rule. Compare timings only
   between runs made under the same rule and class.
+- The job scheduler (James, 2 Dec 2026, q1 to q8; `reference/python/tq.py`,
+  `sched.py`; `reference/README.md`, "The job scheduler"): TIMES.jl's own runs
+  go through one queue, `tq`, which replaces the launcher's fixed reservation
+  and the nightly batch's limit of 4 jobs. A job is charged 1 thread while it
+  generates and asks for its threads when its solve starts (they may rise:
+  this replaces "nothing is re-acquired" for these runs); the class 6 or 12
+  is the upper limit, and the grant follows what the solve was measured to
+  use. A timing run keeps a fixed class from start to end and runs in a quiet
+  window. Runs outside the queue (Veda, GAMS references, cuOpt) count as they
+  are measured and through the ledger. Order: James's priority for the day,
+  then the cheapest proof, with large jobs booked so that they do not starve.
+  In the daytime a job whose stages did not change is skipped; the night runs
+  everything. A GAMS reference run holds 1 thread while GAMS generates, with
+  its class earmarked (other runs count it as taken, but for a queue job of 1
+  thread that ends within 15 minutes), and takes the class when its solver
+  starts; GAMS's own thread count is unchanged. Timings: `tq_jobs.py` queues them, in the quiet
+  window (the machine to itself, from 02:00) until the noise measurement
+  (`tq spread`) says otherwise; a solve whose time is compared waits for all
+  its threads. The queue's folder (`local\queue`) is never committed.
 
 ## Test-model licences
 - Translate, test, debug, profile and improve TIMES.jl only on models with a

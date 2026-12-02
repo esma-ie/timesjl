@@ -160,6 +160,16 @@ function run_model(runfile::AbstractString; dd=String[], out=nothing, solve::Boo
     # HiGHS.jl README says (Threads), reset it before a solve with `threads`, so that they apply, and
     # after it, so that a later solve in the same session with HiGHS's own default is not refused.
     reset_highs() = highs && HiGHS.Highs_resetGlobalScheduler(1)
+    # The job scheduler's solve gate (src/pool.jl): under `tq` the solve waits for its threads and may be
+    # granted fewer than it asks for. It asks for the threads the solve is set to (`threads`, or fewer
+    # from the option file); any other run goes on at once with those.
+    function gate!()
+        k = findfirst(p -> first(p) == "threads", attrs)
+        want = k === nothing ? Int(threads) : Int(last(attrs[k]))
+        n = pool_gate(want)
+        k === nothing || (attrs[k] = "threads" => n)
+        return n
+    end
     run = abspath(runfile)
     isfile(run) || throw(ArgumentError("no run file $run"))
     dirs = isempty(dd) ? [dirname(run)] : [abspath(d) for d in dd]
@@ -243,16 +253,19 @@ function run_model(runfile::AbstractString; dd=String[], out=nothing, solve::Boo
                                      info.columns, " columns; ", label, " ", info.status, ", objective ", info.objective,
                                      "; prepared, generated, solved in ", round(info.prepare_s; digits=1), ", ",
                                      round(info.generate_s; digits=1), ", ", round(info.solve_s; digits=1), " s")
+        gate!()
         reset_highs()
         steps = try
             solve_stepped!(tm, optimizer; attributes=attrs, step_hook=hook)
         catch e
             reset_highs()
+            pool_release()
             e isa Union{UnportedError,ErrorException} || rethrow()
             say("== $name: ", e isa UnportedError ? "not translated, in the stepped solve: " : "", sprint(showerror, e))
             return result(false, e isa UnportedError ? :not_translated : :failed; tm=tm, err=e)
         end
         reset_highs()
+        pool_release()
         pool_markers && pool_phase("reporting")       # the last step is solved
         say("== $name: stepped run solved in ", length(steps), " steps; objective of the last step ", steps[end].objective,
             "; the solution of a stepped run is not written yet (M1.6)")
@@ -266,10 +279,12 @@ function run_model(runfile::AbstractString; dd=String[], out=nothing, solve::Boo
     solve || return result(true, :generated; tm=tm)
     JuMP.set_optimizer(m, optimizer)
     JuMP.set_silent(m)
+    gate!()
     foreach(((a, v),) -> JuMP.set_attribute(m, a, v), attrs)
     reset_highs()
     ts = @elapsed JuMP.optimize!(m)
     reset_highs()
+    pool_release()
     pool_markers && pool_phase("reporting")
     st = JuMP.termination_status(m)
     obj = st == JuMP.OPTIMAL ? JuMP.objective_value(m) : nothing

@@ -252,11 +252,18 @@ per run and at most 4 runs at a time" (29 Oct 2026):
   GAMS (`threads=`) and rewrites the `threads` line of the model's solver option
   file (e.g. PSI's `threads -1`) in the run's work folder, never in the source;
   the manifest records both (`limits`, `patch.solver_option_changes`).
-- A solve run reserves its class from its start; the pre-solve and CONVERT runs,
-  which do not solve, reserve 1. While a run with one SOLVE goes on, the harness
-  reads its GAMS log: at CPLEX's "Barrier time" it keeps 2 threads (crossover),
-  and once GAMS reads the solution back, 1. A stepped run, or a solver log it does
-  not recognise, keeps its class to the end. The manifest records `pool_threads`,
+- A solve run holds 1 thread while GAMS compiles and generates, which is one
+  thread's work, with its class earmarked in the ledger (James, 2 Dec 2026;
+  before, it reserved its class from its start). It takes the class when its
+  GAMS log shows the solver starting ("--- Executing CPLEX"), without waiting:
+  GAMS has its threads from the command line. Every other run of the pool
+  counts earmarked threads as taken, so the solve starts on free threads (in
+  the job scheduler, only a job of 1 thread that ends within 15 minutes may
+  start on them). The pre-solve and CONVERT runs, which do not solve, reserve 1. While a run with
+  one SOLVE goes on, the harness reads its GAMS log: at CPLEX's "Barrier time"
+  it keeps 2 threads (crossover), and once GAMS reads the solution back, 1. A
+  stepped run, or a solver log it does not recognise, keeps its class from its
+  first solve to the end. The manifest records `pool_threads`,
   `pool_phases` and the run's `peak_ram_gb`.
 - A run starts only when its threads are free (reserved threads within 48 less
   the 2 kept free; the measured load also leaving 2 CPUs idle) and its RAM is
@@ -312,6 +319,118 @@ $py = "C:\git\esma\.timesjl-venv\Scripts\python.exe"
 - The marker lines are printed only under the launcher (it sets
   `TIMESJL_POOL_MARKERS`); a script started as before prints what it printed
   before. Ctrl-C stops the command and frees the reservation.
+
+### The job scheduler: `tq`
+
+From 2 Dec 2026 one queue decides what runs when on the workstation (James,
+2 Dec 2026, q1 to q8; `reference/python/sched.py` for the rules, `tq.py` for
+the command). It replaces the fixed reservation of the launcher above for
+TIMES.jl's own runs, and the nightly batch's limit of 4 jobs.
+
+Start it once in a terminal and leave it running; jobs run detached from it,
+so closing the terminal, or `tq stop`, does not stop them, and a scheduler
+started again finds them:
+
+```
+$py = "C:\git\esma\.timesjl-venv\Scripts\python.exe"
+$tq = "C:\git\esma\TIMESjl\reference\python\tq.py"
+& $py $tq serve
+```
+
+Then, in another terminal:
+
+```
+& $py $tq add --name dd-demo12 --model TIMES_Demo-demo12 --gate --rung 0 --stages dd,prep,coef,model,solve --commit (git rev-parse HEAD) -- julia --project=test scripts\run_dd.jl ..\timesjl-sources\TIMES_Demo\model\demo12.run --solve
+& $py $tq list                     # the queue in its order, and why each job waits
+& $py $tq top "chain-OTUS9r*"      # before every other waiting job
+& $py $tq prio "jrc-*" 90          # lower is sooner; 50 if not given
+& $py $tq hold "dash-*"            # and: release, bottom, cancel [--running]
+& $py $tq report                   # where the time goes; the ratio to GAMS; slower or faster than the commit before; what fails
+& $py $tq report --bisect          # and queue the runs that find the commit behind each slowdown
+& $py $tq spread "noise-*"         # how much each time varies over repeated runs on one commit
+& $py reference\python\tq_jobs.py timing --ref ..\timesjl-reference --model TIMES-NZ-steady-v308 --quiet
+& $py reference\python\tq_jobs.py noise --ref ..\timesjl-reference --model TIMES_Demo-demo12 -n 5
+```
+
+- **Charged per phase.** A job that asks at the solve gate (`--gate`: the
+  scripts that call `TIMES.pool_gate`, which are `run_dd.jl`, `m13_gate.jl`,
+  `m11_probe.jl`, `m11_large.jl` and `parity_report.jl`) is charged 1 thread
+  while it reads, preprocesses and generates. When it reaches its solve it
+  asks for its threads and waits for the grant: its class (`--threads`, or
+  the class of `--model`) if that is free, what is free if that is half or
+  more, and after 10 minutes whatever is free. When the solve is over it is
+  charged 1 again. A stepped run asks once for all its steps.
+- **Measured.** After a solve's first minute its charge is what its processes
+  are seen to use, plus 1, so a solver working on 2 threads does not lock 12.
+  The most a solve used is kept (`history.json`) and limits its next grant; a
+  solve that used nine tenths of its grant gets twice as many next time, up
+  to its class. A job without `--gate` is charged its class from its start,
+  and what it is seen to use after its first minute.
+- **Timing runs** keep their class from start to end (`--fixed`).
+  `--exclusive` is the quiet window: once its time has come (`--not-before
+  02:00`) the job is at the head, the queue's own jobs are let to end, and
+  nothing starts beside it. A `--light` job (a solve on the GPU) is not waited
+  for. Runs outside the queue are waited for 2 hours; then the job runs
+  anyway, and every result records the CPUs busy at its start.
+  `tq_jobs.py timing` queues `scripts/p2_timing.jl` so (`--quiet`), and
+  `tq_jobs.py noise` the same timing n times in the quiet window and n times
+  beside other runs: `tq spread` then shows how much each varies, which is
+  the threshold for `tq report --noise` and the answer to whether timings
+  need the quiet window.
+- **A solve whose time is compared** (`--full-grant`) waits at its solve for
+  all its threads, however long: it is charged 1 thread until then, and its
+  time is that of a solve on its class.
+- **No limit on the number of jobs.** The limits are 46 threads charged, the
+  measured load, and RAM: each job's last peak plus a tenth (`--ram-gb` to
+  set it), within nine tenths of the machine's and what is free. Runs outside
+  the queue count as they are measured, and through the run pool's ledger,
+  where the scheduler also shows its own charges: `make_reference.py` and the
+  cuOpt night go on as before (`--self-pooled` for a job that is such a run).
+- **Order.** `--priority` first (James's order for the day), then `--rung`
+  (0 for demo12 up to 3 or 4 for the largest: the cheapest proof first), then
+  a job that failed last time, then `--kind profile` before `timing`, then
+  the largest `--gap` to the target, then the cheapest job. A waiting job
+  gains 5 priority points an hour.
+- **Large jobs.** The first job that does not fit is booked for the time the
+  running jobs are expected to free its room, and a job behind it starts only
+  if it ends before then (or takes under 15 minutes) or leaves that room
+  alone; a job never run is assumed long. A job of 100 GB or more that has
+  waited 2 hours, or any job whose `--deadline` is near, goes to the head.
+  While large jobs wait and none runs, the first of them is at the head.
+- **Skipped when unchanged.** With `--stages` and `--commit`, a job is not
+  run if no file of its stages (`reference/stages.toml`) changed since the
+  commit it last passed on; a changed file in no stage counts for all.
+  `--always` runs it anyway, as the nightly does.
+- **Ladders.** `--group G --ladder`: if a job fails, the waiting jobs of its
+  group on higher rungs are cancelled. `--after NAME` waits for a job.
+- **The ratio to GAMS.** A job with `--record <file>` (the `--out` of
+  `scripts/p2_timing.jl`) has its record read when it ends: TIMES.jl's seconds
+  per stage go to the results, and the ratios to GAMS per stage (prep, coef,
+  model) to `gaps.json`. A later job on that model takes the largest ratio
+  among its stages as its `gap`, so the work furthest from the target (5 or
+  less) comes first; `tq report` lists the ratios.
+- **Which commit made it slower.** `tq report --bisect` queues, for each time
+  that got slower than on the commit before by a quarter or more
+  (`--bisect-over`; a smaller one may be noise), the same job on the commits of
+  the first-parent line between the two (8 at most, `--most`), each in a
+  worktree of its own under the queue's `wt/`, removed at the end. The report
+  then shows the time on each commit and names the first on which it is
+  slower. Only a job added with `--bisectable` and `--repo` is run again so:
+  one that writes nothing but its log and its `--record` (the timing jobs of
+  `tq_jobs.py`; the nightly's probes and chains). A job that writes results
+  elsewhere, or a GAMS reference run, is never rerun on an older commit. The
+  runs go behind the day's work (priority 80) and stay there. By hand:
+  `tq bisect <key> --from A --to B`.
+- **What it keeps.** `results.jsonl` holds one line per finished job: its
+  commit, wall and CPU time, peak RAM, phases, the CPUs busy at its start,
+  and the times and verdicts of its `== ...` lines. `tq report` reads it. The queue's folder is
+  `TIMESJL_QUEUE_DIR`, or `local/queue` beside the repository when `local`
+  exists (James's workstation: never committed; it holds names and timings
+  of models that are not public), else a folder in the temp directory.
+
+The cuOpt night (`scripts/cuopt/wsl2/nightly_task.py`) queues itself as a
+light job of 2 threads when a scheduler is running (`tq alive`), and reserves
+in the run pool as before when none is.
 
 ## Running it
 
