@@ -95,6 +95,31 @@ class PoolTests(unittest.TestCase):
         for r in (a, b, c):
             r.__exit__()
 
+    def test_earmarked_threads_count_for_runs_of_more_than_one_thread(self):
+        def run(label, threads, earmark=0, **kw):
+            return PoolRun(label, threads, 1.0, pool=48, keep_free=2, slot_dir=self.dir, measure=False, earmark=earmark, **kw)
+        gen = [run(str(k), 1, 12).__enter__() for k in range(3)]       # three GAMS runs generating: 3 held, 36 earmarked
+        self.assertEqual(self.held(), 3)
+        with self.assertRaises(TimeoutError):                          # a fourth would pass 46 once they all solve
+            with run("x", 1, 12, poll_s=0.05, timeout_s=0.2):
+                pass
+        with self.assertRaises(TimeoutError):
+            with run("y", 12, poll_s=0.05, timeout_s=0.2):
+                pass
+        ones = [run(f"one{k}", 1).__enter__() for k in range(20)]     # runs of 1 thread start on earmarked threads
+        self.assertEqual(self.held(), 23)
+        gen[0].raise_to("solve")
+        self.assertEqual(self.held(), 34)
+        gen[0].set(1, "reporting")                                     # its solve is over: the earmark ends
+        self.assertEqual(self.held(), 23)
+        with self.assertRaises(TimeoutError):                          # 23 held and 22 earmarked: 6 more do not fit
+            with run("z", 6, poll_s=0.05, timeout_s=0.2):
+                pass
+        with run("one", 1):                                            # one more of 1 thread does
+            self.assertEqual(self.held(), 24)
+        for r in gen + ones:
+            r.__exit__()
+
     def test_set_never_raises_the_hold(self):
         with pool("a", 6, self.dir) as a:
             a.set(4, "crossover")
@@ -185,6 +210,39 @@ class GamsWatchTests(unittest.TestCase):
             self.assertEqual((run.threads, run.phase), (1, "reporting"))
             self.assertGreater(w.peak_ram_gb, 0.0)
             self.assertEqual([p[1] for p in w.phases], ["crossover", "reporting"])
+
+    def test_a_run_with_an_earmark_takes_its_class_when_the_solver_starts(self):
+        run = PoolRun("a", 1, 1.0, pool=48, keep_free=2, slot_dir=self.dir, measure=False, earmark=12).__enter__()
+        try:
+            self.assertEqual(json.loads(run.path.read_text())["earmark"], 12)
+            w = GamsWatch(run, self.log, os.getpid(), single_solve=True)
+            self.log.write_text(NL.join(["--- Starting compilation", "--- Generating LP model TIMES", ""]))
+            w.poll()
+            self.assertEqual((run.threads, run.phase), (1, "start"))           # GAMS generates: one thread's work
+            with self.log.open("a") as f:
+                f.write("--- Executing CPLEX (Solvelink=2): elapsed 0:00:01.490" + NL)
+            w.poll()
+            self.assertEqual((run.threads, run.phase), (12, "solve"))
+            self.assertNotIn("earmark", json.loads(run.path.read_text()))
+            with self.log.open("a") as f:
+                f.write(NL.join(["Barrier time = 30.19 sec.", "--- Reading solution for model TIMES",
+                                 "--- Executing after solve: elapsed 0:01:00", ""]))
+            w.poll()
+            self.assertEqual((run.threads, run.phase), (1, "reporting"))       # "Executing after solve" starts no solver
+            self.assertEqual([p[1:] for p in w.phases], [("solve", 12), ("crossover", AFTER_BARRIER_THREADS), ("reporting", 1)])
+        finally:
+            run.__exit__()
+
+    def test_a_stepped_run_with_an_earmark_keeps_its_class_from_its_first_solve(self):
+        run = PoolRun("a", 1, 1.0, pool=48, keep_free=2, slot_dir=self.dir, measure=False, earmark=6).__enter__()
+        try:
+            w = GamsWatch(run, self.log, os.getpid(), single_solve=False)
+            self.log.write_text(NL.join(["--- Executing CPLEX (Solvelink=2)", "Barrier time = 1 sec.",
+                                         "--- Reading solution for model TIMES", "--- Executing CPLEX (Solvelink=2)", ""]))
+            w.poll()
+            self.assertEqual(run.threads, 6)
+        finally:
+            run.__exit__()
 
     def test_stepped_run_keeps_its_class(self):
         with pool("a", 12, self.dir) as run:

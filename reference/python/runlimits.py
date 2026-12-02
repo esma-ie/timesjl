@@ -7,6 +7,11 @@ at most 4 CPU-heavy runs at a time" (James, 29 Oct 2026):
 * A run reserves its thread class from its start: 6 threads for the small
   models, 12 for the large ones (``threads`` in ``reference/suite.toml``,
   default 12). Runs that never solve (the pre-solve and CONVERT runs) reserve 1.
+* From 2 Dec 2026 (James; the job scheduler, sched.py) a GAMS run that solves holds 1 thread while
+  GAMS compiles and generates, which is one thread's work, and has its class *earmarked*
+  (``earmark``): it takes the class when the log shows the solver starting, without waiting, because
+  GAMS was given its threads on the command line. A run of 1 thread may start on earmarked threads;
+  a run that needs more counts them as taken.
 * When its barrier ends the run keeps fewer: ``AFTER_BARRIER_THREADS`` while
   crossover runs, then 1 for reporting. A run with several solves (myopic)
   keeps its class until it ends, and so does a run whose solver log is not
@@ -359,6 +364,8 @@ class PoolRun:
     ``threads`` is the run's class (``model_threads``), or 1 for a run that does not solve.
     ``ram_gb`` is the RAM it needs: its last recorded peak, or ``DEFAULT_RAM_GB``.
     ``set(threads, phase)`` lowers what the run holds (after barrier, for reporting).
+    ``earmark`` (more than ``threads``) is what the run will take when its solve starts
+    (``raise_to``): other runs of more than 1 thread count it as taken from the run's start.
     ``pool <= 0`` disables the pool: the run starts at once and holds nothing.
     ``waited_s`` is the time spent waiting to start (not part of the run's wall time).
     ``measure=False`` leaves out the measured load and RAM (tests).
@@ -366,9 +373,10 @@ class PoolRun:
 
     def __init__(self, label: str, threads: int, ram_gb: float = DEFAULT_RAM_GB, *, pool: int | None = None,
                  keep_free: int | None = None, max_parallel: int | None = None, slot_dir: Path | None = None,
-                 poll_s: float = 30.0, timeout_s: float | None = None, measure: bool = True):
+                 poll_s: float = 30.0, timeout_s: float | None = None, measure: bool = True, earmark: int = 0):
         self.label = label
         self.threads = max(1, int(threads))
+        self.earmark = max(0, int(earmark))
         self.ram_gb = max(0.0, float(ram_gb))
         self.pool = default_pool() if pool is None else pool
         self.keep_free = default_keep_free() if keep_free is None else keep_free
@@ -384,8 +392,11 @@ class PoolRun:
     def _fits(self, runs: list[dict]) -> str:
         """Empty if the run can start now, else why not."""
         held = sum(int(r.get("threads", 0)) for r in runs)
-        if held + self.threads > self.pool - self.keep_free:
-            return f"{held} of {self.pool - self.keep_free} threads reserved, {self.threads} needed"
+        need = max(self.threads, self.earmark)
+        if need > 1:              # earmarked threads count as taken; a run of 1 thread may start on them
+            held += sum(max(0, int(r.get("earmark", 0)) - int(r.get("threads", 0))) for r in runs)
+        if held + need > self.pool - self.keep_free:
+            return f"{held} of {self.pool - self.keep_free} threads reserved, {need} needed"
         if self.max_parallel > 0 and len(runs) >= self.max_parallel:
             return f"{len(runs)} runs (limit {self.max_parallel})"
         if not self.measure:
@@ -399,13 +410,15 @@ class PoolRun:
                 return f"{mem[1]:.0f} GB RAM free, {self.ram_gb:.0f} GB needed"
         busy = cpus_busy(1.0)
         n = os.cpu_count() or self.pool
-        if busy is not None and busy + self.threads + self.keep_free > n:
-            return f"{busy:.0f} of {n} CPUs busy (measured), {self.threads} + {self.keep_free} needed"
+        if busy is not None and busy + need + self.keep_free > n:
+            return f"{busy:.0f} of {n} CPUs busy (measured), {need} + {self.keep_free} needed"
         return ""
 
     def _write(self) -> None:
         info = {"pid": os.getpid(), "label": self.label, "threads": self.threads, "ram_gb": round(self.ram_gb, 1),
                 "phase": self.phase, "since": time.strftime("%Y-%m-%dT%H:%M:%S")}
+        if self.earmark > self.threads:
+            info["earmark"] = self.earmark
         tmp = self.path.with_name(self.path.stem + ".tmp")
         tmp.write_text(json.dumps(info))
         os.replace(tmp, self.path)
@@ -432,8 +445,17 @@ class PoolRun:
             time.sleep(self.poll_s)
 
     def set(self, threads: int, phase: str) -> None:
-        """Lower what the run holds; it never rises (under the rule a run does not re-acquire)."""
-        self.threads, self.phase = max(1, min(int(threads), self.threads)), phase
+        """Lower what the run holds; it never rises here. Its earmark ends: the solve it was for is over."""
+        self.threads, self.phase, self.earmark = max(1, min(int(threads), self.threads)), phase, 0
+        if self.path is not None:
+            with _Lock(self.slot_dir):
+                self._write()
+
+    def raise_to(self, phase: str) -> None:
+        """Take the earmarked threads: the solve starts. Nothing changes for a run without an earmark."""
+        if self.earmark <= self.threads:
+            return
+        self.threads, self.phase = self.earmark, phase
         if self.path is not None:
             with _Lock(self.slot_dir):
                 self._write()
@@ -449,6 +471,7 @@ class PoolRun:
 
 # ---- GAMS runs: the phase from the log
 
+_SOLVER_START = re.compile(r"^--- Executing (?!after\b)\S+")                      # "--- Executing CPLEX (Solvelink=2): ..."
 _BARRIER_END = re.compile(r"^\s*Barrier time\s*=", re.IGNORECASE)                 # CPLEX
 _SOLVE_END = re.compile(r"^--- (Reading solution|Executing after solve|Restarting execution)", re.IGNORECASE)
 _STEPPED = re.compile(r"^\s*\$\s*SET\s+(TIMESTEP|FIXBOH)\s+'?(\d+)", re.IGNORECASE | re.MULTILINE)
@@ -463,9 +486,11 @@ def runfile_solves_once(text: str) -> bool:
 class GamsWatch:
     """Follows a GAMS run: lowers the pool hold at the phases the log shows, and records the peak RAM.
 
+    A run with an earmark (``PoolRun(earmark=...)``) takes it when the log shows a solver starting
+    ("--- Executing <SOLVER>"), at its first solve.
     For a run with one SOLVE and CPLEX's log: at "Barrier time =" the run keeps
     ``AFTER_BARRIER_THREADS``, and when GAMS reads the solution back it keeps 1.
-    Any other run (several SOLVEs, another solver) keeps its class to the end.
+    Any other run (several SOLVEs, another solver) keeps its class from its first solve to the end.
     """
 
     def __init__(self, run: PoolRun, log: Path, pid: int, single_solve: bool, poll_s: float = 2.0):
@@ -485,7 +510,7 @@ class GamsWatch:
         r = process_tree_ram_gb(self.pid)
         if r is not None:
             self.peak_ram_gb = max(self.peak_ram_gb, r)
-        if not self.single_solve or not self.log.exists():
+        if not self.log.exists() or not (self.single_solve or self.run.earmark > self.run.threads):
             return
         try:
             with open(self.log, "r", errors="replace") as f:
@@ -495,6 +520,11 @@ class GamsWatch:
         except OSError:
             return
         for ln in chunk.splitlines():
+            if self.run.earmark > self.run.threads and _SOLVER_START.match(ln):
+                self.run.raise_to("solve")
+                self.phases.append((round(time.monotonic() - self._t0, 1), "solve", self.run.threads))
+            if not self.single_solve:
+                continue
             if not self._after_barrier and _BARRIER_END.match(ln):
                 self._after_barrier = True
                 self._mark(AFTER_BARRIER_THREADS, "crossover")
