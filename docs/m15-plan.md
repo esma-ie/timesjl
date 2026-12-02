@@ -1015,6 +1015,35 @@ M1.6). A restart point holds levels and marginals, not report output.
 | m15-g4 | Which are the "three M1.5 options that read report outputs"? | GDX_IREBND (PAR_IRE), GDX_IPRIC (PAR_IPRIC) and the base prices under ANNCOST LEV (REG_ACOST), as the source shows. These three wait for M1.6's report parameters; the rest of M1.5 does not. |
 | m15-g5 | OBJ STD, MID_YEAR, DISCSHIFT and VARCOST LIN are read by the code but have no crafted case: add one each before the gate? | yes; one case may set several |
 
+### The inventory (criterion 1): first pass, 2 Dec 2026
+
+`scripts/m15_inventory.jl <TIMES source> [--md table.md] [--check]` scans
+the TIMES source for control variables (`$SET`, `$SETGLOBAL`, `$SETLOCAL`,
+`$IF SET NAME`, `%NAME%`), says where each is set, tested and read and
+whether `src/` names it, and joins the classes of
+`scripts/m15_controls.toml`. It needs no package and runs no model.
+`--check` fails while any variable has no class, a candidate class or
+something pending, or a `translated` or `refused` one is named nowhere in
+`src/`. It fails today, as it should.
+
+On v4.9.8 @ `7064680` it finds 235 control variables. The counts are
+provisional:
+
+| Class | Count | How |
+| --- | --- | --- |
+| internal, candidates | 74 | proposed by the script: in every file that uses the name, an unconditional `$SET` line stands above its first use, and no file tests it with `$IF SET`. Line order only (a `$GOTO` can skip a line): each is confirmed by hand in its file before it counts |
+| outside | 25 | 15 proposed by the script (only files of MACRO, CLI, ECB, IER, ETL, ABS or ANSWER use them; eqobjann.tm counts as Phase 1); 10 by hand |
+| translated | 19 | by hand, each with its GAMS lines. 9 of them have something pending: a value still refused (VAR_UC, STEPPED, RETIRE, TIMESED), a report side in M1.6 (ANNCOST), or no comparison with GAMS yet (OBJ STD, MID_YEAR, DISCSHIFT, VARCOST) |
+| refused | 12 | by hand: the M1.5 options and the stochastic switches |
+| not classed yet | 105 | to do: macros the source sets in one file for another (SWS, VAR, TPULSE, CTST, ...), and the run options the table above does not have yet (SOLVEDA, DUMPSOL, SOLANS, RPT_OPT, RPT_FLOTS, RPT_TOP, SOLVE_NOW, DATAGDX, DEBUG, XTQA, SHARELAX, SHARETOL, TRIVINT, IREAUXBAL, MERGE, RUNTIMES, ...) |
+
+The script reads names, not meaning: a class says what TIMES.jl does with
+the variable, and each hand-made one is checked against the GAMS lines in
+its note. A wrong `internal` would be an option TIMES.jl ignores without
+saying so, which is what criterion 1 is there to catch. The 105 and the 74
+candidates are settled before any new option is translated, so the table
+of run options above is complete first.
+
 ### Evidence
 
 None yet. A table of criterion, evidence and result is added here at the

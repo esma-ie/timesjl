@@ -2,8 +2,8 @@
 
 Source: TIMES v4.9.8, etsap-TIMES/TIMES_model @ `7064680`. This file holds
 what is decided about M1.6 and its gate. The list of changes, one
-GAMS file or family each, is added when the translation starts; no report
-code is written yet. M1.6 started on 27 Nov 2026 with the reference harness
+GAMS file or family each, is under "The changes"; no report code is written
+yet. M1.6 started on 27 Nov 2026 with the reference harness
 (harness 0.3.10, #208), before the M1.5 gate (James, 27 Nov 2026, m16-q1).
 
 ## Decided so far
@@ -45,9 +45,12 @@ file has `VDA YES`, so `rptmain.mod` L17 sets SOLVEDA to 1 and L26 includes
 | wrtbprice.mod | 35 | maindrv.mod L121-122 (%TIMESED%). Translated in M1.3 change 69 (`src/prep/elastic.jl`), except L21-25 (damage, change 69b) and L30: SOL_ACFR under ANNCOST LEV reads the report parameter REG_ACOST, refused until M1.6 |
 | times2veda.vdd | 163 | `gdx2veda`: what goes into the `.vd` files |
 
-Still to read before the change list is written: which of eqobjinv.rpt,
-eqobjfix.rpt, eqobjvar.rpt, eqobsalv.rpt, eqobjels.rpt and rpt_objc.rpt the
-files above include, and under which options.
+Included by the files above: eqobjvar.rpt (181 lines; rpt_obj.rpt L128, and
+cost_ann.rpt L167 unless ANNCOST is LEV), eqobjels.rpt (36; cost_ann.rpt
+L179) and rpt_objc.rpt (128; rpt_obj.rpt L151). eqobjinv.rpt, eqobjfix.rpt
+and eqobsalv.rpt are included only by the legacy `rptmain.rpt` (L71-73),
+which stays refused. The source has no `rpt_ext.vda` or
+`rpt_ext.dsc`, so rptmain.mod L43 adds nothing for a Phase 1 run.
 
 Not translated in Phase 1, refused with a message: `rptmain.rpt` (SOLVEDA
 YES without VDA; m16-q6), `rpt_ext.ecb` (BENCOST), `rptmain.tm`,
@@ -55,6 +58,58 @@ YES without VDA; m16-q6), `rpt_ext.ecb` (BENCOST), `rptmain.tm`,
 `atlearn.etl` (ETL). `rptmain.stc` comes with the stochastic changes
 (`docs/m13-plan.md`, changes 71 to 76). `dumpsol.mod` (DUMPSOL YES) and
 `solputta.ans` (SOLANS YES): refused with a message (m16-g4).
+
+## The changes
+
+One GAMS file or family per commit, each with its own parity check, in the
+order GAMS runs them (rptmain.mod, then rptlite.rpt top to bottom), after
+the output format and the comparison tool. The line ranges come from the
+section comments of the v4.9.8 files; each is fixed when its change reads
+the file, before any code is written. "Layer 4" in the last column means:
+TIMES.jl's code run on GAMS's `postsolve/`, the symbols named compared with
+GAMS's `final/` at 1e-6, on demo12 (fixtures, CI), the crafted cases and the
+core tier, REDUCE off and as run.
+
+| # | Change | GAMS (v4.9.8) | Parity check |
+| --- | --- | --- | --- |
+| 0 | Done, 27 Nov 2026 (#208). The reference: `postsolve/` and `vd/`, harness 0.3.10 | the hook at solve.mod L44; `gdx2veda` with times2veda.vdd (`reference/README.md`) | as checked in #208 |
+| 1 | The Arrow v1 solution: levels and marginals of every variable and equation, written by default by every solve (12 Nov 2026; #97), with its layout documented | none (TIMES.jl's own format) | round-trip test; on GAMS's LP the values read back equal the solver's; gate criterion 6 |
+| 2 | The layer 4 tool: load `postsolve/` as the state the reports start from (levels, marginals, sets and parameters), run the report code, compare with `final/`; a parser of `.vd`, `.vde`, `.vds` and their comparison at 1e-6 (m16-q3, q8); demo12 fixtures | none | the tool reports every symbol of `final/` that differs from `postsolve/` as "not yet translated": that list is the work list of changes 3 to 14, and it is empty at the gate |
+| 3 | The flat sets and descriptions for Veda | rptmain.mod L10-23; solsetv.v3 L9-194 | layer 4: the sets solsetv.v3 fills |
+| 4 | Declarations and what is held for all reports (costs, auxiliary flows, past investments); RPT_OPT and RPT_FLOTS read | rptlite.rpt L10-134; solsysd.v3 | layer 4: the symbols L122-133 assign |
+| 5 | Flow levels and marginals, flows substituted by REDUCE put back; trade flows and their auxiliaries: PAR_FLO, PAR_FLOM, PAR_IRE, PAR_IREM | sol_flo.red (43 lines, included twice, rptlite.rpt L142-143); sol_ire.rpt (20) | layer 4; REDUCE off against as run on every model. Unblocks GDX_IREBND (M1.5) |
+| 6 | The objective by component, investment and fixed costs, lump-sum investments with DISCSHIFT | rpt_obj.rpt L1-127 | layer 4 |
+| 7 | The objective's variable costs and elastic demand costs | eqobjvar.rpt (181, as included at rpt_obj.rpt L128); rpt_obj.rpt L129-149 | layer 4; demo12_ed for the elastic part |
+| 8 | The objective coefficients of VAR_NCAP. The BENCOST part (L90-126) refused (m16-q6) | rpt_objc.rpt L1-89 (rpt_obj.rpt L151) | layer 4 |
+| 9 | Annual costs: investment, taxes and subsidies, decommissioning, fixed costs. The ETL lines (L65-73) refused | cost_ann.rpt L18-123 | layer 4; demo12_lev and demo12_levstd for ANNCOST LEV |
+| 10 | Marginal costs of trade: PAR_IPRIC | cost_ann.rpt L124-161 | layer 4; demo12_mrkx (trade between regions). Unblocks GDX_IPRIC (M1.5) |
+| 11 | Annual variable costs, elastic demand costs by year, regional annual costs (REG_ACOST), salvage values | cost_ann.rpt L163-209; eqobjvar.rpt as included at L167; eqobjels.rpt (36) | layer 4. With it, wrtbprice.mod L30 (SOL_ACFR from REG_ACOST, the base prices under ANNCOST LEV) is translated in `src/prep/elastic.jl` and its refusal removed: a crafted elastic-demand base run with ANNCOST LEV, its base prices against GAMS's |
+| 12 | Activities, commodities, process flows, the timeslice options of RPT_OPT, cumulative flows, marginals of dynamic bounds | rptmisc.rpt L13-163 | layer 4; a crafted case with RPT_OPT set |
+| 13 | User-constraint levels and marginals, UCMAX | rptmisc.rpt L164-192 | layer 4; the demo12 cases with user constraints |
+| 14 | Electricity supply by source, levelized costs, the fall-back of flows to ANNUAL | rptmisc.rpt L194-279 | layer 4 |
+| 15 | Aggregation levels, REG_WOBJ, and the clean-up after the reports | rptlite.rpt L157-173; solsetv.v3 L195-210 (rptmain.mod L48) | layer 4: the work list of change 2 is empty for a run without damage costs |
+| 16 | The damage report | rpt_dam.mod (56; rptmain.mod L38) | layer 4 on demo12_dam |
+| 17 | The Veda writer: `.vd`, `.vde`, `.vds` from the report parameters as times2veda.vdd lists them | times2veda.vdd (163) | gate criterion 2, with the parser of change 2 |
+| 18 | The reports as default output of `run_model`: Arrow v1 report parameters and the Veda files; the refusals (rptmain.rpt, DUMPSOL, SOLANS, BENCOST, the MACRO, ETL and extension reports) raised before the solve | rptmain.mod L15, L25, L29-36, L47 | gate criteria 5 and 7 |
+| 19 | The report of a stepped run (m16-g2, a) | solve.stp, the statements after its last solve (v4.9.7: L299-301, L325-330), then the reports | demo12_step, step2, step3 against `final/` and `vd/` at 1e-6 |
+| 20 | par_uc.rpt, with VAR_UC not YES; after M1.5 translates that option | par_uc.rpt (29; rptlite.rpt L161-164) | layer 4 on M1.5's crafted case |
+| 21 | Gate close-out: the core and milestone tiers, timings, the evidence table | | the criteria below |
+
+About four crafted cases for the report options (m16-q4) are made with the
+changes that need them (4, 12, 14, 20), each with a GAMS reference from the
+workstation. Changes 5, 10 and 11 come early in practice if M1.5 waits on
+them (m15-g4): they depend on changes 2 and 4 only.
+
+References: layer 4 needs `postsolve/` and `vd/` of a v4.9.8 reference.
+On 2 Dec 2026 the workstation's v4.9.8 folder has them for 6 models (12
+variants); the v4.9.7 folder has none. The crafted cases and the rest of
+the core tier need theirs before changes 3 to 16 can be checked on them.
+
+Flagged, not confirmed from the source yet: whether `final/` shows every
+effect of the reports (a symbol the reports fill and clear again leaves no
+trace there), and which report statements read the model status that a GDX
+file does not hold (`reference/README.md`, "The solution before the
+reports"). Both are settled in change 2.
 
 ## Gate
 
