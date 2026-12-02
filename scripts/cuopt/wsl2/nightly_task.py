@@ -47,6 +47,7 @@ def main(argv=None) -> int:
                     help="give up if the run pool has no room in this time (default 6)")
     ap.add_argument("--queue", default=None, help="the job scheduler's queue folder (default as tq)")
     ap.add_argument("--no-queue", action="store_true", help="reserve in the run pool even if a scheduler is running")
+    ap.add_argument("--poll-s", type=float, default=30.0, help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
 
     log = Path(a.log) if a.log else Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "timesjl" / "cuopt-nightly.log"
@@ -64,13 +65,13 @@ def main(argv=None) -> int:
             job = tq.add_job(q, {"name": "cuopt-night", "cmd": cmd, "threads": a.threads, "fixed": True, "light": True,
                                  "ram_gb": a.ram_gb, "log": str(log), "always": True, "priority": 30, "env": {"WSL_UTF8": "1"}})
         note(f"job scheduler: queued as {job['id']} in {q.dir}, {a.threads} threads; running {' '.join(cmd)}")
-        over = tq.wait_for(q, {job["id"]}, poll_s=30.0, timeout_s=None)
-        j = over[0] if over else {}
-        if j.get("state") == "cancelled":
-            note(f"cancelled in the queue: {j.get('note', '')}")
+        # as with the run pool: give up if it has not started in --slot-timeout-hours, or the scheduler is gone
+        state, code = tq.wait_job(q, job["id"], start_timeout_s=a.slot_timeout_hours * 3600, poll_s=a.poll_s)
+        if state == "cancelled":
+            note(f"not run: cancelled in the queue (not started within {a.slot_timeout_hours:g} h, no scheduler, or by hand)")
             return 3
-        note(f"exit code {j.get('exit')}")
-        return int(j.get("exit") or 0) if j.get("exit") is not None else 1
+        note(f"exit code {code}")
+        return int(code) if isinstance(code, int) else 1
 
     with log.open("a", encoding="utf-8") as f:
         def say(msg: str) -> None:

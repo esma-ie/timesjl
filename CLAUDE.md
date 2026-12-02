@@ -179,9 +179,13 @@ Any mismatch blocks the merge. Justified differences go in
   are measured and through the ledger. Order: James's priority for the day,
   then the cheapest proof, with large jobs booked so that they do not starve.
   In the daytime a job whose stages did not change is skipped; the night runs
-  everything. GAMS reference runs keep the pool rule above until
-  `make_reference.py` is moved. The queue's folder (`local\queue`) is never
-  committed.
+  everything. A GAMS reference run holds 1 thread while GAMS generates, with
+  its class earmarked (other runs count it as taken, but for a queue job of 1
+  thread that ends within 15 minutes), and takes the class when its solver
+  starts; GAMS's own thread count is unchanged. Timings: `tq_jobs.py` queues them, in the quiet
+  window (the machine to itself, from 02:00) until the noise measurement
+  (`tq spread`) says otherwise; a solve whose time is compared waits for all
+  its threads. The queue's folder (`local\queue`) is never committed.
 
 ## Test-model licences
 - Translate, test, debug, profile and improve TIMES.jl only on models with a

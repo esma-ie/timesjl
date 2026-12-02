@@ -95,10 +95,10 @@ class PoolTests(unittest.TestCase):
         for r in (a, b, c):
             r.__exit__()
 
-    def test_earmarked_threads_count_for_runs_of_more_than_one_thread(self):
+    def test_earmarked_threads_count_as_taken(self):
         def run(label, threads, earmark=0, **kw):
             return PoolRun(label, threads, 1.0, pool=48, keep_free=2, slot_dir=self.dir, measure=False, earmark=earmark, **kw)
-        gen = [run(str(k), 1, 12).__enter__() for k in range(3)]       # three GAMS runs generating: 3 held, 36 earmarked
+        gen = [run(str(k), 1, 12).__enter__() for k in range(3)]       # three GAMS runs generating: 3 held, 33 more earmarked
         self.assertEqual(self.held(), 3)
         with self.assertRaises(TimeoutError):                          # a fourth would pass 46 once they all solve
             with run("x", 1, 12, poll_s=0.05, timeout_s=0.2):
@@ -106,17 +106,15 @@ class PoolTests(unittest.TestCase):
         with self.assertRaises(TimeoutError):
             with run("y", 12, poll_s=0.05, timeout_s=0.2):
                 pass
-        ones = [run(f"one{k}", 1).__enter__() for k in range(20)]     # runs of 1 thread start on earmarked threads
-        self.assertEqual(self.held(), 23)
-        gen[0].raise_to("solve")
-        self.assertEqual(self.held(), 34)
-        gen[0].set(1, "reporting")                                     # its solve is over: the earmark ends
-        self.assertEqual(self.held(), 23)
-        with self.assertRaises(TimeoutError):                          # 23 held and 22 earmarked: 6 more do not fit
-            with run("z", 6, poll_s=0.05, timeout_s=0.2):
+        ones = [run(f"one{k}", 1).__enter__() for k in range(10)]     # 36 + 10 = 46: full
+        with self.assertRaises(TimeoutError):                          # a run of 1 thread does not start on earmarked threads
+            with run("one more", 1, poll_s=0.05, timeout_s=0.2):
                 pass
-        with run("one", 1):                                            # one more of 1 thread does
-            self.assertEqual(self.held(), 24)
+        gen[0].raise_to("solve")                                       # its solve starts on threads kept for it
+        self.assertEqual(self.held(), 12 + 2 + 10)
+        gen[0].set(1, "reporting")                                     # its solve is over: 11 threads are free again
+        with run("z", 6, poll_s=0.05, timeout_s=2):
+            self.assertEqual(self.held(), 1 + 2 + 10 + 6)
         for r in gen + ones:
             r.__exit__()
 

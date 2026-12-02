@@ -10,8 +10,9 @@ at most 4 CPU-heavy runs at a time" (James, 29 Oct 2026):
 * From 2 Dec 2026 (James; the job scheduler, sched.py) a GAMS run that solves holds 1 thread while
   GAMS compiles and generates, which is one thread's work, and has its class *earmarked*
   (``earmark``): it takes the class when the log shows the solver starting, without waiting, because
-  GAMS was given its threads on the command line. A run of 1 thread may start on earmarked threads;
-  a run that needs more counts them as taken.
+  GAMS was given its threads on the command line. Every other run of the pool counts earmarked
+  threads as taken, so the solve starts on threads that are free. (The job scheduler lets a job of
+  1 thread that ends within 15 minutes start on them: sched.py.)
 * When its barrier ends the run keeps fewer: ``AFTER_BARRIER_THREADS`` while
   crossover runs, then 1 for reporting. A run with several solves (myopic)
   keeps its class until it ends, and so does a run whose solver log is not
@@ -365,7 +366,7 @@ class PoolRun:
     ``ram_gb`` is the RAM it needs: its last recorded peak, or ``DEFAULT_RAM_GB``.
     ``set(threads, phase)`` lowers what the run holds (after barrier, for reporting).
     ``earmark`` (more than ``threads``) is what the run will take when its solve starts
-    (``raise_to``): other runs of more than 1 thread count it as taken from the run's start.
+    (``raise_to``): other runs count it as taken from the run's start.
     ``pool <= 0`` disables the pool: the run starts at once and holds nothing.
     ``waited_s`` is the time spent waiting to start (not part of the run's wall time).
     ``measure=False`` leaves out the measured load and RAM (tests).
@@ -393,8 +394,7 @@ class PoolRun:
         """Empty if the run can start now, else why not."""
         held = sum(int(r.get("threads", 0)) for r in runs)
         need = max(self.threads, self.earmark)
-        if need > 1:              # earmarked threads count as taken; a run of 1 thread may start on them
-            held += sum(max(0, int(r.get("earmark", 0)) - int(r.get("threads", 0))) for r in runs)
+        held += sum(max(0, int(r.get("earmark", 0)) - int(r.get("threads", 0))) for r in runs)    # earmarked: taken
         if held + need > self.pool - self.keep_free:
             return f"{held} of {self.pool - self.keep_free} threads reserved, {need} needed"
         if self.max_parallel > 0 and len(runs) >= self.max_parallel:

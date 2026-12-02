@@ -18,7 +18,7 @@ The rules (James, 2 Dec 2026, q1 to q8):
   but for the ``light`` ones (a solve on the GPU); runs outside the queue are waited for 2 hours.
   A solve whose time is compared with others' waits for all its threads (``full_grant``).
 * **A GAMS run outside the queue** holds 1 thread while GAMS generates and has its class earmarked
-  (runlimits.py): jobs of 1 thread may start on earmarked threads, solves may not take them.
+  (runlimits.py): only a job of 1 thread that ends within 15 minutes may start on earmarked threads.
 * **What a finished job tells** is kept: its times per stage and commit, the ratio to GAMS per stage
   from a timing record (``record``; it sets ``gap`` for later jobs on the model), how much a timing
   varies (``spread``), and, for a slowdown, the job run again on the commits between
@@ -204,7 +204,7 @@ def new_job(name: str, cmd: list[str], **kw) -> dict:
         "ram_gb": None, "ram_guess_gb": None, "est_s": None, "large": False, "after": [], "group": None, "ladder": False,
         "deadline": None, "not_before": None, "model": None, "stages": [], "commit": None, "always": False,
         "failed_before": False, "no_promote": False, "protect_after_s": None, "submitted": time.time(), "note": "",
-        "full_grant": False, "record": None, "repo": None, "bisect": None, "light": False,
+        "full_grant": False, "record": None, "repo": None, "bisect": None, "light": False, "bisectable": False,
     }
     unknown = set(kw) - set(job)
     if unknown:
@@ -357,7 +357,10 @@ def fits(job: dict, m: Machine, hist: dict, cfg: Cfg, now: float | None = None) 
         if patient and m.busy > cfg.quiet_cpus:
             return f"needs the machine to itself: {m.busy:.0f} CPUs busy"
     c, ram = start_charge(job), job_ram(job, hist)
-    taken = m.used + (m.earmarked if c > 1 else 0)          # a job of 1 thread may start on earmarked threads
+    # threads earmarked by GAMS runs outside the queue are taken, but for a job of 1 thread that ends soon
+    est = job_est(job, hist)
+    borrows = c <= 1 and est is not None and est <= cfg.short_s
+    taken = m.used + (0 if borrows else m.earmarked)
     if taken + c > m.cap:
         return f"{taken:.0f} of {m.cap} threads charged, {c} needed"
     if c > m.free_measured:
@@ -822,27 +825,50 @@ def commits_between(repo: Path, a: str, b: str, most: int = 8) -> tuple[list[str
     return line, inner
 
 
-def bisect_table(results: list[dict], noise: float = 0.10) -> list[dict]:
+def repoint(arg: str, repo: str, there: str) -> str:
+    """``arg`` with the folder ``repo`` replaced by ``there`` where it stands as a whole path element: at the
+    start of ``arg`` or after ``=``, and followed by a separator or the end. ``C:\\x\\TIMESjl`` in
+    ``--project=C:\\x\\TIMESjl\\test`` is replaced; in ``C:\\x\\timesjl-reference`` it is not."""
+    for old in dict.fromkeys((repo, repo.replace("\\", "/"), repo.replace("/", "\\"))):
+        low, k = arg.lower(), -1
+        while True:
+            k = low.find(old.lower(), k + 1)
+            if k < 0:
+                break
+            end = k + len(old)
+            if (k == 0 or arg[k - 1] == "=") and (end == len(arg) or arg[end] in "\\/"):
+                return arg[:k] + there + arg[end:]
+    return arg
+
+
+def bisect_table(results: list[dict], noise: float = 0.10, min_s: float = 2.0) -> list[dict]:
     """For each slowdown that was followed up (jobs with ``bisect``): the time on each commit from the one
     before to the one after, in the commits' order, and the first commit on which it is slower than on the
-    first by more than ``noise``."""
-    out = []
+    first by more than ``noise``. One table for the time that was asked about, and one for every other time
+    of the job that is slower on the last commit than on the first."""
+    def times_of(r: dict) -> dict:
+        return {**(r.get("times") or {}), "whole job": r.get("wall_s")}
+
     asked: dict[tuple, dict] = {}
     for r in results:
         b = r.get("bisect")
         if isinstance(b, dict):
-            asked.setdefault((b["key"], b["what"], b["from"], b["to"]), b)
-    for (key, what, a, z), b in asked.items():
-        order = [a] + list(b.get("order") or []) + ([z] if z not in (b.get("order") or []) else [])
-        seen: dict[str, float] = {}
+            asked.setdefault((b["key"], b["from"], b["to"]), {"order": b.get("order") or [], "whats": []})["whats"].append(b["what"])
+    out = []
+    for (key, a, z), b in asked.items():
+        order = list(dict.fromkeys([a] + list(b["order"]) + [z]))
+        seen: dict[str, dict] = {}
         for r in sorted(results, key=lambda r: r.get("ended") or 0):
             mine = r["key"] == key or (isinstance(r.get("bisect"), dict) and r["bisect"].get("key") == key)
-            s = ({**(r.get("times") or {}), "whole job": r.get("wall_s")}).get(what)
-            if mine and r.get("state") == DONE and s is not None and r.get("commit") in order:
-                seen[r["commit"]] = float(s)
-        rows = [{"commit": c, "s": seen.get(c)} for c in dict.fromkeys(order)]
-        base = seen.get(a)
-        first = next((x["commit"] for x in rows[1:] if base and x["s"] is not None and x["s"] > base * (1 + noise)), None)
-        out.append({"job": key, "what": what, "rows": rows, "first_slower": first,
-                    "open": sum(1 for x in rows if x["s"] is None)})
+            if mine and r.get("state") == DONE and r.get("commit") in order:
+                seen[r["commit"]] = times_of(r)
+        first, last = seen.get(a, {}), seen.get(z, {})
+        whats = list(dict.fromkeys(b["whats"] + [w for w, s0 in first.items() if s0 and last.get(w) is not None
+                                                 and last[w] - s0 >= min_s and last[w] > s0 * (1 + noise)]))
+        for what in whats:
+            rows = [{"commit": c, "s": (seen.get(c) or {}).get(what)} for c in order]
+            base = rows[0]["s"]
+            slower = next((x["commit"] for x in rows[1:] if base and x["s"] is not None and x["s"] > base * (1 + noise)), None)
+            out.append({"job": key, "what": what, "rows": rows, "first_slower": slower,
+                        "open": sum(1 for x in rows if x["s"] is None)})
     return out

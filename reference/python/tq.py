@@ -427,6 +427,41 @@ def wait_for(q: Queue, ids: set[str], poll_s: float = 15.0, timeout_s: float | N
     return [j for j in q.load(done=True) if j["id"] in ids]
 
 
+def wait_job(q: Queue, job_id: str, start_timeout_s: float | None = None, poll_s: float = 30.0) -> tuple[str, object]:
+    """Wait for one job, without waiting for ever: its state and exit code when it is over. If it has not
+    started within ``start_timeout_s``, or the scheduler is gone while it waits, it is cancelled:
+    ("cancelled", None). If the scheduler is gone while it runs, its exit code is read from the job's own
+    process when that ends: ("done" or "failed", code)."""
+    t0 = time.time()
+    while True:
+        j = sched.read_json(q.done / f"{job_id}.json")
+        if j is not None:
+            return j["state"], j.get("exit")
+        j = sched.read_json(q.jobs / f"{job_id}.json")
+        if j is None:
+            time.sleep(0.5)                                  # being moved to done/
+            if sched.read_json(q.done / f"{job_id}.json") is None and sched.read_json(q.jobs / f"{job_id}.json") is None:
+                return CANCELLED, None
+            continue
+        if j["state"] in (WAITING, HELD):
+            late = start_timeout_s is not None and time.time() - t0 > start_timeout_s
+            if late or not alive(q, 600.0):
+                with q.lock():
+                    j = sched.read_json(q.jobs / f"{job_id}.json")
+                    if j is not None and j["state"] in (WAITING, HELD):
+                        j.update(state=CANCELLED, ended=time.time(),
+                                 note="not started in time" if late else "no scheduler is running")
+                        q.save(j)
+                        return CANCELLED, None
+        elif j["state"] == RUNNING and not alive(q, 600.0):
+            done = sched.read_json(q.jobs / f"{job_id}.exit")
+            if done is not None:
+                return (DONE if done.get("code") == 0 else FAILED), done.get("code")
+            if not pid_alive(int(j.get("pid", 0))):
+                return FAILED, None
+        time.sleep(poll_s)
+
+
 def add_job(q: Queue, spec: dict, repo: Path | None = None) -> dict:
     """Put one job in the queue (under the lock). A job whose stages did not change is kept as skipped."""
     now = time.time()
@@ -482,7 +517,7 @@ def cmd_add(a, cmd: list[str]) -> int:
             "ram_gb": a.ram_gb, "est_min": a.est_min, "large": a.large, "after": a.after, "group": a.group, "ladder": a.ladder,
             "deadline": a.deadline, "not_before": a.not_before, "model": a.model, "stages": a.stages, "commit": a.commit,
             "always": a.always, "cwd": a.cwd, "log": a.log, "env": dict(e.split("=", 1) for e in a.env),
-            "full_grant": a.full_grant, "record": a.record, "light": a.light,
+            "full_grant": a.full_grant, "record": a.record, "light": a.light, "bisectable": a.bisectable,
         }.items() if not (v is None or v is False or v == [] or v == {})}]
     with q.lock():
         for s in specs:
@@ -613,8 +648,8 @@ def cmd_report(a) -> int:
     r = sched.report(results, noise=a.noise, top=a.top)
     r["gams"] = sched.read_json(q.dir / "gaps.json") or {}
     r["bisect"] = sched.bisect_table(results, noise=a.noise)
-    if a.bisect:
-        r["queued"] = queue_bisects(q, r["slower"], results, most=a.most)
+    if a.bisect:              # only slowdowns clear of the noise: each costs the job again on up to --most commits
+        r["queued"] = queue_bisects(q, [x for x in r["slower"] if x["change"] >= a.bisect_over], results, most=a.most)
     if a.json:
         print(json.dumps(r, indent=1))
         return 0
@@ -653,6 +688,9 @@ def find_job(q: Queue, key: str) -> dict | None:
 def bisect_specs(q: Queue, job: dict, what: str, a: str, z: str, most: int = 8) -> tuple[list[dict], str]:
     """The jobs that run ``job`` again on the commits between ``a`` and ``z``; and why there are none."""
     repo = job.get("repo")
+    if not job.get("bisectable") or job.get("self_pooled"):
+        # a job run again on an older commit must write nothing but its log (and its timing record): asked for per job
+        return [], f"{job['key']}: not marked as safe to run on another commit (tq add --bisectable)"
     if not repo:
         return [], f"{job['key']}: its checkout is not recorded (tq add --repo), so it cannot be run on another commit"
     line, inner = sched.commits_between(Path(repo), a, z, most)
@@ -667,9 +705,16 @@ def bisect_specs(q: Queue, job: dict, what: str, a: str, z: str, most: int = 8) 
             continue
         spec = {k: job[k] for k in ("threads", "gate", "fixed", "full_grant", "self_pooled", "ram_gb", "ram_guess_gb", "model",
                                     "stages", "rung", "kind", "env", "repo") if job.get(k) not in (None, [], {}, False)}
+        cmd = list(job["cmd"])
+        if job.get("record"):                    # its own timing record: the original's is not written over
+            rec = str(q.dir / "records" / f"bisect-{job['key']}-{c[:12]}.json")
+            cmd = [rec if x == job["record"] else x for x in cmd]
+            spec["record"] = rec
+        # behind the day's work, and it stays there (no head of the queue for its size)
         spec.update(name=f"bisect-{job['key']}-{c[:7]}", key=f"bisect:{job['key']}", commit=c, always=True, priority=80,
-                    group=f"bisect-{job['key']}", bisect={"key": job["key"], "what": what, "from": a, "to": z, "order": line},
-                    cmd=[sys.executable, str(HERE / "tq.py"), "--queue", str(q.dir), "_at", repo, c, "--", *job["cmd"]])
+                    no_promote=True, group=f"bisect-{job['key']}",
+                    bisect={"key": job["key"], "what": what, "from": a, "to": z, "order": line},
+                    cmd=[sys.executable, str(HERE / "tq.py"), "--queue", str(q.dir), "_at", repo, c, "--", *cmd])
         specs.append(spec)
     return specs, "" if specs else f"{job['key']}: the commits between {a[:7]} and {z[:7]} are queued or run already"
 
@@ -740,14 +785,7 @@ def run_at(queue_dir: Path, repo: str, commit: str, cmd: list[str]) -> int:
     if p.returncode != 0:
         return p.returncode or 1
     try:
-        old = [str(Path(repo)), str(Path(repo)).replace("\\", "/")]
-        def there(arg: str) -> str:
-            for o in old:
-                k = arg.lower().find(o.lower())
-                if k >= 0:
-                    return arg[:k] + str(wt) + arg[k + len(o):]
-            return arg
-        cmd = [there(x) for x in cmd]
+        cmd = [sched.repoint(x, str(Path(repo)), str(wt)) for x in cmd]
         if (wt / "test" / "Project.toml").exists() and shutil.which("julia"):
             print(f"## tq _at {commit[:7]}: setting up {wt / 'test'}", flush=True)
             subprocess.run(["julia", f"--project={wt / 'test'}", "-e", "using Pkg; Pkg.resolve(); Pkg.instantiate()"])
@@ -821,6 +859,8 @@ def main(argv=None) -> int:
     s.add_argument("--exclusive", action="store_true", help="the machine to itself (the quiet window)")
     s.add_argument("--full-grant", action="store_true", help="its solve waits for all its threads (a solve whose time is compared)")
     s.add_argument("--light", action="store_true", help="a run that leaves the CPUs alone (a solve on the GPU): a timing run does not wait for it")
+    s.add_argument("--bisectable", action="store_true",
+                   help="safe to run again on an older commit (tq report --bisect): it writes nothing but its log and its --record")
     s.add_argument("--record", help="a JSON record the command writes (scripts/p2_timing.jl --out): its times and ratios to GAMS are kept")
     s.add_argument("--self-pooled", action="store_true", help="the command reserves in the run pool itself (make_reference.py)")
     s.add_argument("--ram-gb", type=float)
@@ -871,6 +911,8 @@ def main(argv=None) -> int:
     s.add_argument("--top", type=int, default=15)
     s.add_argument("--bisect", action="store_true", help="queue the runs that find the commit behind each slowdown")
     s.add_argument("--most", type=int, default=8, help="the most commits to run per slowdown (default 8)")
+    s.add_argument("--bisect-over", type=float, default=0.25,
+                   help="with --bisect: follow up only slowdowns of this share or more (default 0.25; tq bisect for any other)")
     s.add_argument("--json", action="store_true")
     s.set_defaults(fn=cmd_report)
     s = sub.add_parser("bisect", help="queue a finished job again on the commits between two")

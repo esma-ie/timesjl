@@ -190,9 +190,11 @@ class PlanTests(unittest.TestCase):
 
     def test_threads_earmarked_by_gams_runs_outside_the_queue(self):
         cfg = Cfg()
-        m = machine(used=20, earmarked=24)                                   # 2 free beyond what GAMS will take
-        self.assertEqual(sched.fits(job("one", 1, gate=True), m, {}, cfg), "")          # 1 thread: may start on them
-        self.assertIn("44 of 46 threads charged, 6 needed", sched.fits(job("six", 2, threads=6), m, {}, cfg))
+        m = machine(used=22, earmarked=24)                                   # nothing free beyond what GAMS will take
+        self.assertEqual(sched.fits(job("short", 1, gate=True, est_s=600), m, {}, cfg), "")    # 1 thread, ends soon: may start on them
+        self.assertIn("46 of 46 threads charged, 1 needed", sched.fits(job("long", 2, gate=True, est_s=7200), m, {}, cfg))
+        self.assertIn("46 of 46 threads charged, 1 needed", sched.fits(job("unknown", 3, gate=True), m, {}, cfg))
+        self.assertIn("46 of 46 threads charged, 6 needed", sched.fits(job("six", 4, threads=6, est_s=60), m, {}, cfg))
 
     def test_a_solve_whose_time_is_compared_waits_for_all_its_threads(self):
         cfg = Cfg()
@@ -334,6 +336,23 @@ class LearningTests(unittest.TestCase):
         self.assertEqual([(x["commit"], x["s"]) for x in t["rows"]], [("a0", 100.0), ("a1", 101.0), ("a2", None), ("a3", 149.0), ("a4", 150.0)])
         self.assertEqual((t["first_slower"], t["open"]), ("a3", 1))
         self.assertEqual(sched.bisect_table(rs[:2]), [])
+        # another time of the job that is slower on the last commit gets its table too
+        for r, other in zip(rs, (5.0, 9.0, 8.9, 9.1)):
+            r["times"]["X | prep"] = other
+        tables = {t["what"]: t for t in sched.bisect_table(rs)}
+        self.assertEqual(set(tables), {"X | generated", "X | prep"})
+        self.assertEqual(tables["X | prep"]["first_slower"], "a1")
+
+    def test_a_command_is_pointed_at_another_checkout_only_where_the_checkout_is_named(self):
+        repo, wt = "C:\\git\\esma\\TIMESjl", "C:\\q\\wt\\abc"
+        r = lambda arg: sched.repoint(arg, repo, wt)
+        self.assertEqual(r("--project=C:\\git\\esma\\TIMESjl\\test"), "--project=C:\\q\\wt\\abc\\test")
+        self.assertEqual(r("C:\\git\\esma\\timesjl\\scripts\\p2_timing.jl"), "C:\\q\\wt\\abc\\scripts\\p2_timing.jl")   # no capitals needed
+        self.assertEqual(r("C:/git/esma/TIMESjl/scripts/x.jl"), "C:\\q\\wt\\abc/scripts/x.jl")
+        self.assertEqual(r("C:\\git\\esma\\TIMESjl"), wt)
+        for beside in ("C:\\git\\esma\\timesjl-reference", "C:\\git\\esma\\timesjl-sources\\TIMES_Demo",
+                       "times_demo=C:\\git\\esma\\timesjl-sources\\TIMES_Demo", "C:\\git\\esma\\TIMESjl-nightly\\x", "TIMES_Demo-demo12"):
+            self.assertEqual(r(beside), beside)
 
     def test_commits_between(self):
         with tempfile.TemporaryDirectory() as d:
@@ -615,7 +634,7 @@ class DaemonTests(unittest.TestCase):
             git("checkout", "-q", commit)
             with self.q.lock():
                 j = tq.add_job(self.q, {"name": "show", "cmd": [sys.executable, str(repo / "show.py"), str(repo / "t.txt")],
-                                        "threads": 1, "commit": commit, "repo": str(repo)})
+                                        "threads": 1, "commit": commit, "repo": str(repo), "bisectable": True})
             self.until(lambda: self.job(j)["state"] == "done", f"done on {commit[:7]}")
         run_on(cs[0]), run_on(cs[3])
         out = io.StringIO()
@@ -633,6 +652,48 @@ class DaemonTests(unittest.TestCase):
         self.assertIn("queued or run already", text)                                 # asked again: nothing new
         self.assertEqual(self.q.load(), [])
         self.assertEqual(git("worktree", "list").count("\n"), 0)                     # the worktrees of the runs are removed
+
+    def test_only_a_job_marked_for_it_is_run_on_another_commit_with_its_own_record(self):
+        def done(name, **kw):
+            j = new_job(name, ["julia", "C:\\r\\scripts\\p2_timing.jl", "--out", "C:\\q\\records\\t.json", "M"], **kw)
+            j.update(id=f"j1-{name}", state="done", ended=1.0)
+            return j
+        with tempfile.TemporaryDirectory() as d:
+            def git(*a):
+                return subprocess.run(["git", "-C", d, "-c", "user.name=t", "-c", "user.email=t@t", *a],
+                                      capture_output=True, text=True, check=True).stdout.strip()
+            git("init", "-q")
+            cs = []
+            for k in range(3):
+                (Path(d) / "f").write_text(str(k))
+                git("add", "."), git("commit", "-q", "-m", f"c{k}")
+                cs.append(git("rev-parse", "HEAD"))
+            specs, why = tq.bisect_specs(self.q, done("dash", repo=d), "whole job", cs[0], cs[2])
+            self.assertEqual(specs, [])
+            self.assertIn("not marked as safe", why)                   # a job that writes results elsewhere is never rerun by itself
+            specs, why = tq.bisect_specs(self.q, done("gams", repo=d, bisectable=True, self_pooled=True), "whole job", cs[0], cs[2])
+            self.assertEqual(specs, [])
+            (s,) = tq.bisect_specs(self.q, done("timing", repo=d, bisectable=True, record="C:\\q\\records\\t.json", ram_gb=300),
+                                   "M | model", cs[0], cs[2])[0]
+            rec = str(self.q.dir / "records" / f"bisect-timing-{cs[1][:12]}.json")
+            self.assertEqual((s["record"], s["commit"], s["no_promote"], s["priority"]), (rec, cs[1], True, 80))
+            self.assertEqual(s["cmd"][-3:], ["--out", rec, "M"])       # its own record: the original's is not written over
+            self.assertNotIn("C:\\q\\records\\t.json", s["cmd"])
+
+    def test_waiting_for_a_job_does_not_wait_for_ever(self):
+        j = self.add("never", "exit:0", threads=99)                    # does not fit
+        self.daemon.tick()
+        self.assertEqual(tq.wait_job(self.q, j["id"], start_timeout_s=0.3, poll_s=0.05), ("cancelled", None))
+        self.assertEqual(self.job(j)["note"], "not started in time")
+        k = self.add("ok", "exit:4")
+        self.until(lambda: self.job(k)["state"] == "failed", "over")
+        self.assertEqual(tq.wait_job(self.q, k["id"], poll_s=0.05), ("failed", 4))
+        # the scheduler is gone (it last looked long ago): a waiting job is cancelled, not waited for
+        w = self.add("waits", "exit:0", threads=99)
+        st = sched.read_json(self.q.dir / "status.json")
+        sched.write_json(self.q.dir / "status.json", dict(st, heartbeat=time.time() - 3600))
+        self.assertEqual(tq.wait_job(self.q, w["id"], poll_s=0.05), ("cancelled", None))
+        self.assertEqual(self.job(w)["note"], "no scheduler is running")
 
     def test_cancel_a_running_job(self):
         j = self.add("r", f"wait:{self.d / 'never'}")

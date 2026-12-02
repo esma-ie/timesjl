@@ -64,7 +64,7 @@ def timing_specs(records: Path, ref: str, model: str, *, repo: Path = sched.REPO
         cmd += list(extra or []) + ["--out", str(record), model]
         spec = {"name": name, "key": key, "cmd": cmd, "kind": "timing", "threads": 1, "fixed": True, "model": model,
                 "stages": STAGES[start], "commit": commit, "repo": str(repo), "record": str(record), "priority": priority,
-                "always": always, "cwd": str(repo)}
+                "always": always, "cwd": str(repo), "bisectable": True}       # it writes its log and its record only
         if quiet:
             spec["exclusive"] = True
             if not_before:
