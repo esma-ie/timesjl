@@ -9,6 +9,10 @@ TIMES.jl builds on the TIMES2JuMP feasibility study for IEA-ETSAP
 [TIMES.jl prototype](https://github.com/olejandro/times.jl) by
 Olexandr Balyk, with review contributions from Oscar Dowson.
 
+To cite TIMES.jl, see "How to cite" in [`README.md`](README.md#how-to-cite)
+and [`CITATION.cff`](CITATION.cff). Their author list follows this section:
+update them when it changes.
+
 ## The TIMES GAMS code this is translated from
 
 The code owner of TIMES is the IEA Energy Technology Systems Analysis

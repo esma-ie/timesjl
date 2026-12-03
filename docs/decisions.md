@@ -38,6 +38,7 @@ None on 29 Nov 2026: James answered #210 d1 to d5 that day (the log of #210).
 
 | Asked | Where | Question | Recommended | Status |
 | --- | --- | --- | --- | --- |
+| 3 Dec 2026 | #219 d1 | The suggested citation (`CITATION.cff`, the README's "How to cite"): are the author list (James Glynn, ESMA Ltd, Ireland; "TIMES.jl contributors"), the affiliation and the wording right? | Read the section and say yes, or what to change. | Open. A choice the PR made; a merge does not count. |
 | 28 Nov 2026 | #210 d6 | v498-q6: four findings in the v4.9.8 source to report to ETSAP: pp_chp.mod L17, pp_qack.mod L202, "FATALE ERROR" (pp_qack.mod L207), D47 (prepret.dsc L107). | With the seven waiting reports. | James, 29 Nov 2026: "add to outstanding reports". Waiting with the seven below (eleven); none sent, each needs his explicit yes to send. |
 | 27 Nov 2026 | chat | m16-q10, the M1.6 harness: a stochastic run's `.vd` is made with `times2veda_stc.vdd`, the others with `times2veda.vdd`. Add the stochastic one when the stochastic changes (71, 72, 74 to 76) are in? | yes | Open; not built. |
 | 27 Nov 2026 | chat | pool-q2, the run pool: the workstation's batch scripts beside the repository (`run_overnight.ps1` and the others) start their Julia runs through `pool_run.py`? They are James's files, outside the repository. | yes, in one edit James reviews | Open; not changed. |
@@ -193,12 +194,30 @@ On 26 Nov 2026 James answered the question of 14 Nov 2026 on counting the workst
 
 ## Log by pull request
 
-### #214 Suite: drop the eight JRC-EU-TIMES variants, keep cli_ll (opened 30 Nov 2026)
+### #219 Docs: the decision log of #212 and #214, the README audits of 30 Nov and 1 Dec, a suggested citation (opened 3 Dec 2026)
+
+| # | Question | Decided | How |
+| --- | --- | --- | --- |
+| 1 | The suggested citation (`CITATION.cff`, the README's "How to cite", the pointer in `AUTHORS.md`): James Glynn (ESMA Ltd, Ireland) and "TIMES.jl contributors" as authors, version 0.0.1, TIMES itself cited too. Are the author list, the affiliation and the wording right? A choice the PR makes for James. | open | a merge does not count; on "Open decisions" until James answers |
+| 2 | The README audits are dated 30 Nov and 1 Dec 2026. Recommended: keep as written; the next README audit brings the dates forward. Built in. | open | a merge accepts it |
+
+### #214 Suite: drop the eight JRC-EU-TIMES variants, keep cli_ll (merged 30 Nov 2026)
 
 | # | Question | Decided | How |
 | --- | --- | --- | --- |
 | 1 | Remove the other eight JRC-EU-TIMES WIMBY scenarios (cli_hh to cli_mm; #94) from the suite and delete their reference folders (about 33 GB each)? They share 47 of 48 DD files with cli_ll and none produced a finding of its own. Their sizes and CPLEX optima are kept in `timesjl-reference/summary-matrix-before-jrc-removal-2026-11-30-1228.csv` (local). | Yes: "remove the other jrc runs except the cli_ll one"; "ok change the suite.toml". The folders were deleted on 30 Nov 2026. | James, 30 Nov 2026, in the chat |
 | 2 | Update the docs that describe the eight scenarios (`docs/test-models.md`, `docs/m13-plan.md`)? | Yes ("update the docs"); done in this PR. | James, 30 Nov 2026, in the chat |
+
+### #212 Dashboard, 29 Nov 2026: M1.3 yellow until it is complete, coverage by what is left, the 66 CI cases, slides for M1.4 and M1.5 (open)
+
+| # | Question | Decided | How |
+| --- | --- | --- | --- |
+| 1 | Its own pull request, outside the daily PR. | "open it as its own PR now". | James, 29 Nov 2026 (the chat) |
+| 2 | M1.3 is yellow on slide 1 ("it should stay yellow until stochastic changes and v4.9.8 are in"); README.md, docs/translation-guide.md and CLAUDE.md say "M1.3 passed 25 Nov". Recommended: the daily PR words them as "gate passed 25 Nov; open: the stochastic changes and v4.9.8". | "ok, yes, as recommended". Worded so in README.md and docs/translation-guide.md in the daily PR of 30 Nov 2026, naming what of v4.9.8 is left (the suite references; its diff merged in #210). CLAUDE.md's Baseline already says the gate closed on 25 Nov and the v4.9.8 references follow: not changed. | James, 29 Nov 2026 (the chat) |
+| 3 | Slide 11's M1.5 "still to do" column is a reading of docs/m15-plan.md, docs/m13-plan.md and the refusals in the source. Is the list right? | "yes, that is right i believe". | James, 29 Nov 2026 (the chat) |
+| 4 | Slide 2 colours a whole file by one open path. Recommended: keep. Built in. | "ok, yes, add percentage lines complete to the bars". Each bar segment shows its lines and its share of the stage's lines (`02de05a`). | James, 29 Nov 2026 (the chat) |
+| 5 | Slide 9 no longer names each CI case; the names are on slide 6. Recommended: keep. Built in. | "ok yes". | James, 29 Nov 2026 (the chat) |
+| 6 | Stale when #210 merges: slide 3's "v4.9.8 diff: in review" tile, slide 1's M1.3 note and slide 2's footnote. Recommended: updated with the next dashboard refresh. | "ok, yes, agreed". Not updated yet. | James, 29 Nov 2026 (the chat) |
 
 ### #210 Daily PR, 29 Nov 2026: the v4.9.8 diff translated, speed work on phase2-speed (merged 29 Nov 2026)
 

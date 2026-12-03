@@ -1,0 +1,54 @@
+# How to cite TIMES.jl. GitHub reads this file for its "Cite this repository"
+# button. The authors follow AUTHORS.md; keep the two files and the README's
+# "How to cite" section in step.
+cff-version: 1.2.0
+message: >-
+  If you use TIMES.jl, please cite it as below, with the commit you used,
+  and cite the IEA-ETSAP TIMES model generator it is translated from.
+type: software
+title: "TIMES.jl: a Julia/JuMP translation of the IEA-ETSAP TIMES model generator"
+abstract: >-
+  A Julia/JuMP translation of the IEA-ETSAP TIMES model generator, validated
+  against the GAMS code for numerical parity. TIMES.jl is an independent
+  project of ESMA Ltd. It is not an official IEA-ETSAP product.
+authors:
+  - family-names: Glynn
+    given-names: James
+    affiliation: "ESMA Ltd, Ireland"
+  - name: "TIMES.jl contributors"
+version: 0.0.1
+license: GPL-3.0-or-later
+repository-code: "https://github.com/esma-ie/TIMESjl"
+url: "https://github.com/esma-ie/TIMESjl"
+keywords:
+  - TIMES
+  - energy system model
+  - Julia
+  - JuMP
+  - IEA-ETSAP
+preferred-citation:
+  type: software
+  title: "TIMES.jl: a Julia/JuMP translation of the IEA-ETSAP TIMES model generator"
+  authors:
+    - family-names: Glynn
+      given-names: James
+      affiliation: "ESMA Ltd, Ireland"
+    - name: "TIMES.jl contributors"
+  year: 2026
+  version: 0.0.1
+  publisher:
+    name: "ESMA Ltd"
+  license: GPL-3.0-or-later
+  url: "https://github.com/esma-ie/TIMESjl"
+references:
+  - type: software
+    title: "The Integrated MARKAL-EFOM System - TIMES"
+    authors:
+      - name: "IEA Energy Technology Systems Analysis Programme (ETSAP)"
+    version: 4.9.8
+    year: 2026
+    license: GPL-3.0-or-later
+    url: "https://github.com/etsap-TIMES/TIMES_model"
+    notes: >-
+      The TIMES GAMS code TIMES.jl is translated from (commit 7064680). Its
+      original authors and contributors are listed in its AUTHORS.md.
