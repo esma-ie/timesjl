@@ -38,6 +38,7 @@ None on 29 Nov 2026: James answered #210 d1 to d5 that day (the log of #210).
 
 | Asked | Where | Question | Recommended | Status |
 | --- | --- | --- | --- | --- |
+| 3 Dec 2026 | #219 d1 | The suggested citation (`CITATION.cff`, the README's "How to cite"): are the author list (James Glynn, ESMA Ltd, Ireland; "TIMES.jl contributors"), the affiliation and the wording right? | Read the section and say yes, or what to change. | Open. A choice the PR made; a merge does not count. |
 | 28 Nov 2026 | #210 d6 | v498-q6: four findings in the v4.9.8 source to report to ETSAP: pp_chp.mod L17, pp_qack.mod L202, "FATALE ERROR" (pp_qack.mod L207), D47 (prepret.dsc L107). | With the seven waiting reports. | James, 29 Nov 2026: "add to outstanding reports". Waiting with the seven below (eleven); none sent, each needs his explicit yes to send. |
 | 27 Nov 2026 | chat | m16-q10, the M1.6 harness: a stochastic run's `.vd` is made with `times2veda_stc.vdd`, the others with `times2veda.vdd`. Add the stochastic one when the stochastic changes (71, 72, 74 to 76) are in? | yes | Open; not built. |
 | 27 Nov 2026 | chat | pool-q2, the run pool: the workstation's batch scripts beside the repository (`run_overnight.ps1` and the others) start their Julia runs through `pool_run.py`? They are James's files, outside the repository. | yes, in one edit James reviews | Open; not changed. |
@@ -190,6 +191,13 @@ On 26 Nov 2026 James answered the question of 14 Nov 2026 on counting the workst
 | 11 Nov 2026 | Keep this decision log, with its rule. | `docs/decisions.md` |
 
 ## Log by pull request
+
+### #219 Docs: the decision log of #212 and #214, the README audits of 30 Nov and 1 Dec, a suggested citation (opened 3 Dec 2026)
+
+| # | Question | Decided | How |
+| --- | --- | --- | --- |
+| 1 | The suggested citation (`CITATION.cff`, the README's "How to cite", the pointer in `AUTHORS.md`): James Glynn (ESMA Ltd, Ireland) and "TIMES.jl contributors" as authors, version 0.0.1, TIMES itself cited too. Are the author list, the affiliation and the wording right? A choice the PR makes for James. | open | a merge does not count; on "Open decisions" until James answers |
+| 2 | The README audits are dated 30 Nov and 1 Dec 2026. Recommended: keep as written; the next README audit brings the dates forward. Built in. | open | a merge accepts it |
 
 ### #214 Suite: drop the eight JRC-EU-TIMES variants, keep cli_ll (merged 30 Nov 2026)
 
