@@ -246,9 +246,9 @@ equations outwards:
 | M1.2 | Coefficients (`coefmain.mod`, `coef_*.mod`) | passed 31 Oct |
 | M1.3 | Preprocessing (`ppmain.mod`, `pp_*.mod`, VDA prep, REDUCE) | passed 25 Nov; the stochastic extension, moved out of the gate, is being translated (2 of its 7 changes merged) |
 | M1.4 | GAMS-free DD and `.run` reader | passed 25 Nov |
-| M1.5 | Run options (OBJ variants, MID_YEAR, DSCAUTO, VAR_UC, FIXBOH, ...) | under way since 14 Nov: stepped (myopic) runs, the solver option file; more options remain |
-| M1.6 | Reporting and Veda `.vd` output | started 27 Nov, with the reference harness (GAMS's solution before its report, and its `.vd` files) |
-| M1.7 | Phase 1 release and baseline benchmarks | not started |
+| M1.5 | Run options (OBJ variants, MID_YEAR, DSCAUTO, VAR_UC, FIXBOH, ...) | under way since 14 Nov: stepped (myopic) runs, the solver option file; more options remain. Gate criteria agreed 2 Dec ([docs/m15-plan.md](docs/m15-plan.md), "Gate"); the inventory of TIMES's 235 control variables is at its first pass |
+| M1.6 | Reporting and Veda `.vd` output | started 27 Nov, with the reference harness (GAMS's solution before its report, and its `.vd` files). Gate criteria and the list of 22 changes agreed 2 Dec ([docs/m16-plan.md](docs/m16-plan.md)); no report code yet |
+| M1.7 | Phase 1 release and baseline benchmarks | not started: waits for the M1.5 and M1.6 gates and for the items M1.3 left for before Phase 1 closes (damage costs from a base run, the stochastic extension) |
 
 **Phase 2 — performance.** Faster preprocessing, generation and solver
 hand-off, each change held to parity with GAMS. Since 26 Nov the speed work
