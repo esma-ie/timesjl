@@ -140,9 +140,10 @@ In the suite from 30 Oct 2026, beside the primary models:
   auto-relax step (`pp_qafs.mod`). Their policy cases were exported and
   checked on 30 Oct 2026 and can join the milestone tier later.
 
-Candidates, not yet in the suite: DEVTAI (ESMA's two-region power model;
-needs a LICENSE) and JRC-EU-TIMES v1.1.1 (CC-BY-4.0; Veda Excel only, so it
-joins through xl2times unless DD files are added).
+Candidate, not yet in the suite: JRC-EU-TIMES v1.1.1 (CC-BY-4.0; Veda Excel
+only, so it joins through xl2times unless DD files are added). DEVTAI, ESMA's
+private development repository of OTAI, is not a second suite model: its
+cases join as OTAI, below (James, 13 Dec 2026).
 
 OTAI (`esma-ie/otai`, CC-BY-SA-4.0, ESMA; no TIM data, James 27 Oct 2026;
 licence seen at the repository on 26 Nov 2026) joins the suite from DD
