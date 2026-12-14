@@ -231,37 +231,46 @@ Any mismatch blocks the merge. Justified differences go in
   machine. Pre-solve dumps need no solve and work under the demo licence, and
   so do the M1.3 checkpoint dumps (`input/`, `init/`, `prep/`, `prelv/`,
   harness 0.3.0): `make_reference.py --only presolve` adds them, with `ppm/`
-  and `coef/` where missing, to any reference (`run_references.ps1
-  -Checkpoints` on James's workstation, which stays the reference of record).
-- Full batch on Windows with GAMS and CPLEX: `scripts/run_references.ps1`
-  (clones and pins every model repo, runs the suite, then the M1.0 gate).
-  It runs the **core** tier by default: one baseline case per model, for fast
-  development cycles (James, 30 Oct 2026). Policy and secondary scenarios and
-  the very large models are in the **milestone** tier (`-Set milestone`),
-  run at milestone gates or when a change reaches a feature only they have.
-  `tier` is set per model in `reference/suite.toml`.
+  and `coef/` where missing, to any reference. James's workstation stays the
+  reference of record.
+- Full batch with GAMS and CPLEX: `scripts/run_references.ps1` (clones and
+  pins every model repo, runs the suite, then the M1.0 gate) is a Windows
+  script. The workstation runs Linux since 13 Dec 2026 and the script has no
+  Linux version yet; until it has, run `make_reference.py` by tier
+  (`--tier core` or `--tier milestone`, with a `--root` for each model's
+  source), then the M1.0 gate. The **core** tier is the everyday one: one
+  baseline case per model, for fast development cycles (James, 30 Oct 2026).
+  Policy and secondary scenarios and the very large models are in the
+  **milestone** tier, run at milestone gates or when a change reaches a
+  feature only they have. `tier` is set per model in `reference/suite.toml`.
 - Reference GAMS (James, 30 Oct 2026): every reference run is made with GAMS 54
   (54.6.1 on James's workstation), so solves, dumps and timings compare across
-  the suite. `run_references.ps1` stops if the GAMS it finds is another major
-  version (`-GamsMajor`, default 54), and `-Resume` redoes any run made with
-  another version. References made with GAMS 52.1.0 are rerun.
+  the suite. The Windows batch script stopped if the GAMS it found was
+  another major version and redid any run made with another
+  (`run_references.ps1 -GamsMajor`, `-Resume`). `make_reference.py` has no
+  such check: until the Linux batch script has it, confirm that `gams` is
+  GAMS 54 before a reference run (each run's `gams_version` is recorded in
+  the reference). References made with GAMS 52.1.0 are rerun.
 - cuOpt lane (James, 10 Nov 2026; `scripts/cuopt/README.md`): informational
   layer 3 with NVIDIA cuOpt on the GPU, never a merge gate. Nightly on a
   GitHub T4 runner for the public fixtures (GPU-share sweep 25/50/100% with
-  MPS), and in WSL2 on James's workstation for local runs (TIM allowed, results
-  stay there). A cuOpt run on the GPU has no limit on its CPU threads and reserves 2 in
-  the run pool; a cuOpt run that solves on the CPU keeps the 12-thread limit
-  (James, 27 Nov 2026). The local WSL2 nightly runs until 8 Dec 2026, then is
-  stopped and reassessed (James, 11 Nov 2026; `register_nightly.ps1 -Until`).
+  MPS), and on James's workstation for local runs (TIM allowed, results
+  stay there). A cuOpt run on the GPU has no limit on its CPU threads and
+  reserves 2 in the run pool; a cuOpt run that solves on the CPU keeps the
+  12-thread limit (James, 27 Nov 2026). The local nightly ran in WSL2 under
+  Windows until 8 Dec 2026 and stopped then, as decided (James, 11 Nov
+  2026). The workstation runs Linux since 13 Dec 2026: WSL2 is gone, cuOpt
+  is not installed there yet, and the local nightly does not restart before
+  James has reassessed it.
 - Single model by hand, from the repo root: pass a `--root` for every
   placeholder that model uses (see `reference/suite.toml`), e.g.
   `python reference/python/make_reference.py --out ../timesjl-reference --solvers CPLEX,HIGHS --root times_source=../TIMES_model --root times_demo=../TIMES_Demo --model TIMES_Demo-demo12`
   (clone `etsap-TIMES/TIMES_model` at the baseline commit and `etsap-TIMES/TIMES_Demo`)
   then `julia --project=. scripts/m10_gate.jl ../timesjl-reference/<model>/<variant>`.
-  On James's workstation `timesjl-reference` and `timesjl-sources\TIMES_model`
+  On James's workstation `timesjl-reference` and `timesjl-sources/TIMES_model`
   hold v4.9.7; v4.9.8 references go to their own folder, made with
-  `timesjl-sources\TIMES_model-v4.9.8` (make_reference.py refuses to mix them).
-- Local run limits on James's Windows workstation: a run pool (James, 26 Nov
+  `timesjl-sources/TIMES_model-v4.9.8` (make_reference.py refuses to mix them).
+- Local run limits on James's workstation: a run pool (James, 26 Nov
   2026; it replaced "12 threads per run, at most 4 runs at a time" of 29 Oct
   2026), for load management and comparable, fair resources across tests.
   Each model has a thread class (`threads` in `reference/suite.toml`): 6 for
@@ -279,7 +288,9 @@ Any mismatch blocks the merge. Justified differences go in
   from `TIMESJL_THREADS` (default 12) and are seen only through the measured
   load. Any other script
   started on that machine keeps to the same rule. Compare timings only
-  between runs made under the same rule and class.
+  between runs made under the same rule and class, and on the same
+  operating system: timings made under Windows (to 13 Dec 2026) do not
+  compare with timings made under Linux (James, 14 Dec 2026; #221 d1).
 - The job scheduler (James, 2 Dec 2026, q1 to q8; `reference/python/tq.py`,
   `sched.py`; `reference/README.md`, "The job scheduler"): TIMES.jl's own runs
   go through one queue, `tq`, which replaces the launcher's fixed reservation
@@ -288,7 +299,7 @@ Any mismatch blocks the merge. Justified differences go in
   this replaces "nothing is re-acquired" for these runs); the class 6 or 12
   is the upper limit, and the grant follows what the solve was measured to
   use. A timing run keeps a fixed class from start to end and runs in a quiet
-  window. Runs outside the queue (Veda, GAMS references, cuOpt) count as they
+  window. Runs outside the queue (GAMS by hand, GAMS references, cuOpt) count as they
   are measured and through the ledger. Order: James's priority for the day,
   then the cheapest proof, with large jobs booked so that they do not starve.
   In the daytime a job whose stages did not change is skipped; the night runs
@@ -298,7 +309,7 @@ Any mismatch blocks the merge. Justified differences go in
   starts; GAMS's own thread count is unchanged. Timings: `tq_jobs.py` queues them, in the quiet
   window (the machine to itself, from 02:00) until the noise measurement
   (`tq spread`) says otherwise; a solve whose time is compared waits for all
-  its threads. The queue's folder (`local\queue`) is never committed.
+  its threads. The queue's folder (`local/queue`) is never committed.
 
 ## Test-model licences
 - Translate, test, debug, profile and improve TIMES.jl only on models with a

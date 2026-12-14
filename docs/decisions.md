@@ -40,8 +40,6 @@ On 29 Nov 2026 James answered #210 d1 to d5 (the log of #210) and the list was e
 
 | Asked | Where | Question | Recommended | Status |
 | --- | --- | --- | --- | --- |
-| 14 Dec 2026 | #221 d4 | `holdfixed!` (dynamic timeslices, `src/ext/vda/dynslite.jl`) deletes rows from the model and leaves them in the equation store (14 rows of EQ_ACTRMPC on demo12_tsoff_disp). The generated LP is right; the reports of M1.6 walk the store. Fix it as its own change, with its parity check, before report change 2? | yes | Open; not built. |
-| 14 Dec 2026 | #221 d1 | Nine corrections to `CLAUDE.md` for the workstation's move from Windows to Linux (listed in #221). Rule-level (a rule file). | yes to all nine | Open; needs James's explicit yes, a merge does not count. Not applied. |
 | 14 Dec 2026 | chat | plan-q16: a formulation phase, changing the LP itself for speed (one range row for a pair of opposite rows, bounds in place of single-variable rows, definition rows substituted out, empty rows dropped). Rule-level (the Phase 1 rules; the Phase 2 lane of 26 Nov 2026; the release before any performance reformulation, 28 Nov 2026). | Not before the Phase 1 release; a plan of its own afterwards, from measurements the measurement role collects. | Open; nothing changes without James's yes. |
 | 14 Dec 2026 | chat | plan-q15: model write speed. The hand-over of the finished model to the solver is measured nowhere (p2-q4 ends the timed stretch at the JuMP model). Once it is measured: report it beside the P2-6 target, and build a one-call hand-over on `phase2-speed`? P2-7 names direct mode, which changes the row order the fingerprint records. | Measure first; report it beside the target; no change to the target and no direct mode before the release. | Open; asked again when the measurement exists. |
 | 14 Dec 2026 | chat | plan-q14: a sixth lane, a second speed lane for preprocessing and coefficients on `phase2-speed` (the limit would read "four lanes feeding the daily PR and two on `phase2-speed`"). Rule-level (the working rules of 14 Dec 2026). | Yes once a Linux profile shows those two stages lead and stochastic changes 71 and 72 are merged; not before. | Open; asked when the profile exists. |
@@ -82,7 +80,7 @@ On 26 Nov 2026 James answered #201 decisions 2, 4, 7 and 8 (in the log of that p
 
 On 26 Nov 2026 James answered the question of 14 Nov 2026 on counting the workstation batch's jobs by threads, with the run pool (below, Decisions in the chat). That row left this list.
 
-On 14 Dec 2026 James merged #220 and #219. #219 d2 is accepted by merge; #219 d1 (the citation) stays on this list, because a merge does not count for it. The same day he answered plan-q1 to plan-q6, plan-q8, plan-q9 and plan-q17 in the chat (below, Decisions in the chat); the questions that day's plan left open joined this list.
+On 14 Dec 2026 James merged #220 and #219. #219 d2 is accepted by merge; #219 d1 (the citation) stays on this list, because a merge does not count for it. The same day he answered plan-q1 to plan-q6, plan-q8, plan-q9 and plan-q17 in the chat (below, Decisions in the chat); the questions that day's plan left open joined this list. The same evening he answered #221 d1 to d4 ("d1 yes, d2 yes, d3 yes, d4 yes"; the log of #221), so those rows are not on this list.
 
 ## Decisions in the chat (not in a PR list)
 
@@ -213,10 +211,10 @@ On 14 Dec 2026 James merged #220 and #219. #219 d2 is accepted by merge; #219 d1
 
 | # | Question | Decided | How |
 | --- | --- | --- | --- |
-| 1 | Nine corrections to `CLAUDE.md` for the workstation's move from Windows to Linux (the PowerShell batch, Windows paths and WSL2 in "Reference runs"; "timings made under Windows do not compare with timings made under Linux"). Listed in the PR; not applied. Rule-level (a rule file). Recommended: yes to all nine. | open | needs James's explicit yes; a merge does not count |
-| 2 | The fragments tool: `check` fails in CI when a fragment has no certain place; `assemble` writes nothing if any fragment cannot be placed; a known-differences fragment is never placed without James's dated approval. Recommended: keep. Built in. | open | a merge accepts it |
-| 3 | The CI job `order` runs on the Julia version the fingerprint file records (1.13.2) and installs the JuMP and MathOptInterface versions recorded there; it fails on any change of row or column order in a public fixture. Recommended: keep. Built in. | open | a merge accepts it |
-| 4 | `holdfixed!` (`src/ext/vda/dynslite.jl`) deletes rows from the model and leaves them in the equation store (14 rows of EQ_ACTRMPC on demo12_tsoff_disp); the LP is right, but a walk of the store afterwards trips on them. Recommended: fix it as its own change with its parity check, before report change 2. Not built here. | open | on "Open decisions" until James answers |
+| 1 | Nine corrections to `CLAUDE.md` for the workstation's move from Windows to Linux (the PowerShell batch, Windows paths and WSL2 in "Reference runs"; "timings made under Windows do not compare with timings made under Linux"). Listed in the PR. Rule-level (a rule file). Recommended: yes to all nine. | Yes ("d1 yes"). Applied in this PR. | James, 14 Dec 2026, in the chat |
+| 2 | The fragments tool: `check` fails in CI when a fragment has no certain place; `assemble` writes nothing if any fragment cannot be placed; a known-differences fragment is never placed without James's dated approval. Recommended: keep. Built in. | Yes ("d2 yes"). | James, 14 Dec 2026, in the chat |
+| 3 | The CI job `order` runs on the Julia version the fingerprint file records (1.13.2) and installs the JuMP and MathOptInterface versions recorded there; it fails on any change of row or column order in a public fixture. Recommended: keep. Built in. | Yes ("d3 yes"). | James, 14 Dec 2026, in the chat |
+| 4 | `holdfixed!` (`src/ext/vda/dynslite.jl`) deletes rows from the model and leaves them in the equation store (14 rows of EQ_ACTRMPC on demo12_tsoff_disp); the LP is right, but a walk of the store afterwards trips on them. Recommended: fix it as its own change with its parity check, before report change 2. Not built here. | Yes ("d4 yes"). The fix follows as its own change. | James, 14 Dec 2026, in the chat |
 
 ### #220 Decision log: the OTAI time-resolution ladder (merged 14 Dec 2026)
 
