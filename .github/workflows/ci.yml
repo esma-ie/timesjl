@@ -28,6 +28,45 @@ jobs:
       - uses: julia-actions/julia-buildpkg@v1
       - uses: julia-actions/julia-runtest@v1
 
+  # The order check. Two changes that each add a call in src/model/generate.jl can be merged
+  # without a conflict and still change the order of the rows and columns of the generated LP.
+  # The parity tests above match rows and columns by name, so they cannot see that. This job
+  # generates every public fixture again and compares its fingerprint (hashes of the rows, the
+  # columns, their order and their values) with test/fixtures/order_fingerprints.json.
+  #
+  # Why one exact Julia version, and not the 'lts' and '1' of the job above: the order in which
+  # a Dict (Julia's lookup table) hands out its entries, and the last bit of functions such as
+  # exp, may differ between Julia versions. A fingerprint written with one version can only be
+  # checked with the same one. The version is read from the file itself ("julia", 1.13.2 when
+  # this job was added), so the job and the file cannot drift apart.
+  #
+  # Who writes the file: only the managing session, on the day's combined branch, once the
+  # change that moved the order has passed layers 2 and 3. A lane never rewrites it. The command:
+  #   julia --project=test scripts/order_fingerprints.jl --write test/fixtures/order_fingerprints.json
+  # If this job fails, its log names each fixture and each part that differs.
+  order:
+    name: Row and column order (fingerprints, one Julia version)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the Julia version the fingerprints were written with
+        id: pin
+        # the step stops here if the file is missing or has no "julia" entry
+        run: |
+          version="$(jq -er '.julia' test/fixtures/order_fingerprints.json)"
+          echo "julia=$version" >> "$GITHUB_OUTPUT"
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: ${{ steps.pin.outputs.julia }}
+      - uses: julia-actions/cache@v2
+      - name: Install the test environment
+        run: julia --project=test -e 'using Pkg; Pkg.instantiate()'
+      - name: Check the order fingerprint of every public fixture
+        run: julia --project=test scripts/order_fingerprints.jl --check test/fixtures/order_fingerprints.json
+        env:
+          JULIA_NUM_THREADS: 1
+
   harness:
     name: Reference harness (Python, no GAMS)
     runs-on: ubuntu-latest
