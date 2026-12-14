@@ -17,25 +17,36 @@
 #   julia --project=test scripts/order_fingerprints.jl --check <file.json> [--only <prefix,...>]
 #
 # --write  generates every entry of test/fixtures/public_fixtures.toml from its pre-solve dump and
-#          writes the fingerprints to <file.json>. Nothing is written if a fixture fails.
+#          writes the fingerprints to <file.json>. Nothing is written if a fixture fails. The file is
+#          written under another name first and renamed at the end, so a run that is stopped half-way
+#          leaves the old file as it was.
 # --check  generates again and compares. Exit code 0 when every fixture is identical; 1 otherwise,
 #          with each fixture and each part that differs named.
 # --only   limits either form to the fixtures named (their prefixes, separated by commas). A file
 #          written with --only holds those fixtures only: it is for trying things out, not for
-#          committing.
+#          committing, and --write refuses to put it in the place of the committed file.
 #
-# The committed file is test/fixtures/order_fingerprints.json. Only the managing session writes it
-# again, on the day's combined branch, after layers 2 and 3 have passed on the change that moved the
-# order; a lane never does. The CI job "order" (.github/workflows/ci.yml) runs the check.
+# The committed file is test/fixtures/order_fingerprints.json. Only the managing session (the one
+# Claude session that combines the day's verified changes into the daily pull request) writes it
+# again, on the day's combined branch, after layers 2 and 3 (the matrix and the solution checks) have
+# passed on the change that moved the order; a lane (an agent working on its own branch) never does.
+# See CLAUDE.md, "Parallel lanes" and "Validation". The CI job "order" (.github/workflows/ci.yml)
+# runs the check.
+#
+# --write has nothing to compare with: it accepts whatever order the source in front of it
+# generates. So the file is written BEFORE a change to src/ is merged, and --check is run after each
+# such merge; written after the merge, it would take that change's order as the right one unseen.
 #
 # The file, one line per fixture so that a diff shows which fixtures changed:
 #
 #   format, format_version   what this file is
 #   julia                    the Julia version that wrote it. The check is only valid on that
-#                            version: the order in which a Dict hands out its entries, and the last
-#                            bit of functions such as exp, may differ between Julia versions.
-#   packages                 the JuMP and MathOptInterface versions that wrote it (for the reader:
-#                            the check says so when they differ, since they hold the LP)
+#                            version: the order in which a Dict (Julia's lookup table) hands out
+#                            its entries, and the last binary digit of a computed number (the
+#                            result of exp, for one), may differ between Julia versions.
+#   packages                 the JuMP and MathOptInterface versions that wrote it. These two
+#                            packages hold the LP; the CI job installs these versions, and the check
+#                            says so when it runs with others.
 #   platform, times_version  where and from which TIMES source it was written (for the reader)
 #   fixtures                 per fixture: the counts (rows, columns, nonzeros), the whole-LP hash
 #                            "lp", and "parts": rows, columns, row_order, column_order, term_order,
@@ -48,6 +59,9 @@ const ORDER_FORMAT = "timesjl-order-fingerprints"
 const ORDER_FORMAT_VERSION = 1
 const ORDER_FIXTURES = joinpath(P2_REPO, "test", "fixtures")
 const ORDER_COUNTS = ("rows", "columns", "nonzeros")
+# how a count is named in the list of what differs: "rows" and "columns" are also hash parts
+const ORDER_COUNT_NAMES = Dict("rows" => "row count", "columns" => "column count", "nonzeros" => "term count")
+const ORDER_COMMITTED = joinpath(ORDER_FIXTURES, "order_fingerprints.json")
 const ORDER_REWRITE = "julia --project=test scripts/order_fingerprints.jl --write test/fixtures/order_fingerprints.json"
 
 "The prefixes of test/fixtures/public_fixtures.toml, in the order of that file."
@@ -83,7 +97,8 @@ end
 
 Generate the LP of one public fixture from its pre-solve dump and return its counts, its whole-LP
 hash and the hashes of its parts (`lp_fingerprint` of scripts/p2_identity.jl, without the state and
-the per-family hashes).
+the per-family hashes). The entry "removed_rows" (see `order_drop_removed!`) is for the reader of
+the run's output only: it is printed when above 0, and neither written to the file nor compared.
 """
 function order_fingerprint(prefix; fixtures=ORDER_FIXTURES, generate=generate!)
     tm = p2_fixture_model(prefix; fixtures)
@@ -91,9 +106,10 @@ function order_fingerprint(prefix; fixtures=ORDER_FIXTURES, generate=generate!)
     isempty(u) || error("not generated, needs " * join(unique(x.family for x in u), ", "))
     stepped(tm) && error("a stepped run has one LP per step; not fingerprinted")
     generate(tm)
-    order_drop_removed!(tm)
+    removed = order_drop_removed!(tm)
     fp = lp_fingerprint(lp_record(tm))
     out = Dict{String,Any}(c => fp[c] for c in ORDER_COUNTS)
+    out["removed_rows"] = removed
     out["lp"] = fp["lp"]
     out["parts"] = Dict{String,Any}(p => fp["parts"][p] for p in P2_LP_PARTS)
     return out
@@ -103,14 +119,14 @@ end
     order_compare(old, new) -> (parts, lines)
 
 Compare the stored fingerprint of one fixture with a new one. `parts` names what differs (the keys
-of "parts", then "lp", then any count); `lines` says it in words, with `p2_compare`'s sentences.
-Both are empty when the two are identical.
+of "parts", then "lp", then any count as "row count", "column count" or "term count"); `lines` says
+it in words, with `p2_compare`'s sentences. Both are empty when the two are identical.
 """
 function order_compare(old::AbstractDict, new::AbstractDict)
     po, pn = get(old, "parts", Dict()), get(new, "parts", Dict())
     parts = String[p for p in P2_LP_PARTS if get(po, p, nothing) != get(pn, p, nothing)]
     get(old, "lp", nothing) == get(new, "lp", nothing) || push!(parts, "lp")
-    append!(parts, c for c in ORDER_COUNTS if get(old, c, nothing) != get(new, c, nothing))
+    append!(parts, ORDER_COUNT_NAMES[c] for c in ORDER_COUNTS if get(old, c, nothing) != get(new, c, nothing))
     isempty(parts) && return parts, String[]
     # p2_compare reads a whole p2_identity.jl fingerprint: give it the parts this file does not keep
     # (the state, the equation families) as the same empty value on both sides
@@ -121,7 +137,7 @@ function order_compare(old::AbstractDict, new::AbstractDict)
     lines = p2_compare(whole(old), whole(new))
     for c in ORDER_COUNTS
         get(old, c, nothing) == get(new, c, nothing) ||
-            push!(lines, "counts: $(get(old, c, "no")) $c in the file, $(get(new, c, "no")) generated")
+            push!(lines, "$(ORDER_COUNT_NAMES[c]): $(get(old, c, "no")) in the file, $(get(new, c, "no")) generated")
     end
     return parts, lines
 end
@@ -162,7 +178,13 @@ function order_check(file::AbstractDict, new::AbstractDict; names=sort!(collect(
     return bad
 end
 
-"Write the file: the header one key per line, then one line per fixture in the order `names`."
+"""
+    order_write(path, fps, names; partial=false) -> path
+
+Write the file: the header one key per line, then one line per fixture in the order `names`. It is
+written under a temporary name in the same folder and renamed to `path` at the end, so a run that
+is stopped while writing leaves no half-written file at `path`.
+"""
 function order_write(path, fps::AbstractDict, names; partial::Bool=false)
     head = Dict{String,Any}("format" => ORDER_FORMAT, "format_version" => ORDER_FORMAT_VERSION,
                             "julia" => string(VERSION), "packages" => order_packages(),
@@ -171,38 +193,59 @@ function order_write(path, fps::AbstractDict, names; partial::Bool=false)
     partial && (head["partial"] = "written with --only: not every public fixture is in this file; do not commit it")
     one(x::AbstractDict, ks) = "{" * join((JSON.json(k) * ": " * (x[k] isa AbstractDict ? one(x[k], sort!(collect(keys(x[k])))) : JSON.json(x[k])) for k in ks), ", ") * "}"
     mkpath(dirname(abspath(path)))
-    open(path, "w") do io
-        println(io, "{")
-        for k in sort!(collect(keys(head)))
-            println(io, " ", JSON.json(k), ": ", head[k] isa AbstractDict ? one(head[k], sort!(collect(keys(head[k])))) : JSON.json(head[k]), ",")
+    tmp = abspath(path) * ".writing"
+    try
+        open(tmp, "w") do io
+            println(io, "{")
+            for k in sort!(collect(keys(head)))
+                println(io, " ", JSON.json(k), ": ", head[k] isa AbstractDict ? one(head[k], sort!(collect(keys(head[k])))) : JSON.json(head[k]), ",")
+            end
+            println(io, " \"fixtures\": {")
+            for (n, p) in enumerate(names)
+                # the parts in the order of P2_LP_PARTS, the order p2_identity.jl hashes them in
+                fp = fps[p]
+                line = "{" * join((JSON.json(c) * ": " * JSON.json(fp[c]) for c in (ORDER_COUNTS..., "lp")), ", ") *
+                       ", \"parts\": " * one(fp["parts"], P2_LP_PARTS) * "}"
+                println(io, "  ", JSON.json(p), ": ", line, n < length(names) ? "," : "")
+            end
+            println(io, " }")
+            println(io, "}")
         end
-        println(io, " \"fixtures\": {")
-        for (n, p) in enumerate(names)
-            # the parts in the order of P2_LP_PARTS, the order p2_identity.jl hashes them in
-            fp = fps[p]
-            line = "{" * join((JSON.json(c) * ": " * JSON.json(fp[c]) for c in (ORDER_COUNTS..., "lp")), ", ") *
-                   ", \"parts\": " * one(fp["parts"], P2_LP_PARTS) * "}"
-            println(io, "  ", JSON.json(p), ": ", line, n < length(names) ? "," : "")
-        end
-        println(io, " }")
-        println(io, "}")
+        mv(tmp, path; force=true)
+    finally
+        rm(tmp; force=true)
     end
     return path
 end
 
-"Generate the fixtures `names` one after another: prefix => fingerprint, or => the error message."
-function order_generate(names; fixtures=ORDER_FIXTURES, io::IO=stdout)
+"Whether two paths name the same file (the file itself need not exist; links in its folder are followed)."
+function order_same_file(a, b)
+    full(p) = (d = dirname(abspath(p)); joinpath(isdir(d) ? realpath(d) : d, basename(p)))
+    return full(a) == full(b)
+end
+
+"""
+    order_generate(names; fixtures, io=stdout, fingerprint=order_fingerprint) -> Dict
+
+Generate the fixtures `names` one after another and print one line each: prefix => fingerprint, or
+=> the error message of a fixture that failed (the run goes on with the next one). An interrupt
+(Ctrl-C) is not such a failure: it stops the run. `fingerprint` is there for the unit test.
+"""
+function order_generate(names; fixtures=ORDER_FIXTURES, io::IO=stdout, fingerprint=order_fingerprint)
     fps = Dict{String,Any}()
     for (n, p) in enumerate(names)
         t = @elapsed fps[p] = try
-            order_fingerprint(p; fixtures)
+            fingerprint(p; fixtures)
         catch e
+            # Ctrl-C stops the whole run; it is not one fixture that failed
+            e isa InterruptException && rethrow()
             sprint(showerror, e)
         end
         fp = fps[p]
         println(io, "   ", lpad(n, ndigits(length(names))), "/", length(names), " ", p, ": ",
                 fp isa AbstractString ? "FAILED: " * fp :
-                string(fp["rows"], " rows, ", fp["columns"], " columns, ", fp["nonzeros"], " terms; lp ", first(fp["lp"], 16)),
+                string(fp["rows"], " rows, ", fp["columns"], " columns, ", fp["nonzeros"], " terms; lp ", first(fp["lp"], 16),
+                       get(fp, "removed_rows", 0) > 0 ? "; $(fp["removed_rows"]) rows created and removed again are left out" : ""),
                 " (", round(t; digits=1), " s)")
         flush(io)
     end
@@ -226,12 +269,17 @@ function order_main(args; io::IO=stdout, fixtures=ORDER_FIXTURES)
     allunique(listed) || error("public_fixtures.toml lists a prefix twice")
     names = listed
     if haskey(opt, "--only")
-        only = String.(strip.(split(opt["--only"], ","; keepempty=false)))
+        only = filter!(!isempty, String.(strip.(split(opt["--only"], ","))))
         unknown = setdiff(only, listed)
         isempty(unknown) || error("--only: not in public_fixtures.toml: " * join(unknown, ", "))
         names = filter(in(only), listed)
     end
+    isempty(names) && error("no fixture to generate: " * (isempty(listed) ? "public_fixtures.toml lists none" : "--only names none"))
     partial = length(names) < length(listed)
+    if haskey(opt, "--write") && partial && order_same_file(opt["--write"], ORDER_COMMITTED)
+        error("--write with --only would put a part of the fixtures in the place of the committed file " *
+              "test/fixtures/order_fingerprints.json: give another file name, or leave --only out")
+    end
 
     if haskey(opt, "--write")
         println(io, "== order fingerprints: generating ", length(names), " of ", length(listed), " public fixtures with Julia ", VERSION)

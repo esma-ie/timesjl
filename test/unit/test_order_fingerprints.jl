@@ -7,7 +7,10 @@
 #   - what --write writes, and that --check of it passes;
 #   - that a difference is found and named: a changed hash in the file, the same rows in another
 #     order, one bit of a right-hand side, a fixture missing from the file or from the list;
-#   - a fixture with rows removed after their creation (demo12_tsoff_disp) can be fingerprinted;
+#   - a fixture with rows removed after their creation (demo12_tsoff_disp) can be fingerprinted,
+#     and the run says how many rows it left out;
+#   - what the command refuses: no fixture selected, a partial file in the place of the committed
+#     one; and that an interrupt (Ctrl-C) stops the run instead of counting as one failed fixture;
 #   - the committed file, once it exists, lists exactly the public fixtures with their counts.
 
 isdefined(@__MODULE__, :P2Identity) || @eval module P2Identity
@@ -41,7 +44,9 @@ end
         @test sort!(collect(keys(fp["parts"]))) == sort!(collect(P2Identity.P2_LP_PARTS))
         @test all(h -> occursin(r"^[0-9a-f]{64}$", h), values(fp["parts"]))
         @test occursin(r"^[0-9a-f]{64}$", fp["lp"])
+        @test !haskey(fp, "removed_rows")                      # the count of removed rows is printed, not stored
         @test count(==('\n'), read(path, String)) < 20         # compact: one line per fixture
+        @test readdir(dir) == ["order.json"]                   # the temporary file was renamed, none is left
 
         # the same generation again: identical, exit code 0
         io = IOBuffer()
@@ -64,6 +69,18 @@ end
         @test_throws ErrorException P2Identity.order_main(["--write", path, "--check", path]; io)
         @test_throws ErrorException P2Identity.order_main(["--check", path, "--only", "no_such_fixture"]; io)
         @test_throws ErrorException P2Identity.order_main(["--check", path, "demo12_red"]; io)
+        # --only that names no fixture: an error, not "all 0 fixtures IDENTICAL"
+        @test_throws "no fixture to generate" P2Identity.order_main(["--check", path, "--only", ""]; io)
+        @test_throws "no fixture to generate" P2Identity.order_main(["--write", path, "--only", " , "]; io)
+        # a part of the fixtures is never written in the place of the committed file (refused before
+        # anything is generated; the file, if there is one, is left as it was)
+        committed = P2Identity.ORDER_COMMITTED
+        @test committed == joinpath(FIXTURES, "order_fingerprints.json")
+        before = isfile(committed) ? read(committed) : nothing
+        @test_throws "committed file" P2Identity.order_main(["--write", committed, "--only", "demo12_red"]; io)
+        @test_throws "committed file" P2Identity.order_main(["--write", joinpath(dirname(committed), "..", "fixtures", basename(committed)), "--only", "demo12_red"]; io)
+        @test (isfile(committed) ? read(committed) : nothing) == before
+        @test !P2Identity.order_same_file(path, committed)
         # a file of another kind (the fingerprint of scripts/p2_identity.jl)
         @test_throws ErrorException P2Identity.order_main(["--check", joinpath(FIXTURES, "demo12_off_identity.json")]; io)
     end
@@ -113,9 +130,16 @@ end
     @test parts == ["row_bounds", "lp"]
     @test startswith(lines[1], "bounds:")
 
-    # a count that does not go with the hashes (a file edited by hand)
+    # a count that does not go with the hashes (a file edited by hand): named "row count", since
+    # "rows" is the name of a hash
     parts, lines = P2Identity.order_compare(merge(base, Dict("rows" => base["rows"] + 1)), base)
-    @test parts == ["rows"] && any(l -> startswith(l, "counts:"), lines)
+    @test parts == ["row count"] && any(l -> startswith(l, "row count:"), lines)
+    edited = deepcopy(base)
+    edited["parts"]["rows"] = "0"^64
+    edited["rows"] += 1
+    edited["nonzeros"] += 1
+    parts, lines = P2Identity.order_compare(edited, base)
+    @test parts == ["rows", "row count", "term count"]
 
     # a new fixture has no fingerprint in the file yet
     bad, text = order_check_text(Dict("fixtures" => Dict()), Dict("demo12_red" => base))
@@ -134,9 +158,24 @@ end
 @testset "rows removed after their creation: demo12_tsoff_disp" begin
     # holdfixed! (src/ext/vda/dynslite.jl) removes 14 rows of EQ_ACTRMPC from the JuMP model and the
     # equation store still lists them; the fingerprint is that of the LP the solver receives
-    fp = P2Identity.order_fingerprint("demo12_tsoff_disp")
+    io = IOBuffer()
+    fp = P2Identity.order_generate(["demo12_tsoff_disp"]; io)["demo12_tsoff_disp"]
     @test (fp["rows"], fp["columns"], fp["nonzeros"]) == (3239, 4416, 17811)         # public_fixtures.toml
+    @test fp["removed_rows"] == 14
+    @test occursin("14 rows created and removed again are left out", String(take!(io)))   # the reader is told
     @test P2Identity.order_compare(fp, P2Identity.order_fingerprint("demo12_tsoff_disp")) == (String[], String[])
+end
+
+@testset "one fixture that fails, and an interrupt" begin
+    io = IOBuffer()
+    # a fixture that cannot be generated is recorded with its message, and the run goes on
+    fps = P2Identity.order_generate(["a", "b"]; io, fingerprint=(p; kw...) -> p == "a" ? error("it failed") :
+                                    Dict{String,Any}("rows" => 1, "columns" => 1, "nonzeros" => 1, "lp" => "0"^64))
+    @test fps["a"] == "it failed" && fps["b"]["rows"] == 1
+    text = String(take!(io))
+    @test occursin("a: FAILED: it failed", text) && !occursin("removed", text)
+    # Ctrl-C stops the run; it is not one fixture that failed
+    @test_throws InterruptException P2Identity.order_generate(["a", "b"]; io, fingerprint=(p; kw...) -> throw(InterruptException()))
 end
 
 @testset "the committed file: every public fixture, with its counts" begin
@@ -150,7 +189,10 @@ end
         file = JSON.parsefile(path)
         @test file["format"] == P2Identity.ORDER_FORMAT
         @test file["format_version"] == P2Identity.ORDER_FORMAT_VERSION
-        @test VersionNumber(file["julia"]) isa VersionNumber   # the CI job "order" installs this version
+        # the CI job "order" installs these three versions: plain numbers such as 1.13.2
+        plain = r"^\d+\.\d+\.\d+$"
+        @test occursin(plain, file["julia"])
+        @test occursin(plain, file["packages"]["JuMP"]) && occursin(plain, file["packages"]["MathOptInterface"])
         @test !haskey(file, "partial")
         @test sort!(collect(keys(file["fixtures"]))) == sort!([fx["prefix"] for fx in listed])
         for fx in listed
