@@ -1,10 +1,24 @@
 # Classes of the TIMES control variables, read by scripts/m15_inventory.jl
 # (docs/m15-plan.md, Gate, criterion 1). One table per variable:
-#   class = "translated" | "refused" | "outside" | "none" | "internal"
-#   note  = what TIMES.jl does, with the GAMS file and lines (v4.9.8 unless said)
+#   class   = "translated" | "refused" | "outside" | "none" | "internal"
+#   note    = what TIMES.jl does, with the GAMS file and lines (v4.9.8 unless said)
+#   pending = what is still open; `--check` fails while any is there. It starts
+#             "gap:" where GAMS reads something of the variable that TIMES.jl
+#             neither translates nor refuses today (the class is the one the
+#             variable should end with), and "to confirm:" where the class
+#             could not be confirmed from the source and `src/` alone.
 # A variable with no table here is "to settle" unless the script can class it
-# itself. First pass, 2 Dec 2026: only what was checked against the source
-# and `src/` that day; the rest is still to class.
+# itself. First pass, 2 Dec 2026: 41 variables, what was checked against the
+# source and `src/` that day. Second pass, 14 Dec 2026: the other 179, which
+# the script could not class or only proposed as `internal`. Each was read
+# twice in the source (v4.9.8 @ 7064680) and in `src/`, and a third time where
+# the two readings disagreed: read, not run. The tables of the first pass are
+# as they were. The 15 names that only files outside Phase 1 use are still
+# classed by the script (`outside`) and have no table.
+# In the notes, G62 is the row of docs/discrepancies.md: a scoped `$SET` of
+# the run file is found before a global of the same name. "run_switches" is
+# src/run.jl L79-87: the translated code takes its switches from the run
+# file's own `$SET` lines, not from the compiled state.
 
 # --- translated -------------------------------------------------------------
 [TIMESTEP]
@@ -73,6 +87,101 @@ pending = "not YES is refused: eqmain.mod L204-207, L229-232; equcwrap.mod L13 (
 [REDUCE]
 class = "translated"
 note = "pp_reduce.red, M1.3; every model is checked with REDUCE off and as run. With ETL YES refused (pp_reduce.red L43), as ETL is"
+# second pass, 14 Dec 2026
+[BOTIME]
+class = "translated"
+note = "the first year of ALLYEAR, 1850 unless the run sets it: initsys.mod L35, L40-43 (src/dd/compile.jl); ppmain.mod L215, L221 (src/prep/ppmain.jl). All 93 crafted run files set 1960 on a plain $SET line"
+pending = "gap: set in a form run_switches does not read (behind a $IF, second on a dollar line, in an included file), the run's BOTIME is used by GAMS and by the DD reader, and src/prep/ppmain.jl L654 takes 1850 without a message: there TIMES.jl neither translates nor refuses it today. One gap for every option read through gswitch, not BOTIME's own; read from the code, not run"
+[CUCSCAL]
+class = "translated"
+note = "the scaling of VAR_CUMCOM, 1000 unless the run sets it (eqmain.mod L17): eqcumcom.mod L26, bnd_cum.mod L39-40, equserco.mod L49 (src/model/eqcumcom.jl, bndmain.jl, equserco.jl)"
+pending = "never compared with GAMS as set by the run file: no crafted case. sensis.stc L26-27 comes with the stochastic changes (71 to 76); solve.stp L186 with FIXBOH and REG_FIXT"
+[CUFSCAL]
+class = "translated"
+note = "the scaling of VAR_CUMFLO, 10 unless the run sets it (eqmain.mod L16): eqcumflo.mod L39, bnd_cum.mod L23-24, uc_flo.mod L77 (src/model/eqcumflo.jl, bndmain.jl, equserco.jl)"
+pending = "never compared with GAMS as set by the run file: no crafted case. Its report side, rptmisc.rpt L151-152, is M1.6 change 12; sensis.stc L23-24 comes with the stochastic changes; solve.stp L188 with FIXBOH and REG_FIXT"
+[DAMAGE]
+class = "translated"
+note = "not set (or any value but NO and NLP): damage costs in linear form, eqdamage.mod L79-87, L91-110, L139-146 (src/model/eqdamage.jl, M1.3 change 56, demo12_dam). NLP is refused (L89, L138; solve.mod L27; after M1.7)"
+pending = "gap: DAMAGE NO is neither translated nor refused today: GAMS zeroes SUM_OBJ('OBJDAM') and builds no EQ_DAMAGE, EQ_OBJDAM or VAR_DAM bounds (eqdamage.mod L73, L75; mod_equa.mod L209-210), TIMES.jl builds them as if DAMAGE were not set. Also open: DAMAGE NLP without DAM_COST data passes without a message (GAMS solves it as an NLP, solve.mod L27); the damage report rpt_dam.mod is M1.6 change 16; the STAGES indexes wait for changes 71 to 76; the docstrings of eqdamage.jl cite v4.9.7 lines"
+[DATAGDX]
+class = "translated"
+note = "YES: the filter of records outside their domain sets (setglobs.gms L13-24 with gdxfilter.gms; gdomain_filter!, src/dd/compile.jl), preppm.mod L11 (src/prep/preppm.jl) and the QA log text of ppmain.mod L34 (src/prep/qalog.jl). All 93 crafted run files set YES"
+pending = "loading the data from the run's ~data.gdx file (initmty.mod L492-506) is not translated: with that file present the compile stops at the $INCLUDE of L502, with a message that does not name the feature. The translated code reads DATAGDX through run_switches only (see DATAGDXI). The GDX files GAMS leaves (_dd_.gdx, prepxtra.mod L88-91) are not written"
+[DEBUG]
+class = "translated"
+note = "YES turns on the extended QA checks, as XTQA YES does: pp_qack.mod L212-213 (src/model/qack_prep.jl). It also unloads DATADUMP.gdx (maindrv.mod L62), a debugging file with no effect on the model, the solve or the reports, which TIMES.jl does not write"
+pending = "DEBUG YES has no crafted case: all 93 run files set DEBUG NO with XTQA YES, which takes the same branch"
+[DEF_IEBD]
+class = "translated"
+note = "the default interpolation option of the parameters prepparm.gms handles, 10 unless the run sets it: preppm.mod L55, prepparm.gms L26 (L22: a call's argument 8 replaces it). src/prep/interp.jl"
+pending = "never compared with GAMS as set by the run file: no crafted case"
+[EOTIME]
+class = "translated"
+note = "the last year of ALLYEAR, 2200 unless the run sets it: initsys.mod L36, L38-41 (src/dd/compile.jl), init_ext.vda L120 (src/ext/vda/init_ext.jl), bnd_cum.mod L13, L19, L27, L34 (src/model/bndmain.jl)"
+pending = "never compared with GAMS as set by the run file: no crafted case. ppm_ext.cli L60 and initmty.cli L116 are the climate extension (after M1.7)"
+[GDXPATH]
+class = "translated"
+note = "the folder prefix of the files one run leaves for another: initmty.mod L415 empties it, L416 sets gamssave/ when that folder exists; a run file may set it after initmty.mod. Followed for the base prices (readbprice.mod L14, wrtbprice.mod L34: src/dd/compile.jl, src/prep/elastic.jl L348) and prepxtra.mod L81 (src/prep/preppm.jl)"
+pending = "never compared with GAMS as set by a run: no crafted case. initmty.mod L416 (the gamssave folder) is not reproduced (src/dd/compile.jl L847-851), and what GAMS on Linux does with that test is unchecked. Its uses in init_ext.vda L141-149 and spoint.mod L10 are refused with GDX_IREBND, GDX_IPRIC and the restart points"
+[MAXSOW]
+class = "translated"
+note = "initsys.mod L107 sets the global 96 for ALLSOW (L108). A run that sets it before initsys.mod gets L38 (BOH and 1 to EOTIME enter the label order first; not under SHELL ANSWER, L37) and, with a scoped $SET, its own size of ALLSOW. The DD reader compiles both lines as text (src/dd/compile.jl)"
+pending = "to confirm: never compared with GAMS, and no crafted case sets MAXSOW. Needs one case with $SET MAXSOW n before initsys.mod: the input dump (ALLSOW, the label order) and the order of the LP's rows and columns against GAMS; and how GAMS scopes --MAXSOW=n on the command line. More than SOW 1 is used only in a stochastic run (refused until changes 71 to 76). src/ names MAXSOW nowhere"
+[POWERFLO]
+class = "translated"
+note = "the grid extension powerflo.vda: init_ext.vda L134-135 set it YES from the data (PRC_REACT, GR_PTDF, GG_KGF; data_switches!, src/model/equations.jl); read at prep_ext.vda L37, pp_prelv.vda L114, mod_ext.vda L45, equ_ext.vda L101 (src/ext/vda/powerflo.jl, gasgrids.jl). Its mixed-integer parts are refused (after M1.7)"
+pending = "gap: a run file's own $SET POWERFLO with a value that is not YES, on a model with grid data, is neither followed nor refused today: GAMS leaves powerflo.vda out (the scoped value hides the global, G62), data_switches! writes YES over it (src/model/equations.jl L227-230). No crafted case sets POWERFLO; read from the source, not run"
+[RUNTIMES]
+class = "translated"
+note = "only the title: when set, initsys.mod L17-19 adds ' -- Restart (v...)' to the listing title, which heads the QA log (pp_qaput.mod L10); qa_title in src/prep/qalog.jl"
+pending = "never compared with GAMS: no crafted run file sets it. Two differences by reading: the wording 'Runtime' of initsys.mod L18 (licence level 2) is not followed, and qa_title takes the switch wherever the run file sets it, while GAMS tests it only at initsys.mod L19"
+[RUN_NAME]
+class = "translated"
+note = "the run's name in file names: the base-price file of elastic demand (wrtbprice.mod L34, src/prep/elastic.jl) and one scratch value (prepxtra.mod L81, src/prep/preppm.jl). With DATAGDX it also names the data GDX file GAMS loads when it exists (initmty.mod L494-506): TIMES.jl reads no such file and its compile stops at L502 when it finds one"
+pending = "a run file with no $SET RUN_NAME line (the harness's template; the name comes on the GAMS command line): src/prep/preppm.jl L101 and src/prep/elastic.jl L348 take an empty name, while the compile has the run file's name (src/run.jl L221, L225); what GAMS gives there is checked by no case. initmty.mod L494-506 goes with DATAGDX. Its other uses wait with SPOINT and LPOINT, SOLANS, ETL and DATAGDXI"
+[SHARELAX]
+class = "translated"
+note = "on unless NO: the share that makes a FLO_SHAR group infeasible is dropped (pp_qafs.mod L59-60, L76, L100); src/prep/pp_qafs.jl L61"
+pending = "never compared with GAMS as set by the run file: no crafted case. One difference by reading: pp_qafs.jl L61 upper-cases the value, while GAMS tests `$IF NOT %SHARELAX%==NO` (case-exact), so `SHARELAX no` keeps the relaxation on in GAMS and turns it off in TIMES.jl"
+[SHARETOL]
+class = "translated"
+note = "the tolerance of the FLO_SHAR checks, 9E-5 unless the run sets it (pp_qafs.mod L41; read at L43-44, L58, L75, L77, L95-96); src/prep/pp_qafs.jl L60"
+pending = "never compared with GAMS as set by the run file: no crafted case"
+[SOLVE_NOW]
+class = "translated"
+note = "NO skips GAMS's solve and reports (solve.mod L22, maindrv.mod L114; default YES, initsys.mod L178). src/run.jl compiles every run with NO and solves by run_model's solve keyword"
+pending = "gap: a run file's own SOLVE_NOW NO is neither followed nor refused today: run_model solves unless called with solve=false (src/run.jl L211-217). To do: run_model reads it and stops after generation, or the solve keyword becomes a known difference (James's yes)"
+[TRIVINT]
+class = "translated"
+note = "coef_csv.mod L21 (6 unless the run sets it), L33: how far apart the first and last vintage must be before a simulated-vintage process gets one in between; src/model/coef_csv.jl L132"
+pending = "never compared with GAMS at a value other than 6: no crafted case sets it (U6 in docs/discrepancies.md; docs/m13-plan.md L2222)"
+[VDA]
+class = "translated"
+note = "GAMS sets it YES itself in every run (initmty.mod L458, L468; initmty.vda L8) and TIMES.jl always loads the VDA extension (src/ext/vda; src/model/generate.jl L70). Tested at eqmain.mod L23, uc_cap.mod L36, pp_qack.mod L213, rptmain.mod L17 and L48 (reports, M1.6) and rpt_ext.ier L9 (IER, outside)"
+pending = "gap: three run files GAMS reads differently, neither followed nor refused today. (1) No VDA line, with XTQA or DEBUG YES: src/model/qack_prep.jl L317 skips the extended QA checks GAMS runs (pp_qack.mod L213-379). (2) $SET VDA Yes (not upper case): GAMS drops the ONLINE term of uc_cap.mod L36-43 (a case-exact $IF). (3) Any other value: eqmain.mod L23 skips the VDA equation declarations. No crafted case; (3) is expected to be a GAMS compile error, not run. Report side: M1.6 changes 3, 15 and 18"
+[XTQA]
+class = "translated"
+note = "pp_qack.mod L212-213: with XTQA YES, or DEBUG YES (L212), the extended QA checks of L214-379 go to the QA log (no abort, no change to the model); src/model/qack_prep.jl L316-320 and qack_xtqa! (src/model/qack_log.jl). The crafted run files set it"
+pending = "gap: in a run file with XTQA YES and no $SET VDA YES line, TIMES.jl skips the checks without a message (src/model/qack_prep.jl L317) while GAMS runs them (VDA is always YES, initmty.mod L458): there XTQA is neither followed nor refused today. The fix is the one under VDA, with a crafted run file that has XTQA YES and no VDA line"
+
+# --- translated: report options, not in src/ yet (M1.6) -------------------------
+[PUNITS]
+class = "translated"
+note = "never set by the source: YES makes solsetv.v3 L183-192 fill the set PRC_UNITS and add default entries to G_UNCA, after the solve. No .vdd file lists them: they show only in the run's GDX file. Belongs to M1.6 change 3 (solsetv.v3 L9-194)"
+pending = "gap: TIMES.jl neither translates nor refuses it today (reports only: the model and the solve do not change). docs/m16-plan.md does not name PUNITS and has no case that sets it: to add to M1.6 change 3, translated with a crafted run file that sets PUNITS YES, or refused with a message naming solsetv.v3 L183"
+[RPT_FLOTS]
+class = "translated"
+note = "COM sets RPT_OPT('FLO','1') (rptlite.rpt L17), ANNUAL reports the flows at ANNUAL (rptmisc.rpt L114); solputta.ans L87-88 is the ANSWER report. Reports only: M1.6 changes 4 and 12"
+pending = "not in src/ yet (TIMES.jl writes no report): M1.6 change 4 reads it (rptlite.rpt L17), change 12 covers rptmisc.rpt L114, and M1.6 gate criterion 3 asks for a crafted case with a GAMS reference. No crafted run file sets it today"
+[RPT_OPT]
+class = "translated"
+note = "its text becomes data of the parameter RPT_OPT (rptlite.rpt L16), which in Phase 1 files only the reports read. M1.6 changes 4 and 12"
+pending = "not in src/ yet: M1.6 change 4 (rptlite.rpt L16) and the crafted case with RPT_OPT set (change 12, gate criterion 3). src/coef/coef_obj.jl names the parameter RPT_OPT (coef_obj.mod L31), not this control variable, so the script's 'named in src/' is met by accident"
+[RPT_TOP]
+class = "translated"
+note = "YES adds the attribute PAR_Top and sets RPT_OPT('FLO','7'), which fills PAR_TOP for the Veda file (solsetv.v3 L204-210; times2veda.vdd L60). Reports only: its line is inside M1.6 change 15 (solsetv.v3 L195-210)"
+pending = "gap: TIMES.jl neither translates nor refuses it today (reports only), and docs/m16-plan.md does not name RPT_TOP or plan a crafted case for it. To name in M1.6: translated in change 15 with RPT_TOP YES added to the crafted report-options case (gate criterion 3), or refused with a message in change 18"
 
 # --- refused, in the M1.5 gate ------------------------------------------------
 [OBJANN]
@@ -102,6 +211,37 @@ note = "spoint.mod; maindrv.mod L105; initmty.mod L441 sets it NO (bounds_unport
 [FIXBOH]
 class = "refused"
 note = "initmty.mod L444-445; solve.stp (stp_unported): needs a restart point"
+# second pass, 14 Dec 2026
+[IREAUXBAL]
+class = "refused"
+note = "set by the run file without POWERFLO: refused, 'cal_ire.mod L30 under %IREAUXBAL% without %POWERFLO%' (src/model/eqcombal.jl L40, src/model/eqpeak.jl L46); stays refused (#149 d1). Set by the source under POWERFLO (powerflo.vda L221): translated (ireaux!, src/ext/vda/powerflo.jl)"
+pending = "gap: a run file's own $SET IREAUXBAL in a run with POWERFLO on is neither followed nor refused today: GAMS would paste the run's text at cal_ire.mod L30 (the scoped value hides the global of powerflo.vda L221, G62), TIMES.jl adds powerflo's terms. To do: drop the POWERFLO condition from the refusal. Found by reading, not run"
+[MERGE]
+class = "refused"
+note = "the MERGE link of TIMES-MACRO (Version.log L549-550); the source never sets it. YES skips the end of the MODEL statement (maindrv.mod L83), solves with solve.mrg (L112-113) and includes clears.mrg (spoint.mod L36); also mod_equa.tm L12-13, rptmain.tm L81. Neither .mrg file is in the TIMES source: nothing to translate, to refuse"
+pending = "gap: TIMES.jl neither translates nor refuses it today (src/ reads MERGE nowhere). From DD files the compile would probably stop at $BATINCLUDE solve.mrg as a file not found, without naming the feature (read, not run); from a GAMS dump nothing stops. To add: a refusal naming maindrv.mod L83 and L112. The class is outside instead if James reads the MERGE link as part of MACRO"
+[OBMAC]
+class = "refused"
+note = "initmty.mod L21 sets it YES on GAMS 23.0 or later; TIMES.jl translates the YES side only (src/coef/coef_obj.jl, src/prep/timslice.jl, src/ext/vda/eqlducs.jl). The source does not guard it, so GAMS would read a run file's own value in its place (eqlducs.vda L9, mod_ext.vda L33-37, coef_obj.mod L98, L156, timslice.mod L32-40, setglobs.gms L212): to refuse unless YES"
+pending = "gap: a run file that sets OBMAC to anything but YES is neither followed nor refused today (src/ names OBMAC in comments only). To add: stop when the run's switches hold OBMAC with a value that is not exactly YES, naming initmty.mod L21; or one check for every name the source sets with an unguarded $SETGLOBAL (see INVLIF)"
+
+# --- refused: report options, the refusal is M1.6 change 18 --------------------
+[BENCOST]
+class = "refused"
+note = "YES adds the cost-benefit and ranging indicators of VAR_NCAP to the reports (rpt_objc.rpt L20-21, L90-126) and renames timesrng.inc before the solve (pp_clean.mod L24-26). Reports only; stays refused (m16-q6)"
+pending = "no file in src/ names it yet, so nothing refuses it today: the refusal is M1.6 change 18 (raised before the solve), and change 8 leaves out rpt_objc.rpt L90-126 (docs/m16-plan.md)"
+[DUMPSOL]
+class = "refused"
+note = "YES writes a text dump of levels and marginals after the solve (rptmain.mod L14-15: dumpsol.mod, dumpsol1.mod, dumpsolv.mod), not with STAGES. Reports only; refused in Phase 1 (m16-g4). All 93 crafted run files set NO"
+pending = "no file in src/ names it yet, so nothing refuses it today: the refusal is M1.6 change 18, raised before the solve (docs/m16-plan.md)"
+[SOLANS]
+class = "refused"
+note = "YES writes the ANSWER report (rptmain.mod L47, solputta.ans) and sets RPT_OPT('FLO','5') (rptmisc.rpt L195). Reports only; to be refused with a message (m16-g4)"
+pending = "no file in src/ names it yet, so a run file with SOLANS YES runs without a word today: the refusal is M1.6 change 18, raised before the solve (rptmain.mod L47; m16-g4)"
+[SOLVEDA]
+class = "refused"
+note = "1 set by the run file keeps rptlite.rpt's SOW arguments (L10, L134; rpt_dam.mod L11; solsetv.v3 L15-16) and with SPINES changes the model (recurrin.stc L96, L163); YES without VDA takes the legacy rptmain.rpt (rptmain.mod L25, m16-q6). With VDA YES rptmain.mod L17 sets its own 1, for L19 and L25-26 only"
+pending = "gap: TIMES.jl neither translates nor refuses it today (src/ names it nowhere). SOLVEDA YES without VDA is covered: refused in M1.6 change 18. SOLVEDA 1 set by the run file is in no plan: to refuse in change 18 (naming rptlite.rpt L10), or to translate with the stochastic report (m16-q10) and changes 71 to 76"
 
 # --- refused until the stochastic changes (Phase 1, docs/m13-plan.md 71-76) ---
 [STAGES]
@@ -145,3 +285,483 @@ note = "IER extension (prep_ext.ier L21): eqpeak.mod L49 refused when set (src/m
 [DUC]
 class = "outside"
 note = "discrete unit commitment (a MIP), after M1.7; eqlducs.vda L128-175, eqactups.vda L106-109 (src/model/generate.jl)"
+# second pass, 14 Dec 2026
+[DATAGDXI]
+class = "outside"
+note = "YES sets DATAGDX YES (initmty.mod L489) and starts a second GAMS run with INTEXT_ONLY that writes the interpolated data to the run's _iedata.gdx file (setglobs.gms L21). INTEXT_ONLY is after M1.7 (m16-q5)"
+pending = "gap: TIMES.jl neither translates nor refuses it today (src/ names it nowhere): it goes on without a message and writes no _iedata.gdx; where the run file has no DATAGDX line of its own, src/prep/preppm.jl L100 and src/prep/qalog.jl L223 also miss the DATAGDX YES of initmty.mod L489. To add: a refusal beside INTEXT_ONLY (preppm_unported), naming setglobs.gms L21 and initmty.mod L489"
+[ECB]
+class = "outside"
+note = "YES loads the ECB extension (market sharing): initmty.mod L461, ppm_ext.ecb, equ_ext.ecb, mod_ext.vda L52. After M1.7; refused in src/ext/vda/prep_ext.jl (prep_ext_unported) and src/model/generate.jl"
+pending = "gap: the route by argument is neither followed nor refused today: `$BATINCLUDE initmty.mod ECB` (initmty.mod L473) loads ppm_ext.ecb, which sets ECB YES itself (L16), and the EQ_MSNCAP rows (mod_ext.vda L51-52); the translated code reads run_switches only and reads EXTEND nowhere. See EXTEND. Read from the code, not run"
+[MCA]
+class = "outside"
+note = "the MCA extension, after M1.7: initmty.mod L470 adds MCA to EXTEND; sensis.stc L8, solve.stc L13, L128, stages.stc L207. Refused: 'main_ext.mod prep_ext (MCA YES: the MCA extension)' (src/ext/vda/prep_ext.jl L35) and src/model/generate.jl L38"
+[MCA1]
+class = "outside"
+note = "part of the MCA extension, after M1.7: read once, solve.stc L13, only when MCA is YES (the model's number for a stochastic solve). MCA YES is refused (src/ext/vda/prep_ext.jl L35, src/model/generate.jl L38)"
+[MIXLP]
+class = "outside"
+note = "solve.mod L24 keeps a value the run file sets; L32 puts it in front of the solve type, so MI gives a MIP solve (L30-31 force MI under ETL or SOLMIP). A mixed-integer solve is after M1.7 (CLAUDE.md, Phase 1 scope)"
+pending = "gap: TIMES.jl neither translates nor refuses it today (src/ reads MIXLP nowhere) and always hands the solver an LP. To add: refuse a non-empty MIXLP set by the run, naming solve.mod L24 and L32. The class none instead would need a GAMS probe (demo12 with MIXLP MI against its reference at layer 3)"
+[NONLP]
+class = "outside"
+note = "solve.mod L25 keeps a value the run file sets: NL makes the solve USING NLP (L32, L37) and, with MACRO MLF, picks the nonlinear form (equ_ext.mlf L88, L179; mod_equa.tm L50; rpt_ext.mlf L15). A nonlinear solve is after M1.7, like %DAMAGE% NLP, TIMES-Micro and MACRO, which set the same switch (solve.mod L27-29)"
+pending = "gap: TIMES.jl neither translates nor refuses it today (src/ reads NONLP nowhere) and solves an LP without a word. To add: refuse a non-empty NONLP set by the run, naming solve.mod L25 and L32. For James: CLAUDE.md's Phase 1 scope does not name this switch; if he does not put it with %DAMAGE% NLP, the class is refused, inside the M1.5 gate"
+[SOLMIP]
+class = "outside"
+note = "YES solves as a MIP (solve.mod L31) and turns on the discrete forms (prepret.dsc L10, L45, L120; gasgrids.vda L61-62, L106; powerflo.vda L165, L229; mod_ext.dsc L9). After M1.7 (26 Nov 2026); refused in src/ext/vda/gasgrids.jl and powerflo.jl, and through the data that set it (src/ext/dsc/init_ext.jl; DUC in src/model/generate.jl)"
+pending = "gap: a run file that sets SOLMIP YES on a model with no gas grid, no PTDF data with DSC and no discrete data is neither followed nor refused today: GAMS solves USING MIP (solve.mod L31-37); the rows and columns are the same. To add: one refusal of SOLMIP YES naming solve.mod L31, or James records that SOLMIP YES alone has no effect. No crafted run file sets it"
+
+# --- none: no effect on the model, the solve or the reports -------------------
+[BY]
+class = "none"
+note = "not a control variable: the script matched the words 'set by' in the message text of setglobs.gms L340. No %BY% is read and none is set or tested anywhere in the source"
+[ERR_ABORT]
+class = "none"
+note = "NO stops GAMS from aborting after a compile or execution error or a solve that is not optimal (err_stat.mod L47, L65); a run without errors that solves to optimality is the same. TIMES.jl always behaves as under YES"
+pending = "gap: TIMES.jl neither reads nor refuses ERR_ABORT NO today (one docstring names it, src/model/solve_stp.jl L897): after a solve that is not optimal GAMS under NO goes on, TIMES.jl stops or returns not ok. To decide: refuse ERR_ABORT NO naming err_stat.mod L47 and L65, or keep the class none with a known-difference row (James's yes). The harness itself passes --ERR_ABORT=NO to its CONVERT run"
+[GAMS_CGI]
+class = "none"
+note = "a hook for www_in.cgi (maindrv.mod L50) and www_out.cgi (solve.mod L44), which are not in the TIMES source. Set to WWW it stops TIMES.jl's compile at maindrv.mod L50 (file not found, src/dd/compile.jl L574), as a missing include stops GAMS; any other value does nothing"
+[SUPZERO]
+class = "none"
+note = "read only by the legacy report (rptmain.rpt L80, L83: SOLVEDA YES without VDA) and the ANSWER report (solsubta.ans L34-35, set at solputta.ans L207: SOLANS YES), both refused (m16-q6, m16-g4); no effect in a run TIMES.jl accepts"
+pending = "the two refusals it rests on are not in src/ yet: M1.6 change 18"
+
+# --- internal: set by the source for itself, but a run file can reach it -------
+# GAMS does not guard these names (setglobs.gms L337-374 guards 14 others), so
+# a run file's own $SET hides the source's value (G62). One decision for all.
+[EXTEND]
+class = "internal"
+note = "initmty.mod L458 empties it and L461-473 build it: ECB, MSA, MLF, ETL, CLI, DSC, VDA, ABS, MCA from their switches, then the arguments 1 to 6 of initmty.mod. main_ext.mod includes one file per name at each stage; the DD reader follows it (src/dd/compile.jl)"
+pending = "gap: an extension named as an argument of `$BATINCLUDE initmty.mod` (L473) is loaded by GAMS, and the translated code neither follows nor refuses it today: ECB and STC by argument are not refused (ppm_ext.ecb L16 sets ECB YES, initmty.stc L10 sets STAGES YES, both out of run_switches' sight). The script leaves arguments out, so this route is in no row. To add: refuse an argument TIMES.jl does not know, naming initmty.mod L473. Read from the code, not run"
+[G2X6]
+class = "internal"
+note = "the source's GAMS version marker: initmty.mod L20, L22 set the global YES on GAMS 23.6 and later, so always with GAMS 54. Tested at initmty.mod L493, setglobs.gms L16, L24, L317, prepxtra.mod L84-85 and ppmain.mod L34; TIMES.jl takes YES (gdomain_filter!, src/dd/compile.jl; qa_compile_warnings!, src/prep/qalog.jl)"
+pending = "gap: a run file's own $SET G2X6 (it hides the global, G62), or a $SETGLOBAL after initmty.mod, changes it in GAMS and is neither followed nor refused today: TIMES.jl still takes YES at setglobs.gms L24 (the domain filter) and ppmain.mod L34. Narrow: the model differs only with a hand-written G2X6 and records outside their domains. One decision with INVLIF and GG_WN"
+[GG_WN]
+class = "internal"
+note = "gasgrids.vda L10 ($SETGLOBAL): the constant 19, the number of members of GG_O (L22). TIMES.jl: const GG_WN = 19 (src/ext/vda/gasgrids.jl L22)"
+pending = "gap: a run file's own $SET GG_WN n would hide the source's value (an unguarded global, G62) and is neither followed nor refused today. Not a documented option; to settle with INVLIF. Read, not run"
+[INVLIF]
+class = "internal"
+note = "eqobjinv.mod L23 ($SETGLOBAL): always ELIFE, the economic life in NCAP_%INVLIF% (L72, L82, L86-87; cost_ann.rpt L81, M1.6 change 9). TIMES.jl reads NCAP_ELIFE (src/model/eqobjinv_prep.jl L157, L173)"
+pending = "gap: a run file's own $SET INVLIF TLIFE would hide the source's value (an unguarded global, G62: GAMS would use NCAP_TLIFE at L72-87) and is neither followed nor refused today. Not a documented option (L22 describes an edit of the source). One decision for all the names setglobs.gms does not guard: refuse a run file that sets a name classed internal, with the name and the GAMS line that sets it. Read, not run"
+[SYSPREFIX]
+class = "internal"
+note = "prefix of the system labels: initmty.mod L417 sets the global to empty in every run and no file tests it. Read in UC_N's SOLVE_STATUS (initmty.vda L76; solve.stp L62; rptmisc.rpt L168) and in the report labels (rptlite.rpt L12-13, L55-56, L59, L149; rpt_obj.rpt L27; cost_ann.rpt L166, L181-182; rptmisc.rpt L217; rptmain.stc L85)"
+pending = "to confirm: the effect of a run file's own SYSPREFIX in a GAMS run (read from G62 and the lines only), and whether the TIMES documentation offers it as a user control (the source and Version.log L840 do not). gap: GAMS does not guard it, so a $SET SYSPREFIX in the run file hides the global, and src/ names it nowhere: neither followed nor refused today. To add: refuse a non-empty SYSPREFIX where the run file reaches maindrv.mod, naming initmty.mod L417, or M1.6 changes 4, 6, 11, 13 and 14 take the prefix from the compiled controls"
+
+# --- internal: set by the source for itself ----------------------------------
+[ADD]
+class = "internal"
+note = "fillparm.gms L22 ($SETLOCAL on the file's first dollar line; L23 when a write cache, argument 8, is given): the term added in the extrapolation at L50. Followed in src/prep/interp.jl"
+[AWGT]
+class = "internal"
+note = "pp_lvlfc.mod L21 ($SETLOCAL, unconditional; L24 when argument 9 is 1): the weight of the timeslice aggregation at L40. Followed in src/prep/ppmain_tsattr.jl"
+[BEXT]
+class = "internal"
+note = "coef_obj.mod L116 ($SETLOCAL, unconditional): the backward extrapolation qualifier passed to fillcost.gms at L120-133. Followed in src/coef/coef_obj.jl"
+[BIGM]
+class = "internal"
+note = "powerflo.vda L10 ($SET 10, above the file's first $GOTO at L11): the big-M of the virtual capacity of candidate lines, L285-287 (and L229, discrete lines, refused). Followed in src/ext/vda/powerflo.jl"
+[C]
+class = "internal"
+note = "dumpsol1.mod L44-52 ($SET by the dimension of the symbol dumped): the column index of the DUMPSOL text dump, read at L53-108. Only compiled under DUMPSOL YES (refused). The C in src/ is the commodity index, not this"
+[CAL_RED]
+class = "internal"
+note = "pp_reduce.red L13 ($SETGLOBAL cal_nored.red, unconditional) and L59 (cal_red.red under REDUCE YES): the file that writes a flow, included as %cal_red% by the equation files. Follows REDUCE (src/model/cal_red.jl)"
+[CAPJD]
+class = "internal"
+note = "emptied by setglobs.gms L360 (L361 aborts if the user set it), then set by coef_alt.lin L91 to the OBJ_JD factor under OBJ MOD, ALT or LIN. Follows OBJ (src/model/eqobj.jl, eqobjfix_prep.jl)"
+[CAPON]
+class = "internal"
+note = "eqactups.vda L34 and eqlducs.vda L63 ($SET, unconditional in the branch that reads it): the on-line capacity expression of the unit-commitment equations. Followed in src/ext/vda/eqactups.jl and eqlducs.jl"
+[CAPWD]
+class = "internal"
+note = "emptied by setglobs.gms L360 (L361 aborts if the user set it), then set by coef_alt.lin L107 to the OBJ_WD factor under OBJ MOD, ALT or LIN. Follows OBJ (src/model/eqobj.jl, src/ext/dsc/prepret.jl)"
+[CL]
+class = "internal"
+note = "setglobs.gms L316 ($SETGLOBAL, unconditional; L317 for GAMS before 23.6): the PUT format of a commodity name in the QA log, C.TL at a width of at least 12. Followed in src/model/qack_log.jl"
+[CONTROLABORT]
+class = "internal"
+note = "setglobs.gms L340 ($SET, unconditional): the text of the $ABORT that L346-373 raise when the user has set one of the source's own macros"
+[CTST]
+class = "internal"
+note = "initmty.mod L426 ($SETGLOBAL, empty), then **EPS for OBJ ALT or LIN and **0 for OBLONG YES (L428-430); setglobs.gms L367-369 aborts on a user's $SET. Derived from OBJ and OBLONG (ctst, src/coef/coef_cpt.jl)"
+[DATA]
+class = "internal"
+note = "fillparm.gms L22-23, prepparm.gms L20 and fillcost.gms L20 ($SETLOCAL on each file's first dollar line after $EOLCOM): the symbol the interpolation writes to. Followed in src/prep/interp.jl"
+[DECLIF]
+class = "internal"
+note = "eqobjinv.mod L24 ($SETGLOBAL DELIF, unconditional): the life used for the decommissioning costs, NCAP_DELIF, in eqobsalv.mod L77 and eqbndcst.mod L63, L101. Followed in src/model/eqobjfix_prep.jl and eqmain_prep.jl"
+[DEF]
+class = "internal"
+note = "preshape.gms L17 ($SETLOCAL 10, unconditional; L19 from argument 8): the default interpolation option of the SHAPE and multiplier indexes, read at L23. Followed in src/prep/interp.jl (preshape!, def)"
+[DFLBL]
+class = "internal"
+note = "initmty.mod L367 ($SETGLOBAL '0', unconditional): the label of the year that holds an interpolation option. TIMES.jl uses '0' (src/prep/interp.jl, src/ext/vda, src/model/eqflobnd.jl; src/dd/compile.jl for L368-369)"
+[DISC]
+class = "internal"
+note = "dumpsolv.mod L18-19 ($SET by the argument: COEF_PVT for marginals, 1 for levels): the divisor in the DUMPSOL text dump, L83. Only compiled under DUMPSOL YES (refused)"
+[EQ]
+class = "internal"
+note = "set by maindrv.mod L66-67 through SW_TAGS (stages.stc L12: ES) or SW_NOTAGS (setglobs.gms L348: EQ), before any file reads it; under SPINES it is Q between WITSPINE and EWISPINE (recurrin.stc L58-59). src/model/sow_tags.jl (eqtag)"
+[EQS]
+class = "internal"
+note = "rptmain.stc L9 keeps %EQ% in it and L116 puts it back; also set inside the WITSPINE macro (recurrin.stc L58). Only in a stochastic run (rptmain.mod L32)"
+[EWISPINE]
+class = "internal"
+note = "recurrin.stc L59 (label SPINES, after L54 exits unless SPINES is YES): the text that puts %EQ% back after WITSPINE; run at eqmain.mod L37, L93, L234 under SPINES YES only. Stochastic: SPINES is refused today"
+[EXT]
+class = "internal"
+note = "maindrv.mod L109-112 ($SETLOCAL: mod, stc with STAGES, stp with STEPPED, mrg with MERGE) names the solve file of L113; solve.stp L291-293 does the same for L294"
+[FEXT]
+class = "internal"
+note = "coef_obj.mod L117 ($SETLOCAL): the test 'year not after PRC_YMAX', passed to fillcost.gms at L120-133"
+[GDATE]
+class = "internal"
+note = "prepxtra.mod L82 (label SAVE, reached with DATAGDX YES from preppm.mod L11): the date stamp in the name of the saved data GDX file (L86-91). A file rename, no data effect; not translated (src/prep/preppm.jl L19-22)"
+[GTIME]
+class = "internal"
+note = "prepxtra.mod L83 (label SAVE, with DATAGDX YES): the time stamp in the name of the saved data GDX file (L86-91), as GDATE. A file rename, no data effect; not translated (src/prep/preppm.jl L19-22)"
+[HS]
+class = "internal"
+note = "equserco.mod L28 ($SETLOCAL 'LHS'; L30: SIDE when argument 8 is S): the side passed to the uc_*.mod files at L34-46"
+[IE]
+class = "internal"
+note = "cal_ire.mod L18-19: the import/export index, from argument 3 or else argument 1 in quotes; read at L35-38"
+[ILED]
+class = "internal"
+note = "coef_alt.lin L28: the lead-time condition $NCAP_ILED(R,V,P), emptied at L44 under OBLONG with LINFLO; read at L78 and L145. src/coef/coef_alt.jl"
+[IRED]
+class = "internal"
+note = "eqflomrk.mod L57-58 ($SETLOCAL): empty, or under REDUCE YES the activity term of an RPC_AIRE trade process; read at L85-86. src/model/eqflomrk.jl"
+[ISTEP]
+class = "internal"
+note = "eqobjfix.mod L55-56 and eqobjinv.mod L94-95: IPD(T), or MIN(IPD(T),ROUND(Z)) when %CTST% is not empty (an alternative objective); read at eqobjfix.mod L94 and eqobjinv.mod L154"
+[ITEM]
+class = "internal"
+note = "fillparm.gms L22-23 ($SETLOCAL): the target of the interpolation, read at L36, L39, L51. The 'SET ITEM' of initsys.mod L38 (and of initmty.mod L440, initmty.vda L74, powerflo.vda L375) is a GAMS SET statement on the alias ITEM, not a control variable"
+[IWGT]
+class = "internal"
+note = "pp_lvlfc.mod L21 and L24 ($SETLOCAL): empty, or the timeslice weight when argument 9 is 1; read at L35 and L42"
+[IX]
+class = "internal"
+note = "fillsow.stc L18 and L20 ($SETLOCAL): '0', or empty when argument 4 is empty; read at L31, L39, L47. A stochastic file (changes 71 to 76)"
+[LINACC]
+class = "internal"
+note = "coef_alt.lin L40-43: 0, or 1 for OBJ LIN and for OBLONG with OBJ ALT; read at L57-58. src/coef/coef_alt.jl"
+[LINFLO]
+class = "internal"
+note = "coef_alt.lin L40 and L42: 0, or 1 when %CTST% is **EPS (OBJ ALT or LIN); read at L44-52, L71, L74 and L136. src/coef/coef_alt.jl"
+[LL]
+class = "internal"
+note = "prepparm.gms L20-21 ($SETLOCAL): empty, or the %DFLBL% label as one more index when argument 7 is not 0; read at L27 and L32. The LL of other files is the GAMS alias of ALLYEAR"
+[LOAD]
+class = "internal"
+note = "spoint.mod L41: 0, then 1 or 2 as a restart file is asked for or found (L43-60); read at L44-66. Values other than 0 arise only with SPOINT, LPOINT or RPOINT, refused (bounds_unported, src/model/bndmain.jl L136-140)"
+[METHOD]
+class = "internal"
+note = "solve.mod L32-33 builds the solve type from %MIXLP% and %NONLP% (LP when both are empty) for the SOLVE of L37; rpt_ext.mlf L14-15 sets its own (MACRO MLF, outside). TIMES.jl hands the solver an LP (src/model/generate.jl). A run file that sets MIXLP or NONLP changes it: see those two"
+[MIP]
+class = "internal"
+note = "prepret.dsc L10 sets it on every call to the test %SOLMIP%==YES; read at L45 (VAR_DRCAP declared INTEGER) and L120 (RCAP_BLK cleared unless true). Block retirements (RCAP_BLK data) are refused (src/ext/dsc/init_ext.jl, prepret.jl), so both sides of the test give the same rows in TIMES.jl"
+[MODEL_NAME]
+class = "internal"
+note = "maindrv.mod L24 sets it to TIMES before any file reads it (L27: times when not on Windows; L31: TIMES_MACRO under MACRO), which hides a run file's own value. The model's name in the SOLVE statements (solve.mod L14-37, err_stat.mod L56-64) and in the save-point file name (spoint.mod L17-18); TIMES.jl's model has no name"
+[MX]
+class = "internal"
+note = "a scratch macro: setglobs.gms L356-357 aborts if the run file sets it and L374 leaves it empty, so COM_FR%MX%, COEF_AF%MX%, RTCS_FR%MX% and PRC_DYNUC%MX% are the plain names (src/model/eqcapact.jl). Single files set their own copy before use (cal_ire.mod L16, eqobjvar.mod L83, timslice.mod L31-33, powerflo.vda L8 and others); readbprice.mod L20-23 with maindrv.mod L30 use it to carry TIMESED out of the file"
+pending = "under STAGES recurrin.stc L38 sets it to MX (the macros of L39-49): M1.3 change 71, refused until then"
+[NEED]
+class = "internal"
+note = "recurrin.stc L21-24 (label MXPAR): NO, then YES with S_NCAP_AFS or S_COM_FR data or under SPINES; read once, at L25. The file is reached only under STAGES (preppm.mod L216, prep_ext.stc L23)"
+pending = "recurrin.stc is not translated: M1.3 change 71 (STAGES is refused until the stochastic changes 71 to 76)"
+[NO_EMTY]
+class = "internal"
+note = "dumpsol.mod L14 sets it from its second argument and no file reads %NO_EMTY%; the NO_EMTY of maindrv.mod L120 is an argument passed to rptmain.mod, not a control variable. dumpsol.mod runs only with DUMPSOL YES (rptmain.mod L14-15), refused in Phase 1 (m16-g4)"
+[OPT]
+class = "internal"
+note = "prepparm.gms L20-21: `*`, which turns the lines that start with %OPT% into comments (L28-30, L50-62), or empty when argument 7 is not 0. prepparm! in src/prep/interp.jl"
+[ORGSOW]
+class = "internal"
+note = "ucbet.vda L55 keeps %SOW% in it under STAGES and L122 puts %SOW% back; both lines carry the same test `$IF %STAGES%==YES`. src/ext/vda/ucbet.jl translates the side without STAGES"
+pending = "the STAGES side of ucbet.vda L55-122 (sums over SW_TSW) is not translated: M1.3 changes 71 to 76"
+[P1]
+class = "internal"
+note = "solsysd.v3 L6 (`$SETARGS P1 P2 P3 P4 *`) names its first argument P1: the label set or parameter being mapped (L9-14). rpt_obj.rpt L27 sets its own P1, the label '%SYSPREFIX%INSTCAP' (read at L31-32, L43). Both are report files"
+pending = "the report files are not translated yet: M1.6 change 4 (solsysd.v3) and change 6 (rpt_obj.rpt L1-127)"
+[P2]
+class = "internal"
+note = "solsysd.v3 L6 (`$SETARGS P1 P2 P3 P4 *`) names its second argument P2: the end-of-line comment marker that L7 sets. A report file"
+pending = "solsysd.v3 is not translated yet: M1.6 change 4"
+[P3]
+class = "internal"
+note = "solsysd.v3 L6 (`$SETARGS P1 P2 P3 P4 *`) names its third argument P3: the text in front of the label (L9) or of the SYSUC index (L13). A report file"
+pending = "solsysd.v3 is not translated yet: M1.6 change 4"
+[P4]
+class = "internal"
+note = "solsysd.v3 L6 (`$SETARGS P1 P2 P3 P4 *`) names its fourth argument P4: the index text after SYSUC at L13. A report file"
+pending = "solsysd.v3 is not translated yet: M1.6 change 4"
+[PASS]
+class = "internal"
+note = "eqcapact.mod L15-16: empty, or the test that excludes RPS_CAFLAC when that set is defined (read at L22; src/model/eqcapact.jl). pp_shapr.mod L16-17: its third argument, or YES when that is empty (read at L36, L44; pp_shapr! in src/coef/coef_cpt.jl)"
+[PATH]
+class = "internal"
+note = "spoint.mod L10 sets it to %GDXPATH%: the folder of the save-point and load-point GDX files (L18, L43-61)"
+pending = "spoint.mod is not translated: SPOINT, LPOINT and RPOINT are refused (bounds_unported, src/model/bndmain.jl) until the restart points of the M1.5 gate"
+[PDTOL]
+class = "internal"
+note = "powerflo.vda L9 sets 1E-5 on every call, before the $GOTO of L11; L174 sets PTDF factors smaller than it to zero. The constant 1e-5 in ptdf_complete! (src/ext/vda/powerflo.jl)"
+[PFT]
+class = "internal"
+note = "eqobsalv.mod L20 sets it empty on every call; L26-27 make it (T) without early retirement (VNRET) under a non-empty %CTST%; read once, at L31. eqobsalv_prep! in src/model/eqobjfix_prep.jl"
+[PL]
+class = "internal"
+note = "setglobs.gms L316-317: the PUT format of a process name in the QA log lines, P.TL at a width of at least 12 (L317: the form for a GAMS before 23.6). qlab12 in src/prep/qalog.jl"
+[PNT1]
+class = "internal"
+note = "spoint.mod L10-11: the file-name ending tried first when a point is loaded, _p, or none under FIXBOH (L43-44)"
+pending = "spoint.mod is not translated: SPOINT, LPOINT, RPOINT and FIXBOH are refused until the restart points of the M1.5 gate"
+[PNT2]
+class = "internal"
+note = "spoint.mod L10-11: the file-name ending tried second when a point is loaded, none, or _p under FIXBOH (L46-47)"
+pending = "spoint.mod is not translated: SPOINT, LPOINT, RPOINT and FIXBOH are refused until the restart points of the M1.5 gate"
+[PREDITEM]
+class = "internal"
+note = "dumpsol1.mod L21 sets it empty, then to the kind of item written last (L36, L77, L116, L157, L162, L184); read once, at L156. dumpsolv.mod L24, L39, L67 set it and never read it. Both files run only with DUMPSOL YES (rptmain.mod L15), refused in Phase 1 (m16-g4)"
+[PRF]
+class = "internal"
+note = "initmty.mod L417 sets it to the text FILE=1; its one read, curex.gms L71 (OPTION PRO%PRF%), sets GAMS's PROFILE option back to 1 after L17 set it to 0 for the currency conversions. A GAMS listing option: nothing for TIMES.jl to follow (src/prep/curex.jl translates the conversions)"
+[R]
+class = "internal"
+note = "dumpsol1.mod L44-52 and dumpsolv.mod L50-55 set it to the row indices (u1, u2, ...) for the number of indices of the symbol being written, before each use. Both run only with DUMPSOL YES (rptmain.mod L15), refused in Phase 1 (m16-g4). The R in src/ is the region set, not this macro"
+[RC]
+class = "internal"
+note = "dumpsol1.mod L53, L165 and L187 set it to the index list of the row set, read on the lines that follow (L166-170, L188-191). Only with DUMPSOL YES (rptmain.mod L15), refused in Phase 1 (m16-g4). The RC in src/ is the set of commodities by region, not this macro"
+[RCAPSBM]
+class = "internal"
+note = "setglobs.gms L351-352 abort the run if the run file sets it and L374 leaves it empty; prepret.dsc L88 (label EQOBJ, from eqobj.mod L39 when retirements are on) sets it to the retired capacity taken off the capacity terms. rcapsub! in src/ext/dsc/prepret.jl, used in eqcapact.jl, eqcaflac.jl, eqactups.jl and resloadc.jl"
+[RCAPSUB]
+class = "internal"
+note = "empty in setglobs.gms L351 (L352 stops the run if the user sets it), the early-retirement term -VAR_SCAP in prepret.dsc L87; followed by rcapsub! (src/ext/dsc/prepret.jl)"
+[REGY]
+class = "internal"
+note = "pp_lvlfc.mod L20 ($SETLOCAL 'R,%7') and L22 ('R' when argument 7 is empty): the index text of the levelling loops, read only in L29-44 of the same file"
+[RESET]
+class = "internal"
+note = "the value an interpolation option is reset to (fillparm.gms L54, prepparm.gms L74): $SET 0 in preppm.mod L9, dynslite.vda L94, ppm_ext.cli L39, ppm_ext.ecb L24, and 1 in equcrtp.vda L54; followed by reset in src/prep/interp.jl. 15 under INTEXT_ONLY (preppm.mod L10) is refused with it"
+[RL]
+class = "internal"
+note = "the region label of QA log lines, at least 12 wide: $SETGLOBAL in setglobs.gms L316 (L317 only on a GAMS before 23.6); qlab12 in src/prep/qalog.jl"
+[ROW]
+class = "internal"
+note = "the name of a work set chosen by the symbol's dimension: $SET in dumpsol1.mod L44-52 and dumpsolv.mod L50-55. Both files run only with DUMPSOL YES (rptmain.mod L15), refused in Phase 1 (m16-g4)"
+[RTPX]
+class = "internal"
+note = "$SET in maindrv.mod L39 (empty) and L41 (X when REG_FIXT is defined, which needs FIXBOH: setglobs.gms L11); read in eqire.mod L14 and solve.stp L46-317. The X form is refused with FIXBOH (src/model/solve_stp.jl)"
+[RTS]
+class = "internal"
+note = "$SETGLOBAL in timslice.mod L31 (S) and L33 (S+NORTS(R,T,S) with OBMAC and DYNTS YES and TS_OFF data); $SETLOCAL in dynslite.vda L42. Follows DYNTS, which is translated (dynts_on, src/ext/vda/dynslite.jl)"
+[R_T]
+class = "internal"
+note = "$SET in maindrv.mod L39 ('R,T'), L40 ('R,SUBT(T)' in a stepped run), L41 (RT_PP(...) when REG_FIXT is defined, which needs FIXBOH): the region and period index of the equations. Followed by eq_periods (src/coef/coef_alt.jl); the RT_PP form is refused with FIXBOH"
+[R_V_T]
+class = "internal"
+note = "$SET in maindrv.mod L39 ('R,V,T'), L40 ('R,V,SUBT(T)' in a stepped run), L41 (RVT(...) when REG_FIXT is defined, which needs FIXBOH): the vintage index of the equations. Followed by eq_periods (src/coef/coef_alt.jl); the RVT form is refused with FIXBOH"
+[SCUM]
+class = "internal"
+note = "empty in setglobs.gms L356 (L357 stops the run if the run file sets it), 1 in recurrin.stc L111 (SPINES with SOLVEDA 1), and a text of its own inside rpt_ext.cli L28 (CLI). Every test is a stochastic form (eqbndcst.mod L79, L162; equcwrap.mod L17; eqcumflo.mod L16; rpt_dam.mod L41-42, L56; solputta.ans L12, L158), refused with STAGES and SPINES until M1.3 changes 74 and 75"
+pending = "no case checks that a run file's $SET SCUM stops TIMES.jl's compile as GAMS stops at setglobs.gms L357: read in the code only (src/dd/compile.jl L634-635, L873-879)"
+[SEMICONT]
+class = "internal"
+note = "$SETGLOBAL in mod_vars.dsc L13, read at L15: the type word of VAR_SNCAP. Semi-continuous capacity is a mixed-integer feature (after M1.7), refused on NCAP_SEMI data (src/model/bndmain.jl, src/ext/dsc/init_ext.jl)"
+[SHFF]
+class = "internal"
+note = "setglobs.gms L351-353 leave it '1+RTP_FFC' (L352 stops the run if the user sets it): the stem of the shape factors 1+RTP_FFCX and 1+RTP_FFCS in %SHP1% to %SHP3% (src/model/cal_red.jl, eqptrans.jl, eqcombal.jl)"
+[SHG]
+class = "internal"
+note = "the index text of the shape factor: $SET at the top of cal_fflo.mod L16, cal_nored.red L15, cal_red.red L19, eqptrans.mod L14, pp_actef.vda L51 and sol_flo.red L12, read only in the lines below it in the same file"
+[SHG1]
+class = "internal"
+note = "index text of the shape factor of the primary group: $SET in cal_red.red L19 (read L22, L25) and sol_flo.red L12 (read L14-15)"
+[SHG2]
+class = "internal"
+note = "index text of the shape factor of the primary group and the flow: $SET in cal_red.red L19, read L22, L25"
+[SHP1]
+class = "internal"
+note = "the shape factor *(1+RTP_FFCX(...)$PRC_VINT(R,P)), times (1+RTP_FFCS(...)) in a stochastic run: $SET in cal_fflo.mod L16-18, cal_red.red L18-25, eqptrans.mod L14-16, pp_actef.vda L51-53, sol_flo.red L11-15. Followed in src/model/eqcombal.jl, cal_red.jl, eqptrans.jl and src/ext/vda/pp_actef.jl"
+[SHP2]
+class = "internal"
+note = "the shape factor of the activity term: $SET in cal_red.red L18, L22, L25, read L56 (src/model/cal_red.jl); sol_flo.red L11 sets it empty and does not read it"
+[SHP3]
+class = "internal"
+note = "the shape factor on COEF_PTRAN: set in cal_nored.red L15, L18-19 (read L27), cal_red.red L18-25 (read L46) and sol_flo.red L11-15 (read L43); followed in src/model/cal_red.jl"
+[SIC]
+class = "internal"
+note = "$SETLOCAL in rpt_obj.rpt L16-17 (empty, or *(1+PASTSUM(R,V,P)) with STAGES) and cost_ann.rpt L38, L40 (1, or 1+PASTSUM(R,V,P) with STAGES): a factor on investment costs in the reports (M1.6 changes 6 and 9)"
+[SIGI]
+class = "internal"
+note = "$SETLOCAL in eqflomrk.mod L60: the test PRC_MARK <= 0 (the flow counts as an input), read L86, L93; src/model/eqflomrk.jl"
+[SIGO]
+class = "internal"
+note = "$SETLOCAL in eqflomrk.mod L60: the test PRC_MARK >= 0 (the flow counts as an output), read L85, L93; src/model/eqflomrk.jl"
+[SOW]
+class = "internal"
+note = "tag of the stochastic extension: set to nothing at maindrv.mod L67 (SW_NOTAGS, setglobs.gms L348), to ',SOW' at L66 with STAGES (stages.stc L12); some files set it again for themselves, under STAGES or as their own text (equserco.mod L29, uc_flo.mod L17). src/model/sow_tags.jl"
+[SRC]
+class = "internal"
+note = "maindrv.mod L21 ($SETLOCAL, the argument mod of maindrv.mod; tm with MACRO, L31), read at L77 and L82; set again at the top of filparam.gms L19, fillcost.gms L20, L25 and sol_ire.rpt L8, L11 for their own text"
+[STG]
+class = "internal"
+note = "fillsow.stc L18, L21 ($SETLOCAL: empty, or SW_TSTG(T,J)$ when the fourth argument is T), read at L31 and L43. fillsow.stc is included by stages.stc L189-205 and coef_ext.cli L114-115, L202, all only with STAGES YES (refused until M1.3 change 72; CLI is outside Phase 1)"
+[SW1]
+class = "internal"
+note = "set at the top of each file that reads it: bnd_cum.mod L8-9, eqcumflo.mod L15-16, equcwrap.mod L15, L17, solve.stp L35-36, rpt_dam.mod L10-12, L41, recurrin.stc L36-37. Empty in a deterministic run (%SOW% in equcwrap.mod); 'S_' and the like with STAGES"
+[SW2]
+class = "internal"
+note = "as SW1: bnd_cum.mod L8-9, eqcumflo.mod L15-16, solve.stp L35-36, recurrin.stc L36-37; empty in a deterministic run"
+[SWD]
+class = "internal"
+note = "tag of the stochastic extension: empty from maindrv.mod L67 (SW_NOTAGS, setglobs.gms L348); ',WW' with STAGES (stages.stc L12, L14, L16). sol_ire.rpt L10-11 and, under STAGES, equcwrap.mod L16 and eqbndcst.mod L83 use it as their own text. src/model/sow_tags.jl"
+[SWFLO]
+class = "internal"
+note = "equserco.mod L54-55, read at L62 and L85 as the last argument of uc_flo.mod; VAR in a deterministic run. src/model/equserco.jl"
+[SWP]
+class = "internal"
+note = "rpt_dam.mod L10-12 ($SETLOCAL): empty, 'S' under SOLVEDA 1 or STAGES; read at L19-54. The damage report is M1.6 change 16"
+[SWS]
+class = "internal"
+note = "tag of the stochastic extension: empty from maindrv.mod L67 (SW_NOTAGS, setglobs.gms L348); ',W)' with STAGES (stages.stc L12). sol_ire.rpt L9, L11 and, under STAGES, eqcombal.mod L109, eqpeak.mod L81 and equcwrap.mod L16-17 use it as their own text. src/model/sow_tags.jl"
+[SWSW]
+class = "internal"
+note = "tag of the stochastic extension: empty from maindrv.mod L67 (SW_NOTAGS, setglobs.gms L348); 'SW_TSW(SOW,T,WW),' with STAGES (stages.stc L13 through SW_STVARS; recurrin.stc L97, L112). src/model/sow_tags.jl"
+[SWT]
+class = "internal"
+note = "tag of the stochastic extension: empty from maindrv.mod L67 (SW_NOTAGS, setglobs.gms L348); ',SW_T(T,SOW)' with STAGES (stages.stc L12). Set again as a local text in dynslite.vda L111-112 (always: the DYNTS bounds), equserco.mod L29 and, under STAGES, bndmain.mod L42, bnd_act.mod L18, bnd_flo.mod L35, spoint.mod L82, eqbndcst.mod L78-79, eqcumflo.mod L16. src/model/sow_tags.jl"
+[SWTD]
+class = "internal"
+note = "tag of the stochastic extension: empty from maindrv.mod L67 (SW_NOTAGS, setglobs.gms L348); ',T,WW' with STAGES (stages.stc L12), where eqobjvar.mod L24, eqbndcst.mod L83, equcwrap.mod L16-17 and ucbet.vda L55 set it again. src/model/sow_tags.jl"
+[SWTX]
+class = "internal"
+note = "tag of the stochastic extension: setglobs.gms L363 sets the global to empty and L364 aborts if the run file has set it; 'SW_T(T,SOW)$' with STAGES (stages.stc L15). src/model/sow_tags.jl"
+[SWX]
+class = "internal"
+note = "tag of the stochastic extension: setglobs.gms L363-365 set the global to ,'1' and L364 aborts if the run file has set it; ',SOW' with STAGES (stages.stc L15). src/model/sow_tags.jl"
+[SW_NOTAGS]
+class = "internal"
+note = "the list of deterministic tags: setglobs.gms L345-348 sets the global and L346 aborts if the run file has set it; maindrv.mod L67 runs it when STAGES is not YES. src/model/sow_tags.jl"
+[SW_STVARS]
+class = "internal"
+note = "more tags for STAGES: setglobs.gms L356 sets the global to empty and L357 aborts if the run file has set it; filled by stages.stc L13 and recurrin.stc L57, L97, L112; read only under STAGES (eqmain.mod L31, equ_ext.vda L74, equ_ext.dsc L19). src/model/sow_tags.jl"
+[SW_TAGS]
+class = "internal"
+note = "the list of stochastic tags: setglobs.gms L372 sets the global to empty and L373 aborts if the run file has set it; stages.stc L12 fills it and maindrv.mod L66 runs it with STAGES (refused until changes 71 to 76). src/model/sow_tags.jl"
+[TAIL]
+class = "internal"
+note = "preshape.gms L17-18 and fillsow.stc L18-19 ($SETLOCAL from the file's third argument), read in the same file. src/prep/interp.jl"
+[TAIL1]
+class = "internal"
+note = "filparam.gms L19-20 ($SETLOCAL from the file's third argument; '' when it is empty), read at L21-23. filparam! in src/prep/interp.jl"
+[TAIL2]
+class = "internal"
+note = "filparam.gms L19-20 ($SETLOCAL from the file's third argument), read at L21-40. src/prep/interp.jl"
+[TAKE]
+class = "internal"
+note = "a filter text set in each file that reads it: coef_obj.mod L96, L99, L148 (argument of fillcost.gms), fillcost.gms L20, L25, pp_lvlfc.mod L20, L25, eqmain.mod L205-206 (with VAR_UC). src/coef/coef_obj.jl, src/prep/ppmain_tsattr.jl"
+[TMP]
+class = "internal"
+note = "scratch text, set anew in each file that reads it (21 files): coef_obj.mod L96-98, dynslite.vda L9, eqmain.mod L205-206, eqstgflo.mod L16-17, eqactups.vda L36, bnd_ucw.mod L11-12, fillcost.gms L20-21, err_stat.mod L16-17, main_ext.mod L14 ($SETNAMES), rpt_obj.rpt L16, L72, L122, cost_ann.rpt L38, L165 and others"
+[TOLA]
+class = "internal"
+note = "solve.stp L153 ($SETLOCAL, 1E-4; 1E-6 with TM_HSX, L154), read at L173-174: the absolute tolerance of a stepped run's fixed user constraints. src/model/solve_stp.jl (TM_HSX refused there)"
+[TOLR]
+class = "internal"
+note = "solve.stp L153 ($SETLOCAL, 3E-6; 1E-7 with TM_HSX, L154), read at L173-191: the relative tolerance of a stepped run's fixed bounds. src/model/solve_stp.jl (TM_HSX refused there)"
+[TOLX]
+class = "internal"
+note = "solve.stp L153 ($SETLOCAL, 1E-5), read at L185 (the LO side of PRC_DYNUC after a fixed period: src/model/solve_stp.jl L537, L631) and at L251-252 and L254-255 (bounds of the relaxed trade flows; L254-255 only with REDUCE YES), which run only with FIXBOH"
+pending = "its reads at L251-252 and L254-255 are in the FIXBOH branch (solve.stp L236-264), refused until the restart points are translated; they take 1E-5 when that branch is translated"
+[TPULSE]
+class = "internal"
+note = "the years and weights of the variable-cost sums, set from OBJ and VARCOST at the top of each file that reads it: eqobjvar.mod L14-17, eqbndcst.mod L84-87, powerflo.vda L399, rpt_obj.rpt L121-125 (also for eqobjvar.rpt and rpt_objc.rpt), eqobjvar.rpt L14. src/model/eqobj.jl, eqbndcst.jl, src/ext/vda/cstbal.jl; the report files are M1.6 changes 6 to 8 and 11"
+[TS]
+class = "internal"
+note = "pp_lvlfc.mod L20 sets it for itself ($SETLOCAL: the test that S is not at the target level; empty when argument 6 is S2, L23), read at L29; followed by pp_lvlfc! (src/prep/ppmain_tsattr.jl L177)"
+[TST]
+class = "internal"
+note = "a scratch name each file sets just before it reads it: cal_red.red L18, L23 and cal_nored.red L15-16 (the $PRC_VINT condition, read L25 and L19; src/model/cal_red.jl), prepret.dsc L14 (read L24), sol_flo.red L11 (read L15; M1.6 change 5), recurrin.stc L13-14 and equcwrap.mod L16-17 (stochastic)"
+[TSUM]
+class = "internal"
+note = "equcwrap.mod L15 ($SETLOCAL, after the $EXIT of L13; L16-17 are its stochastic forms) and equserco.mod L60, L83: the sum over periods of a user constraint, read in those two files only (src/model/equserco.jl)"
+[TUCN]
+class = "internal"
+note = "equserco.mod L83 ($SETLOCAL), read L85-101 in the same dynamic branch: the closing part of the sum over UC_DYNT (src/model/equserco.jl)"
+[TX]
+class = "internal"
+note = "maindrv.mod L39 sets it T, L40 SUBT(T) in a stepped run; read in eqire.mod L14, eqirebnd.mod L18 and eqxbnd.mod L17 (eq_periods in src/model/eqire.jl L71, eqirebnd.jl L97, eqxbnd.jl L79)"
+[UCBD]
+class = "internal"
+note = "eqmain.mod L205 ($SETLOCAL, empty; ',BD' when VAR_UC is not YES, L206), read at L207-208 and L217-224; src/model/eqmain_prep.jl follows the empty form and refuses the other with VAR_UC (L31)"
+[UCLIM]
+class = "internal"
+note = "eqmain.mod L205-206 set it ($SETLOCAL) and no file of the source reads %UCLIM%: it changes nothing"
+[UPSCAP0]
+class = "internal"
+note = "equ_ext.vda L75 builds it from %UPSCAPS%: the off-line capacity of a dispatched process; read in eqcaflac.vda L32 and L57 (upscap0!, src/ext/vda/eqcaflac.jl L123)"
+[UPSCAPS]
+class = "internal"
+note = "coef_ext.vda L30 ($SETGLOBAL, in every run): minus the off-line capacity, the sum of VAR_UPS(..,'N'); read in eqactups.vda L36-89, eqlducs.vda L103, uc_cap.mod L42, resloadc.vda L154 and equ_ext.vda L75 (src/ext/vda/eqactups.jl, eqlducs.jl L407, resloadc.jl L604, eqcaflac.jl)"
+[V]
+class = "internal"
+note = "sol_flo.red L11 and sol_ire.rpt L8 set it VAR for themselves (in the stochastic expected-value report they are called with GLOBAL and read rptmain.stc L9's value); read in those files and rptmain.stc L116-117 only. Report code: M1.6 change 5"
+[VAR]
+class = "internal"
+note = "maindrv.mod L66-67 expands SW_NOTAGS (setglobs.gms L348: VAR) or SW_TAGS (stages.stc L12: VAS) before any equation, bound, solve or report file reads it; src/model/sow_tags.jl. Its other sets are local re-uses: initmty.mod L478-480 (a message text), uc_flo.mod L17, and stochastic lines (equserco.mod L55, eqdamage.mod L74, prepret.dsc L119, recurrin.stc L57, rptmain.stc L116, L120)"
+[VARM]
+class = "internal"
+note = "set with VAR at maindrv.mod L66-67: VAR (setglobs.gms L348), or the sum over SW_TSW at MODLYEAR in a stochastic run (stages.stc L12; recurrin.stc L57); src/model/sow_tags.jl"
+[VARMAC]
+class = "internal"
+note = "setglobs.gms L375 sets it 0==1 (L363-364 stop the run if the run file set it); recurrin.stc L19 sets 1==1 with STAGES YES. Tested only at eqdamage.mod L74 and prepret.dsc L119, false in a deterministic run"
+[VART]
+class = "internal"
+note = "set with VAR at maindrv.mod L66-67: VAR (setglobs.gms L348), or the sum over SW_TSW at T in a stochastic run (stages.stc L12; recurrin.stc L57; eqbndcst.mod L162 with SCUM 1); src/model/sow_tags.jl"
+[VARTT]
+class = "internal"
+note = "set with VAR at maindrv.mod L66-67: VAR (setglobs.gms L348), or the sum over SW_TSW at TT in a stochastic run (stages.stc L13; recurrin.stc L97, L112, through SW_STVARS); src/model/sow_tags.jl"
+[VARV]
+class = "internal"
+note = "set with VAR at maindrv.mod L66-67: VAR (setglobs.gms L348), or the sum over SW_TSW at V in a stochastic run (stages.stc L12; recurrin.stc L57); src/model/sow_tags.jl"
+[VAS]
+class = "internal"
+note = "equ_ext.vda L73 sets it to %VAR% for resloadc.vda L69 (vartag, src/ext/vda/resloadc.jl L297). With STAGES YES recurrin.stc L19 sets the global, read at eqdamage.mod L74 and prepret.dsc L119 only when VARMAC is 1==1"
+[VNT]
+class = "internal"
+note = "cal_red.red L18, L20 and cal_nored.red L15, L17: the period index of the flow variable (argument 5, or V unless argument 7 is T), read in those two files (vnt, src/model/cal_red.jl L48, L129). The control variable, not the set VNT(T,TT)"
+[VSUM]
+class = "internal"
+note = "recurrin.stc L56, read at L57 and L97 in the same file, only with SPINES YES (L54 exits otherwise): part of the stochastic tags, refused with STAGES until changes 71 to 76"
+[VY]
+class = "internal"
+note = "dumpsolv.mod L18-19 set it from the file's first argument (M or L, the only two dumpsol.mod L17, L19 pass), read at L82. Part of the DUMPSOL text report (rptmain.mod L15), to be refused in M1.6 change 18 (m16-g4)"
+[WHCALL]
+class = "internal"
+note = "main_ext.mod L15 ($SETLOCAL, its first argument: the name of the extension file to call), read at L20; the DD compiler reads main_ext.mod itself (src/dd/compile.jl)"
+[WHTYPE]
+class = "internal"
+note = "dumpsol1.mod L24 and dumpsolv.mod L27 set it from the first argument (L, M or T; dumpsol.mod L16-26) and read it in the same file. Part of the DUMPSOL text report (rptmain.mod L15), to be refused in M1.6 change 18 (m16-g4)"
+[WITSPINE]
+class = "internal"
+note = "stages.stc L14 ($SETGLOBAL, empty) and recurrin.stc L58 (SPINES: equation names for the spines); expanded only where STAGES or SPINES is YES (eqmain.mod L31, L72, L187; equ_ext.dsc L19). Stochastic: refused with STAGES until changes 71 to 76"
+[X1]
+class = "internal"
+note = "setglobs.gms L9 ($SETARGS: the argument 1 of maindrv.mod L23) and L374: the two passes of the check that the run file set none of TIMES's own globals (L341-374). Elsewhere a scratch name set before use: prepxtra.mod L82-91 (name of the saved data GDX), cost_ann.rpt L38, L165-166 (M1.6 change 11), initmty.cli L116, equ_ext.mlf L87"
+[X2]
+class = "internal"
+note = "setglobs.gms L9 ($SETARGS: empty, as maindrv.mod L23 passes one argument), tested at L342. Elsewhere a scratch name set before use: prepxtra.mod L83-90 (padding the saved data GDX file's name; no data effect, src/prep/preppm.jl L19-22) and equ_ext.mlf L87 (MACRO)"
+[ZHALF]
+class = "internal"
+note = "eqobjinv.mod L94-95 and eqobjfix.mod L55-56 set it: CEIL(Z/2-.5), or FLOOR(ROUND(Z)/2) under an alternative objective (%CTST% not empty); read at L150 and L90 (zhalf, src/model/eqobjinv_prep.jl L251 and eqobjfix_prep.jl L128)"
