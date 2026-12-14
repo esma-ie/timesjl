@@ -50,38 +50,127 @@ def names(jobs):
 # files, not who calls whom, so a file of one stage's folder can hold a helper that another stage calls.
 # `stage_crossings` reads the Julia source for such calls; the test below fails on any the table misses.
 # It reads names only (no Julia is run): the names a file defines at the start of a line (functions,
-# constants, types), and the files in other folders in which such a name appears outside comments and
-# descriptions. So the same word used for something else is reported too: list that under SAME_WORD.
+# constants, types), and the files in other folders in which such a name appears in the code (not in
+# comments, descriptions or other text between quotes). So the same word used for something else (a
+# local variable of that name, say) is reported too: list that under SAME_WORD.
+# What it cannot see: a definition that does not start its line (one inside a block such as `if` or
+# `begin`), one made by a macro of the code's own or by `@eval`, and a call through `getfield` or a name
+# built as text. So it helps to keep the table true; it does not prove it.
 
-_JL_DEF = tuple(re.compile(x) for x in (
-    r"^(?:@inline\s+)?function\s+([A-Za-z_][A-Za-z0-9_]*!?)\s*[({]",                    # function f(...)
-    r"^(?:@inline\s+)?([A-Za-z_][A-Za-z0-9_]*!?)\([^=]*\)\s*(?:where\b[^=]*)?=(?!=)",   # f(...) = ...
-    r"^const\s+([A-Za-z_][A-Za-z0-9_]*)", r"^(?:mutable\s+)?struct\s+([A-Za-z_][A-Za-z0-9_]*)",
-    r"^abstract\s+type\s+([A-Za-z_][A-Za-z0-9_]*)", r"^macro\s+([A-Za-z_][A-Za-z0-9_]*)"))
-_JL_WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*!?")
+_N = r"[A-Za-z_][A-Za-z0-9_]*!?"
+_MAC = r"(?:(?:[A-Za-z_][A-Za-z0-9_]*\.)*@[A-Za-z_][A-Za-z0-9_.]*\s+)*"      # @inline, Base.@kwdef, ... before a definition
+_JL_DEF = tuple(re.compile(x, re.M) for x in (
+    rf"^{_MAC}function\s+(?:TIMES\.)?({_N})\s*(?:[({{]|end\b|$)",              # function f(...), function f{T}(...), function f end
+    rf"^{_MAC}(?:mutable\s+)?struct\s+({_N})", rf"^{_MAC}abstract\s+type\s+({_N})", rf"^{_MAC}primitive\s+type\s+({_N})",
+    rf"^macro\s+({_N})",
+    rf"^({_N})\s*(?:::[^=\n]+?)?\s*=(?![=>])"))                                # name = ...: a global without `const`
+_JL_ONE_LINE = re.compile(rf"^{_MAC}(?:TIMES\.)?({_N})(?:\{{[^}}\n]*\}})?\(", re.M)   # f(...) = ...: the brackets are followed below
+_JL_AFTER_ARGS = re.compile(r"\s*(?:::[^=\n]+?)?\s*(?:where\b[^=\n]*)?=(?![=>])")
+_JL_CONST = re.compile(r"^const\s+([^=\n]+)=(?!=)", re.M)                      # const A = ..., const A, B = ..., const A::T = ...
+_JL_ENUM = re.compile(r"^@enum\s+([^\n]+)", re.M)                              # @enum Name A B = 2 C: the type and its values
+_JL_WORD = re.compile(_N)
+_JL_SPECIAL = re.compile(r"""#|"|'""")
+_JL_CHAR = re.compile(r"'(?:\\.[^'\n]{0,9}|[^'\\\n])'")
 # the files that start each stage in turn: what they call says nothing about which stage calls it
 STAGE_DRIVERS = ("src/TIMES.jl", "src/run.jl")
-# (file, name): the name is used in another folder, but not this file's: why
+# (file, name): a file in another folder uses this word, but for something else; the text says why.
 SAME_WORD = {
     ("src/dd/compile.jl", "gput!"): "the DD reader's own gput!, for its own types; the other stages call the state writer's (src/coef/state.jl)",
 }
 
 
+def _close(text: str, i: int) -> int:
+    """The place just after the bracket that closes the round bracket opened before ``i`` (the end of the
+    text if none does). Text between quotes is passed over."""
+    depth, n = 1, len(text)
+    while i < n:
+        c = text[i]
+        if c == "\\":
+            i += 1
+        elif c == '"':
+            q = '"""' if text.startswith('"""', i) else '"'
+            i += len(q)
+            while i < n and not text.startswith(q, i):
+                i += 2 if text[i] == "\\" else 1
+            i += len(q) - 1
+        elif c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+            if depth == 0:
+                return i + 1
+        i += 1
+    return n
+
+
+def julia_code(text: str) -> str:
+    """A Julia file with its comments and its text between quotes taken out (descriptions, messages, the
+    names of GAMS symbols), line for line. What a text takes from the code stays: ``"$name"`` and
+    ``"$(f(x))"`` use ``name`` and ``f``."""
+    out, i, n = [], 0, len(text)
+    while i < n:
+        m = _JL_SPECIAL.search(text, i)
+        if not m:
+            out.append(text[i:])
+            break
+        out.append(text[i:m.start()])
+        i = m.start()
+        if text.startswith("#=", i):                         # a comment over several lines: #= ... =#
+            j = text.find("=#", i + 2)
+            j = n if j < 0 else j + 2
+            out.append("\n" * text.count("\n", i, j))
+            i = j
+        elif text[i] == "#":                                 # a comment: to the end of the line
+            j = text.find("\n", i)
+            i = n if j < 0 else j
+        elif text[i] == "'":                                 # a character ('a'), or the transpose sign (x')
+            c = _JL_CHAR.match(text, i)
+            if c and not (i and (text[i - 1].isalnum() or text[i - 1] in "_)]}'.")):
+                out.append("' '")
+                i = c.end()
+            else:
+                out.append("'")
+                i += 1
+        else:                                                # text between quotes: "..." or """..."""
+            q = '"""' if text.startswith('"""', i) else '"'
+            as_written = bool(i) and (text[i - 1].isalnum() or text[i - 1] == "_")      # r"...", raw"...": no $ inside
+            i += len(q)
+            out.append('"')
+            while i < n and not text.startswith(q, i):
+                c = text[i]
+                if c == "\\":
+                    out.append("\n" if text[i + 1:i + 2] == "\n" else "")
+                    i += 2
+                elif c == "$" and not as_written and text[i + 1:i + 2] == "(":
+                    j = _close(text, i + 2)
+                    out.append(" " + julia_code(text[i + 2:j - 1]) + " ")
+                    i = j
+                elif c == "$" and not as_written and _JL_WORD.match(text, i + 1):
+                    w = _JL_WORD.match(text, i + 1)
+                    out.append(" " + w.group(0).rstrip("!") + " ")
+                    i = w.end() - (1 if w.group(0).endswith("!") else 0)
+                else:
+                    out.append("\n" if c == "\n" else "")
+                    i += 1
+            out.append('"')
+            i += len(q)
+    return "".join(out)
+
+
 def julia_names(text: str) -> tuple[set[str], set[str]]:
-    """The names a Julia file defines at the start of a line, and every name it uses. Comments and
-    descriptions (docstrings) are left out; `x.name` (a field) and `:name` (a symbol) are not uses."""
-    lines, in_doc = [], False
-    for ln in text.splitlines():
-        t = ln.strip()
-        if t.startswith('"""'):
-            if t.count('"""') == 1:
-                in_doc = not in_doc
-            continue
-        if in_doc or t.startswith('"'):
-            continue
-        lines.append(ln.split("#", 1)[0])
-    defined = {m.group(1) for ln in lines for d in _JL_DEF for m in [d.match(ln)] if m}
-    code, used = "\n".join(lines), set()
+    """The names a Julia file defines at the start of a line, and every name its code uses. Comments and
+    text between quotes are left out (``julia_code``); ``x.name`` (a field) and ``:name`` (a symbol) are
+    not uses."""
+    code = julia_code(text)
+    defined = {m.group(1) for d in _JL_DEF for m in d.finditer(code)}
+    for m in _JL_ONE_LINE.finditer(code):                    # f(x; y=1) = ..., f(x)::T = ..., f(x) where T = ...
+        if _JL_AFTER_ARGS.match(code, _close(code, m.end())):
+            defined.add(m.group(1))
+    for m in _JL_CONST.finditer(code):
+        defined.update(_JL_WORD.findall(re.sub(r"::[^,)=]+", "", m.group(1))))
+    for m in _JL_ENUM.finditer(code):
+        defined.update(w for w in _JL_WORD.findall(re.sub(r"::\s*[A-Za-z_0-9.{}]+", "", m.group(1))) if w != "begin")
+    used = set()
     for m in _JL_WORD.finditer(code):
         before = code[max(0, m.start() - 6):m.start()]
         if (before.endswith(".") and not before.endswith("TIMES.")) or (before.endswith(":") and not before.endswith("::")):
@@ -594,6 +683,35 @@ class StageTableTests(unittest.TestCase):
         self.assertEqual(defined, {"UC_COST", "shape", "stepped", "OrdAxis"})
         self.assertTrue({"lead", "gswitch", "write_solution", "YearAxis", "tm"} <= used)
         self.assertFalse({"other_fn", "hidden_fn", "circlead", "data", "sym"} & used)
+
+    def test_the_ways_a_julia_file_defines_a_name(self):
+        defined, used = julia_names(
+            'timesed_on(tm; strict=false) = gswitch(tm, "TIMESED", "NO") == "YES"\n'      # a default value inside the brackets
+            'ctst(tm)::String = "x"\n'                                                    # a return type
+            'pick(a::T, b = (1, 2);\n     kw = "s") where {T} = a\n'                      # over two lines
+            '@noinline function afs_solve(tm)\nend\nBase.@propagate_inbounds function fast(x)\nend\n'
+            'function TIMES.var_uc(tm) end\nfunction later end\n'
+            'Base.@kwdef struct BoundTable\n    recs::Dict = Dict()\nend\n@kwdef mutable struct Opts\nend\n'
+            '@enum SpecialValue::Int8 SV_NONE = 0 SV_EPS = 1\n'
+            'plain_global = 3\nconst NO4, NO6 = (), ()\nconst GEPS::Float64 = 1e-300\n'
+            'function Base.show(io::IO, x::Opts)\nend\n'                                  # a method of Base's function: not a name of this file
+            'check(x) == 3 || error("no")\npair(x) => 4\n'                                # a comparison and a pair: not definitions
+            'function outer()\n    inner(x) = x\n    local_var = 1\nend\n')               # inside a function: not seen, and not wanted
+        self.assertEqual(defined, {"timesed_on", "ctst", "pick", "afs_solve", "fast", "var_uc", "later", "BoundTable", "Opts", "SpecialValue",
+                                   "SV_NONE", "SV_EPS", "plain_global", "NO4", "NO6", "GEPS", "outer"})
+        self.assertTrue({"gswitch", "check", "pair", "error"} <= used)
+
+    def test_text_between_quotes_is_not_code(self):
+        code = julia_code('x = gput!(tm, "UC_COST # no comment", y)   # a comment with hidden_fn\n'
+                          'msg = "the group $grp has $(count_of(tm, "A)")) rows, not \\$dollar or \\"quoted_fn\\""; after_fn()\n'
+                          'c = \'"\'; d = a\' * b\'; r = r"\\d+$"; w = raw"$(as_written)"\n'
+                          '#= several lines\nblock_fn() =#\n"""\nA description: doc_fn(x) = 1\n"""\nlast_fn()\n')
+        self.assertEqual(code.count("\n"), 9)                                   # line for line
+        words = set(re.findall(r"[A-Za-z_][A-Za-z0-9_]*!?", code))
+        self.assertTrue({"gput!", "tm", "y", "grp", "count_of", "after_fn", "a", "b", "last_fn"} <= words)
+        self.assertFalse({"UC_COST", "hidden_fn", "dollar", "quoted_fn", "rows", "as_written", "block_fn", "doc_fn", "several"} & words)
+        defined, used = julia_names('"""\n    doc_fn(x) = 1\nnot_global = 2\n"""\nreal_fn(x) = "$(inside_fn(x))"\n')
+        self.assertEqual((defined, "inside_fn" in used, "doc_fn" in used), ({"real_fn"}, True, False))
 
     def test_a_helper_called_from_another_stage_is_found(self):
         with tempfile.TemporaryDirectory() as d:
