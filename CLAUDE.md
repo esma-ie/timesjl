@@ -58,12 +58,11 @@ Claude Code in the terminal, VS Code, or the desktop app).
   Monday 30 Nov to Saturday 5 Dec 2026 the check-in and the review are at
   7:00 Central European Time). The PR starts with a "Decisions for you"
   list.
-- Parallel lanes (James, 26 Nov 2026): several agents may work at once, each
-  on its own branch and git worktree, managed by one Claude session that
-  briefs them, checks each change at the validation layers and combines the
-  verified ones into the daily PR. Only the managing session writes
-  `docs/decisions.md`. GAMS references still come from James's workstation
-  alone, within its run limits.
+- Parallel lanes (James, 26 Nov 2026; rules of 14 Dec 2026, plan-q9):
+  several agents may work at once, each on its own branch and git worktree,
+  managed by one Claude session: the managing session, also called the
+  integrator. Its rules are in "Parallel lanes" below. GAMS references still
+  come from James's workstation alone, within its run limits.
 - Phase 1 scope (James, 26 Nov 2026): MACRO with MSA and the mixed-integer
   and nonlinear features (the DSC lumpy investments and block retirements,
   the discrete unit commitment, ETL, TIMES-Micro, %DAMAGE% NLP, the gas-grid
@@ -81,7 +80,8 @@ Claude Code in the terminal, VS Code, or the desktop app).
   #208 d1 to d3).
 - Speed work stays off `main` until the Phase 1 release (James, 28 Nov
   2026): it is developed and gated on the branch `phase2-speed`, which
-  takes `main` in by merge and joins `main` after M1.7. No PR to `main`
+  takes `main` in by merge after each daily merge (rule G; James, 14 Dec
+  2026) and joins `main` after M1.7. No PR to `main`
   carries a change made for speed. The tag `faithful-2026-11-27` (`main`
   after #208) marks the source before any speed change.
 - Decision log (James, 11 Nov 2026): every question in a PR's "Decisions for
@@ -89,10 +89,123 @@ Claude Code in the terminal, VS Code, or the desktop app).
   A merge accepts a recommendation the PR already builds in. A question with
   no built-in default, or a choice the PR made for him, stays on the log's
   "Open decisions" list and is asked again at each 9:00 check-in until James
-  answers; nothing that depends on it starts. Rule-level decisions (known
+  answers; nothing that depends on it starts, and after two check-ins
+  without an answer the lane that depends on it stops (rule J; James,
+  14 Dec 2026). Rule-level decisions (known
   differences, licences and test data, departures from these rules or the
   plan) need James's explicit yes; a merge never counts. Update the log in
   each PR, and record the outcome when it merges or James answers.
+
+## Parallel lanes
+Rules A to K and the roles (James, 14 Dec 2026; plan-q9). November's merge
+conflicts were in shared documents and lists, not in source code: these
+rules take those out of the lanes' hands. A **lane** is one agent on one
+named piece of work, on its own branch and in its own git worktree (a
+second working copy of the repository). The **managing session** is the one
+Claude session that runs the lanes; it is also called the integrator.
+
+- The managing session (James, 26 Nov and 14 Dec 2026): one, in the main
+  checkout. It briefs the lanes, gives out numbers, queues the proofs in
+  `tq`, checks each change at the validation layers, merges the verified
+  lanes in a fixed order into the day's combined branch, assembles the
+  fragments, opens the daily PR, and creates and removes worktrees. It
+  writes no translation code.
+- A lane (James, 14 Dec 2026): one change at a time, in its own worktree. It
+  edits the files it owns, runs its own unit tests, and writes fragments and
+  a handoff note. It never edits a shared document, queues a heavy run
+  (a GAMS run, a gate, a solve, a timing) or merges.
+- Briefs and handoff notes (James, 14 Dec 2026): a brief holds the goal in
+  one sentence; the change number and ids; the GAMS files and line ranges;
+  the files the lane owns and the shared lines it may touch; the proof and
+  its tolerance; the crafted case; the fragments to write; when to stop and
+  ask. A handoff note holds the commit ids; what was proved, with the
+  result; the proofs the managing session is asked to queue; the fragments;
+  open questions; anything not confirmed from the GAMS source.
+- Rule A, shared documents (James, 14 Dec 2026): `docs/decisions.md`,
+  `docs/translation-guide.md`, the milestone plans (`docs/m*-plan.md`),
+  `docs/gams-julia-map.md`, `docs/discrepancies.md`,
+  `docs/known-differences.md`, `reference/dd/README.md`, `README.md`,
+  `CLAUDE.md`, `docs/dashboard/**` and `reference/suite.toml` belong to the
+  managing session. A lane never edits them. It writes fragments instead:
+  one small file per decision, status line, map row or "as built" note, in
+  `docs/fragments/`. The managing session assembles them with
+  `reference/python/fragments.py`, and generates the dashboard and the
+  README status rows once a day.
+- Rule B, shared code lists (James, 14 Dec 2026): a lane cannot test a new
+  file without its line in `src/TIMES.jl`, `src/model/generate.jl`,
+  `test/runtests.jl`, the fixture lists (`test/fixtures/*.toml`) or
+  `reference/crafted.toml`, so lanes do edit these, on their own branch.
+  Three things keep that safe. (1) A lane with new files gets a hub file (a
+  short file that only lists that lane's new files): `src/report/report.jl`
+  for the reports and `src/ext/stc/stc.jl` for the stochastic files, created
+  on `main` by the managing session before the lane starts, so new files are listed in the
+  hub and not in `src/TIMES.jl`. (2) The managing session merges the lanes
+  in a fixed order, resolves these lists by hand and runs
+  `reference/python/test_suite.py` after each merge. (3) The known shared
+  lines are named in the briefs, with the order in which they merge.
+- Rule C, numbers (James, 14 Dec 2026): the managing session gives out every
+  number when it briefs a lane: change numbers, decision ids, and the G, D
+  and K numbers (GAMS behaviour confirmed and discrepancies, both in
+  `docs/discrepancies.md`; known differences). A lane invents none.
+- Rule D, owned paths and claims (James, 14 Dec 2026): each lane owns named
+  paths, written in its brief. A file outside them is claimed from the
+  managing session, one lane per file at a time.
+- Rule E, no stacked PRs (James, 14 Dec 2026; a stacked PR is built on top
+  of another PR that is not merged yet): a lane branches from `main`. A lane
+  that needs another lane's unmerged work branches from the day's combined
+  branch, `daily-YYYY-MM-DD`, never from the other lane. The managing
+  session opens one PR a day; dashboard, suite and decision-log changes go
+  into it, not into side PRs. One exception: the speed lane, which lives on
+  `phase2-speed` (rule G).
+- Rule F, the order check (James, 14 Dec 2026): two lanes that each add a
+  call in `src/model/generate.jl` can merge cleanly and still change the
+  order of the LP's rows and columns; layer 2 matches by name and cannot see
+  that. So every public fixture has a fingerprint (a short code computed
+  from the generated LP: its rows, columns, their order and every
+  coefficient) in `test/fixtures/order_fingerprints.json`, checked by the CI
+  job `order` (`scripts/order_fingerprints.jl`) on the one Julia version
+  that file records (1.13.2 when it was first written); the fingerprints
+  compare only within one Julia version. Only the managing session writes
+  them, on the daily branch.
+- Rule G, the speed branch (James, 14 Dec 2026): `phase2-speed` takes `main`
+  in every day. The speed lane merges `main` into it after each daily merge
+  and resolves the conflicts itself, since it knows its code; the managing
+  session then runs its gate checks again.
+- Rule H, worktrees (James, 14 Dec 2026): named `<repo>-wt-<lane>`, beside
+  the clone. One per lane, created by the managing session and removed by it
+  when the lane's work is merged. Long-lived: only the nightly batch's
+  worktree and one for `phase2-speed`.
+- Rule I, a second reader (James, 14 Dec 2026): every change is read by a
+  second reader (below) before it is combined.
+- Rule J, limits (James, 14 Dec 2026): at most five lanes at once; groups of
+  one lane that work side by side count as lanes. From 17 Dec 2026, at most
+  five new questions in a day's "Decisions for you" list, each with a
+  recommendation. An unanswered question stays on the Open decisions list
+  and is asked at each check-in; after two check-ins without an answer, the
+  lane that depends on it stops. Silence never decides a question.
+- Rule K, not before 1 Jan 2027 (James, 14 Dec 2026): no new suite model
+  beyond the OTAI ladder already decided; no redesign of the dashboard; no
+  new compute rule beyond what the first measured night decides; no rename;
+  no splitting of large source files; no change to how tests or fixture
+  lists are registered.
+- Second reader (James, 14 Dec 2026): one fresh agent per change, read-only.
+  It checks the change against the GAMS lines it cites (line ranges,
+  defaults, sparse sets) without having seen the lane's reasoning. It never
+  fixes the code itself. A change that fails its second reading twice is
+  parked as blocked, with a note, and the lane takes its next item; if it
+  needs a decision, it goes on James's list.
+- Morning triage (James, 14 Dec 2026): one agent after each night,
+  read-only. It sorts the night's failures into harness fault, reference
+  fault or real mismatch, for the managing session. It changes nothing.
+- Measurement role (James, 14 Dec 2026; plan-q17), from 16 Dec 2026: one
+  agent, read-only; a role, not a lane. It gathers evidence while CPUs are
+  idle: profiles (where a run spends its time) of preprocessing,
+  coefficients and generation; the time to hand the finished model to the
+  solver; the noise measurement (`tq spread`); and the identity check (the
+  same fingerprint before and after) of each speed commit on every open
+  model. It asks the managing session to queue these runs and writes its
+  results to the local board. It never edits a tracked file, queues a run
+  itself or publishes a timing.
 
 ## Validation (every PR)
 | Layer | Check | Tolerance |
