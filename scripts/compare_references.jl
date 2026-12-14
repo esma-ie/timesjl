@@ -22,12 +22,14 @@
 #   manifest   what the two run manifests say about how the reference was made: harness version,
 #              TIMES version and commit, overrides, GAMS version and build, the return code of each
 #              GAMS run, the list of dumps and their symbol counts, the number of steps, why the
-#              post-solve dump was skipped, and the rows, columns and nonzeros of the CONVERT run.
+#              post-solve dump was skipped, the rows, columns and nonzeros of the CONVERT run (and
+#              whether its steps are those of the solve), and what the harness changed in the run
+#              file ("patch").
 #              Not compared: the host, the paths, the checksums of the input files, the run times.
 #   layer 1    the dumps input, init, prep, prelv, ppm, coef, presolve (and equ in a stepped run):
 #              every set and parameter, with the order of one-dimensional sets (compare_dumps). The
 #              labels (uels.arrow) must be the same in the same order, and every symbol of every kind
-#              must have the same kind, dimension and record count.
+#              must have the same kind, type, dimension, domain and record count.
 #   layer 2    (a) matrix and matrix_dictmap as dumps: CONVERT's own labels (e1, x58) are the keys,
 #              so "the same" means the same rows and columns in the same order, the same
 #              coefficients, right-hand sides and bounds. Of the equation e and the variable x only
@@ -58,9 +60,15 @@
 # step: identical or within the tolerance gives PASS, a difference gives LOOK (not FAIL) and is not
 # counted in the verdict, so that a person looks at it.
 #
-# For information only, never part of the verdict (lines starting "info"): the objective and the
-# status of each solver run from the manifest (objective at 1e-6), and whether the QA log
-# (raw/tjl_presolve_qa_check.log) is the same once the line endings are made the same.
+# For information only, never part of the verdict (lines starting "info"):
+#   - the objective and the status of each solver run from the manifest (objective at 1e-6; the
+#     objective of a step is recorded with 4 decimals);
+#   - whether the QA log (raw/tjl_presolve_qa_check.log) is the same once the line endings are made
+#     the same;
+#   - the numbers that layers 1 and 2 leave out, compared exactly: in a checkpoint dump the levels,
+#     marginals, bounds and scales of the variables and equations; in a matrix the levels and
+#     marginals of e and x (in step 2 and later of a stepped run they hold the solution of the step
+#     before).
 #
 # Not compared at all: the solutions and the reports (final, postsolve, vd: layers 3 and 4).
 #
@@ -74,7 +82,8 @@
 #
 # Exit code 0 only if every manifest, layer 1 and layer 2 item passed and at least one
 # dump was compared; 1 if anything failed or was missing on one side; 2 if the command line is wrong
-# or a root folder does not exist. --out writes the same record as JSON.
+# or a root folder does not exist, or when both roots are one and the same folder. A variant whose
+# two folders are one and the same (through a link) fails. --out writes the same record as JSON.
 
 using TIMES
 using TIMES.Reference: load_dump, compare_dumps, canonical_from_dump, compare_lp, ispass
@@ -101,6 +110,11 @@ const MAX_EXAMPLES = 10
 "A number as a person writes it: 8695 and not 8695.0."
 fmt(v) = v === nothing ? "absent" : (v isa AbstractFloat && isinteger(v) && abs(v) < 1e15) ? string(Int(v)) : string(v)
 fmt(v::Tuple) = join(map(fmt, v), ", ")
+
+"A value from a manifest as one line of text, the same whatever order a table's entries come in."
+plain(v::AbstractDict) = "{" * join(sort!(["$k: $(plain(x))" for (k, x) in v]), ", ") * "}"
+plain(v::AbstractVector) = "[" * join(map(plain, v), ", ") * "]"
+plain(v) = string(v)
 
 "The sub-folders of `dir` that hold data: not `_work`, `_logs` or hidden folders."
 subfolders(dir) = isdir(dir) ? sort!([n for n in readdir(dir) if isdir(joinpath(dir, n)) && !startswith(n, "_") && !startswith(n, ".")]) : String[]
@@ -169,6 +183,12 @@ function manifest_facts(m)
         for s in something(get(run, "steps", nothing), Any[])
             add("run convert, step $(fmt(s["step"])): rows, columns, nonzeros", (s["rows"], s["columns"], s["nonzeros"]))
         end
+        add("run convert: steps match the solve", get(run, "steps_match_solve", nothing))
+    end
+    # what the harness changed in the run file (the lines it added or took out)
+    patch = something(get(m, "patch", nothing), Dict{String,Any}())
+    for key in sort!(collect(keys(patch)))
+        add("patch $key", plain(patch[key]))
     end
     dumps = something(get(m, "dumps", nothing), Dict{String,Any}())
     for name in sort!(collect(keys(dumps)))
@@ -230,8 +250,9 @@ function step_lines(ml, mr, k)
             push!(lines, "step $k, $tag: no record on the $(a === nothing ? "left" : "right")")
             continue
         end
+        # the harness reads a step's objective from the SOLVE SUMMARY of the listing, which prints 4 decimals
         x, y = Float64(a["objective"]), Float64(b["objective"])
-        how = x == y ? "exactly equal" : close_enough(x, y, 1e-6) ? "same within 1e-6" : "DIFFERENT at 1e-6"
+        how = x == y ? "equal as recorded (4 decimals)" : close_enough(x, y, 1e-6) ? "same within 1e-6" : "DIFFERENT at 1e-6"
         push!(lines, "step $k, $tag: objective $(repr(x)) vs $(repr(y)), $how; model status $(fmt(a["model_status"])) vs " *
                      "$(fmt(b["model_status"])), solver status $(fmt(a["solver_status"])) vs $(fmt(b["solver_status"]))")
     end
@@ -273,6 +294,11 @@ compared, the example lines, and the skipped symbols.
 """
 function compare_dump_pair(ldir, rdir; rtol, rtol_text, skip=SKIP_EVERYWHERE, with_bounds=false)
     L, R = load_dump(ldir), load_dump(rdir)
+    # load_dump reads a labels file that is not there as "no labels": two such dumps must not look equal
+    for D in (L, R)
+        file = get(D.manifest, "uels", nothing)
+        (file !== nothing && isfile(joinpath(D.dir, file))) || error("no labels file ($(something(file, "uels"))) in $(D.dir)")
+    end
     structure = String[]      # differences that no tolerance can excuse
 
     # The labels, in GAMS's own order: every record order in the dump follows from it.
@@ -284,7 +310,7 @@ function compare_dump_pair(ldir, rdir; rtol, rtol_text, skip=SKIP_EVERYWHERE, wi
     end
 
     # Every symbol of every kind: there on both sides, with the same kind, dimension and record count.
-    by_value, by_bounds, by_shape_only = String[], String[], 0
+    by_value, by_bounds, vars_equs, by_shape_only = String[], String[], String[], 0
     for name in sort!(collect(union(keys(L.symbols), keys(R.symbols))))
         haskey(skip, name) && continue
         a, b = get(L.symbols, name, nothing), get(R.symbols, name, nothing)
@@ -292,9 +318,12 @@ function compare_dump_pair(ldir, rdir; rtol, rtol_text, skip=SKIP_EVERYWHERE, wi
             push!(structure, "$(something(a, b).name): only on the $(a === nothing ? "right" : "left")")
             continue
         end
-        shape(s) = (s.kind, s.dimension, s.records, s.alias_with)
+        # type: free or positive for a variable, eq, ge or le for an equation; domain: the sets it is declared over
+        shape(s) = (s.kind, s.type, s.dimension, s.domain, s.records, s.alias_with)
+        describe(s) = "$(s.kind)$(isempty(s.type) ? "" : " " * s.type), dimension $(s.dimension), $(s.records) records"
         if shape(a) != shape(b)
-            push!(structure, "$(a.name): $(a.kind), dimension $(a.dimension), $(a.records) records vs $(b.kind), dimension $(b.dimension), $(b.records) records" *
+            push!(structure, "$(a.name): $(describe(a)) vs $(describe(b))" *
+                             (a.domain == b.domain ? "" : " (domain $(join(a.domain, ",")) vs $(join(b.domain, ",")))") *
                              (a.alias_with == b.alias_with ? "" : " (alias of $(a.alias_with) vs $(b.alias_with))"))
         end
         a.kind == b.kind || continue
@@ -304,6 +333,7 @@ function compare_dump_pair(ldir, rdir; rtol, rtol_text, skip=SKIP_EVERYWHERE, wi
             push!(by_bounds, name)
         else
             by_shape_only += 1
+            a.kind in (:variable, :equation) && push!(vars_equs, name)
         end
     end
 
@@ -324,17 +354,20 @@ function compare_dump_pair(ldir, rdir; rtol, rtol_text, skip=SKIP_EVERYWHERE, wi
 
     text = "$(length(by_value)) sets and parameters" * (isempty(by_bounds) ? "" : " and $(length(by_bounds)) variables and equations (lower, upper, scale)") *
            ", $records records, $(length(L.uels)) labels" *
-           (by_shape_only == 0 ? "" : "; $by_shape_only other symbols on kind, dimension and record count only")
+           (by_shape_only == 0 ? "" : "; $by_shape_only other symbols on kind, type, dimension, domain and record count only")
+    # Information only: the numbers that layers 1 and 2 leave out, compared exactly all the same.
+    info = vcat(outside_lines(L, R, vars_equs, nothing, "levels, marginals, bounds and scales of variables and equations (not part of layer 1)"; rtol, rtol_text),
+                outside_lines(L, R, by_bounds, ("level", "marginal"), "levels and marginals of the equation e and the variable x (not part of layer 2)"; rtol, rtol_text))
     skipped = ["$(name): $(skip[name])" for name in sort!(collect(keys(skip))) if haskey(L.symbols, name) || haskey(R.symbols, name)]
 
     if isempty(structure) && all(ispass, exact)
-        return (word="identical", text=text, lines=String[], skipped=skipped)
+        return (word="identical", text=text, lines=String[], skipped=skipped, info=info)
     end
     close = reports(rtol)
     if isempty(structure) && all(ispass, close)
         bad = differing(exact)
         text = "$(n_differences(exact)) values in $(length(bad)) symbols not exactly equal; of " * text
-        return (word="within $rtol_text", text=text, lines=pick_examples(exact, 3), skipped=skipped)
+        return (word="within $rtol_text", text=text, lines=pick_examples(exact, 3), skipped=skipped, info=info)
     end
     bad = differing(close)
     lines = first(structure, MAX_EXAMPLES)
@@ -345,7 +378,24 @@ function compare_dump_pair(ldir, rdir; rtol, rtol_text, skip=SKIP_EVERYWHERE, wi
         append!(lines, pick_examples(close, MAX_EXAMPLES))
     end
     text = "$(length(structure)) differences in labels, symbols or record counts; $(n_differences(close)) differences in values in $(length(bad)) symbols; of " * text
-    return (word="DIFFERENT", text=text, lines=lines, skipped=skipped)
+    return (word="DIFFERENT", text=text, lines=lines, skipped=skipped, info=info)
+end
+
+"""
+Information only: the symbols `names` of two dumps compared on `columns` (`nothing`: all of them),
+exactly and then at `rtol`. Returns one line that says what was found, and up to 3 examples.
+"""
+function outside_lines(L, R, names, columns, what; rtol, rtol_text)
+    isempty(names) && return String[]
+    report(tol) = compare_dumps(L, R; symbols=names, columns, rtol=tol, atol=0.0, check_order=false, max_examples=3)
+    n_bad(rep) = sum(sum(values(s.counts); init=0) for s in rep.symbols if !ispass(s); init=0)
+    exact = report(0.0)
+    records = sum(s.n_left for s in exact.symbols; init=0)
+    n0 = n_bad(exact)
+    n0 == 0 && return ["$what: exactly equal, $(length(names)) symbols, $records records"]
+    n1 = n_bad(report(rtol))
+    return vcat("$what: $n0 values NOT exactly equal, $(n1 == 0 ? "all of them within $rtol_text" : "$n1 of them beyond $rtol_text"); of $(length(names)) symbols, $records records",
+                ["    " * l for l in pick_examples([exact], 3)])
 end
 
 """
@@ -385,8 +435,10 @@ function compare_item!(compare, rec, io, model, variant, name, group, needed)
     end
     verdict = result.word != "DIFFERENT" ? "PASS" : group == :later_step ? "LOOK" : "FAIL"
     text = verdict == "LOOK" ? "built on the optimum of the step before, not counted in the verdict; " * result.text : result.text
-    return add_item!(rec, io, model, variant, name, group, verdict, result.word, text;
-                     lines=result.lines, skipped=get(result, :skipped, String[]))
+    add_item!(rec, io, model, variant, name, group, verdict, result.word, text;
+              lines=result.lines, skipped=get(result, :skipped, String[]))
+    foreach(l -> add_info!(rec, io, model, variant, "$name: $l"), get(result, :info, String[]))
+    return verdict
 end
 
 """
@@ -522,6 +574,12 @@ function compare_roots(left, right; models=nothing, common::Bool=false, rtol::Re
                 add_item!(rec, io, model, variant, "reference", :missing, "FAIL", "MISSING", "nothing compared"; lines=gone)
                 continue
             end
+            if realpath(ldir) == realpath(rdir)
+                # a folder compared with itself would pass and say nothing about two references
+                add_item!(rec, io, model, variant, "reference", :missing, "FAIL", "SAME FOLDER", "nothing compared";
+                          lines=["left and right are one and the same folder: $(realpath(ldir))"])
+                continue
+            end
             n_variants += 1
             try
                 compare_variant!(rec, io, model, variant, ldir, rdir; rtol, rtol_text)
@@ -569,9 +627,14 @@ function main(args)
     while i <= length(args)
         a = args[i]
         if a == "--model"
-            # one or more names follow
+            # one or more names follow; --model with no name is a mistake, not "every model"
+            n_before = length(models)
             while i < length(args) && !startswith(args[i+1], "--")
                 push!(models, args[i+=1])
+            end
+            if length(models) == n_before
+                println(stderr, "compare_references: --model needs at least one name\n", usage)
+                return 2
             end
         elseif a == "--common"
             common = true
@@ -585,9 +648,10 @@ function main(args)
         end
         i += 1
     end
+    unique!(models)       # a model named twice is compared, and counted, once
     rtol = tryparse(Float64, rtol_text)
-    if length(roots) != 2 || rtol === nothing || rtol < 0 || (common && !isempty(models))
-        println(stderr, "compare_references: two root folders are needed, --rtol is a number, and --common goes without --model\n", usage)
+    if length(roots) != 2 || rtol === nothing || !isfinite(rtol) || rtol < 0 || (common && !isempty(models))
+        println(stderr, "compare_references: two root folders are needed, --rtol is a finite number that is not negative, and --common goes without --model\n", usage)
         return 2
     end
     for root in roots
@@ -595,6 +659,15 @@ function main(args)
             println(stderr, "compare_references: FAIL, no such folder: ", root)
             return 2
         end
+    end
+    if realpath(roots[1]) == realpath(roots[2])
+        println(stderr, "compare_references: FAIL, left and right are one and the same folder: ", realpath(roots[1]))
+        return 2
+    end
+    # the folder of --out is checked now, not after the whole comparison
+    if out !== nothing && !isdir(dirname(abspath(out)))
+        println(stderr, "compare_references: FAIL, no such folder for --out: ", dirname(abspath(out)))
+        return 2
     end
     ok, rec = compare_roots(roots[1], roots[2]; models=isempty(models) ? nothing : models, common, rtol, rtol_text)
     if out !== nothing

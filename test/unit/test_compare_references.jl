@@ -58,7 +58,8 @@ function make_reference(root, fixtures; model="small", variant="reduce_off", mat
     manifest = Dict{String,Any}("harness_version" => "0.3.10", "model" => model, "variant" => variant, "overrides" => Dict("REDUCE" => "NO"),
                                 "created_utc" => "2026-11-28T19:15:51+00:00", "host" => Dict("platform" => platform),
                                 "times" => Dict("version" => "4.9.8", "commit" => "7064680430fe6e42ef3a29a1472ad54a0f8ee68f", "path" => "somewhere"),
-                                "runs" => runs, "dumps" => dumps)
+                                "runs" => runs, "dumps" => dumps,
+                                "patch" => Dict{String,Any}("overrides" => Dict("REDUCE" => "NO"), "removed_lp_options" => ["option LP=CBC;"]))
     if steps > 0
         manifest["steps"] = steps
         manifest["postsolve_skipped"] = Dict("reason" => "stepped")
@@ -180,6 +181,26 @@ let CR = CompareReferences, H = CompareReferencesHelpers
             @test ok && item(rec, "small", "coef")["word"] == "within 1e-5"
         end
 
+        @testset "EPS, infinities and NA: equal only to themselves, at any tolerance" begin
+            # value__sv: 0 an ordinary number, 1 EPS, 2 NA, 3 UNDEF
+            function word_for(a, b; kwargs...)
+                l2, right = right_copy(), right_copy()
+                for (root, (v, sv)) in ((l2, a), (right, b))
+                    H.change_arrow!(c -> (c[:value][1] = v; c[:value__sv][1] = Int8(sv)), joinpath(root, "small", "reduce_off", "coef", "NCAP_COST.arrow"))
+                end
+                ok, rec, _ = run_compare(l2, right; models=["small"], kwargs...)
+                return ok, item(rec, "small", "coef")["word"]
+            end
+            @test word_for((0.0, 0), (-0.0, 1)) == (false, "DIFFERENT")                               # 0 against EPS
+            @test word_for((Inf, 0), (1e300, 0)) == (false, "DIFFERENT")
+            @test word_for((Inf, 0), (1e300, 0); rtol=2.0, rtol_text="2") == (false, "DIFFERENT")     # no tolerance makes infinity a number
+            @test word_for((Inf, 0), (-Inf, 0)) == (false, "DIFFERENT")
+            @test word_for((Inf, 0), (Inf, 0)) == (true, "identical")
+            @test word_for((NaN, 2), (NaN, 3)) == (false, "DIFFERENT")                                # NA against UNDEF
+            @test word_for((NaN, 2), (5.0, 0); rtol=2.0, rtol_text="2") == (false, "DIFFERENT")
+            @test word_for((NaN, 2), (NaN, 2)) == (true, "identical")
+        end
+
         @testset "labels, record counts and kinds that the value comparison alone would let through" begin
             # two labels the other way round in uels.arrow
             right = right_copy()
@@ -210,7 +231,36 @@ let CR = CompareReferences, H = CompareReferencesHelpers
             end
             ok, rec, _ = run_compare(left, right; models=["small"])
             ex = item(rec, "small", "init")["examples"]
-            @test !ok && any(==("TOP: only on the left"), ex) && any(startswith("VAR_ACT: variable, dimension 5, 1 records vs equation"), ex)
+            @test !ok && any(==("TOP: only on the left"), ex) && any(startswith("VAR_ACT: variable positive, dimension 5, 1 records vs equation positive"), ex)
+
+            # the type of an equation (eq against ge) and the domain of a variable: seen although their values are not compared
+            right = right_copy()
+            H.change_manifest!(joinpath(right, "small", "reduce_off", "ppm")) do m
+                only(s for s in m["symbols"] if s["name"] == "EQE_COMBAL")["type"] = "ge"
+                only(s for s in m["symbols"] if s["name"] == "VAR_ACT")["domain"][5] = "TS"
+            end
+            ok, rec, _ = run_compare(left, right; models=["small"])
+            ex = item(rec, "small", "ppm")["examples"]
+            @test !ok && item(rec, "small", "ppm")["word"] == "DIFFERENT"
+            @test any(startswith("EQE_COMBAL: equation eq, dimension 4, 1 records vs equation ge, dimension 4, 1 records"), ex)
+            @test any(endswith("(domain R,ALLYEAR,ALLYEAR,P,S vs R,ALLYEAR,ALLYEAR,P,TS)"), ex)
+
+            # a bound of a variable in a checkpoint dump is not part of layer 1: the dump passes, and an
+            # information line says that the numbers are not equal
+            right = right_copy()
+            H.change_arrow!(c -> c[:upper][1] = 77.0, joinpath(right, "small", "reduce_off", "presolve", "VAR_ACT.arrow"))
+            ok, rec, text = run_compare(left, right; models=["small"])
+            @test ok && item(rec, "small", "presolve")["word"] == "identical"
+            @test occursin("info small/reduce_off: presolve: levels, marginals, bounds and scales of variables and equations (not part of layer 1): 1 values NOT exactly equal, 1 of them beyond 1e-9", text)
+            @test occursin("[upper]", text)
+            @test occursin("info small/reduce_off: coef: levels, marginals, bounds and scales of variables and equations (not part of layer 1): exactly equal, 2 symbols, 2 records", text)
+
+            # the labels file gone on both sides: two dumps with "no labels" are not equal, they are unreadable
+            right = right_copy(); l2 = right_copy()
+            foreach(root -> rm(joinpath(root, "small", "reduce_off", "ppm", "uels.arrow")), (l2, right))
+            ok, rec, _ = run_compare(l2, right; models=["small"])
+            @test !ok && item(rec, "small", "ppm")["word"] == "ERROR"
+            @test occursin("no labels file (uels.arrow) in " * joinpath(l2, "small", "reduce_off", "ppm"), only(item(rec, "small", "ppm")["examples"]))
 
             # the order of a one-dimensional set
             right = right_copy()
@@ -270,6 +320,7 @@ let CR = CompareReferences, H = CompareReferencesHelpers
                 m["runs"]["convert"]["solveinfo"]["numnz"] = 4757.0
                 delete!(m["dumps"], "prelv")
                 m["dumps"]["prep"] = nothing               # the harness writes null for a dump it could not make
+                push!(m["patch"]["removed_lp_options"], "option LP=CPLEX;")
             end
             ok, rec, text = run_compare(left, right; models=["small"])
             @test !ok
@@ -278,6 +329,7 @@ let CR = CompareReferences, H = CompareReferencesHelpers
             @test bad["verdict"] == "FAIL"
             @test sort(bad["examples"]) == ["dump prelv: symbols: 8 vs absent",
                                             "dump prep: symbols: 8 vs not made",
+                                            "patch removed_lp_options: [option LP=CBC;] vs [option LP=CBC;, option LP=CPLEX;]",
                                             "run convert: nonzeros: 4756 vs 4757",
                                             "run presolve: GAMS: 54.6.1 build 20a39885 vs 54.6.1 build 0badc0de",
                                             "run solve_cplex: return code: 0 vs 3"]
@@ -302,8 +354,10 @@ let CR = CompareReferences, H = CompareReferencesHelpers
             # a level of x is not part of the LP (CONVERT solves nothing); an upper bound is
             right = right_copy()
             H.change_arrow!(c -> c[:level][3] += 1.0, joinpath(mdir(right), "x.arrow"))
-            ok, rec, _ = run_compare(left, right; models=["withmatrix"])
+            ok, rec, text3 = run_compare(left, right; models=["withmatrix"])
             @test ok && item(rec, "withmatrix", "matrix")["word"] == "identical"
+            # ... but it is not passed over in silence: an information line says so
+            @test occursin("info withmatrix/reduce_off: matrix: levels and marginals of the equation e and the variable x (not part of layer 2): 1 values NOT exactly equal, 1 of them beyond 1e-9", text3)
             H.change_arrow!(c -> c[:upper][3] = 12345.0, joinpath(mdir(right), "x.arrow"))
             ok, rec, _ = run_compare(left, right; models=["withmatrix"])
             @test !ok && item(rec, "withmatrix", "matrix")["verdict"] == "FAIL" && item(rec, "withmatrix", "LP by name")["verdict"] == "FAIL"
@@ -329,7 +383,7 @@ let CR = CompareReferences, H = CompareReferencesHelpers
             @test item(rec, "stepped", "steps/2/matrix_dictmap")["verdict"] == "PASS"
             @test rec["totals"]["later_steps"] == Dict("compared" => 3, "pass" => 1, "identical" => 1, "within" => 0, "look" => 2)
             @test occursin("== stepped/reduce_off steps/2/matrix: LOOK (DIFFERENT; built on the optimum of the step before, not counted in the verdict", text)
-            @test occursin("step 2, solve_cplex: objective 200.0 vs 200.0, exactly equal", text)
+            @test occursin("step 2, solve_cplex: objective 200.0 vs 200.0, equal as recorded (4 decimals)", text)
             @test occursin("later steps of stepped runs 1 of 3 pass (1 identical, 0 within 1e-9), 2 to look at", text)
             @test item(rec, "stepped", "equ")["verdict"] == "PASS"
 
@@ -451,6 +505,23 @@ let CR = CompareReferences, H = CompareReferencesHelpers
             ok, rec, text = run_compare(left, right; common=true)
             @test ok && rec["not_compared_models"] == ["stoch"] && rec["totals"]["variants_compared"] == 4
             @test occursin("not compared, on the left only (1): stoch", text)
+            # one folder as both sides, here through a link at model level: a failure, nothing compared
+            right = right_copy()
+            rm(joinpath(right, "stoch"); recursive=true)
+            linked = try
+                symlink(joinpath(left, "stoch"), joinpath(right, "stoch"))
+                true
+            catch
+                false       # a system that does not let this user make links
+            end
+            if linked
+                ok, rec, text = run_compare(left, right; models=["small", "stoch"])
+                @test !ok && item(rec, "stoch", "reference")["word"] == "SAME FOLDER"
+                @test occursin("left and right are one and the same folder: " * realpath(joinpath(left, "stoch", "reduce_off")), text)
+                @test rec["totals"]["variants_compared"] == 2 && rec["totals"]["missing"] == 1
+            end
+            ok, rec, text = run_compare(left, left)
+            @test !ok && rec["totals"]["variants_compared"] == 0 && occursin("no dump was compared", text)
             # nothing in common: nothing compared is not a pass
             empty = mkpath(joinpath(tmp, "empty"))
             ok, rec, text = run_compare(left, empty; common=true)
@@ -477,6 +548,20 @@ let CR = CompareReferences, H = CompareReferencesHelpers
             @test quiet(() -> CR.main([left])) == 2
             @test quiet(() -> CR.main([left, right, "--nonsense"])) == 2
             @test quiet(() -> CR.main([left, right, "--common", "--model", "small"])) == 2
+            # --model with no name, a tolerance that is not a finite number, and the same root twice
+            @test quiet(() -> CR.main([left, right, "--model"])) == 2
+            @test quiet(() -> CR.main([left, right, "--model", "--out", out])) == 2
+            @test quiet(() -> CR.main([left, right, "--common", "--rtol", "Inf"])) == 2
+            @test quiet(() -> CR.main([left, right, "--common", "--rtol", "NaN"])) == 2
+            code = open(io -> redirect_stderr(() -> CR.main([left, left]), io), err, "w")
+            @test code == 2 && occursin("left and right are one and the same folder: " * realpath(left), read(err, String))
+            # --out into a folder that does not exist: said before anything is compared
+            code = open(io -> redirect_stderr(() -> CR.main([left, right, "--out", joinpath(tmp, "no-such-folder", "r.json")]), io), err, "w")
+            @test code == 2 && occursin("no such folder for --out: " * joinpath(tmp, "no-such-folder"), read(err, String))
+            # a model named twice is compared and counted once
+            fresh = right_copy()
+            @test quiet(() -> CR.main([left, fresh, "--model", "small", "small", "--out", out])) == 0
+            @test JSON.parsefile(out)["totals"]["variants_compared"] == 2
         end
     end
 end
