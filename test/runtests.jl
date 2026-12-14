@@ -37,6 +37,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "Reference: layer 2-3 canonical LP" begin
         include("unit/test_lp.jl")
     end
+    @testset "Reference: two GAMS reference folders compared with each other (scripts/compare_references.jl)" begin
+        include("unit/test_compare_references.jl")
+    end
     @testset "Model: mod_vars (M1.1)" begin
         include("unit/test_mod_vars.jl")
     end
