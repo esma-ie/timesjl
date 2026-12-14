@@ -142,12 +142,12 @@ let CR = CompareReferences, H = CompareReferencesHelpers
             # dictionary and LP by name for the plain matrix and for step 1; step 2 on its own
             @test rec["totals"]["variants_compared"] == 5
             @test rec["totals"]["manifest"] == Dict("compared" => 5, "pass" => 5)
-            @test rec["totals"]["layer1"] == Dict("compared" => 36, "pass" => 36)
-            @test rec["totals"]["layer2"] == Dict("compared" => 6, "pass" => 6)
-            @test rec["totals"]["later_steps"] == Dict("compared" => 3, "same" => 3, "look" => 0)
+            @test rec["totals"]["layer1"] == Dict("compared" => 36, "pass" => 36, "identical" => 36, "within" => 0)
+            @test rec["totals"]["layer2"] == Dict("compared" => 6, "pass" => 6, "identical" => 6, "within" => 0)
+            @test rec["totals"]["later_steps"] == Dict("compared" => 3, "pass" => 3, "identical" => 3, "within" => 0, "look" => 0)
             @test occursin("== small/reduce_off coef: PASS (identical; 5 sets and parameters, 10 records, 11 labels; 3 other symbols", text)
             @test occursin("== withmatrix/reduce_off LP by name: PASS (identical; 540 rows, 1949 columns, 4756 nonzeros)", text)
-            @test occursin("small/reduce_off matrix: on neither side, not compared", text)
+            @test occursin("small/reduce_off matrix: in neither run manifest and on neither side, not compared", text)
             @test occursin("solve_cplex: objective 100.0 vs 100.0, exactly equal", text)
             @test endswith(rstrip(text), "0 missing or unreadable)")
             @test findfirst("small/reduce_off", text).start < findfirst("small/as_run", text).start   # reduce_off first
@@ -162,6 +162,9 @@ let CR = CompareReferences, H = CompareReferencesHelpers
             @test item(rec, "small", "coef")["word"] == "within 1e-9"
             @test occursin("== small/reduce_off coef: PASS (within 1e-9; 1 values in 1 symbols not exactly equal", text)
             @test item(rec, "small", "ppm")["word"] == "identical"
+            # the last line tells the two kinds of pass apart
+            @test rec["totals"]["layer1"] == Dict("compared" => 14, "pass" => 14, "identical" => 13, "within" => 1)
+            @test occursin("layer 1 14 of 14 pass (13 identical, 1 within 1e-9)", text)
 
             H.change_arrow!(c -> c[:value][1] *= 1 + 1e-6, file)
             ok, rec, text = run_compare(left, right; models=["small"])
@@ -171,7 +174,7 @@ let CR = CompareReferences, H = CompareReferencesHelpers
             @test item(rec, "small", "coef")["word"] == "DIFFERENT"
             @test any(occursin("NCAP_COST(REG1,2020,ELC01,EUR) value [value]: 1200.5 vs", l) for l in item(rec, "small", "coef")["examples"])
             @test count(==("FAIL"), verdicts(rec, "layer1")) == 1          # the other dumps and the other variant still pass
-            @test rec["totals"]["layer1"] == Dict("compared" => 14, "pass" => 13)
+            @test rec["totals"]["layer1"] == Dict("compared" => 14, "pass" => 13, "identical" => 13, "within" => 0)
             # a wider tolerance on the command line takes it
             ok, rec, _ = run_compare(left, right; models=["small"], rtol=1e-5, rtol_text="1e-5")
             @test ok && item(rec, "small", "coef")["word"] == "within 1e-5"
@@ -324,10 +327,10 @@ let CR = CompareReferences, H = CompareReferencesHelpers
             @test item(rec, "stepped", "steps/2/matrix")["verdict"] == "LOOK"
             @test item(rec, "stepped", "steps/2/LP by name")["verdict"] == "LOOK"
             @test item(rec, "stepped", "steps/2/matrix_dictmap")["verdict"] == "PASS"
-            @test rec["totals"]["later_steps"] == Dict("compared" => 3, "same" => 1, "look" => 2)
+            @test rec["totals"]["later_steps"] == Dict("compared" => 3, "pass" => 1, "identical" => 1, "within" => 0, "look" => 2)
             @test occursin("== stepped/reduce_off steps/2/matrix: LOOK (DIFFERENT; built on the optimum of the step before, not counted in the verdict", text)
             @test occursin("step 2, solve_cplex: objective 200.0 vs 200.0, exactly equal", text)
-            @test occursin("later steps of stepped runs 1 of 3 the same, 2 to look at", text)
+            @test occursin("later steps of stepped runs 1 of 3 pass (1 identical, 0 within 1e-9), 2 to look at", text)
             @test item(rec, "stepped", "equ")["verdict"] == "PASS"
 
             H.change_arrow!(c -> c[:value][7] *= 1 + 1e-6, joinpath(right, "stepped", "reduce_off", "steps", "1", "matrix", "A.arrow"))
@@ -341,6 +344,61 @@ let CR = CompareReferences, H = CompareReferencesHelpers
             @test !ok && item(rec, "stepped", "steps/2/matrix")["verdict"] == "FAIL"
             @test item(rec, "stepped", "steps/2/matrix")["examples"] == ["no dump (manifest.json) in " * joinpath(right, "stepped", "reduce_off", "steps", "2", "matrix")]
             @test isempty([i for i in rec["items"] if i["item"] == "steps/2/LP by name"])     # not compared, so no line
+
+            # a later step within the tolerance passes, and the last line says that it is not identical
+            right = right_copy()
+            H.change_arrow!(c -> c[:value][7] *= 1 + 5e-10, joinpath(right, "stepped", "reduce_off", "steps", "2", "matrix", "A.arrow"))
+            ok, rec, text = run_compare(left, right; models=["stepped"])
+            @test ok && item(rec, "stepped", "steps/2/matrix")["word"] == "within 1e-9"
+            @test occursin("later steps of stepped runs 3 of 3 pass (1 identical, 2 within 1e-9), 0 to look at", text)
+        end
+
+        @testset "missing on both sides: what the run manifests list must be there" begin
+            # the same dump lost on both sides, with both run manifests still listing it
+            both(f) = (right = right_copy(); l2 = right_copy(); foreach(f, (l2, right)); (l2, right))
+            gone(root, parts...) = rm(joinpath(root, parts...); recursive=true)
+            # a checkpoint dump
+            l2, right = both(root -> gone(root, "small", "reduce_off", "coef"))
+            ok, rec, text = run_compare(l2, right; models=["small"])
+            @test !ok && rec["verdict"] == "FAIL"
+            @test item(rec, "small", "coef")["verdict"] == "FAIL" && item(rec, "small", "coef")["word"] == "MISSING"
+            @test item(rec, "small", "coef")["examples"] == ["no dump (manifest.json) in " * joinpath(root, "small", "reduce_off", "coef") for root in (l2, right)]
+            @test rec["totals"]["layer1"] == Dict("compared" => 14, "pass" => 13, "identical" => 13, "within" => 0)
+            # the matrix and its dictionary: two failures, and no line for the LP by name
+            l2, right = both(root -> foreach(n -> gone(root, "withmatrix", "reduce_off", n), ("matrix", "matrix_dictmap")))
+            ok, rec, text = run_compare(l2, right; models=["withmatrix"])
+            @test !ok
+            @test item(rec, "withmatrix", "matrix")["word"] == "MISSING" && item(rec, "withmatrix", "matrix_dictmap")["word"] == "MISSING"
+            @test isempty([i for i in rec["items"] if i["item"] == "LP by name"])
+            @test rec["totals"]["layer2"] == Dict("compared" => 2, "pass" => 0, "identical" => 0, "within" => 0)
+            # the matrix of step 1, and equ, of a stepped run
+            l2, right = both(root -> (gone(root, "stepped", "reduce_off", "steps", "1", "matrix"); gone(root, "stepped", "reduce_off", "equ")))
+            ok, rec, text = run_compare(l2, right; models=["stepped"])
+            @test !ok
+            @test item(rec, "stepped", "steps/1/matrix")["word"] == "MISSING"
+            @test item(rec, "stepped", "equ")["word"] == "MISSING"
+            @test occursin("== stepped/reduce_off equ: FAIL (MISSING; nothing compared)", text)
+            # a later step lost on both sides is a failure too, not something to look at
+            l2, right = both(root -> gone(root, "stepped", "reduce_off", "steps", "2", "matrix_dictmap"))
+            ok, rec, _ = run_compare(l2, right; models=["stepped"])
+            @test !ok && item(rec, "stepped", "steps/2/matrix_dictmap")["verdict"] == "FAIL"
+
+            # a dump that neither run manifest lists and neither side holds is not compared, and said so
+            unlist(root, model, names...) = H.change_manifest!(m -> foreach(n -> delete!(m["dumps"], n), names), joinpath(root, model, "reduce_off"))
+            l2, right = both(root -> (gone(root, "small", "reduce_off", "coef"); unlist(root, "small", "coef")))
+            ok, rec, text = run_compare(l2, right; models=["small"])
+            @test ok && occursin("small/reduce_off coef: in neither run manifest and on neither side, not compared", text)
+            @test rec["totals"]["layer1"] == Dict("compared" => 13, "pass" => 13, "identical" => 13, "within" => 0)
+            # listed on one side only (null on the other, as the harness writes it) and on neither disk: a failure
+            l2, right = both(root -> gone(root, "small", "reduce_off", "coef"))
+            H.change_manifest!(m -> m["dumps"]["coef"] = nothing, joinpath(right, "small", "reduce_off"))
+            ok, rec, _ = run_compare(l2, right; models=["small"])
+            @test !ok && item(rec, "small", "coef")["word"] == "MISSING"
+            # no checkpoint dump at all, listed or on disk: nothing to show at layer 1 is not a pass
+            l2, right = both(root -> foreach(n -> (gone(root, "withmatrix", "reduce_off", n); unlist(root, "withmatrix", n)), H.CHECKPOINTS))
+            ok, rec, text = run_compare(l2, right; models=["withmatrix"])
+            @test !ok && item(rec, "withmatrix", "layer 1")["word"] == "MISSING"
+            @test all(==("PASS"), verdicts(rec, "layer2"))
         end
 
         @testset "missing on one side: fails and names the folder" begin
@@ -351,7 +409,7 @@ let CR = CompareReferences, H = CompareReferencesHelpers
             @test !ok
             @test item(rec, "small", "ppm")["word"] == "MISSING"
             @test occursin("== small/reduce_off ppm: FAIL (MISSING; nothing compared)\n       no dump (manifest.json) in " * joinpath(right, "small", "reduce_off", "ppm"), text)
-            @test rec["totals"]["layer1"] == Dict("compared" => 14, "pass" => 13)
+            @test rec["totals"]["layer1"]["compared"] == 14 && rec["totals"]["layer1"]["pass"] == 13
             # a file of a dump
             right = right_copy()
             rm(joinpath(right, "small", "reduce_off", "ppm", "NCAP_COST.arrow"))
@@ -372,7 +430,7 @@ let CR = CompareReferences, H = CompareReferencesHelpers
             ok, rec, text = run_compare(left, right; models=["small"])
             @test !ok && item(rec, "small", "reference")["word"] == "ERROR"
             @test occursin("while comparing " * joinpath(left, "small", "reduce_off") * " and " * joinpath(right, "small", "reduce_off"), text)
-            @test rec["totals"]["layer1"] == Dict("compared" => 7, "pass" => 7)
+            @test rec["totals"]["layer1"]["compared"] == 7 && rec["totals"]["layer1"]["pass"] == 7
             # a variant, and a variant that is not complete (no manifest.json yet)
             right = right_copy()
             rm(joinpath(right, "small", "as_run"); recursive=true)

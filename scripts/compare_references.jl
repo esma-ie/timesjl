@@ -55,8 +55,8 @@
 # depend on any solution and counts like any other. The matrices of step 2 and later are built on
 # the optimum of the step before; if the solver lands on another equally good optimum they can
 # differ for a good reason. They are reported on their own lines, beside the objective of each
-# step: the same gives PASS, a difference gives LOOK (not FAIL) and is not counted in the verdict,
-# so that a person looks at it.
+# step: identical or within the tolerance gives PASS, a difference gives LOOK (not FAIL) and is not
+# counted in the verdict, so that a person looks at it.
 #
 # For information only, never part of the verdict (lines starting "info"): the objective and the
 # status of each solver run from the manifest (objective at 1e-6), and whether the QA log
@@ -65,7 +65,14 @@
 # Not compared at all: the solutions and the reports (final, postsolve, vd: layers 3 and 4).
 #
 # The last line is "compare_references: PASS" or "compare_references: FAIL", with the counts of what
-# was compared. Exit code 0 only if every manifest, layer 1 and layer 2 item passed and at least one
+# was compared, and of the passes how many are identical and how many only within the tolerance.
+#
+# What must be there is what the two run manifests list under "dumps": a dump that either manifest
+# lists and that is missing on one side, or on both, fails and names the folders. A dump that
+# neither manifest lists and neither side holds is printed as not compared (the matrix of a run
+# that stops before the solve, for example).
+#
+# Exit code 0 only if every manifest, layer 1 and layer 2 item passed and at least one
 # dump was compared; 1 if anything failed or was missing on one side; 2 if the command line is wrong
 # or a root folder does not exist. --out writes the same record as JSON.
 
@@ -361,8 +368,8 @@ end
 # One variant of one model
 
 """
-Run one comparison and print its line. A dump that is on one side only fails and names the missing
-folder; an error while comparing fails too. `group` is `:layer1`, `:layer2` or `:later_step`; in
+Run one comparison and print its line. A dump that is not on both sides fails and names each
+folder it is missing from; an error while comparing fails too. `group` is `:layer1`, `:layer2` or `:later_step`; in
 the last a difference gives LOOK, not FAIL.
 """
 function compare_item!(compare, rec, io, model, variant, name, group, needed)
@@ -382,18 +389,23 @@ function compare_item!(compare, rec, io, model, variant, name, group, needed)
                      lines=result.lines, skipped=get(result, :skipped, String[]))
 end
 
-"Layer 2 for one matrix: `prefix` is \"\" or \"steps/<k>/\"."
-function compare_matrix!(rec, io, model, variant, ldir, rdir, prefix, group; rtol, rtol_text)
+"""
+Layer 2 for one matrix: `prefix` is \"\" or \"steps/<k>/\". `listed(name)` says whether a run
+manifest lists the dump `name`: a listed dump that is on neither side fails as missing.
+"""
+function compare_matrix!(rec, io, model, variant, ldir, rdir, prefix, group, listed; rtol, rtol_text)
     dirs(name) = (joinpath(ldir, split(prefix * name, '/')...), joinpath(rdir, split(prefix * name, '/')...))
     (lm, rm), (ld, rd) = dirs("matrix"), dirs("matrix_dictmap")
-    if !any(has_manifest, (lm, rm, ld, rd))
-        println(io, "   ", model, "/", variant, " ", prefix, "matrix: on neither side, not compared")
+    wanted(name, pair) = any(has_manifest, pair) || listed(prefix * name)
+    if !wanted("matrix", (lm, rm)) && !wanted("matrix_dictmap", (ld, rd))
+        println(io, "   ", model, "/", variant, " ", prefix, "matrix: in neither run manifest and on neither side, not compared")
         return nothing
     end
-    a = compare_item!(rec, io, model, variant, prefix * "matrix", group, (lm, rm)) do
+    # compare_item! fails, and names the folders, for a dump that is not on both sides
+    compare_item!(rec, io, model, variant, prefix * "matrix", group, (lm, rm)) do
         compare_dump_pair(lm, rm; rtol, rtol_text, with_bounds=true)
     end
-    b = compare_item!(rec, io, model, variant, prefix * "matrix_dictmap", group, (ld, rd)) do
+    compare_item!(rec, io, model, variant, prefix * "matrix_dictmap", group, (ld, rd)) do
         compare_dump_pair(ld, rd; rtol, rtol_text)
     end
     # by name only when all four dumps are there: a missing one has its FAIL line already
@@ -421,13 +433,20 @@ function compare_variant!(rec, io, model, variant, ldir, rdir; rtol, rtol_text)
     foreach(l -> add_info!(rec, io, model, variant, l), solver_lines(ml, mr))
     add_info!(rec, io, model, variant, qa_line(ldir, rdir))
 
+    # What must be there: every dump that a run manifest lists (the harness writes null for a dump
+    # it could not make, which is not a listing). A listed dump that is on neither side is a
+    # failure; without this, a dump lost on both sides would be passed over.
+    dumps_of(m) = something(get(m, "dumps", nothing), Dict{String,Any}())
+    listed(name) = get(dumps_of(ml), name, nothing) !== nothing || get(dumps_of(mr), name, nothing) !== nothing
+
     # Layer 1: the checkpoint dumps.
     stages(m) = get(something(get(m, "postsolve_skipped", nothing), Dict()), "reason", nothing) == "stages"
+    n_before = length(rec["items"])
     for name in CHECKPOINTS
         l, r = joinpath(ldir, name), joinpath(rdir, name)
-        if !has_manifest(l) && !has_manifest(r)
+        if !has_manifest(l) && !has_manifest(r) && !listed(name)
             # equ is there in a stepped run only; any other checkpoint is said to be absent
-            name == "equ" || println(io, "   ", model, "/", variant, " ", name, ": on neither side, not compared")
+            name == "equ" || println(io, "   ", model, "/", variant, " ", name, ": in neither run manifest and on neither side, not compared")
             continue
         end
         skip = name == "presolve" && (stages(ml) || stages(mr)) ? merge(SKIP_EVERYWHERE, SKIP_STAGES_PRESOLVE) : SKIP_EVERYWHERE
@@ -435,19 +454,24 @@ function compare_variant!(rec, io, model, variant, ldir, rdir; rtol, rtol_text)
             compare_dump_pair(l, r; rtol, rtol_text, skip)
         end
     end
+    # A reference with no checkpoint dump at all has nothing to show at layer 1: that is not a pass.
+    if length(rec["items"]) == n_before
+        add_item!(rec, io, model, variant, "layer 1", :layer1, "FAIL", "MISSING", "nothing compared";
+                  lines=["no checkpoint dump in the run manifests, in $ldir or in $rdir"])
+    end
 
     # Layer 2: the matrix, or one matrix per step.
-    compare_matrix!(rec, io, model, variant, ldir, rdir, "", :layer2; rtol, rtol_text)
+    compare_matrix!(rec, io, model, variant, ldir, rdir, "", :layer2, listed; rtol, rtol_text)
     on_disk(dir) = maximum((parse(Int, n) for n in subfolders(joinpath(dir, "steps")) if all(isdigit, n)); init=0)
     steps = max(Int(something(get(ml, "steps", nothing), 0)), Int(something(get(mr, "steps", nothing), 0)), on_disk(ldir), on_disk(rdir))
     for k in 1:steps
         foreach(l -> add_info!(rec, io, model, variant, l), step_lines(ml, mr, k))
-        compare_matrix!(rec, io, model, variant, ldir, rdir, "steps/$k/", k == 1 ? :layer2 : :later_step; rtol, rtol_text)
+        compare_matrix!(rec, io, model, variant, ldir, rdir, "steps/$k/", k == 1 ? :layer2 : :later_step, listed; rtol, rtol_text)
     end
 
     # What this script does not look at, so that nobody takes it as compared.
     compared = Set(vcat(collect(CHECKPOINTS), ["matrix", "matrix_dictmap"], ["steps/$k/$n" for k in 1:steps for n in ("matrix", "matrix_dictmap")]))
-    others = sort!(collect(setdiff(union(keys(something(get(ml, "dumps", nothing), Dict())), keys(something(get(mr, "dumps", nothing), Dict()))), compared)))
+    others = sort!(collect(setdiff(union(keys(dumps_of(ml)), keys(dumps_of(mr))), compared)))
     isempty(others) || println(io, "   ", model, "/", variant, " not compared here (solutions, layers 3 and 4): ", join(others, ", "))
     return nothing
 end
@@ -510,12 +534,16 @@ function compare_roots(left, right; models=nothing, common::Bool=false, rtol::Re
     end
 
     # The totals: what was compared, and what passed.
+    # "identical" and "within the tolerance" are counted apart: both pass, but they are not the same thing.
     count_of(group, verdicts...) = count(i -> i["group"] == group && (isempty(verdicts) || i["verdict"] in verdicts), rec["items"])
+    count_word(group, word) = count(i -> i["group"] == group && i["verdict"] == "PASS" && startswith(i["word"], word), rec["items"])
     totals = Dict{String,Any}("models" => length(models), "variants_compared" => n_variants)
-    for group in ("manifest", "layer1", "layer2")
-        totals[group] = Dict("compared" => count_of(group), "pass" => count_of(group, "PASS"))
+    totals["manifest"] = Dict("compared" => count_of("manifest"), "pass" => count_of("manifest", "PASS"))
+    for (key, group) in (("layer1", "layer1"), ("layer2", "layer2"), ("later_steps", "later_step"))
+        totals[key] = Dict("compared" => count_of(group), "pass" => count_of(group, "PASS"),
+                           "identical" => count_word(group, "identical"), "within" => count_word(group, "within"))
     end
-    totals["later_steps"] = Dict("compared" => count_of("later_step"), "same" => count_of("later_step", "PASS"), "look" => count_of("later_step", "LOOK"))
+    totals["later_steps"]["look"] = count_of("later_step", "LOOK")
     totals["missing"] = count_of("missing")
     n_fail = count(i -> i["verdict"] == "FAIL", rec["items"])
     n_dumps = totals["layer1"]["compared"] + totals["layer2"]["compared"]
@@ -523,9 +551,11 @@ function compare_roots(left, right; models=nothing, common::Bool=false, rtol::Re
     rec["totals"] = totals
     rec["verdict"] = ok ? "PASS" : "FAIL"
     part(name, t) = "$name $(t["pass"]) of $(t["compared"]) pass"
+    words(t) = " ($(t["identical"]) identical, $(t["within"]) within $rtol_text)"
     println(io, "compare_references: ", rec["verdict"], " (", n_variants, " variants of ", length(models), " models compared; ",
-            part("manifest", totals["manifest"]), "; ", part("layer 1", totals["layer1"]), "; ", part("layer 2", totals["layer2"]),
-            "; later steps of stepped runs ", totals["later_steps"]["same"], " of ", totals["later_steps"]["compared"], " the same, ",
+            part("manifest", totals["manifest"]), "; ", part("layer 1", totals["layer1"]), words(totals["layer1"]), "; ",
+            part("layer 2", totals["layer2"]), words(totals["layer2"]), "; ",
+            part("later steps of stepped runs", totals["later_steps"]), words(totals["later_steps"]), ", ",
             totals["later_steps"]["look"], " to look at; ", totals["missing"], " missing or unreadable",
             n_dumps == 0 ? "; no dump was compared" : "", ")")
     return ok, rec
