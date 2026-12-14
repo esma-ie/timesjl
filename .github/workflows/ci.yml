@@ -39,3 +39,6 @@ jobs:
           python-version: '3.12'
       - run: pip install pyarrow pandas
       - run: python -m unittest discover -s reference/python -p 'test_*.py' -v
+      # The fragments lanes write for the shared documents (docs/fragments/README.md):
+      # each is well formed, names a known target and has a certain place.
+      - run: python reference/python/fragments.py check
