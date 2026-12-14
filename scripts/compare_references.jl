@@ -165,7 +165,8 @@ function manifest_facts(m)
     end
     dumps = something(get(m, "dumps", nothing), Dict{String,Any}())
     for name in sort!(collect(keys(dumps)))
-        add("dump $name: symbols", get(dumps[name], "symbols", nothing))
+        # the harness writes null for a dump it could not make
+        add("dump $name: symbols", dumps[name] === nothing ? "not made" : get(dumps[name], "symbols", nothing))
     end
     add("steps", get(m, "steps", nothing))
     skipped = get(m, "postsolve_skipped", nothing)
@@ -498,7 +499,13 @@ function compare_roots(left, right; models=nothing, common::Bool=false, rtol::Re
                 continue
             end
             n_variants += 1
-            compare_variant!(rec, io, model, variant, ldir, rdir; rtol, rtol_text)
+            try
+                compare_variant!(rec, io, model, variant, ldir, rdir; rtol, rtol_text)
+            catch err
+                # for example a run manifest that cannot be read: say where, and go on with the next variant
+                add_item!(rec, io, model, variant, "reference", :missing, "FAIL", "ERROR", "the comparison stopped here";
+                          lines=[sprint(showerror, err), "while comparing $ldir and $rdir"])
+            end
         end
     end
 
@@ -519,7 +526,7 @@ function compare_roots(left, right; models=nothing, common::Bool=false, rtol::Re
     println(io, "compare_references: ", rec["verdict"], " (", n_variants, " variants of ", length(models), " models compared; ",
             part("manifest", totals["manifest"]), "; ", part("layer 1", totals["layer1"]), "; ", part("layer 2", totals["layer2"]),
             "; later steps of stepped runs ", totals["later_steps"]["same"], " of ", totals["later_steps"]["compared"], " the same, ",
-            totals["later_steps"]["look"], " to look at; ", totals["missing"], " missing folders",
+            totals["later_steps"]["look"], " to look at; ", totals["missing"], " missing or unreadable",
             n_dumps == 0 ? "; no dump was compared" : "", ")")
     return ok, rec
 end

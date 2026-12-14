@@ -149,7 +149,7 @@ let CR = CompareReferences, H = CompareReferencesHelpers
             @test occursin("== withmatrix/reduce_off LP by name: PASS (identical; 540 rows, 1949 columns, 4756 nonzeros)", text)
             @test occursin("small/reduce_off matrix: on neither side, not compared", text)
             @test occursin("solve_cplex: objective 100.0 vs 100.0, exactly equal", text)
-            @test endswith(rstrip(text), "0 missing folders)")
+            @test endswith(rstrip(text), "0 missing or unreadable)")
             @test findfirst("small/reduce_off", text).start < findfirst("small/as_run", text).start   # reduce_off first
         end
 
@@ -266,6 +266,7 @@ let CR = CompareReferences, H = CompareReferencesHelpers
                 m["runs"]["solve_cplex"]["solveinfo"] = Dict{String,Any}()
                 m["runs"]["convert"]["solveinfo"]["numnz"] = 4757.0
                 delete!(m["dumps"], "prelv")
+                m["dumps"]["prep"] = nothing               # the harness writes null for a dump it could not make
             end
             ok, rec, text = run_compare(left, right; models=["small"])
             @test !ok
@@ -273,6 +274,7 @@ let CR = CompareReferences, H = CompareReferencesHelpers
             bad = item(rec, "small", "manifest"; variant="as_run")
             @test bad["verdict"] == "FAIL"
             @test sort(bad["examples"]) == ["dump prelv: symbols: 8 vs absent",
+                                            "dump prep: symbols: 8 vs not made",
                                             "run convert: nonzeros: 4756 vs 4757",
                                             "run presolve: GAMS: 54.6.1 build 20a39885 vs 54.6.1 build 0badc0de",
                                             "run solve_cplex: return code: 0 vs 3"]
@@ -364,6 +366,13 @@ let CR = CompareReferences, H = CompareReferencesHelpers
             @test !ok && item(rec, "small", "prep"; variant="as_run")["word"] == "ERROR"
             @test occursin("no set or parameter to compare", only(item(rec, "small", "prep"; variant="as_run")["examples"]))
             cp(joinpath(left, "small", "as_run", "ppm", "manifest.json"), joinpath(left, "small", "as_run", "prep", "manifest.json"); force=true)
+            # a run manifest that cannot be read: a failure that names the folders, and the other variant is still compared
+            right = right_copy()
+            write(joinpath(right, "small", "reduce_off", "manifest.json"), "{ not JSON")
+            ok, rec, text = run_compare(left, right; models=["small"])
+            @test !ok && item(rec, "small", "reference")["word"] == "ERROR"
+            @test occursin("while comparing " * joinpath(left, "small", "reduce_off") * " and " * joinpath(right, "small", "reduce_off"), text)
+            @test rec["totals"]["layer1"] == Dict("compared" => 7, "pass" => 7)
             # a variant, and a variant that is not complete (no manifest.json yet)
             right = right_copy()
             rm(joinpath(right, "small", "as_run"); recursive=true)
