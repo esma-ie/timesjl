@@ -740,7 +740,7 @@ class LiveDocuments(unittest.TestCase):
 
     # Live tables the tool cannot add to yet, with the reason it gives. The managing session mends
     # the document, then takes the entry out here (the test says so when the table is mended).
-    TO_MEND = {"crafted-case": "broken by an empty line"}
+    TO_MEND = {}
 
     def test_a_new_row_has_a_certain_place_in_each_table(self):
         for kind, table in fragments.TABLES.items():
