@@ -92,7 +92,7 @@
 # HiGHS, so that the run-time slides have GAMS with HiGHS beside TIMES.jl with HiGHS for
 # them; OTUS9r lists CPLEX alone (HiGHS on it is left out for now).
 # OTUS9r-tax1_wo_mou is paused in the milestone tier: its REDUCE-on CPLEX solve did
-# not leave crossover (29-30 Oct 2026), and its REDUCE-off optimum has unscaled
+# not leave crossover (run of 29 Oct 2026), and its REDUCE-off optimum has unscaled
 # infeasibilities; layer 1 passed on it (30 Oct 2026). It stays paused, and
 # JRC-EU-TIMES-cli_ll is deferred, until later Phase 1 milestones (James, 31 Oct
 # 2026): neither ran for the M1.2 gate.
