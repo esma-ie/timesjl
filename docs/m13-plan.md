@@ -729,7 +729,7 @@ The M1.4 gate (#117): its criteria of 14 Nov 2026 pass in the same pass (the cha
   within 1e-13). The other half of layer 3, a HiGHS optimum of TIMES.jl's
   model, is open: HiGHS stopped with OTHER_ERROR on as_run and had not
   finished reduce_off after an hour, and the reference has no GAMS/HiGHS
-  solve of OTUS9r to compare (CPLEX only, 310 s).
+  solve of OTUS9r to compare (CPLEX only).
 - (20b-3) prepret.dsc L66-80, the VAR_RCAP and VAR_SCAP bounds of the
   DECL label (`ret_bounds!`, `src/ext/dsc/prepret.jl`, first in
   `bndmain`'s table as mod_vars.mod L94 comes before bndmain.mod). RVP and

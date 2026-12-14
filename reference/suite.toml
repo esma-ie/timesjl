@@ -92,7 +92,7 @@
 # HiGHS, so that the run-time slides have GAMS with HiGHS beside TIMES.jl with HiGHS for
 # them; OTUS9r lists CPLEX alone (HiGHS on it is left out for now).
 # OTUS9r-tax1_wo_mou is paused in the milestone tier: its REDUCE-on CPLEX solve did
-# not leave crossover in 9 h (29-30 Oct 2026), and its REDUCE-off optimum has unscaled
+# not leave crossover (29-30 Oct 2026), and its REDUCE-off optimum has unscaled
 # infeasibilities; layer 1 passed on it (30 Oct 2026). It stays paused, and
 # JRC-EU-TIMES-cli_ll is deferred, until later Phase 1 milestones (James, 31 Oct
 # 2026): neither ran for the M1.2 gate.
@@ -411,8 +411,8 @@ solvers = ["CPLEX"]
 # PSI's repository holds only GAMS DUMPOPT=11 dumps of nine scenarios; the DD files
 # were cut unchanged out of them and the run files rebuilt (provenance, checks and
 # the 28 Oct 2026 solves in {jrc_eu_times}/dd/README.md). Large: 13.5 M rows,
-# 19.0 M columns as run (all nine scenarios are the same size); CPLEX barrier ~2.4 h
-# at 5 threads (PSI's cplex.opt: barrier, no crossover). cli_ll (James, 29 Oct 2026):
+# 19.0 M columns as run (all nine scenarios are the same size); solved with CPLEX
+# under PSI's cplex.opt (barrier, no crossover). cli_ll (James, 29 Oct 2026):
 # the scenario closest to PSI's objective on 28 Oct (relative 4.8e-9).
 # Listed last so that a full-suite run finishes the small models first.
 [[model]]
