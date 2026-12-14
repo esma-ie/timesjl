@@ -72,23 +72,32 @@ order_fixtures(; fixtures=ORDER_FIXTURES) =
 order_packages() = Dict{String,Any}("JuMP" => string(pkgversion(JuMP)), "MathOptInterface" => string(pkgversion(JuMP.MOI)))
 
 """
-    order_drop_removed!(tm) -> Int
+    order_store_rows(tm) -> Int
 
-Take out of the equation store of `tm` (this script's own copy of the model, used once) the rows
-that generation created and then removed from the JuMP model again, and return how many. Today one
-place does that: `holdfixed!` (src/ext/vda/dynslite.jl; GAMS: dynslite.vda L111, HOLDFIXED) removes
-a row whose columns are all fixed, and the store still lists it (14 rows of EQ_ACTRMPC on
-demo12_tsoff_disp). Such a row is not in the LP the solver receives, so it is not in the
-fingerprint; `lp_record` of scripts/p2_identity.jl stops on it.
+Check that the equation store of `tm` lists only rows that are in the JuMP model, and return how
+many it lists. A row that generation created and then deleted from the model must leave the store
+with it (`deleteeqs!`, src/model/equations.jl; its one caller is `holdfixed!`,
+src/ext/vda/dynslite.jl; GAMS: dynslite.vda L114, HOLDFIXED). Before the fix of #221 d4
+`holdfixed!` left such rows in the store (14 rows of EQ_ACTRMPC on demo12_tsoff_disp) and this
+script took them out of its own copy before the fingerprint. Now it is an error, with the rows
+named: the fingerprint is that of the LP the solver receives, and a store that lists other rows is
+a fault in src/.
 """
-function order_drop_removed!(tm)
-    n = 0
-    for f in values(tm.eqs.families)
-        before = length(f.keys)
-        filter!(k -> JuMP.is_valid(tm.model, f.refs[k]), f.keys)
-        filter!(((k, ref),) -> JuMP.is_valid(tm.model, ref), f.refs)
-        n += before - length(f.keys)
+function order_store_rows(tm)
+    n, dead = 0, String[]
+    for u in tm.eqs.order
+        f = tm.eqs.families[u]
+        n += length(f.keys)
+        length(f.refs) == length(f.keys) ||
+            error("the equation store's family $u has $(length(f.keys)) keys and $(length(f.refs)) references")
+        for k in f.keys
+            JuMP.is_valid(tm.model, f.refs[k]) || push!(dead, string(u, "(", join(k, ","), ")"))
+        end
     end
+    isempty(dead) ||
+        error("the equation store lists $(length(dead)) rows that are not in the JuMP model (", join(first(dead, 3), ", "),
+              length(dead) > 3 ? ", ..." : "", "): a row was deleted from the model and left in the store; ",
+              "delete rows with deleteeqs! (src/model/equations.jl)")
     return n
 end
 
@@ -97,8 +106,8 @@ end
 
 Generate the LP of one public fixture from its pre-solve dump and return its counts, its whole-LP
 hash and the hashes of its parts (`lp_fingerprint` of scripts/p2_identity.jl, without the state and
-the per-family hashes). The entry "removed_rows" (see `order_drop_removed!`) is for the reader of
-the run's output only: it is printed when above 0, and neither written to the file nor compared.
+the per-family hashes). Stops if the equation store lists a row that is not in the model
+(`order_store_rows`).
 """
 function order_fingerprint(prefix; fixtures=ORDER_FIXTURES, generate=generate!)
     tm = p2_fixture_model(prefix; fixtures)
@@ -106,10 +115,9 @@ function order_fingerprint(prefix; fixtures=ORDER_FIXTURES, generate=generate!)
     isempty(u) || error("not generated, needs " * join(unique(x.family for x in u), ", "))
     stepped(tm) && error("a stepped run has one LP per step; not fingerprinted")
     generate(tm)
-    removed = order_drop_removed!(tm)
+    order_store_rows(tm)
     fp = lp_fingerprint(lp_record(tm))
     out = Dict{String,Any}(c => fp[c] for c in ORDER_COUNTS)
-    out["removed_rows"] = removed
     out["lp"] = fp["lp"]
     out["parts"] = Dict{String,Any}(p => fp["parts"][p] for p in P2_LP_PARTS)
     return out
@@ -244,8 +252,7 @@ function order_generate(names; fixtures=ORDER_FIXTURES, io::IO=stdout, fingerpri
         fp = fps[p]
         println(io, "   ", lpad(n, ndigits(length(names))), "/", length(names), " ", p, ": ",
                 fp isa AbstractString ? "FAILED: " * fp :
-                string(fp["rows"], " rows, ", fp["columns"], " columns, ", fp["nonzeros"], " terms; lp ", first(fp["lp"], 16),
-                       get(fp, "removed_rows", 0) > 0 ? "; $(fp["removed_rows"]) rows created and removed again are left out" : ""),
+                string(fp["rows"], " rows, ", fp["columns"], " columns, ", fp["nonzeros"], " terms; lp ", first(fp["lp"], 16)),
                 " (", round(t; digits=1), " s)")
         flush(io)
     end

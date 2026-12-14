@@ -7,8 +7,8 @@
 #   - what --write writes, and that --check of it passes;
 #   - that a difference is found and named: a changed hash in the file, the same rows in another
 #     order, one bit of a right-hand side, a fixture missing from the file or from the list;
-#   - a fixture with rows removed after their creation (demo12_tsoff_disp) can be fingerprinted,
-#     and the run says how many rows it left out;
+#   - a fixture with rows removed after their creation (demo12_tsoff_disp) is fingerprinted as
+#     it is, and a row deleted from the model but left in the equation store stops the check;
 #   - what the command refuses: no fixture selected, a partial file in the place of the committed
 #     one; and that an interrupt (Ctrl-C) stops the run instead of counting as one failed fixture;
 #   - the committed file, once it exists, lists exactly the public fixtures with their counts.
@@ -44,7 +44,6 @@ end
         @test sort!(collect(keys(fp["parts"]))) == sort!(collect(P2Identity.P2_LP_PARTS))
         @test all(h -> occursin(r"^[0-9a-f]{64}$", h), values(fp["parts"]))
         @test occursin(r"^[0-9a-f]{64}$", fp["lp"])
-        @test !haskey(fp, "removed_rows")                      # the count of removed rows is printed, not stored
         @test count(==('\n'), read(path, String)) < 20         # compact: one line per fixture
         @test readdir(dir) == ["order.json"]                   # the temporary file was renamed, none is left
 
@@ -156,14 +155,33 @@ end
 end
 
 @testset "rows removed after their creation: demo12_tsoff_disp" begin
-    # holdfixed! (src/ext/vda/dynslite.jl) removes 14 rows of EQ_ACTRMPC from the JuMP model and the
-    # equation store still lists them; the fingerprint is that of the LP the solver receives
+    # holdfixed! (src/ext/vda/dynslite.jl) removes 14 rows of EQ_ACTRMPC from the JuMP model, and
+    # since #221 d4 from the equation store with them (deleteeqs!; test_holdfixed_store.jl): the
+    # fixture is fingerprinted like any other, with nothing taken out of the store by this script
     io = IOBuffer()
     fp = P2Identity.order_generate(["demo12_tsoff_disp"]; io)["demo12_tsoff_disp"]
     @test (fp["rows"], fp["columns"], fp["nonzeros"]) == (3239, 4416, 17811)         # public_fixtures.toml
-    @test fp["removed_rows"] == 14
-    @test occursin("14 rows created and removed again are left out", String(take!(io)))   # the reader is told
-    @test P2Identity.order_compare(fp, P2Identity.order_fingerprint("demo12_tsoff_disp")) == (String[], String[])
+    @test !haskey(fp, "removed_rows") && !occursin("removed", String(take!(io)))
+    # the fingerprint is the committed one, written when the script still cleaned its copy of the
+    # store: the LP is the same (on the Julia and package versions that wrote the file)
+    file = JSON.parsefile(joinpath(FIXTURES, "order_fingerprints.json"))
+    if file["julia"] == string(VERSION) && file["packages"] == P2Identity.order_packages()
+        @test P2Identity.order_compare(file["fixtures"]["demo12_tsoff_disp"], fp) == (String[], String[])
+    end
+
+    # the guard that replaced the workaround: a row deleted from the model and left in the store is
+    # an error that names the row, and the check counts the fixture as failed (exit code 1)
+    leaky = tm -> begin
+        P2Identity.generate!(tm)
+        f = tm.eqs.families["EQ_ACTFLO"]
+        JuMP.delete(tm.model, f.refs[f.keys[1]])
+    end
+    @test_throws "lists 1 rows that are not in the JuMP model (EQ_ACTFLO(" P2Identity.order_fingerprint("demo12_red"; generate=leaky)
+    io = IOBuffer()
+    fps = P2Identity.order_generate(["demo12_red"]; io, fingerprint=(p; kw...) -> P2Identity.order_fingerprint(p; generate=leaky, kw...))
+    @test fps["demo12_red"] isa AbstractString && occursin("demo12_red: FAILED: the equation store lists 1 rows", String(take!(io)))
+    bad, text = order_check_text(Dict{String,Any}("fixtures" => Dict{String,Any}("demo12_red" => fp)), fps)
+    @test bad == ["demo12_red"] && occursin("could not be generated", text)
 end
 
 @testset "one fixture that fails, and an interrupt" begin
