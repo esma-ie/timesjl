@@ -238,4 +238,7 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "Phase 2, change 0: the identity gate of the generated LP and its state (scripts/p2_identity.jl)" begin
         include("unit/test_p2_identity.jl")
     end
+    @testset "The order check: one LP fingerprint per public fixture (scripts/order_fingerprints.jl)" begin
+        include("unit/test_order_fingerprints.jl")
+    end
 end
