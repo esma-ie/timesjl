@@ -284,7 +284,7 @@ those checks, their figures and their crafted cases are not published
   repository: they came from a TIM source that is no longer used (the
   archived esma-cgep organisation, CLAUDE.md), and TIM material is never
   committed. TIM's new export (esma-ie fork, 28 Oct) is checked on James's
-  machine only. The million-row timings and memory figures are to be measured
+  machine only. The large-model timings and memory figures are to be measured
   again on an open model (TIMES-NZ, OTUS9r or JRC-EU-TIMES).
 - 30 Oct 2026: references for TIMES-NZ 3.0.8 (steady-v308, shift-v308) and
   OTUS9r (reference, tax1_wo_mou) on James's workstation (GAMS 52.1.0 +

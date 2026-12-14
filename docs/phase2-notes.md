@@ -17,9 +17,9 @@ robustness). Phase 1 changes none of them unless a parity check needs it.
 
 ## Model generation: where the time goes (21 Oct 2026)
 
-Measured on a local-only model of about a million rows (TIM, 21 Oct 2026;
+Measured on a local-only model (TIM, 21 Oct 2026;
 its figures are not recorded in this repository, CLAUDE.md), with GAMS on
-James's machine; to be measured again on an open model of that size
+James's machine; to be measured again on an open model
 (TIMES-NZ, OTUS9r or JRC-EU-TIMES). The findings are about TIMES.jl's own
 code and hold for any large model: four generators (eq_combal!,
 eq_acteff!, eq_floshr!, eq_capact!) take most of the time, each makes
