@@ -477,6 +477,20 @@ class Refused(Exception):
                          f"(tq cancel {twin['id']}), or add this one all the same with --again.")
 
 
+def full_commit(commit: str, repo: Path | str) -> str:
+    """The full id of a commit given as a short id or as a name (``HEAD``, a branch, a tag), read in the
+    checkout ``repo`` at this moment; as given when git cannot tell (no such checkout, or no such commit
+    in it). A name moves with its branch, so two jobs on ``HEAD`` can be on different commits: the queue
+    keeps the id, which says what code a job runs on."""
+    try:
+        p = subprocess.run(["git", "-C", str(repo), "rev-parse", "--verify", "--quiet", f"{commit}^{{commit}}"],
+                           capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return commit
+    out = p.stdout.strip()
+    return out if p.returncode == 0 and out else commit
+
+
 def add_job(q: Queue, spec: dict, repo: Path | None = None, again: bool = False) -> dict:
     """Put one job in the queue (under the lock). A job whose stages did not change is kept as skipped.
 
@@ -543,6 +557,13 @@ def cmd_add(a, cmd: list[str]) -> int:
             "always": a.always, "cwd": a.cwd, "log": a.log, "env": dict(e.split("=", 1) for e in a.env),
             "full_grant": a.full_grant, "record": a.record, "light": a.light, "bisectable": a.bisectable,
         }.items() if not (v is None or v is False or v == [] or v == {})}]
+    ids: dict[tuple[str, str], str] = {}
+    for s in specs:                              # --commit HEAD, a branch or a short id: the queue keeps the full id
+        if s.get("commit"):
+            k = (str(s["commit"]), str(s.get("repo") or a.repo or sched.REPO))
+            if k not in ids:
+                ids[k] = full_commit(*k)
+            s["commit"] = ids[k]
     refused = 0
     with q.lock():
         for s in specs:
@@ -905,7 +926,7 @@ def main(argv=None) -> int:
     s.add_argument("--deadline", help="HH:MM or 'YYYY-MM-DD HH:MM'")
     s.add_argument("--not-before", help="HH:MM or 'YYYY-MM-DD HH:MM'")
     s.add_argument("--stages", type=lambda v: [x for x in v.split(",") if x], help="e.g. dd,prep,coef,model,solve (reference/stages.toml)")
-    s.add_argument("--commit")
+    s.add_argument("--commit", help="the commit the job runs on: an id, or a name such as HEAD (kept as the full id it has now)")
     s.add_argument("--repo", help="the checkout --commit is in (default: this one)")
     s.add_argument("--always", action="store_true", help="run it even if its stages did not change")
     s.add_argument("--again", action="store_true",

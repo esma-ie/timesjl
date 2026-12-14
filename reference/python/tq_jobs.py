@@ -97,7 +97,9 @@ def main(argv=None) -> int:
     p.add_argument("--priority", type=int, default=60)
     p.add_argument("--always", action="store_true", help="run it even if the stages did not change since its last pass")
     p.add_argument("--again", action="store_true",
-                   help="queue them even if the same timing on this commit is waiting, held or running (refused otherwise)")
+                   help="queue them even if the same timing on this commit is waiting, held or running (refused otherwise). "
+                        "A daytime timing and a --quiet timing of one model have the same key: the second needs --again "
+                        "while the first is open")
     p.add_argument("--repo", type=Path, default=sched.REPO, help="the checkout to time (default: this one)")
     p.add_argument("--julia", default="julia")
     p.add_argument("--plan", action="store_true", help="print the jobs, queue nothing")

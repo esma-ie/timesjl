@@ -16,6 +16,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -1052,6 +1053,12 @@ class CommandTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.qd = str(Path(self.tmp.name) / "q")
+        # The commit ids in these tests are made up: keep `tq add` from looking them up in the checkout the tests
+        # run in (a short one could be found there). test_a_commit_given_by_name_is_kept_as_its_full_id looks up.
+        self.real_full_commit = tq.full_commit
+        patch = mock.patch.object(tq, "full_commit", lambda commit, repo: commit)
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def tq(self, *args):
         out = io.StringIO()
@@ -1150,6 +1157,40 @@ class CommandTests(unittest.TestCase):
         self.end_all("failed")
         self.assertEqual(self.tq2(*add, "--", "julia", "x.jl")[0], 0)
 
+    def test_a_commit_given_by_name_is_kept_as_its_full_id(self):
+        """`--commit HEAD` (or a branch, or a short id) is looked up when the job is added: two jobs on HEAD before
+        and after a new commit are on different code, and HEAD and the id of the same commit are the same code."""
+        repo = Path(self.tmp.name) / "repo"
+        repo.mkdir()
+        def git(*a):
+            return subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *a],
+                                  capture_output=True, text=True, check=True).stdout.strip()
+        def commit():
+            with open(repo / "f", "a") as g:
+                g.write("1\n")
+            git("add", "."), git("commit", "-q", "-m", "c")
+            return git("rev-parse", "HEAD")
+        git("init", "-q")
+        c1 = commit()
+        self.assertEqual(self.real_full_commit("HEAD", repo), c1)
+        self.assertEqual(self.real_full_commit(c1[:8], repo), c1)
+        self.assertEqual(self.real_full_commit("no-such-branch", repo), "no-such-branch")              # git cannot tell: as given
+        self.assertEqual(self.real_full_commit("HEAD", Path(self.tmp.name) / "no-such-folder"), "HEAD")
+        add = ("add", "--name", "gate-demo12", "--repo", str(repo), "--commit")
+        with mock.patch.object(tq, "full_commit", self.real_full_commit):
+            self.assertEqual(self.tq2(*add, "HEAD", "--", "x")[0], 0)
+            self.assertEqual(self.jobs()["gate-demo12"]["commit"], c1)                                  # the id, not the name
+            self.assertEqual(self.tq2(*add, c1, "--", "x")[0], tq.EXIT_REFUSED)                         # HEAD and its id: the same code
+            self.assertEqual(self.tq2(*add, "HEAD", "--", "x")[0], tq.EXIT_REFUSED)
+            c2 = commit()
+            self.assertEqual(self.tq2(*add, "HEAD", "--", "x")[0], 0)                                   # HEAD has moved: other code
+            self.assertEqual(sorted(j["commit"] for j in Queue(Path(self.qd)).load()), sorted([c1, c2]))
+            f = Path(self.tmp.name) / "jobs.json"                                                       # a job file: the same
+            f.write_text(json.dumps([{"name": "gate-nz", "cmd": ["x"], "commit": "HEAD", "repo": str(repo)},
+                                     {"name": "gate-otus", "cmd": ["x"], "commit": "made-up"}]))
+            self.assertEqual(self.tq2("add", "--file", str(f))[0], 0)
+            self.assertEqual((self.jobs()["gate-nz"]["commit"], self.jobs()["gate-otus"]["commit"]), (c2, "made-up"))
+
     def test_a_job_file_adds_the_others_and_names_the_refused(self):
         self.tq("add", "--name", "gate-demo12", "--commit", self.C1, "--", "x")
         f = Path(self.tmp.name) / "jobs.json"
@@ -1180,7 +1221,10 @@ class CommandTests(unittest.TestCase):
         rc, out, err = night(1)
         self.assertEqual((rc, err, len(out.splitlines())), (0, "", 5))            # five names, five keys: none is another's twin
         rc, out, err = night(2)                                                   # the first night still open: nothing is run twice
-        self.assertEqual((rc, out, err.count("refused ")), (tq.EXIT_REFUSED, "", 6))
+        said = err.splitlines()
+        self.assertEqual((rc, out, len(said)), (tq.EXIT_REFUSED, "", 6))
+        self.assertEqual([ln.startswith("tq add: refused ") for ln in said], [True] * 5 + [False])    # one line a job, then the count
+        self.assertIn("5 of 5 jobs refused (named above), 0 added", said[-1])
         self.assertEqual(len(Queue(Path(self.qd)).load()), 5)
         q = Queue(Path(self.qd))
         hist = q.history()
@@ -1195,14 +1239,13 @@ class CommandTests(unittest.TestCase):
         self.assertEqual({j["group"] for j in Queue(Path(self.qd)).load()}, {"nightly-2"})
 
     def test_repeated_timings_are_one_call_and_a_second_call_is_refused(self):
-        from unittest import mock
         args = ("noise", "--ref", "R", "--model", "TIMES_Demo-demo12", "-n", "2")
         with mock.patch.object(tq_jobs, "head_commit", lambda repo: self.C1):
             rc, out, err = self.tq2(*args, main=tq_jobs.main)
             self.assertEqual((rc, err, len(out.splitlines())), (0, "", 4))        # 2 quiet and 2 busy: the repeats share key and commit
             self.assertEqual(len({(j["key"], j["commit"]) for j in Queue(Path(self.qd)).load()}), 2)
             rc, out, err = self.tq2(*args, main=tq_jobs.main)                     # the same measurement again while it is open
-            self.assertEqual((rc, out, err.count("refused ")), (tq.EXIT_REFUSED, "", 4))
+            self.assertEqual((rc, out, [ln.startswith("tq_jobs: refused ") for ln in err.splitlines()]), (tq.EXIT_REFUSED, "", [True] * 4))
             self.assertEqual(self.tq2(*args, "--again", main=tq_jobs.main)[0], 0)
             self.assertEqual(len(Queue(Path(self.qd)).load()), 8)
             self.end_all()
