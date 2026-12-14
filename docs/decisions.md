@@ -1094,7 +1094,7 @@ No decisions: a parity fix inside 27a-2 (#93).
 | # | Question | Decided | How |
 | --- | --- | --- | --- |
 | 1 | Add the other eight JRC-EU-TIMES scenarios to the suite? | Yes, all eight; the nightly makes their checkpoints and runs the DD probe. | James, 11 Nov 2026 |
-| 2 | CPLEX solves (about 2.4 h each) for layer 3 on the eight? | Yes, all eight, both variants, started 11 Nov 2026 13:16 on the workstation: 3 runs at a time that day only (12 threads each, 12 threads kept free for other work), reduce_off first. Results stay local; verdicts, counts and timings may be published. | James, 11 Nov 2026 |
+| 2 | CPLEX solves for layer 3 on the eight? | Yes, all eight, both variants, started 11 Nov 2026 13:16 on the workstation: 3 runs at a time that day only (12 threads each, 12 threads kept free for other work), reduce_off first. Results stay local; verdicts, counts and timings may be published. Note of 14 Dec 2026: a figure was removed from the question under the rule of 20 and 22 Nov 2026 (#182 d6, #184 d6); for CPLEX, "timings may be published" in this answer is superseded by the same rule. | James, 11 Nov 2026 |
 
 ### #93 M1.3 (27a-2): powerflo.vda, the allocation of generation and demand to grid nodes (merged 2026-11-11)
 
