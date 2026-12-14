@@ -27,11 +27,14 @@ The shared documents:
 ## For a lane: writing a fragment
 
 1. Make a folder with your lane's name: `docs/fragments/<lane>/` (letters,
-   digits and `-`, for example `docs/fragments/reports-a/`).
-2. Write one file per item, named `<kind>-<something short>.md`, for example
-   `discrepancy-D48.md`. One row, one note or one question per file.
-3. A fragment has a **header** (a few `name: value` lines, the first one
-   `kind:`), then a line with only `---`, then the **text**.
+   digits, `-`, `_` and `.` only, for example `docs/fragments/reports-a/`).
+2. Write one file per item. Its name ends with `.md` and has the same
+   characters as a folder name. By custom it is `<kind>-<something short>.md`,
+   for example `discrepancy-D48.md`; the tool reads the kind from the header,
+   not from the name. One row, one note or one question per file.
+3. A fragment has a **header** (a few `name: value` lines, one of them
+   `kind:`, by custom the first), then a line with only `---`, then the
+   **text**.
 4. Check it before you commit:
 
    ```
@@ -39,11 +42,13 @@ The shared documents:
    ```
 
    It says "all well formed" or names the file and what is wrong with it.
-   The same check runs in CI on every pull request.
+   The same check runs in CI (the automatic checks GitHub runs on every pull
+   request).
 5. Name your fragments in your handoff note.
 
 Numbers (D48, U9, G64, K5, change numbers, question ids) are given by the
-managing session in your brief. Do not pick one yourself.
+managing session in your brief. Do not pick one yourself. Two questions with
+the same id do not pass the check.
 
 ### The kinds
 
@@ -60,7 +65,7 @@ managing session in your brief. Do not pick one yourself.
 | `status` | `docs/translation-guide.md`, "Status" | adds an item at the end of the list | none |
 | `plan-row` | a milestone plan | changes one row of a table | `target:` |
 | `as-built` | a milestone plan | adds a section of its own just before a heading you name | `target:`, `before:` |
-| `question` | nowhere: printed for the managing session | a question for James, with its recommendation | `id:`, `title:`, `recommended:`, `default:`, `blocking:` |
+| `question` | nowhere: printed for the managing session | a question for James, with its recommendation | `id:`, `title:`, `recommended:`, `default:`; `blocking:` if wanted (`no` when left out) |
 | `request` | nowhere: printed for the managing session | any other change to a shared document, in words | `target:` |
 
 ### Table rows: `+` and `-`
@@ -81,6 +86,10 @@ it has not been shown.
 
 A `|` inside a cell is written `\|`, as in any Markdown table. The row must
 have as many cells as the table has columns.
+
+A changed row keeps its first cell (its number, or the folder of a crafted
+case); in the two tables of the map the first cell may change too. For a new
+number or folder name, write a `request`.
 
 ### One worked example of each kind
 
@@ -252,21 +261,22 @@ What the tool does and does not do:
 
 - **All or nothing.** If one fragment cannot be placed with certainty (a
   table or heading it needs is missing or is there twice, a number is
-  taken, a `-` row is no longer in the document as written), the tool says
-  which file and why, writes nothing and removes nothing. It never guesses
-  a place.
+  taken, a `-` row is no longer in the document as written, a code block of
+  the document is opened and not closed), the tool says which file and why,
+  writes nothing and removes nothing. It never guesses a place.
 - **A stable order.** Fragments are placed document by document: numbered
   rows by their number (D48 before D49), everything else by file name, then
   by lane. The result does not depend on who runs the tool or when.
-- **Running it twice changes nothing more.** A fragment whose row or text is
-  already in the document is only removed.
+- **Running it twice changes nothing more.** A fragment whose row, whole
+  list item or whole section is already in the document is only removed.
 - **Questions are never written to `docs/decisions.md`.** The tool prints
   them as a "Decisions for you" list for the pull request and as rows for
   the decision log, ready to paste. Only the managing session writes that
   file.
 - **A known difference is never placed without
   `--with-known-differences`**, and then only if its "Approved by" cell says
-  who approved it and when. It needs James's explicit yes (`CLAUDE.md`).
+  who approved it and when (a date written as 16 Dec 2026, and no "pending",
+  "refused" or "no"). It needs James's explicit yes (`CLAUDE.md`).
 - **Requests are printed, not placed.**
 - Questions, requests and known differences that were not placed stay in the
   folder. Remove each one with `git rm` when it is pasted, done, or approved
