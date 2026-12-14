@@ -77,9 +77,9 @@ class Case(unittest.TestCase):
         path.write_text(text.replace(old, new), encoding="utf-8")
 
     def documents(self):
-        """Every document's text, to see that nothing changed."""
+        """Every document's bytes, to see that nothing changed."""
         return {
-            str(p.relative_to(self.root)): p.read_text(encoding="utf-8")
+            str(p.relative_to(self.root)): p.read_bytes()
             for p in sorted(self.root.rglob("*"))
             if p.is_file() and "fragments" not in p.relative_to(self.root).parts
         }
@@ -170,6 +170,18 @@ class WellFormed(Case):
         self.bad(f"kind: discrepancy\n---\n- {D48}\n", "never taken out")
         self.bad(f"kind: discrepancy\n---\n- {D48}\n+ {D48}\n", "are the same")
         self.bad(f"kind: plan-row\ntarget: {M16}\n---\n+ | 22 | a | b | c |\n", "needs the '- ' row and the '+ ' row")
+        # a row whose only closing bar is escaped has no cells: named like any other fault, in all three commands
+        self.bad("kind: discrepancy\n---\n+ |D48\\|\n", "has 0 cells")
+        self.put("lane-a", "x.md", "kind: discrepancy\n---\n+ |D48\\|\n")
+        self.assertIn("NOT WELL FORMED", self.run_tool("list")[1])
+
+    def test_a_changed_row_keeps_its_number(self):
+        old = self.row(DISC, "| D47 |")
+        self.bad(f"kind: discrepancy\n---\n- {old}\n+ {old.replace('| D47 |', '| D46 |')}\n", "keeps its first cell", "'D47'", "'D46'")
+        self.bad(f"kind: discrepancy\n---\n- {old}\n+ {old.replace('| D47 |', '| D99 |')}\n", "keeps its first cell")
+        lev = self.row(CRAFTED, "| `demo12_lev/` |")
+        self.bad(f"kind: crafted-case\n---\n- {lev}\n+ {lev.replace('demo12_lev/', 'demo12_levstd/')}\n", "keeps its first cell")
+        self.assertEqual(len([ln for ln in self.lines(DISC) if ln.startswith("| D46 |")]), 1)
 
     def test_an_escaped_bar_is_not_a_cell_border(self):
         row = D48.replace("one thing", "a" + chr(92) + "|b")  # a\|b: still six cells
@@ -193,6 +205,13 @@ class WellFormed(Case):
         self.bad(q % ("maybe", ""), "'default:' is one of")
         self.bad(q % ("built-in", "blocking: perhaps\n"), "'blocking:' is yes or no")
         self.bad("kind: question\nid: q1\ntitle: T\ndefault: built-in\n---\nMay we?\n", "'recommended:' is missing")
+
+    def test_two_questions_with_the_same_id(self):
+        q = "kind: question\nid: m16-q12\ntitle: %s\nrecommended: yes\ndefault: built-in\n---\nMay we?\n"
+        self.put("lane-a", "question-a.md", q % "One")
+        self.assertEqual(self.run_tool("check")[0], 0)
+        self.put("lane-b", "question-b.md", q % "Two")
+        self.stopped("docs/fragments/lane-b/question-b.md", "'m16-q12' is also used by docs/fragments/lane-a/question-a.md")
 
     def test_unknown_targets(self):
         self.bad("kind: request\ntarget: docs/test-models.md\n---\nChange it.\n", "not a shared document")
@@ -219,6 +238,10 @@ class WellFormed(Case):
         stray.unlink()
         self.put("lane-a", "notes.txt", "x")
         self.stopped("docs/fragments/lane-a/notes.txt", "fragment files only")
+
+    def test_a_folder_named_readme_is_read_like_any_lane(self):
+        self.put("README.md", "x.md", "kind: status\n---\nno dash\n")
+        self.stopped("docs/fragments/README.md/x.md", "starts with '- '")
 
 
 class Placing(Case):
@@ -311,6 +334,26 @@ class Placing(Case):
         self.assertEqual(after[at - 1], "  local board.")
         self.assertEqual(after[at + 1 : at + 3], ["", "## Afterword"])
 
+    def test_status_line_when_the_code_marks_do_not_pair_up(self):
+        """Three ` on a line do not always open or close a code block: the next section is still seen."""
+        shown = {
+            "a line that only shows code": ["  ```x``` is code inside a sentence."],
+            "a block of four that shows a line of three": ["  ````", "  ```", "  ````"],
+            "a block of ~ that shows a line of `": ["  ~~~text", "  ```", "  ~~~"],
+        }
+        for what, more in shown.items():
+            with self.subTest(what):
+                shutil.rmtree(self.root)
+                shutil.copytree(DATA, self.root)
+                with (self.root / GUIDE).open("a", encoding="utf-8") as f:
+                    f.write("- 14 Dec 2026: an item.\n" + "\n".join(more) + "\n\n## Afterword\n\n- Not a status line.\n")
+                self.put("reports", "status-x.md", "kind: status\n---\n- 15 Dec 2026: a new line.\n")
+                self.assertIn("item added at the end of '## Status'", self.assemble_ok())
+                after = self.lines(GUIDE)
+                at = after.index("- 15 Dec 2026: a new line.")
+                self.assertEqual(after[at - 1], more[-1])
+                self.assertEqual(after[at + 1 :], ["", "## Afterword", "", "- Not a status line.", ""])
+
     def test_plan_row_changed_in_place(self):
         old = self.row(M16, "| 20 |")
         new = old.replace("| 20 | par_uc.rpt", '| 20 | Done, 15 Dec 2026 ("Change 20 as built", below). par_uc.rpt')
@@ -361,6 +404,13 @@ class Placing(Case):
         self.assertEqual(code, 1)
         self.assertIn("'Approved by' cell", out)
         self.assertEqual(self.lines(KNOWN), known)
+        for cell in ("", "James Glynn", "refused by James, 16 Dec 2026", "James: no, 16 Dec 2026", "not approved, 16 Dec 2026"):
+            self.put("lane-a", "known-difference-K5.md", f"kind: known-difference\n---\n+ {K5 % cell}\n")
+            self.assertEqual(self.run_tool("check")[0], 0, cell)  # well formed, with a certain place
+            code, out = self.run_tool("assemble", "--with-known-differences")
+            self.assertEqual(code, 1, cell)
+            self.assertIn("'Approved by' cell", out)
+            self.assertEqual(self.lines(KNOWN), known)
         approved = K5 % "James Glynn, 16 Dec 2026 (explicit yes, #221 d2)"
         self.put("lane-a", "known-difference-K5.md", f"kind: known-difference\n---\n+ {approved}\n")
         self.assemble_ok("--with-known-differences")
@@ -430,6 +480,14 @@ class NeverGuess(Case):
             self.put(lane, "map-row-rptmain.md", f"kind: map-row\n---\n- {old}\n+ {new}\n")
         self.stopped("docs/fragments/lane-b/map-row-rptmain.md", "the row has changed")
 
+    def test_row_to_change_or_take_out_stands_twice(self):
+        old = self.row(MAP, "| `eqcombal.mod` L110")
+        self.edit(MAP, old + "\n", old + "\n" + old + "\n")
+        self.put("lane-a", "unported-path-x.md", f"kind: unported-path\n---\n- {old}\n")
+        self.stopped("holds the '- ' row 2 times")
+        self.put("lane-a", "unported-path-x.md", f"kind: unported-path\n---\n- {old}\n+ | `eqcombal.mod` | a | b |\n")
+        self.stopped("holds the '- ' row 2 times")
+
     def test_row_to_take_out_is_not_there(self):
         self.put("lane-a", "unported-path-x.md", "kind: unported-path\n---\n- | `nowhere.mod` | never | — |\n")
         self.stopped("the row to take out is not in docs/gams-julia-map.md")
@@ -457,6 +515,26 @@ class NeverGuess(Case):
             f.write("\n## Gate\n")
         self.stopped("has 2 lines equal to the 'before:' heading '## Gate'")
 
+    def test_a_code_block_that_is_not_closed(self):
+        self.put("lane-a", "status-x.md", "kind: status\n---\n- 15 Dec 2026: a new line.\n")
+        self.put("lane-a", "discrepancy-D48.md", f"kind: discrepancy\n---\n+ {D48}\n")
+        self.put("lane-a", "as-built-x.md", f"kind: as-built\ntarget: {M16}\nbefore: ## Gate\n---\n## A\n\nt\n")
+        self.put("lane-a", "plan-row-20.md", f"kind: plan-row\ntarget: {M15}\n---\n- | 1 | a |\n+ | 1 | b |\n")
+        for rel in (GUIDE, DISC, M16, M15):
+            n = len(self.lines(rel))
+            with (self.root / rel).open("a", encoding="utf-8") as f:
+                f.write("\n```text\nshown as code\n\n## Afterword\n\n- An item.\n")
+            self.stopped(f"{rel}: the code block opened at line {n + 1} (```) is not closed")
+            self.edit(rel, "\n```text\nshown as code\n", "\n```text\nshown as code\n```\n")
+        self.stopped("docs/fragments/lane-a/plan-row-20.md")  # the blocks are closed: only the made-up row is left
+
+    def test_a_longer_section_with_the_same_first_lines_is_other_text(self):
+        anchor = "## What demo12_step reaches, and what it does not"
+        text = f"kind: as-built\ntarget: {M15}\nbefore: {anchor}\n---\n## Change 8 as built\n\nText.\n"
+        self.put("lane-a", "as-built-8.md", text)
+        self.edit(M15, anchor, "## Change 8 as built\n\nText.\n\nMore text, written by hand.\n\n" + anchor)
+        self.stopped("already has a section '## Change 8 as built' with other text")
+
     def test_section_heading_already_there_with_other_text(self):
         anchor = "## What demo12_step reaches, and what it does not"
         text = f"kind: as-built\ntarget: {M15}\nbefore: {anchor}\n---\n## Change 7 as built (15 Nov 2026)\n\nOther text.\n"
@@ -470,6 +548,12 @@ class NeverGuess(Case):
         self.stopped("does not end with a list item")
         self.edit(DISC, "## Harness notes", "## Notes on the harness")
         self.stopped("has 0 lines equal to the heading '## Harness notes'")
+
+    def test_target_that_is_not_utf8(self):
+        self.put("lane-a", "discrepancy-D48.md", f"kind: discrepancy\n---\n+ {D48}\n")
+        path = self.root / DISC
+        path.write_bytes(path.read_bytes() + b"caf\xe9\n")
+        self.stopped("docs/discrepancies.md is not a UTF-8 text file")
 
     def test_target_with_windows_line_endings(self):
         self.put("lane-a", "discrepancy-D48.md", f"kind: discrepancy\n---\n+ {D48}\n")
@@ -523,6 +607,16 @@ class TwiceAndOrder(Case):
         self.assertEqual(out.count("already in the document"), len(again))
         self.assertEqual(self.documents(), once)
         self.assertEqual(self.waiting(), [])
+
+    def test_an_item_that_is_the_first_line_of_a_longer_item_is_still_placed(self):
+        with (self.root / GUIDE).open("a", encoding="utf-8") as f:
+            f.write("- 15 Dec 2026: a line\n  of two.\n")
+        self.put("lane-a", "status-x.md", "kind: status\n---\n- 15 Dec 2026: a line\n")
+        self.assertIn("item added", self.assemble_ok())
+        self.assertEqual(self.lines(GUIDE)[-4:], ["- 15 Dec 2026: a line", "  of two.", "- 15 Dec 2026: a line", ""])
+        self.put("lane-a", "status-x.md", "kind: status\n---\n- 15 Dec 2026: a line\n")  # it comes back
+        self.assertIn("already in the document", self.assemble_ok())
+        self.assertEqual(self.lines(GUIDE)[-4:], ["- 15 Dec 2026: a line", "  of two.", "- 15 Dec 2026: a line", ""])
 
     def test_numbered_rows_go_in_by_number_whatever_the_file_or_lane_is_called(self):
         self.put("lane-a", "discrepancy-zz.md", f"kind: discrepancy\n---\n+ {D48}\n")
@@ -592,6 +686,7 @@ class Questions(Case):
             self.assertIn('Rows for "Open decisions", Not blocking', out)
             self.assertIn("| 15 Dec 2026 | #PRNUM d3 | m16-q14: Accept K5? | yes, as K5. | Open; needs James's explicit yes. |", out)
             self.assertNotIn("#PRNUM d1", out)  # built in: a merge decides, so it is not an open decision
+            self.assertIn("#PRNUM stands for the pull request's number", out)
             self.assertEqual(self.log.read_text(encoding="utf-8"), log)
             self.assertEqual(len(self.waiting()), 3)  # the questions stay until someone removes them
             self.assertIn("git rm", out)
@@ -642,6 +737,32 @@ class LiveDocuments(unittest.TestCase):
             self.assertEqual(fragments.find_line(lines, heading, rel, "the heading"), lines.index(heading), kind)
             probe = fragments.Fragment(rel="probe", lane="probe", name="probe.md", kind=kind, body=["- probe"])
             self.assertIn("item added", fragments.place_item(list(lines), probe))
+
+    # Live tables the tool cannot add to yet, with the reason it gives. The managing session mends
+    # the document, then takes the entry out here (the test says so when the table is mended).
+    TO_MEND = {"crafted-case": "broken by an empty line"}
+
+    def test_a_new_row_has_a_certain_place_in_each_table(self):
+        for kind, table in fragments.TABLES.items():
+            lines = self.lines(table.target)
+            cells = [f"probe{n}" for n in range(len(fragments.split_cells(table.header)))]
+            probe = fragments.Fragment(rel="probe", lane="probe", name="probe.md", kind=kind, plus="| " + " | ".join(cells) + " |")
+            with self.subTest(kind):
+                if kind in self.TO_MEND:
+                    with self.assertRaises(fragments.Stop, msg=f"{table.target} is mended: take {kind!r} out of TO_MEND") as stop:
+                        fragments.place_row(lines, probe, table)
+                    self.assertIn(self.TO_MEND[kind], str(stop.exception))
+                else:
+                    self.assertEqual(fragments.place_row(lines, probe, table), "row added at the end of the table")
+                    at = lines.index(probe.plus)
+                    self.assertTrue(lines[at - 1].startswith("|"), "the row above is a row of the table")
+                    self.assertFalse(lines[at + 1].startswith("|"), "the table ends with the new row")
+
+    def test_no_code_block_is_left_open(self):
+        plans = sorted(str(p.relative_to(REPO)) for p in (REPO / "docs").glob("m*-plan.md"))
+        for rel in sorted({t.target for t in fragments.TABLES.values()} | {rel for rel, _ in fragments.LISTS.values()}) + plans:
+            with self.subTest(rel):
+                fragments.in_code(self.lines(rel), rel)  # raises Stop, naming the line, if a block is not closed
 
     def test_the_test_copies_have_the_headers_of_the_real_documents(self):
         for table in fragments.TABLES.values():

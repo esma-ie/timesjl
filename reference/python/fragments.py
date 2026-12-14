@@ -124,7 +124,10 @@ NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 FIELD = re.compile(r"([a-z][a-z-]*):[ \t]*(.*)")
 SEPARATOR = re.compile(r"\|( *:?-+:? *\|)+ *")  # the |---|---| line under a table's header
 HEADING = re.compile(r"(#{1,6}) \S")
+FENCE = re.compile(r"(`{3,}|~{3,})(.*)")  # the line that opens or closes a code block
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+DATE = re.compile(r"\b\d{1,2} (%s) 20\d\d\b" % "|".join(MONTHS))  # a date as the documents write it: 16 Dec 2026
+NOT_A_YES = re.compile(r"\b(pending|refused|rejected|declined|not approved|no)\b", re.I)
 
 
 class Stop(Exception):
@@ -302,6 +305,12 @@ def _check_rows(f: Fragment) -> None:
             bad(f"the first cell {cells[0]!r} is not a number of this table (it looks like {table.number})")
         elif not cells[0]:
             bad("the first cell is empty")
+        elif table.unique and f.minus and split_cells(f.minus)[:1] != cells[:1]:
+            was = "".join(split_cells(f.minus)[:1])
+            bad(
+                f"a changed row keeps its first cell: the '- ' row has {was!r} and the '+ ' row has "
+                f"{cells[0]!r} (for a new number or name, write a request)"
+            )
 
 
 def load_fragments(root: Path) -> tuple:
@@ -312,7 +321,7 @@ def load_fragments(root: Path) -> tuple:
         return fragments, strays
     for lane in sorted(folder.iterdir()):
         rel = f"{FRAGMENTS}/{lane.name}"
-        if lane.name.startswith(".") or lane.name == "README.md":
+        if lane.name.startswith(".") or lane.name == "README.md" and lane.is_file():
             continue
         if not lane.is_dir():
             strays.append(f"{rel}: a fragment belongs in a lane's folder, {FRAGMENTS}/<lane>/")
@@ -334,6 +343,12 @@ def load_fragments(root: Path) -> tuple:
                 continue
             fragments.append(parse_fragment(text, frel, lane.name, path.name, root))
     fragments.sort(key=order_key)
+    ids = {}
+    for f in fragments:
+        if f.kind == "question" and not f.problems:
+            first = ids.setdefault(f.fields["id"], f)
+            if first is not f:
+                f.problems.append(f"the question id {f.fields['id']!r} is also used by {first.rel}; each question has its own")
     return fragments, strays
 
 
@@ -342,7 +357,8 @@ def order_key(f: Fragment) -> tuple:
     and everything else by file name, then by lane. It does not depend on who ran the tool or when."""
     kind = KIND_ORDER.index(f.kind) if f.kind in FIELDS else len(KIND_ORDER)
     table = TABLES.get(f.kind)
-    by = split_cells(f.plus)[0] if table and table.number and f.plus and f.change == "add" else f.name
+    cells = split_cells(f.plus) if table and table.number and f.change == "add" else []
+    by = cells[0] if cells else f.name  # a row without cells is reported by the check; here it must only sort
     return (f.target, kind, natural(by), f.lane, f.name)
 
 
@@ -351,20 +367,38 @@ def order_key(f: Fragment) -> tuple:
 # ---------------------------------------------------------------------------
 
 
-def in_code(lines: list) -> list:
-    """For each line, whether it is inside a ``` code block (where a # or | is not Markdown)."""
-    flags, inside = [], False
-    for ln in lines:
-        fence = ln.lstrip().startswith("```")
-        flags.append(inside or fence)
-        if fence:
-            inside = not inside
+def in_code(lines: list, rel: str) -> list:
+    """For each line, whether it is inside a code block (where a # or | is not Markdown).
+
+    A code block starts with a "fence": a line of three or more ` (or ~), with at most a word such
+    as ``text`` after them. It ends at the next line that holds only a fence of the same sign, at
+    least as long. So a block opened with four ` may show a line of three, and a line such as
+    ```x``` (code inside a sentence) opens nothing. A block that is never closed makes every later
+    heading uncertain, so the tool stops there.
+    """
+    flags, sign, length, opened = [], "", 0, 0
+    for i, ln in enumerate(lines):
+        m = FENCE.match(ln.strip())
+        if not sign:
+            opens = bool(m) and not (m.group(1)[0] == "`" and "`" in m.group(2))
+            flags.append(opens)
+            if opens:
+                sign, length, opened = m.group(1)[0], len(m.group(1)), i
+        else:
+            flags.append(True)
+            if m and m.group(1)[0] == sign and len(m.group(1)) >= length and not m.group(2).strip():
+                sign = ""
+    if sign:
+        raise Stop(
+            f"{rel}: the code block opened at line {opened + 1} ({sign * length}) is not closed, "
+            f"so the tool cannot tell text from code below it; close the block first"
+        )
     return flags
 
 
 def find_table(lines: list, header: str, rel: str) -> tuple:
     """(index of the header line, index just after the last row) of the one table with this header."""
-    code = in_code(lines)
+    code = in_code(lines, rel)
     hits = [
         i
         for i, ln in enumerate(lines[:-1])
@@ -389,16 +423,34 @@ def find_table(lines: list, header: str, rel: str) -> tuple:
 
 def find_line(lines: list, wanted: str, rel: str, what: str) -> int:
     """Index of the one line equal to ``wanted`` outside code blocks."""
-    code = in_code(lines)
+    code = in_code(lines, rel)
     hits = [i for i, ln in enumerate(lines) if not code[i] and ln.rstrip() == wanted]
     if len(hits) != 1:
         raise Stop(f"{rel} has {len(hits)} lines equal to {what} {wanted!r}; the tool needs exactly one")
     return hits[0]
 
 
-def holds_block(lines: list, block: list) -> bool:
+def blocks_at(lines: list, block: list) -> list:
+    """Where ``block`` stands in ``lines``: the index just after each copy of it."""
     n = len(block)
-    return any([ln.rstrip() for ln in lines[i : i + n]] == block for i in range(len(lines) - n + 1))
+    return [i + n for i in range(len(lines) - n + 1) if [ln.rstrip() for ln in lines[i : i + n]] == block]
+
+
+def holds_item(lines: list, item: list) -> bool:
+    """The list item is there, whole: not as the first lines of a longer item (whose further lines
+    start with two spaces)."""
+    return any(not lines[end : end + 1] or not lines[end].startswith("  ") for end in blocks_at(lines, item))
+
+
+def holds_section(lines: list, section: list, code: list) -> bool:
+    """The section is there, whole: after its text comes the next heading or the end of the document,
+    not more text of a longer section."""
+    for end in blocks_at(lines, section):
+        while end < len(lines) and not lines[end].strip():
+            end += 1
+        if end == len(lines) or not code[end] and HEADING.match(lines[end]):
+            return True
+    return False
 
 
 def place_row(lines: list, f: Fragment, table: Table) -> str:
@@ -436,7 +488,8 @@ def place_row(lines: list, f: Fragment, table: Table) -> str:
 
 
 def place_plan_row(lines: list, f: Fragment) -> str:
-    rel, code = f.target, in_code(lines)
+    rel = f.target
+    code = in_code(lines, rel)
     new = [i for i, ln in enumerate(lines) if not code[i] and ln.rstrip() == f.plus]
     old = [i for i, ln in enumerate(lines) if not code[i] and ln.rstrip() == f.minus]
     if not old and len(new) == 1:
@@ -462,14 +515,14 @@ def place_item(lines: list, f: Fragment) -> str:
     """One more item at the end of the list that ends a section (a status line, a harness note)."""
     rel, heading = LISTS[f.kind]
     start = find_line(lines, heading, rel, "the heading")
-    level, code = len(heading) - len(heading.lstrip("#")), in_code(lines)
+    level, code = len(heading) - len(heading.lstrip("#")), in_code(lines, rel)
     end = len(lines)
     for i in range(start + 1, len(lines)):
         m = None if code[i] else HEADING.match(lines[i])
         if m and len(m.group(1)) <= level:
             end = i
             break
-    if holds_block(lines[start:end], f.body):
+    if holds_item(lines[start:end], f.body):
         return "already in the document"
     last = end - 1
     while last > start and not lines[last].strip():
@@ -487,9 +540,9 @@ def place_section(lines: list, f: Fragment) -> str:
     """A section of its own (an "as built" note) just before a named heading of a milestone plan."""
     rel, before = f.target, f.fields["before"]
     at = find_line(lines, before, rel, "the 'before:' heading")
-    if holds_block(lines, f.body):
+    code = in_code(lines, rel)
+    if holds_section(lines, f.body, code):
         return "already in the document"
-    code = in_code(lines)
     if any(not code[i] and ln.rstrip() == f.body[0] for i, ln in enumerate(lines)):
         raise Stop(f"{rel} already has a section {f.body[0]!r} with other text")
     new = f.body + [""]
@@ -543,13 +596,19 @@ def work_out(root: Path, fragments: list, with_known_differences: bool = False, 
         try:
             if gated and not trial and f.plus:
                 approved = split_cells(f.plus)[-1]
-                if not approved or "pending" in approved.lower():
-                    raise Stop("its 'Approved by' cell must say who approved it and when (it is empty or pending)")
+                if not DATE.search(approved) or NOT_A_YES.search(approved):
+                    raise Stop(
+                        "its 'Approved by' cell must say who approved it and when, with the date written as "
+                        f"16 Dec 2026 (it is empty, pending, a refusal or has no date: {approved!r})"
+                    )
             if f.target not in docs:
                 path = root / f.target
                 if not path.is_file():
                     raise Stop(f"{f.target} does not exist")
-                text = path.read_bytes().decode("utf-8")
+                try:
+                    text = path.read_bytes().decode("utf-8")
+                except UnicodeDecodeError:
+                    raise Stop(f"{f.target} is not a UTF-8 text file; the tool does not handle it") from None
                 if "\r" in text:
                     raise Stop(f"{f.target} has Windows line endings; the tool does not handle them")
                 docs[f.target], before[f.target] = text.split("\n"), text
@@ -611,6 +670,9 @@ def questions_text(questions: list, date: str) -> str:
         if waiting[answer]:
             out += ["", f'Rows for "Open decisions", {title} (| Asked | Where | Question | Recommended | Status |):', ""]
             out += waiting[answer]
+    if waiting["yes"] or waiting["no"]:
+        out += ["", "#PRNUM stands for the pull request's number: put the number in. If the pull request's"]
+        out += ["list has other questions too, renumber 1, 2, ... and d1, d2, ... to match it."]
     return "\n".join(out)
 
 
