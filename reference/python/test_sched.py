@@ -76,6 +76,10 @@ STAGE_DRIVERS = ("src/TIMES.jl", "src/run.jl")
 # (file, name): a file in another folder uses this word, but for something else; the text says why.
 SAME_WORD = {
     ("src/dd/compile.jl", "gput!"): "the DD reader's own gput!, for its own types; the other stages call the state writer's (src/coef/state.jl)",
+    ("src/coef/coef_shp.jl", "shape"): "a local variable there, the table SHAPE (src/prep/ppmain_dflt.jl, src/model/eqobj.jl, src/model/eqobjels.jl); "
+                                       "the function shape is called in src/coef only",
+    ("src/model/eqobjels.jl", "bdsig"): "a local variable there, the table BDSIG (src/coef/coef_ext.jl, src/coef/coef_obj.jl, src/ext/vda/resloadc.jl); "
+                                        "the function bdsig is called in src/model only",
 }
 
 
