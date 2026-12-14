@@ -3,7 +3,7 @@
 A Julia/JuMP translation of the IEA-ETSAP TIMES model generator, validated
 against the GAMS code for numerical parity.
 
-> **Status (29 Nov 2026): Phase 1. M1.0 to M1.4 passed; M1.5 and M1.6 under
+> **Status (1 Dec 2026): Phase 1. M1.0 to M1.4 passed; M1.5 and M1.6 under
 > way; the Phase 2 speed work runs alongside, on its own branch.**
 > TIMES.jl reads a TIMES model from its own `.run` and DD files,
 > preprocesses it, builds it and solves it without GAMS. It runs city,
@@ -239,12 +239,12 @@ CC BY 4.0, IEA-ETSAP) come the same way (`TIMES.times_demo_dir()`).
 equations and coefficients as GAMS, with GAMS names kept. Ported from the
 equations outwards:
 
-| Milestone | Scope | Status (29 Nov 2026) |
+| Milestone | Scope | Status (1 Dec 2026) |
 | --- | --- | --- |
 | M1.0 | Repository, CI, GAMS reference harness, comparison tool | passed 18 Oct |
 | M1.1 | Variables, core + VDA equations, bounds, objective, built from GAMS-dumped data | passed 21 Oct |
 | M1.2 | Coefficients (`coefmain.mod`, `coef_*.mod`) | passed 31 Oct |
-| M1.3 | Preprocessing (`ppmain.mod`, `pp_*.mod`, VDA prep, REDUCE) | passed 25 Nov; the stochastic extension, moved out of the gate, is being translated (2 of its 7 changes merged) |
+| M1.3 | Preprocessing (`ppmain.mod`, `pp_*.mod`, VDA prep, REDUCE) | gate passed 25 Nov; open: the stochastic changes (2 of 7 merged) and v4.9.8 (its diff translated 28 Nov; the suite references made with GAMS v4.9.8 on 29 Nov, TIMES.jl still to be checked against them) |
 | M1.4 | GAMS-free DD and `.run` reader | passed 25 Nov |
 | M1.5 | Run options (OBJ variants, MID_YEAR, DSCAUTO, VAR_UC, FIXBOH, ...) | under way since 14 Nov: stepped (myopic) runs, the solver option file; more options remain. Gate criteria agreed 2 Dec ([docs/m15-plan.md](docs/m15-plan.md), "Gate"); the inventory of TIMES's 235 control variables is at its first pass |
 | M1.6 | Reporting and Veda `.vd` output | started 27 Nov, with the reference harness (GAMS's solution before its report, and its `.vd` files). Gate criteria and the list of 22 changes agreed 2 Dec ([docs/m16-plan.md](docs/m16-plan.md)); no report code yet |
@@ -274,13 +274,14 @@ The v4.9.8 changes to five GAMS files were translated on 28 Nov, each
 checked against GAMS v4.9.8 on crafted demo12 cases. GAMS v4.9.8 itself
 gives the same data, matrix and objective as v4.9.7 on demo12 and all 90
 earlier crafted cases, so the CI fixtures hold. The reference runs of the
-larger models are being redone with v4.9.8; until then the probe results
-below are against v4.9.7
+larger open models were made again with GAMS v4.9.8 on 29 Nov. TIMES.jl
+has not been checked against them yet, so the probe results below are
+still against v4.9.7
 ([`docs/m13-plan.md`](docs/m13-plan.md), "The move to v4.9.8").
 
 ## Progress
 
-As of 29 Nov 2026 (`main`):
+As of 1 Dec 2026 (`main`):
 
 - **Runs without GAMS.** `run_model` ([`src/run.jl`](src/run.jl); see
   [Quick start](#quick-start)) takes a model's `.run` file and DD files,
@@ -296,7 +297,7 @@ As of 29 Nov 2026 (`main`):
   See [Probes against GAMS](#probes-against-gams) below. TIMES.jl has not
   been run on a global model yet: the test suite has none, because a test
   model needs an open licence ([`docs/test-models.md`](docs/test-models.md)).
-- **CI.** Every pull request runs 36,152 tests (all pass in CI on 28 Nov; one fewer on Julia LTS): demo12
+- **CI.** Every pull request runs 36,152 tests (all pass in CI on 1 Dec; one fewer on Julia LTS): demo12
   and crafted variants of it that add features demo12 itself does not use,
   each against fixtures from GAMS.
 - **Features.** The core and VDA formulations are translated. The M1.3
@@ -346,7 +347,13 @@ TIMES.jl with HiGHS; TIMES v4.9.7). The batch of 23 Nov 2026, on the code
 the M1.3 and M1.4 gates were passed on, gave the same verdicts: every
 preprocessing step, all 14 matrices and all 281 checks. So did the batch
 of 27 Nov, and the night of 27-28 Nov, on `main` as tagged
-`faithful-2026-11-27`, passed all 281 checks again.
+`faithful-2026-11-27`, passed all 281 checks again. The batch of 29 Nov
+was the first with the v4.9.8 code, still beside the v4.9.7 references:
+all 490 preprocessing steps match, and the differences are where the
+version itself shows (the title line of the QA log, and the list of
+TIMES source files read from the DD files). The batch of 30 Nov gave the
+same. The nightly batch is paused from 1 Dec while the workstation is
+needed for other runs.
 
 | Model | Scale | Based on | Rows (REDUCE off) | Preprocessing steps | Matrix | Optimum vs GAMS/CPLEX |
 | --- | --- | --- | ---: | --- | --- | --- |
@@ -383,8 +390,9 @@ What each column checks:
 
 JRC-EU-TIMES, a multi-country model of the European energy system, is
 followed too; its licence lets us publish summary results only. Its DD
-files compile to the same 851 sets and parameters as GAMS in all nine of
-its scenarios. Run from GAMS's input dump (scenario cli_ll, REDUCE off and
+files compiled to the same 851 sets and parameters as GAMS in all nine
+scenarios the suite then held; eight of them, wind-potential variants, left
+the suite on 30 Nov, and cli_ll stays. Run from GAMS's input dump (scenario cli_ll, REDUCE off and
 as run), TIMES.jl now matches GAMS for all 850 sets and parameters at
 every checkpoint to the end of preprocessing, and its QA log is identical.
 Its matrix and optimum are not compared with GAMS yet.
@@ -445,6 +453,43 @@ TIMES.jl builds on two earlier pieces of work:
   may be ported into it in future.
 
 See [`AUTHORS.md`](AUTHORS.md) for the authors of TIMES itself.
+
+## How to cite
+
+If you use TIMES.jl in academic work, please cite it, and cite the TIMES
+model generator it is translated from. TIMES.jl has no release and no DOI
+yet, so give the commit you used (the first seven characters of its hash)
+and the date you accessed it. The authors are those in
+[`AUTHORS.md`](AUTHORS.md).
+
+> Glynn, J., & TIMES.jl contributors (2026). *TIMES.jl: a Julia/JuMP
+> translation of the IEA-ETSAP TIMES model generator* (version 0.0.1,
+> commit `<hash>`) [Computer software]. ESMA Ltd.
+> https://github.com/esma-ie/TIMESjl (accessed `<date>`).
+
+```bibtex
+@software{TIMESjl,
+  author    = {Glynn, James and {TIMES.jl contributors}},
+  title     = {{TIMES.jl}: a {Julia}/{JuMP} translation of the {IEA-ETSAP} {TIMES} model generator},
+  year      = {2026},
+  version   = {0.0.1},
+  publisher = {ESMA Ltd},
+  url       = {https://github.com/esma-ie/TIMESjl},
+  note      = {Commit <hash>, accessed <date>}
+}
+```
+
+For TIMES itself:
+
+> IEA Energy Technology Systems Analysis Programme (ETSAP) (2026). *The Integrated
+> MARKAL-EFOM System - TIMES* (version 4.9.8) [Computer software].
+> https://github.com/etsap-TIMES/TIMES_model
+
+Its equations are described in the
+[TIMES documentation](https://github.com/etsap-TIMES/TIMES_Documentation)
+(Part II is the reference manual). The same citation is in
+[`CITATION.cff`](CITATION.cff), which GitHub shows under "Cite this
+repository".
 
 ## Licence
 
