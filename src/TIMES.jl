@@ -132,6 +132,7 @@ include("model/solution.jl")      # #97: the solution as a TIMES.jl dump (M1.6, 
 # The two hub files (14 Dec 2026). Each lists the NEW files of one piece of work, so that work adds its
 # `include` lines there and not in this file. Each file's header says why it sits here.
 include("report/report.jl")       # hub: the new report files (M1.6, docs/m16-plan.md); after the solution they read
+include("ext/stc/stc.jl")         # hub: the new stochastic files (M1.3 changes 71-76); after the reports they run again
 include("solver_options.jl")      # run_model: the solver option file (<solver>.opt), as GAMS reads it (20 Nov 2026)
 include("pool.jl")                # the run pool's phase markers (reference/python/pool_run.py; 27 Nov 2026)
 include("run.jl")                 # run_model: a model from its run and DD files, without GAMS (18 Nov 2026)
