@@ -96,6 +96,8 @@ def main(argv=None) -> int:
     p.add_argument("--not-before", default="02:00", help="when the quiet window opens (default 02:00; '' for now)")
     p.add_argument("--priority", type=int, default=60)
     p.add_argument("--always", action="store_true", help="run it even if the stages did not change since its last pass")
+    p.add_argument("--again", action="store_true",
+                   help="queue them even if the same timing on this commit is waiting, held or running (refused otherwise)")
     p.add_argument("--repo", type=Path, default=sched.REPO, help="the checkout to time (default: this one)")
     p.add_argument("--julia", default="julia")
     p.add_argument("--plan", action="store_true", help="print the jobs, queue nothing")
@@ -115,11 +117,20 @@ def main(argv=None) -> int:
             print(s["name"], "|", " ".join(s["cmd"]))
         return 0
     records.mkdir(parents=True, exist_ok=True)
+    refused = 0
     with q.lock():
+        # The repeats of one call share a key and a commit on purpose (`tq spread` compares them), so each job is
+        # checked against the jobs that were open before this call, not against its own repeats.
+        before = q.load()
         for s in specs:
-            j = tq.add_job(q, s, a.repo)
+            twin = None if a.again else sched.open_twin({"key": s["key"], "commit": s.get("commit")}, before)
+            if twin is not None:
+                refused += 1
+                print(f"tq_jobs: {tq.Refused(s, twin)}", file=sys.stderr)
+                continue
+            j = tq.add_job(q, s, a.repo, again=True)
             print(f"{j['id']}  {j['state']}  {j['note']}".rstrip())
-    return 0
+    return tq.EXIT_REFUSED if refused else 0
 
 
 if __name__ == "__main__":

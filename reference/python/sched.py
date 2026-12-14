@@ -40,6 +40,8 @@ The rules (James, 2 Dec 2026, q1 to q8):
 * **A job whose code has not changed is skipped** in the daytime (q6): its stages
   (reference/stages.toml) against the files changed since its last pass. ``always`` runs it anyway
   (the night).
+* **The same proof is not queued twice**: ``tq add`` refuses a job while another with its key on its
+  commit is open (waiting, held or running; ``open_twin``). ``again`` adds it all the same.
 * A change of order never stops a running job.
 
 The queue is a folder of JSON files (``default_queue_dir``): ``jobs/`` (waiting and running),
@@ -212,6 +214,33 @@ def new_job(name: str, cmd: list[str], **kw) -> dict:
     job.update(kw)
     job["threads"] = max(1, int(job["threads"]))
     return job
+
+
+_COMMIT_ID = re.compile(r"[0-9a-f]{7,40}")
+
+
+def same_commit(a: str | None, b: str | None) -> bool:
+    """Whether two jobs' commits are the same: the same text, or a short and a full id of one commit (one is
+    the start of the other, 7 characters at least). False when either job has no commit: it cannot be told
+    what code such a job runs on."""
+    if not a or not b:
+        return False
+    a, b = str(a).strip().lower(), str(b).strip().lower()
+    if a == b:
+        return True
+    short, full = sorted((a, b), key=len)
+    return bool(_COMMIT_ID.fullmatch(short) and _COMMIT_ID.fullmatch(full) and full.startswith(short))
+
+
+def open_twin(job: dict, jobs: list[dict]) -> dict | None:
+    """The job among ``jobs`` that is open (waiting, held or running) with the key of ``job`` on its commit:
+    the same proof on the same code, already in the queue. None if there is none, and for a job with no
+    commit. ``tq add`` refuses a job that has one (tq.py, ``add_job``)."""
+    for j in jobs:
+        if (j.get("state") in OPEN_STATES and j.get("id") != job.get("id") and (j.get("key") or j.get("name")) == job["key"]
+                and same_commit(j.get("commit"), job.get("commit"))):
+            return j
+    return None
 
 
 def job_ram(job: dict, hist: dict) -> float:

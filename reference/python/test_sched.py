@@ -280,6 +280,27 @@ class PlanTests(unittest.TestCase):
         starts, _, _ = sched.plan([b, c], machine(), NOW + 61, {}, Cfg())           # a is over
         self.assertEqual(names(starts), ["b", "c"])
 
+    def test_the_same_proof_on_the_same_commit_is_seen_while_it_is_open(self):
+        full = "890cfe1" + "a" * 33
+        self.assertTrue(sched.same_commit(full, full))
+        self.assertTrue(sched.same_commit("890cfe1", full) and sched.same_commit(full.upper(), "890cfe1"))   # a short and a full id
+        self.assertFalse(sched.same_commit("890cfe", full))                # too short to tell
+        self.assertFalse(sched.same_commit("890cfe2", full))
+        self.assertFalse(sched.same_commit("feature", "feature-x"))        # names are compared as they are written
+        self.assertTrue(sched.same_commit("main", "main"))
+        self.assertFalse(sched.same_commit(None, None) or sched.same_commit("", full) or sched.same_commit(full, None))
+        new = job("gate-demo12-again", 9, key="gate-demo12", commit=full)
+        other = [job("gate-demo12", 1, key="gate-demo12", commit="1234567" + "b" * 33),            # another commit
+                 job("gate-otus", 2, key="gate-otus", commit=full),                                # another key
+                 job("gate-demo12", 3, key="gate-demo12"),                                         # no commit: cannot be told
+                 job("gate-demo12", 4, key="gate-demo12", commit=full, state="done")]              # over
+        self.assertIsNone(sched.open_twin(new, other))
+        for state in ("waiting", "held", "running"):
+            twin = job("gate-demo12", 5, key="gate-demo12", commit="890cfe1", state=state)
+            self.assertIs(sched.open_twin(new, other + [twin]), twin)
+        self.assertIsNone(sched.open_twin(new, [new]))                                             # not its own twin
+        self.assertIsNone(sched.open_twin(job("x", 6, key="gate-demo12"), [job("y", 7, key="gate-demo12", commit=full)]))
+
     def test_a_failure_cancels_the_higher_rungs_of_its_ladder(self):
         f = job("demo", 1, group="c1", ladder=True, rung=0)
         jobs = [job("otus", 2, group="c1", ladder=True, rung=3), job("jrc", 3, group="c1", ladder=True, rung=4),
@@ -916,6 +937,20 @@ class CommandTests(unittest.TestCase):
             rc = tq.main(["--queue", self.qd, *args])
         return rc, out.getvalue()
 
+    def tq2(self, *args, main=None):
+        """As ``tq``, with what the command says on the error stream: (exit code, output, errors)."""
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = (main or tq.main)(["--queue", self.qd, *args])
+        return rc, out.getvalue(), err.getvalue()
+
+    def end_all(self, state="done"):
+        """The open jobs are over: moved to ``done/``, as the scheduler does when a job ends."""
+        q = Queue(Path(self.qd))
+        for j in q.load():
+            j.update(state=state, ended=time.time())
+            q.save(j)
+
     def jobs(self):
         return {j["name"]: j for j in Queue(Path(self.qd)).load()}
 
@@ -959,6 +994,97 @@ class CommandTests(unittest.TestCase):
         rc, out = self.tq("wait", "--group", "night", "--poll-s", "0.01")
         self.assertEqual(rc, 1)                                                        # cancelled: not passed
         self.assertEqual(self.tq("add", "--name", "x")[0], 2)
+
+    C1, C2 = "890cfe1" + "a" * 33, "d766fb7" + "b" * 33
+
+    def test_the_same_key_on_the_same_commit_is_refused_while_the_first_is_open(self):
+        add = ("add", "--name", "gate-demo12", "--commit", self.C1, "--stages", "prep")
+        rc, out, err = self.tq2(*add, "--", "julia", "x.jl")
+        self.assertEqual((rc, err), (0, ""))
+        first = out.split()[0]
+        rc, out, err = self.tq2(*add, "--", "julia", "x.jl")                              # by mistake, a second time
+        self.assertEqual((rc, out), (tq.EXIT_REFUSED, ""))
+        self.assertIn(f"refused gate-demo12: the job {first} (waiting) is in the queue already", err)
+        self.assertIn('the key "gate-demo12" on the commit 890cfe1', err)
+        self.assertIn("--again", err)
+        # the key and the commit decide, not the name; a short id of the same commit is the same commit
+        self.assertEqual(self.tq2("add", "--name", "lane-a-gate", "--key", "gate-demo12", "--commit", "890cfe1", "--", "x")[0], 3)
+        self.assertEqual(self.tq2(*add, "--always", "--", "julia", "x.jl")[0], 3)         # --always is about unchanged code only
+        self.tq("hold", "gate-*")
+        self.assertIn("(held)", self.tq2(*add, "--", "julia", "x.jl")[2])                 # a held job is open too
+        self.assertEqual(len(Queue(Path(self.qd)).load()), 1)                             # nothing was added
+        # another commit, another key, or no commit at all: added
+        self.assertEqual(self.tq2("add", "--name", "gate-demo12", "--commit", self.C2, "--", "x")[0], 0)
+        self.assertEqual(self.tq2("add", "--name", "gate-otus", "--commit", self.C1, "--", "x")[0], 0)
+        self.assertEqual([self.tq2("add", "--name", "by-hand", "--", "x")[0] for _ in (1, 2)], [0, 0])
+        self.assertEqual(len(Queue(Path(self.qd)).load()), 5)
+        # --again: on purpose
+        rc, out, err = self.tq2(*add, "--again", "--", "julia", "x.jl")
+        self.assertEqual((rc, err, len(Queue(Path(self.qd)).load())), (0, "", 6))
+        # once the open ones are over (done, failed or cancelled), the job is added as before
+        self.assertEqual(self.tq2(*add, "--", "julia", "x.jl")[0], 3)
+        self.tq("cancel", "*")
+        self.assertEqual(self.tq2(*add, "--", "julia", "x.jl")[0], 0)
+        self.end_all("failed")
+        self.assertEqual(self.tq2(*add, "--", "julia", "x.jl")[0], 0)
+
+    def test_a_job_file_adds_the_others_and_names_the_refused(self):
+        self.tq("add", "--name", "gate-demo12", "--commit", self.C1, "--", "x")
+        f = Path(self.tmp.name) / "jobs.json"
+        f.write_text(json.dumps([{"name": "gate-nz", "cmd": ["x"], "commit": self.C1},
+                                 {"name": "gate-demo12", "cmd": ["x"], "commit": self.C1},                 # open already
+                                 {"name": "gate-otus", "cmd": ["x"], "commit": self.C1},
+                                 {"name": "gate-nz-2", "key": "gate-nz", "cmd": ["x"], "commit": self.C1},  # twice in this file
+                                 {"name": "noise-2", "key": "gate-nz", "cmd": ["x"], "commit": self.C1, "again": True}]))
+        rc, out, err = self.tq2("add", "--file", str(f))
+        self.assertEqual(rc, tq.EXIT_REFUSED)
+        self.assertEqual([ln.split("  ")[1] for ln in out.splitlines()], ["waiting"] * 3)                   # gate-nz, gate-otus, noise-2
+        self.assertEqual(sorted(self.jobs()), ["gate-demo12", "gate-nz", "gate-otus", "noise-2"])
+        self.assertIn("refused gate-demo12:", err)
+        self.assertIn("refused gate-nz-2:", err)
+        self.assertIn("2 of 5 jobs refused (named above), 3 added", err)
+        rc, out, err = self.tq2("add", "--file", str(f), "--again")                                         # all of them, on purpose
+        self.assertEqual((rc, err, len(out.splitlines())), (0, "", 5))
+
+    def test_two_nights_on_one_commit(self):
+        """The nightly batch adds its jobs from a file: a group per night, always, one commit for all, the key
+        of each job its name. A night after a night that is over is added whole, also on the same commit."""
+        def night(k):
+            names = ["probe-demo12", "chain-demo12", "gams-nz-1", "gams-nz", "dd-otus"]
+            f = Path(self.tmp.name) / f"night{k}.json"
+            f.write_text(json.dumps([{"name": n, "key": n, "group": f"nightly-{k}", "always": True, "commit": self.C1, "cmd": ["x"],
+                                      "stages": ["prep"], "after": ["gams-nz-1"] if n == "gams-nz" else []} for n in names]))
+            return self.tq2("add", "--file", str(f))
+        rc, out, err = night(1)
+        self.assertEqual((rc, err, len(out.splitlines())), (0, "", 5))            # five names, five keys: none is another's twin
+        rc, out, err = night(2)                                                   # the first night still open: nothing is run twice
+        self.assertEqual((rc, out, err.count("refused ")), (tq.EXIT_REFUSED, "", 6))
+        self.assertEqual(len(Queue(Path(self.qd)).load()), 5)
+        q = Queue(Path(self.qd))
+        hist = q.history()
+        for j in q.load():                                                        # the first night is over, and it passed
+            j.update(state="done", exit=0, ended=time.time())
+            sched.record_history(hist, j)
+            q.save(j)
+        q.save_history(hist)
+        rc, out, err = night(2)
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual([ln.split("  ")[1] for ln in out.splitlines()], ["waiting"] * 5)     # always: not skipped as unchanged either
+        self.assertEqual({j["group"] for j in Queue(Path(self.qd)).load()}, {"nightly-2"})
+
+    def test_repeated_timings_are_one_call_and_a_second_call_is_refused(self):
+        from unittest import mock
+        args = ("noise", "--ref", "R", "--model", "TIMES_Demo-demo12", "-n", "2")
+        with mock.patch.object(tq_jobs, "head_commit", lambda repo: self.C1):
+            rc, out, err = self.tq2(*args, main=tq_jobs.main)
+            self.assertEqual((rc, err, len(out.splitlines())), (0, "", 4))        # 2 quiet and 2 busy: the repeats share key and commit
+            self.assertEqual(len({(j["key"], j["commit"]) for j in Queue(Path(self.qd)).load()}), 2)
+            rc, out, err = self.tq2(*args, main=tq_jobs.main)                     # the same measurement again while it is open
+            self.assertEqual((rc, out, err.count("refused ")), (tq.EXIT_REFUSED, "", 4))
+            self.assertEqual(self.tq2(*args, "--again", main=tq_jobs.main)[0], 0)
+            self.assertEqual(len(Queue(Path(self.qd)).load()), 8)
+            self.end_all()
+            self.assertEqual(self.tq2(*args, main=tq_jobs.main)[0], 0)
 
     def test_stop_and_report(self):
         self.assertEqual(self.tq("stop")[0], 0)
