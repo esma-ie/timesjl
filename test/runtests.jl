@@ -58,6 +58,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "M1.6 (#97): the solution as a TIMES.jl dump" begin
         include("unit/test_solution.jl")
     end
+    @testset "#221 d4: the equation store after holdfixed! (dynslite.vda L114) lists the rows of the model" begin
+        include("unit/test_holdfixed_store.jl")
+    end
     @testset "Coefficients: coef_ptr.mod (M1.2)" begin
         include("unit/test_coef_ptr.jl")
     end
