@@ -89,7 +89,7 @@ let fixtures = joinpath(@__DIR__, "..", "fixtures"), prefix = "demo12_tsoff_disp
         # confirmed (see the header)
         JuMP.set_optimizer(m, HiGHS.Optimizer)
         JuMP.set_silent(m)
-        JuMP.set_attribute(m, "threads", 1)
+        # no "threads" attribute: HiGHS fixes its thread count at the first solve of a process
         JuMP.optimize!(m)
         @test JuMP.termination_status(m) == JuMP.OPTIMAL
         d = load_dump(write_solution(tm, mktempdir(); source=prefix, solver="HiGHS"))
