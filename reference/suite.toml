@@ -121,8 +121,8 @@
 #   (all .dd files and <scenario>.run) with provenance in dd/README.md.
 #
 # Planned, not yet in the suite:
-#   devtai     ESMA's two-region power model, dd/ once published with an open licence
-#   otai       github.com/esma-ie/OTAI            8f2351c   CC-BY-SA-4.0 (ESMA), M1.4
+#   (DEVTAI, ESMA's private development repository of OTAI, is not a second suite model:
+#   its cases join as OTAI, below; James, 13 Dec 2026.)
 #   jrc_eu     JRC-EU-TIMES v1.1.1 (Zenodo, Veda Excel)     CC-BY-4.0, candidate, M1.4
 #              (the PSI WIMBY version, from DD files, is in the suite below)
 # TIMES_Demo model-ge (demo12 with MACRO MLF) waits for the MACRO extension,
