@@ -1,18 +1,72 @@
 # Which source files belong to which stage of a TIMES.jl run, for the job scheduler
-# (reference/python/sched.py, `unchanged_since`; James, 2 Dec 2026, q6).
+# (reference/python/sched.py, `stages_of` and `unchanged_since`; James, 2 Dec 2026, q6).
 #
 # A job names the stages it runs through (`tq add --stages dd,prep,coef,model,solve`). In the daytime it
-# is skipped when no file of those stages changed since the commit it last passed on. A changed file
-# that is in no stage below, and not under `ignore`, counts for every stage: shared code (src/TIMES.jl,
-# src/run.jl, src/ext/, src/reference/, scripts/, reference/, test/, Project.toml, ...). So a file is
-# listed here only when it is certain which stage it can change. The night runs every job (`--always`).
+# is skipped when no file of those stages changed since the commit it last passed on. The night runs
+# every job (`--always`).
+#
+# How a changed file is counted (the first line that fits):
+#   1. a file listed under `every_stage` counts for every stage;
+#   2. a file under `ignore` reaches no job;
+#   3. a file under one or more lists of [stage] counts for those stages;
+#   4. any other file counts for every stage: shared code (src/TIMES.jl, src/run.jl, src/ext/,
+#      src/reference/, scripts/, reference/, test/, Project.toml, ...).
+# So a file is left to the stage of its folder only when it is certain which stage it can change.
+#
+# A job must name every stage whose code it runs. Two cases that are easy to miss:
+#   - the data steps between the coefficients and the model (the data statements of GAMS's eqmain.mod,
+#     bndmain.mod and pp_qack.mod: from the checkpoint "coef" to the checkpoint "presolve") are in
+#     src/model/ (the `*_prep.jl` files and qack_prep.jl): a job that runs to "presolve" names `model`;
+#   - a job that runs the unit tests runs code of every stage: give it no `--stages` (it is then never
+#     skipped).
 
 # changes that reach no job: prefixes, or patterns with * as in file names
 ignore = ["docs/", ".github/", "*.md", "LICENSE", "AUTHORS.md", "CITATION.cff"]
 
+# Files of a stage's folder that other stages call too: a change to one of them re-runs every job.
+# The folders of src/ follow the GAMS files (src/prep is ppmain.mod, src/coef is coefmain.mod, src/model
+# is eqmain.mod and bndmain.mod), not who calls whom. So a file of one folder can hold a helper (a small
+# shared function or type) that the code of another stage calls, or that src/ext/ calls (the extensions
+# run in several stages). Found on 14 Dec 2026: preprocessing calls the state writer of
+# src/coef/state.jl several hundred times, and every stage reads its data through
+# src/model/gams_data.jl, yet each of the two counted for one stage only.
+#
+# The list is checked against the source by a unit test (reference/python/test_sched.py,
+# StageTableTests): it fails when a file that counts for some stages only defines a name that a file in
+# another folder uses, and says which file to add here. Whole paths; each must exist.
+every_stage = [
+    # the data layer, the state every stage reads and writes, and the model object (TimesModel)
+    "src/model/gams_data.jl",        # GNum, gset, gparam_opt, indexby, ...: prep, coef, model, ext
+    "src/coef/state.jl",             # gput!, gassign!, gmembers, gvalues: prep, model, ext
+    "src/model/equations.jl",        # TimesModel, gset, gparam, gswitch, UnportedError: dd, prep, coef, ext
+    # helpers in src/coef/ that preprocessing, the model or the extensions call
+    "src/coef/coef_obj.jl",          # YearAxis, lead, glead, gscalar, gput_scalar!: prep, model, ext
+    "src/coef/coef_alt.jl",          # eq_periods, stepped: model, ext; coef_alt!: the stepped solve
+    "src/coef/coef_cpt.jl",          # ctst: prep (ppmain_life.jl), model
+    "src/coef/coef_shp.jl",          # shape: prep (ppmain_dflt.jl), model
+    # helpers in src/prep/ that the coefficients, the model or the extensions call
+    "src/prep/timslice.jl",          # OrdAxis, lead, below_of, circlead: coef, model, ext
+    "src/prep/interp.jl",            # fillparm!, filparam!, prepparm!, passes, InterpState: model, ext
+    "src/prep/qalog.jl",             # the QA log (qalog, qa_group!, qput!, ...): model, ext
+    "src/prep/elastic.jl",           # timesed_on: coef, model; readbprice!: ext
+    "src/prep/pp_qafs.jl",           # pushat!: model, ext
+    "src/prep/preppm.jl",            # pd: model (eqdamage.jl), ext
+    "src/prep/ppmain_tsattr.jl",     # TsTree, pp_lvlfc!, level_br: ext
+    # helpers in src/model/ that the coefficients, preprocessing or the extensions call
+    "src/model/bndmain.jl",          # gassign! (its own method), setbound!, bounds, bndmain: coef, prep, ext
+    "src/model/eqobj.jl",            # tpulse: coef (coef_alt.jl); obmac, NO4, NO6: ext
+    "src/model/eqobjels.jl",         # bdsig: coef (coef_ext.jl, coef_obj.jl), ext
+    "src/model/equserco.jl",         # UC_COST: prep (elastic.jl); var_uc: ext
+    "src/model/mod_vars.jl",         # VariableSpec, VarFamily, var: ext
+    "src/model/sow_tags.jl",         # eqtag, set_sow!, sw_rows, swt, ...: ext
+    "src/model/cal_red.jl",          # cal_nored!: ext
+    "src/model/eqcapact.jl",         # afs_solve, capact_unported_afs_changes: ext
+    "src/model/eqstgtss.jl",         # stg_prev, var_sts!: ext
+]
+
 [stage]
-dd    = ["src/dd/"]                       # the DD reader (M1.4)
-prep  = ["src/prep/"]                     # preprocessing (M1.3)
-coef  = ["src/coef/"]                     # coefficients (M1.2)
-model = ["src/model/"]                    # equations, bounds, model generation (M1.1)
-solve = ["src/solver_options.jl", "src/model/solve_stp.jl", "src/model/solution.jl"]
+dd     = ["src/dd/"]                      # the DD reader (M1.4)
+prep   = ["src/prep/"]                    # preprocessing (M1.3)
+coef   = ["src/coef/"]                    # coefficients (M1.2)
+model  = ["src/model/"]                   # equations, bounds, model generation (M1.1)
+solve  = ["src/solver_options.jl", "src/model/solve_stp.jl", "src/model/solution.jl"]

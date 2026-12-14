@@ -9,6 +9,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -42,6 +43,73 @@ def machine(**kw):
 
 def names(jobs):
     return [j["name"] for j in jobs]
+
+
+# ---------------------------------------------------------------- the stage table against the source
+# reference/stages.toml says which stages a changed file counts for. The folders of src/ follow the GAMS
+# files, not who calls whom, so a file of one stage's folder can hold a helper that another stage calls.
+# `stage_crossings` reads the Julia source for such calls; the test below fails on any the table misses.
+# It reads names only (no Julia is run): the names a file defines at the start of a line (functions,
+# constants, types), and the files in other folders in which such a name appears outside comments and
+# descriptions. So the same word used for something else is reported too: list that under SAME_WORD.
+
+_JL_DEF = tuple(re.compile(x) for x in (
+    r"^(?:@inline\s+)?function\s+([A-Za-z_][A-Za-z0-9_]*!?)\s*[({]",                    # function f(...)
+    r"^(?:@inline\s+)?([A-Za-z_][A-Za-z0-9_]*!?)\([^=]*\)\s*(?:where\b[^=]*)?=(?!=)",   # f(...) = ...
+    r"^const\s+([A-Za-z_][A-Za-z0-9_]*)", r"^(?:mutable\s+)?struct\s+([A-Za-z_][A-Za-z0-9_]*)",
+    r"^abstract\s+type\s+([A-Za-z_][A-Za-z0-9_]*)", r"^macro\s+([A-Za-z_][A-Za-z0-9_]*)"))
+_JL_WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*!?")
+# the files that start each stage in turn: what they call says nothing about which stage calls it
+STAGE_DRIVERS = ("src/TIMES.jl", "src/run.jl")
+# (file, name): the name is used in another folder, but not this file's: why
+SAME_WORD = {
+    ("src/dd/compile.jl", "gput!"): "the DD reader's own gput!, for its own types; the other stages call the state writer's (src/coef/state.jl)",
+}
+
+
+def julia_names(text: str) -> tuple[set[str], set[str]]:
+    """The names a Julia file defines at the start of a line, and every name it uses. Comments and
+    descriptions (docstrings) are left out; `x.name` (a field) and `:name` (a symbol) are not uses."""
+    lines, in_doc = [], False
+    for ln in text.splitlines():
+        t = ln.strip()
+        if t.startswith('"""'):
+            if t.count('"""') == 1:
+                in_doc = not in_doc
+            continue
+        if in_doc or t.startswith('"'):
+            continue
+        lines.append(ln.split("#", 1)[0])
+    defined = {m.group(1) for ln in lines for d in _JL_DEF for m in [d.match(ln)] if m}
+    code, used = "\n".join(lines), set()
+    for m in _JL_WORD.finditer(code):
+        before = code[max(0, m.start() - 6):m.start()]
+        if (before.endswith(".") and not before.endswith("TIMES.")) or (before.endswith(":") and not before.endswith("::")):
+            continue
+        used.add(m.group(0))
+    return defined, used
+
+
+def stage_crossings(repo: Path, table: dict, same_word: dict | None = None) -> list[str]:
+    """What the stage table misses: one line for each file of src/ that counts for some stages only while a
+    file in another folder, which counts for other stages (or for all: shared code), uses a name it defines."""
+    same_word = SAME_WORD if same_word is None else same_word
+    names = {p.relative_to(repo).as_posix(): julia_names(p.read_text(encoding="utf-8")) for p in sorted((repo / "src").rglob("*.jl"))}
+    said = []
+    for f, (defined, _) in names.items():
+        mine = sched.stages_of([f], table)
+        if "*" in mine or not mine:
+            continue                                         # it counts for every stage already (or is ignored)
+        for g, (_, used) in names.items():
+            if g in STAGE_DRIVERS or g.rsplit("/", 1)[0] == f.rsplit("/", 1)[0]:
+                continue
+            theirs = sched.stages_of([g], table)
+            if "*" not in theirs and theirs <= mine:
+                continue
+            for name in sorted((defined & used) - {n for (ff, n) in same_word if ff == f}):
+                who = "shared code, every stage" if "*" in theirs else "stage " + ", ".join(sorted(theirs))
+                said.append(f"{f} counts for {', '.join(sorted(mine))} only, but {g} ({who}) uses its `{name}`")
+    return said
 
 
 class ChargeTests(unittest.TestCase):
@@ -230,11 +298,23 @@ class LearningTests(unittest.TestCase):
         self.assertEqual(sched.stages_of(["src/dd/compile.jl", "src/run.jl"], t), {"*"})        # shared code: every stage
         self.assertEqual(sched.stages_of(["src\\prep\\interp.jl"], t), {"prep"})
 
+    def test_a_file_that_every_stage_uses_counts_for_every_stage(self):
+        t = {**self.TABLE, "every_stage": ["src/model/gams_data.jl", "docs/shared.md"]}
+        self.assertEqual(sched.stages_of(["src/model/gams_data.jl"], t), {"*"})                 # not "model" only
+        self.assertEqual(sched.stages_of(["src/model/eqcombal.jl"], t), {"model"})              # its neighbours as before
+        self.assertEqual(sched.stages_of(["docs/shared.md"], t), {"*"})                         # it wins over `ignore` too
+        self.assertEqual(sched.stages_of(["docs/x.md", "src\\model\\gams_data.jl"], t), {"*"})
+
     def test_the_stage_table_of_the_repository_loads(self):
         t = sched.load_stages()
-        self.assertEqual(sched.stages_of(["src/coef/coef_obj.jl"], t), {"coef"})
+        self.assertEqual(sched.stages_of(["src/coef/coef_ext.jl"], t), {"coef"})
+        self.assertEqual(sched.stages_of(["src/prep/ppmain_flo.jl"], t), {"prep"})
+        self.assertEqual(sched.stages_of(["src/model/eqcombal.jl"], t), {"model"})
         self.assertEqual(sched.stages_of(["scripts/m13_gate.jl"], t), {"*"})
         self.assertEqual(sched.stages_of(["docs/decisions.md"], t), set())
+        # the data layer and the state writer are called by every stage, whatever folder they are in
+        self.assertEqual(sched.stages_of(["src/model/gams_data.jl"], t), {"*"})
+        self.assertEqual(sched.stages_of(["src/coef/state.jl"], t), {"*"})
 
     def test_a_job_whose_stages_did_not_change_is_skipped(self):
         with tempfile.TemporaryDirectory() as d:
@@ -440,6 +520,61 @@ for step in sys.argv[1:]:
     elif what == "exit":
         sys.exit(int(arg))
 """
+
+
+class StageTableTests(unittest.TestCase):
+    """reference/stages.toml against the Julia source of this repository."""
+
+    def test_names_of_a_julia_file(self):
+        defined, used = julia_names(
+            'const UC_COST = ("COST",)\n"A description that names other_fn."\nfunction shape(tab, x)\n    y = lead(ax, x)   # not circlead\n'
+            '    return tm.data, :sym, TIMES.write_solution(y), z::YearAxis\nend\nstepped(tm) = gswitch(tm, "TIMESTEP", "") != ""\n'
+            'struct OrdAxis\n    pos::Dict\nend\n"""\nMore text: hidden_fn.\n"""\nfunction Base.show(io::IO, x::OrdAxis)\nend\n')
+        self.assertEqual(defined, {"UC_COST", "shape", "stepped", "OrdAxis"})
+        self.assertTrue({"lead", "gswitch", "write_solution", "YearAxis", "tm"} <= used)
+        self.assertFalse({"other_fn", "hidden_fn", "circlead", "data", "sym"} & used)
+
+    def test_a_helper_called_from_another_stage_is_found(self):
+        with tempfile.TemporaryDirectory() as d:
+            def write(f, text):
+                (Path(d) / f).parent.mkdir(parents=True, exist_ok=True)
+                (Path(d) / f).write_text(text)
+            write("src/coef/state.jl", "function gput!(tm, name, vals)\nend\n")
+            write("src/coef/coef_ext.jl", "function coef_ext!(tm)\n    gput!(tm, \"A\", 1)\nend\n")
+            write("src/prep/ppmain_flo.jl", "function ppmain_flo!(tm)\n    gput!(tm, \"B\", 2)\nend\n")
+            write("src/model/eqcapact.jl", "afs_solve(tm) = 1\n")
+            write("src/ext/vda/eqcaflac.jl", "function eq_caflac!(tm)\n    afs_solve(tm)\nend\n")
+            write("src/report/rpt.jl", "rpt!(tm) = coef_ext!(tm)\n")
+            write("src/run.jl", "run_model() = (coef_ext!(1); ppmain_flo!(1); rpt!(1))\n")     # the driver: not a use
+            t = {"stage": {"dd": ["src/dd/"], "prep": ["src/prep/"], "coef": ["src/coef/"], "model": ["src/model/"], "report": ["src/report/"]}}
+            self.assertEqual(stage_crossings(Path(d), t, {}), [
+                "src/coef/coef_ext.jl counts for coef only, but src/report/rpt.jl (stage report) uses its `coef_ext!`",
+                "src/coef/state.jl counts for coef only, but src/prep/ppmain_flo.jl (stage prep) uses its `gput!`",
+                "src/model/eqcapact.jl counts for model only, but src/ext/vda/eqcaflac.jl (shared code, every stage) uses its `afs_solve`"])
+            t["every_stage"] = ["src/coef/state.jl", "src/model/eqcapact.jl"]
+            t["stage"]["report"].append("src/coef/coef_ext.jl")            # or: the file counted for the one other stage too
+            self.assertEqual(stage_crossings(Path(d), t, {}), [])
+            # another function of the same name, in another folder: reported, until it is listed as the same word only
+            write("src/dd/compile.jl", "function gput!(g, s, key)\nend\n")
+            self.assertEqual(stage_crossings(Path(d), t, {}), [
+                "src/dd/compile.jl counts for dd only, but src/coef/coef_ext.jl (stage coef, report) uses its `gput!`",
+                "src/dd/compile.jl counts for dd only, but src/coef/state.jl (shared code, every stage) uses its `gput!`",
+                "src/dd/compile.jl counts for dd only, but src/prep/ppmain_flo.jl (stage prep) uses its `gput!`"])
+            self.assertEqual(stage_crossings(Path(d), t, {("src/dd/compile.jl", "gput!"): "the DD reader's own"}), [])
+
+    def test_every_file_under_every_stage_exists(self):
+        gone = [f for f in sched.load_stages().get("every_stage", []) if not (sched.REPO / f).is_file()]
+        self.assertEqual(gone, [], "reference/stages.toml, every_stage: no such file (renamed or removed?). Take the entry "
+                                   "out, and list the file that holds its helpers now.")
+
+    def test_no_file_is_called_from_another_stage_without_counting_for_it(self):
+        found = stage_crossings(sched.REPO, sched.load_stages())
+        self.assertEqual(found, [], "\n\nreference/stages.toml no longer fits the source. A job is skipped in the daytime when no file of "
+                         "its stages changed, so each file below must count for the stages that use it:\n  " + "\n  ".join(found) +
+                         "\n\nFor each file: add its path to `every_stage` in reference/stages.toml (a change to it then re-runs every "
+                         "job), or, if only one more stage uses it, to that stage's list under [stage]. If the name is only the same word "
+                         "(a local variable, or another function of that name), add (file, name) to SAME_WORD in "
+                         "reference/python/test_sched.py with the reason.")
 
 
 class DaemonTests(unittest.TestCase):

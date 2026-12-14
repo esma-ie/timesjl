@@ -490,15 +490,24 @@ def load_stages(path: Path | None = None) -> dict:
         return tomllib.load(f)
 
 
+def _under(f: str, pats: list[str]) -> bool:
+    """The file is under one of the entries: a prefix (a folder, or a whole path), or a pattern with ``*``."""
+    return any(f.startswith(p) or fnmatch.fnmatch(f, p) for p in pats)
+
+
 def stages_of(files: list[str], table: dict) -> set[str]:
-    """The stages the changed files belong to; ``*`` if one of them belongs to none (shared code: every
-    stage). Files under ``ignore`` change no job."""
+    """The stages the changed files belong to; ``*`` if one of them counts for every stage. In this order:
+    a file under ``every_stage`` counts for every stage, whatever folder it is in (helpers that several
+    stages call); a file under ``ignore`` changes no job; a file under the lists of ``stage`` counts for
+    those stages; any other file is shared code and counts for every stage."""
     out: set[str] = set()
     for f in files:
         f = f.replace("\\", "/")
-        if any(fnmatch.fnmatch(f, pat) or f.startswith(pat) for pat in table.get("ignore", [])):
+        if _under(f, table.get("every_stage", [])):
+            return {"*"}
+        if _under(f, table.get("ignore", [])):
             continue
-        hit = {s for s, pats in table.get("stage", {}).items() if any(f.startswith(p) or fnmatch.fnmatch(f, p) for p in pats)}
+        hit = {s for s, pats in table.get("stage", {}).items() if _under(f, pats)}
         if not hit:
             return {"*"}
         out |= hit
