@@ -1,0 +1,169 @@
+# The order check (scripts/order_fingerprints.jl): one fingerprint of the generated LP per public
+# fixture, so that a change of the ORDER of the rows and columns is seen (layer 2 matches by name
+# and cannot see it). The whole check, every fixture against test/fixtures/order_fingerprints.json,
+# runs in the CI job "order" on one Julia version. This file tests the script's own logic on one
+# small fixture (demo12_red: TIMES_Demo demo12, CC BY 4.0), on every Julia version:
+#
+#   - what --write writes, and that --check of it passes;
+#   - that a difference is found and named: a changed hash in the file, the same rows in another
+#     order, one bit of a right-hand side, a fixture missing from the file or from the list;
+#   - a fixture with rows removed after their creation (demo12_tsoff_disp) can be fingerprinted;
+#   - the committed file, once it exists, lists exactly the public fixtures with their counts.
+
+isdefined(@__MODULE__, :P2Identity) || @eval module P2Identity
+    include(joinpath($(@__DIR__), "..", "..", "scripts", "p2_identity.jl"))
+end
+isdefined(P2Identity, :order_main) ||
+    Base.include(P2Identity, joinpath(@__DIR__, "..", "..", "scripts", "order_fingerprints.jl"))
+import JSON, TOML, JuMP
+
+"Run `order_check` and return the fixtures that differ and what it printed."
+function order_check_text(file, new; kw...)
+    io = IOBuffer()
+    bad = P2Identity.order_check(file, new; io, kw...)
+    return bad, String(take!(io))
+end
+
+@testset "write, then check: demo12_red" begin
+    mktempdir() do dir
+        path = joinpath(dir, "order.json")
+        io = IOBuffer()
+        @test P2Identity.order_main(["--write", path, "--only", "demo12_red"]; io) == 0
+        file = JSON.parsefile(path)
+        @test file["format"] == P2Identity.ORDER_FORMAT
+        @test file["format_version"] == P2Identity.ORDER_FORMAT_VERSION
+        @test file["julia"] == string(VERSION)
+        @test file["packages"]["JuMP"] == string(pkgversion(JuMP))
+        @test haskey(file, "partial")                          # written with --only: marked as not complete
+        @test collect(keys(file["fixtures"])) == ["demo12_red"]
+        fp = file["fixtures"]["demo12_red"]
+        @test (fp["rows"], fp["columns"], fp["nonzeros"]) == (3233, 4485, 18375)     # public_fixtures.toml
+        @test sort!(collect(keys(fp["parts"]))) == sort!(collect(P2Identity.P2_LP_PARTS))
+        @test all(h -> occursin(r"^[0-9a-f]{64}$", h), values(fp["parts"]))
+        @test occursin(r"^[0-9a-f]{64}$", fp["lp"])
+        @test count(==('\n'), read(path, String)) < 20         # compact: one line per fixture
+
+        # the same generation again: identical, exit code 0
+        io = IOBuffer()
+        @test P2Identity.order_main(["--check", path, "--only", "demo12_red"]; io) == 0
+        @test occursin("all 1 fixtures IDENTICAL", String(take!(io)))
+
+        # one hash of the file changed: exit code 1, the fixture and the part named
+        changed = deepcopy(file)
+        changed["fixtures"]["demo12_red"]["parts"]["row_order"] = "0"^64
+        path2 = joinpath(dir, "changed.json")
+        write(path2, JSON.json(changed))
+        io = IOBuffer()
+        @test P2Identity.order_main(["--check", path2, "--only", "demo12_red"]; io) == 1
+        text = String(take!(io))
+        @test occursin("demo12_red: DIFFERENT in row_order", text)
+        @test occursin("order: the order of the rows differs", text)
+        @test occursin("1 DIFFERENT", text)
+
+        # the command refuses what it does not understand
+        @test_throws ErrorException P2Identity.order_main(["--write", path, "--check", path]; io)
+        @test_throws ErrorException P2Identity.order_main(["--check", path, "--only", "no_such_fixture"]; io)
+        @test_throws ErrorException P2Identity.order_main(["--check", path, "demo12_red"]; io)
+        # a file of another kind (the fingerprint of scripts/p2_identity.jl)
+        @test_throws ErrorException P2Identity.order_main(["--check", joinpath(FIXTURES, "demo12_off_identity.json")]; io)
+    end
+end
+
+@testset "a difference is found and named" begin
+    base = P2Identity.order_fingerprint("demo12_red")
+    file = Dict{String,Any}("fixtures" => Dict{String,Any}("demo12_red" => base))
+    @test P2Identity.order_compare(base, P2Identity.order_fingerprint("demo12_red")) == (String[], String[])
+    @test order_check_text(file, Dict("demo12_red" => base)) == (String[], "")
+
+    content = ["rows", "columns", "coefficients", "row_bounds", "column_bounds", "objective"]
+
+    # what rule F is about: the same LP, two equation families generated the other way round
+    # (as when two calls in src/model/generate.jl change places). Only the order differs.
+    swapped = P2Identity.order_fingerprint("demo12_red"; generate=tm -> begin
+        P2Identity.generate!(tm)
+        o = tm.eqs.order
+        o[1], o[2] = o[2], o[1]
+    end)
+    parts, lines = P2Identity.order_compare(base, swapped)
+    @test "row_order" in parts && "lp" in parts
+    @test isempty(intersect(parts, content)) && !("column_order" in parts)
+    @test all(l -> startswith(l, "order:"), lines)
+    bad, text = order_check_text(file, Dict("demo12_red" => swapped))
+    @test bad == ["demo12_red"]
+    @test occursin("demo12_red: DIFFERENT in row_order", text)
+
+    # two rows of one family the other way round
+    swapped = P2Identity.order_fingerprint("demo12_red"; generate=tm -> begin
+        P2Identity.generate!(tm)
+        k = tm.eqs.families[tm.eqs.order[1]].keys
+        k[1], k[2] = k[2], k[1]
+    end)
+    parts, lines = P2Identity.order_compare(base, swapped)
+    @test "row_order" in parts && isempty(intersect(parts, content))
+
+    # one right-hand side, 0.0 to -0.0: the content, not the order
+    bit = P2Identity.order_fingerprint("demo12_red"; generate=tm -> begin
+        P2Identity.generate!(tm)
+        fam = tm.eqs.families["EQ_ACTFLO"]
+        row = fam.refs[fam.keys[1]]
+        JuMP.normalized_rhs(row) == 0.0 || error("the test expects a zero right-hand side")
+        JuMP.set_normalized_rhs(row, -0.0)
+    end)
+    parts, lines = P2Identity.order_compare(base, bit)
+    @test parts == ["row_bounds", "lp"]
+    @test startswith(lines[1], "bounds:")
+
+    # a count that does not go with the hashes (a file edited by hand)
+    parts, lines = P2Identity.order_compare(merge(base, Dict("rows" => base["rows"] + 1)), base)
+    @test parts == ["rows"] && any(l -> startswith(l, "counts:"), lines)
+
+    # a new fixture has no fingerprint in the file yet
+    bad, text = order_check_text(Dict("fixtures" => Dict()), Dict("demo12_red" => base))
+    @test bad == ["demo12_red"] && occursin("no fingerprint in the file", text)
+    # a fixture that could not be generated
+    bad, text = order_check_text(file, Dict("demo12_red" => "it failed"))
+    @test bad == ["demo12_red"] && occursin("could not be generated: it failed", text)
+    # an entry of the file that is no longer a public fixture: reported when every fixture is checked,
+    # not when only some are (--only)
+    stale = Dict{String,Any}("fixtures" => Dict{String,Any}("demo12_red" => base, "demo12_gone" => base))
+    bad, text = order_check_text(stale, Dict("demo12_red" => base); names=["demo12_red"], listed=["demo12_red"])
+    @test bad == ["demo12_gone"] && occursin("no longer in public_fixtures.toml", text)
+    @test order_check_text(stale, Dict("demo12_red" => base); names=["demo12_red"], listed=["demo12_red", "demo12_off"]) == (String[], "")
+end
+
+@testset "rows removed after their creation: demo12_tsoff_disp" begin
+    # holdfixed! (src/ext/vda/dynslite.jl) removes 14 rows of EQ_ACTRMPC from the JuMP model and the
+    # equation store still lists them; the fingerprint is that of the LP the solver receives
+    fp = P2Identity.order_fingerprint("demo12_tsoff_disp")
+    @test (fp["rows"], fp["columns"], fp["nonzeros"]) == (3239, 4416, 17811)         # public_fixtures.toml
+    @test P2Identity.order_compare(fp, P2Identity.order_fingerprint("demo12_tsoff_disp")) == (String[], String[])
+end
+
+@testset "the committed file: every public fixture, with its counts" begin
+    path = joinpath(FIXTURES, "order_fingerprints.json")
+    listed = TOML.parsefile(joinpath(FIXTURES, "public_fixtures.toml"))["fixture"]
+    @test P2Identity.order_fixtures() == [fx["prefix"] for fx in listed]
+    if !isfile(path)
+        # the file is written by the managing session with the script's --write, not by this test
+        @test_skip isfile(path)
+    else
+        file = JSON.parsefile(path)
+        @test file["format"] == P2Identity.ORDER_FORMAT
+        @test file["format_version"] == P2Identity.ORDER_FORMAT_VERSION
+        @test VersionNumber(file["julia"]) isa VersionNumber   # the CI job "order" installs this version
+        @test !haskey(file, "partial")
+        @test sort!(collect(keys(file["fixtures"]))) == sort!([fx["prefix"] for fx in listed])
+        for fx in listed
+            fp = get(file["fixtures"], fx["prefix"], nothing)
+            fp === nothing && continue
+            @test (fx["prefix"], fp["rows"], fp["columns"], fp["nonzeros"]) == (fx["prefix"], fx["rows"], fx["cols"], fx["nonzeros"])
+        end
+        # demo12_off has a second fingerprint, that of scripts/p2_identity.jl: the two files agree
+        # when the same Julia version wrote them
+        ref = JSON.parsefile(joinpath(FIXTURES, "demo12_off_identity.json"))
+        if ref["julia"] == file["julia"] && haskey(file["fixtures"], "demo12_off")
+            @test file["fixtures"]["demo12_off"]["lp"] == ref["lp"]
+            @test file["fixtures"]["demo12_off"]["parts"] == ref["parts"]
+        end
+    end
+end
