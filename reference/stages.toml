@@ -64,9 +64,22 @@ every_stage = [
     "src/model/eqstgtss.jl",         # stg_prev, var_sts!: ext
 ]
 
+# Which way the stages depend on each other: each stage reads what the stages before it leave (the DD
+# files, then the data in memory, then the model, then the solution), and none calls the code of a
+# later one, but for the helpers under `every_stage`. `report` is the last: the reports (M1.6,
+# src/report/) read the solution and the data, and nothing before them calls report code. So:
+#   - a change in src/report/ re-runs only the jobs that name `report`: no model proof runs again;
+#   - a change in src/model/ (or src/prep/, src/coef/) does NOT re-run a job that names `report`
+#     alone. That is right for the layer 4 check, which runs the report code on GAMS's own solution
+#     (`postsolve/`): it builds and solves no model. A job that makes its own solution first and then
+#     its reports names all the stages it runs through (`--stages dd,prep,coef,model,solve,report`),
+#     and a change in any of them re-runs it.
+# src/model/solution.jl writes TIMES.jl's solution in the form the reports start from, so it counts
+# for `report` too (as for `model` and `solve`).
 [stage]
 dd     = ["src/dd/"]                      # the DD reader (M1.4)
 prep   = ["src/prep/"]                    # preprocessing (M1.3)
 coef   = ["src/coef/"]                    # coefficients (M1.2)
 model  = ["src/model/"]                   # equations, bounds, model generation (M1.1)
 solve  = ["src/solver_options.jl", "src/model/solve_stp.jl", "src/model/solution.jl"]
+report = ["src/report/", "src/model/solution.jl"]      # the reports and the Veda files (M1.6)

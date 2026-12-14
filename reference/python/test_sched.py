@@ -315,6 +315,9 @@ class LearningTests(unittest.TestCase):
         # the data layer and the state writer are called by every stage, whatever folder they are in
         self.assertEqual(sched.stages_of(["src/model/gams_data.jl"], t), {"*"})
         self.assertEqual(sched.stages_of(["src/coef/state.jl"], t), {"*"})
+        # the reports are the last stage: a change there reaches no other stage
+        self.assertEqual(sched.stages_of(["src/report/report.jl", "src/report/rpt_obj.jl"], t), {"report"})
+        self.assertEqual(sched.stages_of(["src/model/solution.jl"], t), {"model", "solve", "report"})
 
     def test_a_job_whose_stages_did_not_change_is_skipped(self):
         with tempfile.TemporaryDirectory() as d:
@@ -344,6 +347,43 @@ class LearningTests(unittest.TestCase):
             self.assertEqual(why([], c1), "")                              # no stages given: run
             self.assertEqual(sched.unchanged_since(job("q", stages=["prep"], commit=c1), hist, Path(d), self.TABLE), "")   # never passed
             self.assertEqual(why(["prep"], "0" * 40), "")                  # git cannot tell: run
+
+    def test_helpers_of_every_stage_and_the_report_stage_in_the_repository_table(self):
+        """With reference/stages.toml as it is: a change to the state writer (in src/coef/) re-runs a
+        preprocessing job; a change to the reports re-runs report jobs only; a change to an equation file
+        re-runs a model job and a whole run with its reports, not a job of the reports alone."""
+        table = sched.load_stages()
+        with tempfile.TemporaryDirectory() as d:
+            def git(*a):
+                return subprocess.run(["git", "-C", d, "-c", "user.name=t", "-c", "user.email=t@t", *a],
+                                      capture_output=True, text=True, check=True).stdout.strip()
+            def commit(*files):
+                for f in files:
+                    (Path(d) / f).parent.mkdir(parents=True, exist_ok=True)
+                    with open(Path(d) / f, "a") as g:
+                        g.write("1\n")
+                git("add", "."), git("commit", "-q", "-m", "c")
+                return git("rev-parse", "HEAD")
+            git("init", "-q")
+            everything = ("src/coef/state.jl", "src/coef/coef_ext.jl", "src/prep/ppmain_flo.jl", "src/model/eqcombal.jl",
+                          "src/report/report.jl")
+            c0 = commit(*everything)
+            hist = {"p": {"last_pass_commit": c0}}
+            def skipped(stages, c):
+                return bool(sched.unchanged_since(job("p", stages=stages, commit=c), hist, Path(d), table))
+            c = commit("src/coef/coef_ext.jl")                             # a file of the coefficients alone
+            self.assertEqual((skipped(["prep"], c), skipped(["coef"], c)), (True, False))
+            git("reset", "-q", "--hard", c0)
+            c = commit("src/coef/state.jl")                                # the state writer: every stage calls it
+            self.assertEqual([skipped([s], c) for s in ("dd", "prep", "coef", "model", "solve", "report")], [False] * 6)
+            git("reset", "-q", "--hard", c0)
+            c = commit("src/report/report.jl")                             # the reports: no model proof runs again
+            self.assertEqual([skipped(s, c) for s in (["prep"], ["coef"], ["model"], ["prep", "coef", "model", "solve"])], [True] * 4)
+            self.assertEqual((skipped(["report"], c), skipped(["model", "solve", "report"], c)), (False, False))
+            git("reset", "-q", "--hard", c0)
+            c = commit("src/model/eqcombal.jl")                            # an equation file
+            self.assertEqual((skipped(["model"], c), skipped(["dd", "prep", "coef", "model", "solve", "report"], c)), (False, False))
+            self.assertTrue(skipped(["report"], c))                        # the reports on GAMS's own solution build no model
 
     LOG = ("== OTCGEN-gc_ref/reduce_off DD files -> input: PASS (824 sets and parameters, 10441 labels; compiled in 11.6 s, written in 27.1 s, 0 compile warnings)\n"
            "== OTCGEN-gc_ref/reduce_off input -> ppm: PASS (823 symbols, 11652425 GAMS records; prelv -> ppm in 102.9 s)\n"
