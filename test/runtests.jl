@@ -37,6 +37,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "Reference: layer 2-3 canonical LP" begin
         include("unit/test_lp.jl")
     end
+    @testset "Reference: two GAMS reference folders compared with each other (scripts/compare_references.jl)" begin
+        include("unit/test_compare_references.jl")
+    end
     @testset "Model: mod_vars (M1.1)" begin
         include("unit/test_mod_vars.jl")
     end
@@ -57,6 +60,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     end
     @testset "M1.6 (#97): the solution as a TIMES.jl dump" begin
         include("unit/test_solution.jl")
+    end
+    @testset "#221 d4: the equation store after holdfixed! (dynslite.vda L114) lists the rows of the model" begin
+        include("unit/test_holdfixed_store.jl")
     end
     @testset "Coefficients: coef_ptr.mod (M1.2)" begin
         include("unit/test_coef_ptr.jl")
@@ -237,5 +243,8 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     end
     @testset "Phase 2, change 0: the identity gate of the generated LP and its state (scripts/p2_identity.jl)" begin
         include("unit/test_p2_identity.jl")
+    end
+    @testset "The order check: one LP fingerprint per public fixture (scripts/order_fingerprints.jl)" begin
+        include("unit/test_order_fingerprints.jl")
     end
 end

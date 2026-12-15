@@ -164,8 +164,8 @@ end
 
 Canonical form of a JuMP model. Every variable and constraint must be named;
 container names such as `VAR_ACT[R,V,T,P,S]` become `VAR_ACT(R,V,T,P,S)`.
-The model's own backend is read (no copy), so a model of a million rows or
-more is held once; a model in direct mode is copied first.
+The model's own backend is read (no copy), so a large model is held
+once; a model in direct mode is copied first.
 """
 function canonical_from_jump(model::JuMP.GenericModel{Float64}; keyfn=jump_name_key)
     JuMP.mode(model) == JuMP.DIRECT || return canonical_from_moi(JuMP.backend(model); keyfn)

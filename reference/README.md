@@ -197,8 +197,8 @@ demo12 `ppm/` equals the licensed reference's at 1e-9). On James's workstation:
 adds `matrix/`, `matrix_dictmap/`, `raw/tjl_dict.txt` and `raw/tjl_model.mps.gz`
 to a reference, keeping the manifest's other runs and dumps (recorded under
 `convert_pass`), or makes a reference with only those when there is none.
-`--only presolve,convert` runs both passes. There is no solve, so it fits models
-whose full reference would take hours (JRC-EU-TIMES); CONVERT still generates
+`--only presolve,convert` runs both passes. There is no solve, so it fits the
+largest models (JRC-EU-TIMES); CONVERT still generates
 the model, so it needs a GAMS licence for the model's size. The MPS file is
 CONVERT's `CplexMPS` output (`reference/gams/convert.opt`), gzipped; tested
 with GAMS 54.6.1 on TIMES_Demo demo12, where it equals the full reference's MPS

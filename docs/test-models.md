@@ -28,8 +28,8 @@ derived from it may be published (`redistribute`):
 
 - `public`: references and fixtures;
 - `summary`: only the summary results the tests and comparisons need (model
-  size, solve status, objective values, timings, gate verdicts and
-  differences: the rows of `summary.csv`). References, dumps and fixtures stay
+  size, solve status, objective values, timings (none of CPLEX or another
+  Restricted Solver), gate verdicts and differences: the rows of `summary.csv`). References, dumps and fixtures stay
   on James's machine and are not committed or packed for release;
 - `private`: nothing (the TIM exception).
 
@@ -94,7 +94,7 @@ TIMES-NZ-steady-v308, OTCGEN-gc_ref, OTNYC-s1_nyc_ref, OTUS9r-reference,
 TIM-bau), rerun in every development cycle. The milestone tier (TIMES-NZ-shift-v308, OTUS9r-tax1_wo_mou, the TIM
 carbon-budget cases, JRC-EU-TIMES-cli_ll) runs at milestone gates, or when a
 change reaches a feature only those cases have. OTUS9r-tax1_wo_mou is paused
-there: its REDUCE-on CPLEX solve did not leave crossover in 9 h, and its
+there: its REDUCE-on CPLEX solve did not leave crossover, and its
 REDUCE-off optimum has unscaled infeasibilities. It stays paused, and
 JRC-EU-TIMES-cli_ll is deferred, until later Phase 1 milestones (James, 31 Oct
 2026); neither ran for the M1.2 gate. JRC-EU-TIMES-cli_ll's checkpoints run
@@ -239,7 +239,7 @@ Coverage the removed tests gave, and where it has to come from now:
 | `test_canonical_dump` | CONVERT reader on a real export | any public fixture (layer 2) |
 | `test_eq_peak`, `_ire`, `_uc`, `_cpt`, `_floshr`, `_acteff`, `_actbnd` | trade, peak, user-constraint, capacity-transfer, flow-share, efficiency and activity-bound families, with a crafted ACTBND case | demo12 reaches most of them (`scripts/m11_probe.jl` lists which); crafted cases on demo12 for the rest |
 | `test_eq_ucdyn` | dynamic user constraints (GROWTH) | none yet: demo12 has no dynamic UCs; a crafted case on demo12 (CC BY permits derivatives with attribution) |
-| `test_eq_stg`, `_caflac`, `_ucrs`, `_ashar`, `_cum` | storage, VDA availabilities, timeslice and cumulative UCs, on crafted cases | TIM checks them locally; for CI, crafted cases on demo12 or TIMES-NZ |
+| `test_eq_stg`, `_caflac`, `_ucrs`, `_ashar`, `_cum` | storage, VDA availabilities, timeslice and cumulative UCs, on crafted cases | crafted cases on demo12 or TIMES-NZ |
 | `test_coef_cpt`, `_nio`, `_ptr`, `coef_ptr_case`, `scripts/make_coef_ptr_unit.jl` | M1.2 layer 1, an OBLONG NO variant and a crafted FLO_FUNC state run through GAMS | a demo12 ppm/coef fixture with `coef_symbols`; the OBLONG NO and FLO_FUNC cases rebuilt on demo12 |
 | `test_mod_vars` (fixture part), `test_coef_state` (gput!, layer1) | variable metadata; computed-symbol mechanics | a demo12 metadata fixture; tests on demo12's dumps |
 

@@ -91,7 +91,9 @@ end
 
 Build the whole model: refuse if [`untranslated_families`](@ref) finds any,
 then generate the translated equation families, apply the bounds and set
-`MINIMIZING objZ`. Returns the number of rows.
+`MINIMIZING objZ`. Returns the number of rows the generators created; with dynamic timeslices
+`holdfixed!` then removes the rows left with no column, so the model may hold fewer (the
+equation store `tm.eqs` lists the rows of the model).
 
 A stepped (myopic) run has no single model (maindrv.mod L111-113 includes
 solve.stp, which generates and solves one model per step): `generate!`
@@ -161,7 +163,7 @@ function generate!(tm::TimesModel)
     n += eq_gg!(tm)                  #   powerflo.vda L360: gasgrids.vda MODEL (M1.3 change 61)
     n += eq_ret!(tm)                 # DSC: mod_equa.mod L212 (prepret.dsc EQOBJ; RP_RTF marks VNRET)
     apply_bounds!(tm)                # maindrv.mod L92
-    dynslite_bounds_on(tm) && holdfixed!(tm)   # dynslite.vda L111: %MODEL_NAME%.HOLDFIXED=1
+    dynslite_bounds_on(tm) && holdfixed!(tm)   # dynslite.vda L114: %MODEL_NAME%.HOLDFIXED=1
     JuMP.@objective(tm.model, Min, getvar!(tm, "OBJZ"))   # solve.mod L37
     return n
 end

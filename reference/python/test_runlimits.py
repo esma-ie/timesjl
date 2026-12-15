@@ -199,7 +199,7 @@ class GamsWatchTests(unittest.TestCase):
             w.poll()
             self.assertEqual(run.threads, 12)
             with self.log.open("a") as f:
-                f.write(NL.join(["Barrier time = 30.19 sec. (39870.99 ticks)", "Dual crossover.", ""]))
+                f.write(NL.join(["Barrier time = 1 sec. (1000 ticks)", "Dual crossover.", ""]))
             w.poll()
             self.assertEqual((run.threads, run.phase), (AFTER_BARRIER_THREADS, "crossover"))
             with self.log.open("a") as f:
@@ -218,12 +218,12 @@ class GamsWatchTests(unittest.TestCase):
             w.poll()
             self.assertEqual((run.threads, run.phase), (1, "start"))           # GAMS generates: one thread's work
             with self.log.open("a") as f:
-                f.write("--- Executing CPLEX (Solvelink=2): elapsed 0:00:01.490" + NL)
+                f.write("--- Executing CPLEX (Solvelink=2): elapsed 0:00:01.000" + NL)
             w.poll()
             self.assertEqual((run.threads, run.phase), (12, "solve"))
             self.assertNotIn("earmark", json.loads(run.path.read_text()))
             with self.log.open("a") as f:
-                f.write(NL.join(["Barrier time = 30.19 sec.", "--- Reading solution for model TIMES",
+                f.write(NL.join(["Barrier time = 1 sec.", "--- Reading solution for model TIMES",
                                  "--- Executing after solve: elapsed 0:01:00", ""]))
             w.poll()
             self.assertEqual((run.threads, run.phase), (1, "reporting"))       # "Executing after solve" starts no solver

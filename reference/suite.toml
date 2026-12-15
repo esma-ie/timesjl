@@ -54,7 +54,8 @@
 # what may be published with this repository:
 #   "public"   references and fixtures derived from the model;
 #   "summary"  only summary results: model size, solve status, objective values,
-#              timings, gate verdicts and differences (summary.csv). References,
+#              timings (none of CPLEX or another Restricted Solver), gate
+#              verdicts and differences (summary.csv). References,
 #              dumps and fixtures stay on James's machine and are not committed;
 #   "private"  nothing (the TIM exception).
 #   TIMES_Demo   data CC-BY-4.0, code GPL-3.0 (IEA-ETSAP)   redistribute = public
@@ -92,7 +93,7 @@
 # HiGHS, so that the run-time slides have GAMS with HiGHS beside TIMES.jl with HiGHS for
 # them; OTUS9r lists CPLEX alone (HiGHS on it is left out for now).
 # OTUS9r-tax1_wo_mou is paused in the milestone tier: its REDUCE-on CPLEX solve did
-# not leave crossover in 9 h (29-30 Oct 2026), and its REDUCE-off optimum has unscaled
+# not leave crossover (run of 29 Oct 2026), and its REDUCE-off optimum has unscaled
 # infeasibilities; layer 1 passed on it (30 Oct 2026). It stays paused, and
 # JRC-EU-TIMES-cli_ll is deferred, until later Phase 1 milestones (James, 31 Oct
 # 2026): neither ran for the M1.2 gate.
@@ -100,8 +101,8 @@
 # Threads (James, 26 Nov 2026; reference/python/runlimits.py): each run reserves its model's
 # thread class in the workstation's run pool, `threads = 6` for the small models, 12 (the default,
 # no line) for the large ones. Small: at most 1.5 M rows with REDUCE off (demo12, TIMES-NZ, OTCGEN,
-# OTNYC; and every crafted case, reference/crafted.toml); OTUS9r (2.2-2.5 M), JRC-EU-TIMES, TIM
-# and OTAI are large. A model keeps its class, so that its timings compare from night to night;
+# OTNYC; and every crafted case, reference/crafted.toml); OTUS9r (2.2-2.5 M) and the other
+# models are large. A model keeps its class, so that its timings compare from night to night;
 # TIMESJL_THREADS (or make_reference.py --threads) sets one count for every model instead.
 #
 # Milestone at which each model joins the parity suite:
@@ -265,8 +266,8 @@ solvers = ["CPLEX"]
 
 # TIM (times-ireland-model, MaREI, UCC; CC-BY-NC-SA-4.0): the named research-use
 # exception (James, 27 Oct 2026). James's DD export of 28 Oct 2026 from the esma-ie
-# fork; BAU and the 300 Mt carbon-budget case, plus its myopic variant (TIMESTEP 12,
-# G_OVERLAP 5: stepped solves, M1.5). Runs on James's machine only; nothing derived
+# fork; BAU and the 300 Mt carbon-budget case, plus its myopic variant (stepped solves,
+# M1.5). Runs on James's machine only; nothing derived
 # from it is committed, published or made a fixture.
 [[model]]
 name = "TIM-bau"
@@ -315,7 +316,7 @@ solver_opt_dir = "{tim}/dd/mitigation_cb2024-300mt-myopic"
 # they are a local source ({otai}: timesjl-sources/OTAI, pinned by dd/manifest.json),
 # handled like TIM: neutral scenario names, redistribute = "private", nothing derived
 # from them committed or published. On publication: pinned to the repository commit,
-# redistribute = "public". Milestone tier: larger than the other suite models.
+# redistribute = "public". Milestone tier.
 [[model]]
 name = "OTAI-s3"
 tier = "milestone"
@@ -411,8 +412,8 @@ solvers = ["CPLEX"]
 # PSI's repository holds only GAMS DUMPOPT=11 dumps of nine scenarios; the DD files
 # were cut unchanged out of them and the run files rebuilt (provenance, checks and
 # the 28 Oct 2026 solves in {jrc_eu_times}/dd/README.md). Large: 13.5 M rows,
-# 19.0 M columns as run (all nine scenarios are the same size); CPLEX barrier ~2.4 h
-# at 5 threads (PSI's cplex.opt: barrier, no crossover). cli_ll (James, 29 Oct 2026):
+# 19.0 M columns as run (all nine scenarios are the same size); solved with CPLEX
+# under PSI's cplex.opt (barrier, no crossover). cli_ll (James, 29 Oct 2026):
 # the scenario closest to PSI's objective on 28 Oct (relative 4.8e-9).
 # Listed last so that a full-suite run finishes the small models first.
 [[model]]
