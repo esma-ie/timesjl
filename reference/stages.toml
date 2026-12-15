@@ -1,18 +1,100 @@
 # Which source files belong to which stage of a TIMES.jl run, for the job scheduler
-# (reference/python/sched.py, `unchanged_since`; James, 2 Dec 2026, q6).
+# (reference/python/sched.py, `stages_of` and `unchanged_since`; James, 2 Dec 2026, q6).
 #
 # A job names the stages it runs through (`tq add --stages dd,prep,coef,model,solve`). In the daytime it
-# is skipped when no file of those stages changed since the commit it last passed on. A changed file
-# that is in no stage below, and not under `ignore`, counts for every stage: shared code (src/TIMES.jl,
-# src/run.jl, src/ext/, src/reference/, scripts/, reference/, test/, Project.toml, ...). So a file is
-# listed here only when it is certain which stage it can change. The night runs every job (`--always`).
+# is skipped when no file of those stages changed since the commit it last passed on. The night runs
+# every job (`--always`).
+#
+# How a changed file is counted (the first line that fits):
+#   1. a file listed under `every_stage` counts for every stage;
+#   2. a file under `ignore` reaches no job;
+#   3. a file under one or more lists of [stage] counts for those stages;
+#   4. any other file counts for every stage: shared code (src/TIMES.jl, src/run.jl, src/ext/,
+#      src/reference/, scripts/, reference/, test/, Project.toml, ...).
+# So a file is left to the stage of its folder only when it is certain which stage it can change.
+#
+# A job must name every stage whose code it runs. Two cases that are easy to miss:
+#   - the data steps between the coefficients and the model (the data statements of GAMS's eqmain.mod,
+#     bndmain.mod and pp_qack.mod: from the checkpoint "coef" to the checkpoint "presolve") are in
+#     src/model/ (the `*_prep.jl` files and qack_prep.jl): a job that runs to "presolve" names `model`;
+#   - a job that runs the unit tests runs code of every stage: give it no `--stages` (it is then never
+#     skipped).
 
 # changes that reach no job: prefixes, or patterns with * as in file names
 ignore = ["docs/", ".github/", "*.md", "LICENSE", "AUTHORS.md", "CITATION.cff"]
 
+# Files of a stage's folder that other stages call too: a change to one of them re-runs every job.
+# The folders of src/ follow the GAMS files (src/prep is ppmain.mod, src/coef is coefmain.mod, src/model
+# is eqmain.mod and bndmain.mod), not who calls whom. So a file of one folder can hold a helper (a small
+# shared function or type) that the code of another stage calls, or that src/ext/ calls (the extensions
+# run in several stages, so src/ext/ counts for every stage). Found on 14 Dec 2026: preprocessing calls
+# the state writer of src/coef/state.jl several hundred times, and every stage reads its data through
+# src/model/gams_data.jl, yet each of the two counted for one stage only.
+#
+# After each file: the names that are called from outside its folder, and from where. Of the 21 files,
+# 12 are called from the folder of another stage; the last 9 are called from src/ext/ only ("ext only"),
+# and are listed because it is not recorded which stage each extension file runs in.
+#
+# A unit test helps to keep the list true (reference/python/test_sched.py, StageTableTests): it fails
+# when a file that counts for some stages only defines a name that the code of a file in another folder
+# uses, and says which file to add here. It reads names, not Julia, so it also reports the same word
+# used for something else; those go in its SAME_WORD list. Whole paths; each must exist.
+every_stage = [
+    # the data layer, the state every stage reads and writes, and the model object (TimesModel)
+    "src/model/gams_data.jl",        # GNum, gset, gparam_opt, gv, indexby, ...: prep, coef, ext
+    "src/coef/state.jl",             # gput!, gassign!, gmembers, gvalues, gv: prep, model, ext
+    "src/model/equations.jl",        # gset, gparam, gswitch, UnportedError: prep, coef, ext (UnportedError: dd too)
+    # helpers in src/coef/ that preprocessing, the model or the extensions call
+    "src/coef/coef_obj.jl",          # YearAxis, lead, glead, gscalar, gput_scalar!: prep, model, ext
+    "src/coef/coef_alt.jl",          # eq_periods: model, ext; stepped, coef_alt!: model (the stepped solve)
+    "src/coef/coef_cpt.jl",          # ctst: prep (ppmain_life.jl), model
+    # helpers in src/prep/ that the coefficients, the model or the extensions call
+    "src/prep/timslice.jl",          # OrdAxis and its lead: model, ext; circlead: ext
+    "src/prep/interp.jl",            # InterpState, filparam!: model (eqdamage.jl), ext; fillparm!, prepparm!: ext
+    "src/prep/qalog.jl",             # the QA log (qalog, qa_group!, qput!, ...): model (qack_log.jl), ext
+    "src/prep/elastic.jl",           # timesed_on: coef, model; readbprice!: ext
+    "src/prep/pp_qafs.jl",           # pushat!: model (eqobjels.jl), ext
+    "src/prep/preppm.jl",            # pd: model (eqdamage.jl), ext
+    # helpers that only the extensions (src/ext/) call from outside the file's folder
+    "src/prep/ppmain_tsattr.jl",     # TsTree, pp_lvlfc!, level_br: ext only
+    "src/model/bndmain.jl",          # BoundTable, setbound!, bounds, bndmain: ext only (see the note below on gassign!)
+    "src/model/eqobj.jl",            # obmac, NO4, NO6: ext only
+    "src/model/equserco.jl",         # var_uc: ext only
+    "src/model/mod_vars.jl",         # VariableSpec, VarFamily: ext only
+    "src/model/sow_tags.jl",         # eqtag, set_sow!, sw_rows, swt, ...: ext only
+    "src/model/cal_red.jl",          # cal_nored!: ext only
+    "src/model/eqcapact.jl",         # afs_solve, capact_unported_afs_changes: ext only
+    "src/model/eqstgtss.jl",         # stg_prev, var_sts!: ext only
+]
+# Not checked: src/model/bndmain.jl has its own `gassign!` (for tables of any type; the state writer's is
+# for tables of numbers). Whether a call in src/prep/ or src/coef/ ever reaches it depends on the types
+# at the call, which the names do not show. The file is listed in any case.
+# Looked at and left out, because the word is the same but the thing is not (SAME_WORD in the test):
+# `shape` of src/coef/coef_shp.jl and `bdsig` of src/model/eqobjels.jl are called in their own folder
+# only; in the other folders the same words are local variables (the tables SHAPE and BDSIG).
+
+# Which way the stages depend on each other: each stage reads what the stages before it leave (the DD
+# files, then the data in memory, then the model, then the solution), and none calls the code of a
+# later one, but for the helpers under `every_stage`. `report` is the last: the reports (M1.6,
+# src/report/) read the solution and the data. Today nothing before them calls report code. When a
+# step does (docs/m16-plan.md expects it: the base prices that preprocessing reads, and the M1.5
+# options that read report outputs), the report file it calls goes under `every_stage`; the unit test
+# above reports such a call. So:
+#   - a change in src/report/ alone re-runs only the jobs that name `report`: no model proof runs
+#     again. "Alone" matters: test/ counts for every stage (scripts include files of test/unit/), so a
+#     report change that also edits its unit test or test/runtests.jl, as most do, still re-runs
+#     every job;
+#   - a change in src/model/ (or src/prep/, src/coef/) does NOT re-run a job that names `report`
+#     alone. That is right for the layer 4 check, which runs the report code on GAMS's own solution
+#     (`postsolve/`): it builds and solves no model. A job that makes its own solution first and then
+#     its reports names all the stages it runs through (`--stages dd,prep,coef,model,solve,report`),
+#     and a change in any of them re-runs it.
+# src/model/solution.jl writes TIMES.jl's solution in the form the reports start from, so it counts
+# for `report` too (as for `model` and `solve`).
 [stage]
-dd    = ["src/dd/"]                       # the DD reader (M1.4)
-prep  = ["src/prep/"]                     # preprocessing (M1.3)
-coef  = ["src/coef/"]                     # coefficients (M1.2)
-model = ["src/model/"]                    # equations, bounds, model generation (M1.1)
-solve = ["src/solver_options.jl", "src/model/solve_stp.jl", "src/model/solution.jl"]
+dd     = ["src/dd/"]                      # the DD reader (M1.4)
+prep   = ["src/prep/"]                    # preprocessing (M1.3)
+coef   = ["src/coef/"]                    # coefficients (M1.2)
+model  = ["src/model/"]                   # equations, bounds, model generation (M1.1)
+solve  = ["src/solver_options.jl", "src/model/solve_stp.jl", "src/model/solution.jl"]
+report = ["src/report/", "src/model/solution.jl"]      # the reports and the Veda files (M1.6)
