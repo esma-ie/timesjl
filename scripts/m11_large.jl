@@ -1,5 +1,5 @@
-# Layers 2 and 3 for models too large to check in one process of an 8 GB
-# machine (a million rows or more), in three stages, each its own process,
+# Layers 2 and 3 for models too large to check in one process of a small
+# machine, in three stages, each its own process,
 # sharing files in <work dir>:
 #
 #   julia --project=test scripts/m11_large.jl build <reference dir> <model> <work dir> [--root name=path ...]
@@ -77,8 +77,8 @@ end
 HiGHS on the TIMES.jl model as the build stage saved it (the canonical LP read
 from the JuMP backend: every row, column, coefficient, bound and the
 objective), passed through the HiGHS C API. Solving the JuMP model itself
-needs the model and HiGHS's copy in one process, which does not fit a model
-of that size in 8 GB.
+needs the model and HiGHS's copy in one process, which may not fit a large
+model on a small machine.
 """
 function stage_solve(model, work)
     s = deserialize(joinpath(work, "mine.jls"))
