@@ -78,11 +78,12 @@ Claude Code in the terminal, VS Code, or the desktop app).
   - In, with CPLEX as the reference: the discrete unit commitment. TIMES
     writes its indicator constraints only for CPLEX and Xpress; TIMES.jl's
     open solve of it is checked at layer 3 only.
-  - Planned with other solvers: the nonlinear features, MACRO (YES, MSA,
-    CSA, MLF; their LP steps are ordinary TIMES), TIMES-Micro, %DAMAGE% NLP
-    and the MINLP combinations. Their GAMS references are made with trial
-    solvers (CONOPT first, IPOPT beside it) in a window before 26 Dec 2026.
-    They stay refused with their message until translated.
+  - After the M1.7 release, as their own dated plan (plan-q18): the
+    nonlinear features, MACRO (YES, MSA, CSA, MLF; their LP steps are
+    ordinary TIMES), TIMES-Micro, %DAMAGE% NLP and the MINLP combinations.
+    Their GAMS references are made now, with trial solvers (CONOPT first,
+    IPOPT beside it) in a window before 26 Dec 2026. They stay refused with
+    their message until translated.
   - Still refused: MCA (no source in v4.9.8) and BENCOST (m16-q6).
   - TIMES_Demo `model-ge` (MACRO MLF, CC BY 4.0) is used as crafted cases,
     not as a suite model (plan-q11c).
