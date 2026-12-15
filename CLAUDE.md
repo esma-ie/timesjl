@@ -65,13 +65,27 @@ Claude Code in the terminal, VS Code, or the desktop app).
   managed by one Claude session: the managing session, also called the
   integrator. Its rules are in "Parallel lanes" below. GAMS references still
   come from James's workstation alone, within its run limits.
-- Phase 1 scope (James, 26 Nov 2026): MACRO with MSA and the mixed-integer
-  and nonlinear features (the DSC lumpy investments and block retirements,
-  the discrete unit commitment, ETL, TIMES-Micro, %DAMAGE% NLP, the gas-grid
-  pressure points and %SOLMIP%, the PTDF candidate lines) move after M1.7,
-  with the ECB, CLI, ABS, MCA and IER extensions. They stay refused with
-  their message. The run options VALIDATE, PREP_ANS and INTEXT_ONLY move
-  with them (James, 27 Nov 2026; m16-q5).
+- Phase 1 scope (James, 15 Dec 2026; plan-q11, q11a to q11c; it replaces
+  the scope of 26 and 27 Nov 2026): every feature whose GAMS solve CPLEX
+  and HiGHS can make is in Phase 1, before the M1.7 release. TIMES solves
+  only LP, MIP, NLP or MINLP (`solve.mod` L24-33).
+  - In: the DSC block retirements (RCAP_BLK), ETL, the gas-grid pressure
+    points (GG_PP), the ECB, CLI, ABS and IER extensions, and the run
+    options VALIDATE, PREP_ANS and INTEXT_ONLY.
+  - In if GAMS/HiGHS accepts their SOS1 and semi-continuous variables (to
+    be tested; otherwise CPLEX is their only reference): the DSC lumpy
+    investments and the PTDF candidate lines.
+  - In, with CPLEX as the reference: the discrete unit commitment. TIMES
+    writes its indicator constraints only for CPLEX and Xpress; TIMES.jl's
+    open solve of it is checked at layer 3 only.
+  - Planned with other solvers: the nonlinear features, MACRO (YES, MSA,
+    CSA, MLF; their LP steps are ordinary TIMES), TIMES-Micro, %DAMAGE% NLP
+    and the MINLP combinations. Their GAMS references are made with trial
+    solvers (CONOPT first, IPOPT beside it) in a window before 26 Dec 2026.
+    They stay refused with their message until translated.
+  - Still refused: MCA (no source in v4.9.8) and BENCOST (m16-q6).
+  - TIMES_Demo `model-ge` (MACRO MLF, CC BY 4.0) is used as crafted cases,
+    not as a suite model (plan-q11c).
 - Phase 2 lane (James, 26 Nov 2026): Phase 2 speed work runs alongside the
   rest of Phase 1, before M1.7, limited to changes that leave the generated
   LP identical (the exception above: layer 2 at 1e-9, same rows, columns and
