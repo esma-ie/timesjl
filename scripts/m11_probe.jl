@@ -164,12 +164,13 @@ function layer3(tm, mref, ref, dir, manifest; pool_last::Bool=false)
     GC.gc(true)
     JuMP.set_optimizer(tm.model, HiGHS.Optimizer)
     # local run limit (James, 29 Oct 2026): at most 12 threads per run
-    JuMP.set_attribute(tm.model, "threads", parse(Int, get(ENV, "TIMESJL_THREADS", "12")))
+    JuMP.set_attribute(tm.model, "threads", TIMES.pool_gate(parse(Int, get(ENV, "TIMESJL_THREADS", "12"))))   # the job scheduler's solve gate
     JuMP.set_silent(tm.model)
     # Interior point (then crossover) above 100,000 rows; HiGHS's default below.
     length(ref.rows) > 100_000 && JuMP.set_attribute(tm.model, "solver", "ipm")
     t = @elapsed JuMP.optimize!(tm.model)
     # the run pool (reference/python/pool_run.py): after the last solve of the process the run keeps 1 thread
+    TIMES.pool_release()
     pool_last && TIMES.pool_phase("reporting")
     JuMP.termination_status(tm.model) == JuMP.OPTIMAL || return "layer 3 FAIL: HiGHS " * string(JuMP.termination_status(tm.model))
     obj = JuMP.objective_value(tm.model)

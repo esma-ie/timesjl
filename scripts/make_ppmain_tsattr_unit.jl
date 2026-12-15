@@ -31,7 +31,7 @@ possibly modified): the symbols of PPMAIN_TSATTR_OUTPUTS at L797
 (scripts/ppmain_replay.jl).
 """
 function ppmain_tsattr_replay(tm, times_dir; kw...)
-    occursin("pp_lvlpk.mod", readlines(joinpath(times_dir, "ppmain.mod"))[797]) ||
+    occursin("pp_lvlpk.mod", ppmain_lines(times_dir)[797]) ||
         error("ppmain.mod L797 is not the pp_lvlpk.mod call: is this TIMES v4.9.7?")
     return ppmain_replay(tm, times_dir, 797; outputs=PPMAIN_TSATTR_OUTPUTS,
                          declared=vcat(PPMAIN_DFLT_DECLARED, PPMAIN_TSATTR_DECLARED_NEW), kw...)

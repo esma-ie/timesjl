@@ -32,7 +32,7 @@ possibly modified): the symbols of PPMAIN_FLOFS_OUTPUTS at L843
 (scripts/ppmain_replay.jl).
 """
 function ppmain_flofs_replay(tm, times_dir; kw...)
-    occursin("RPC_NOFLO(RMKC(RPC))", readlines(joinpath(times_dir, "ppmain.mod"))[843]) ||
+    occursin("RPC_NOFLO(RMKC(RPC))", ppmain_lines(times_dir)[843]) ||
         error("ppmain.mod L843 is not RPC_NOFLO(RMKC(RPC)) = NO: is this TIMES v4.9.7?")
     return ppmain_replay(tm, times_dir, 843; outputs=PPMAIN_FLOFS_OUTPUTS,
                          declared=vcat(PPMAIN_DFLT_DECLARED, PPMAIN_TSATTR_DECLARED_NEW, PPMAIN_FLO_DECLARED_NEW, PPMAIN_FLOFS_DECLARED_NEW), kw...)

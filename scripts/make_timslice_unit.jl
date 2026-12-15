@@ -26,7 +26,7 @@ function main(times_dir, gams...)
         tm = timslice_start(fixtures, name)
         work = mktempdir()
         head = joinpath(work, "ppmain_timslice.mod")                  # ppmain.mod L1-196, unchanged
-        write(head, join(first(readlines(joinpath(times_dir, "ppmain.mod")), 196), "\n") * "\n")
+        write(head, join(first(ppmain_lines(times_dir), 196), "\n") * "\n")
         # %OBMAC% is YES on any GAMS from 23.0 (initmty.mod L21)
         glob = merge(tm.switches, Dict("DFLBL" => "'0'", "PGPRIM" => "\"'ACT'\"", "DATAGDX" => "NO", "G2X6" => "NO", "OBMAC" => "YES"))
         gams_replay(tm, [head => "mod"], TIMSLICE_OUTPUTS; times_dir, also_scan=["filparam.gms", "timslice.mod", "pp_off.mod", "pp_qaput.mod"],

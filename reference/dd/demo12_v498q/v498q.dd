@@ -1,0 +1,39 @@
+* TIMES.jl crafted case demo12_v498q (reference/crafted.toml, 28 Nov 2026): records for the
+* QA checks TIMES v4.9.8 (etsap-TIMES/TIMES_model @ 7064680) adds or changes. Added to
+* TIMES_Demo demo12 (etsap-TIMES/TIMES_Demo @ 962db86, CC BY 4.0). The run aborts in
+* pp_qack.mod on the FATAL checks (ERRLEV 99), like demo12_qa99; its QA_CHECK.LOG is the
+* reference.
+* - ppmain.mod L539-544: a lower bound on new capacity above the upper one (NCAP_BND of
+*   ELCREHYD00 in REG1, 2010), which the warning 'Inconsistent CAP_BND(UP/LO) or
+*   NCAP_BND(UP/LO)' now reports too; and the CAP_BND case it reported before (COTEBIO in
+*   REG2, 2015).
+* - pp_qack.mod L203-208: a lower activity bound above the upper one (ACT_BND of ELCTEGAS00 in
+*   REG1, 2010): 'Process has inconsistent ACT_BND(LO/UP) - Infeasible.'
+* - pp_qack.mod L197-202: an EPS PRC_ACTFLO of the primary-group commodity of ELCTECOA00 in
+*   REG2, 2005: 'Process with zero PRC_ACTFLO for C in PG', which v4.9.7 wrote only after an
+*   execution error.
+$ONEMPTY
+$ONEPS
+$ONWARNING
+PARAMETER
+NCAP_BND ' '/
+REG1.2010.ELCREHYD00.UP 1
+REG1.2010.ELCREHYD00.LO 3
+/
+
+PARAMETER
+CAP_BND ' '/
+REG2.2015.COTEBIO.UP 1
+REG2.2015.COTEBIO.LO 4
+/
+
+PARAMETER
+ACT_BND ' '/
+REG1.2010.ELCTEGAS00.ANNUAL.UP 5
+REG1.2010.ELCTEGAS00.ANNUAL.LO 9
+/
+
+PARAMETER
+PRC_ACTFLO ' '/
+REG2.2005.ELCTECOA00.ELC EPS
+/

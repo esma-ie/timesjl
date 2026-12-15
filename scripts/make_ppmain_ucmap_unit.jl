@@ -36,7 +36,7 @@ possibly modified): the symbols of PPMAIN_UCMAP_OUTPUTS at L1226
 (scripts/ppmain_replay.jl).
 """
 function ppmain_ucmap_replay(tm, times_dir; kw...)
-    occursin("RCS_COMPRD(RHS_COMPRD,'FX')", readlines(joinpath(times_dir, "ppmain.mod"))[1226]) ||
+    occursin("RCS_COMPRD(RHS_COMPRD,'FX')", ppmain_lines(times_dir)[1226]) ||
         error("ppmain.mod L1226 is not the RCS_COMPRD of RHS_COMPRD: is this TIMES v4.9.7?")
     return ppmain_replay(tm, times_dir, 1226; outputs=PPMAIN_UCMAP_OUTPUTS,
                          declared=vcat(PPMAIN_DFLT_DECLARED, PPMAIN_TSATTR_DECLARED_NEW, PPMAIN_FLO_DECLARED_NEW, PPMAIN_FLOFS_DECLARED_NEW, PPMAIN_IRE_DECLARED_NEW, PPMAIN_BND_DECLARED_NEW, PPMAIN_CUM_DECLARED_NEW, PPMAIN_STG_DECLARED_NEW, PPMAIN_UC_DECLARED_NEW, PPMAIN_UCMAP_DECLARED_NEW), kw...)

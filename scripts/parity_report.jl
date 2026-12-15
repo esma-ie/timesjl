@@ -209,11 +209,12 @@ function layer23_checks!(checks, runrec, run, presolve, matrix, dictmap, points,
     GC.gc(true)
     JuMP.set_optimizer(tm.model, HiGHS.Optimizer); JuMP.set_silent(tm.model)
     # local run limit (James, 29 Oct 2026): at most 12 threads per run
-    JuMP.set_attribute(tm.model, "threads", parse(Int, get(ENV, "TIMESJL_THREADS", "12")))
+    JuMP.set_attribute(tm.model, "threads", TIMES.pool_gate(parse(Int, get(ENV, "TIMESJL_THREADS", "12"))))   # the job scheduler's solve gate
     # interior point (then crossover) for large models, as m11_probe.jl; HiGHS's default below
     length(ref.rows) > 100_000 && JuMP.set_attribute(tm.model, "solver", "ipm")
     ts = @elapsed JuMP.optimize!(tm.model)
     # the run pool (reference/python/pool_run.py): after the last solve of the process the run keeps 1 thread
+    TIMES.pool_release()
     pool_last && TIMES.pool_phase("reporting")
     ok = JuMP.termination_status(tm.model) == JuMP.OPTIMAL
     obj = ok ? JuMP.objective_value(tm.model) : NaN

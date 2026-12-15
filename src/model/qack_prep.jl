@@ -209,14 +209,14 @@ scalars cleared):
     PRC_CG(RP_PG(R,P,CG))\$=SUM(RPC_AFLO(R,P,C)\$(NOT RPC_FFUNC(R,P,C)),1);                          (L164)
     OPTION PRC_YMAX < PRC_REFIT; PRC_YMAX(RP)\$(PRC_YMAX(RP)=1)=0;                                  (L172)
     IF(CARD(RP_UPL), ...; OPTION CLEAR=TRACKP,CLEAR=PRC_YMAX);                                      (L177-182)
-    [with %VDA% and %XTQA%: L207-372, scratch sets for the extended checks; what survives is
-     UNCD7 of the CHP check (L339-342) and Z of the CHP ratio check (L358-363)]
+    [with %VDA% and %XTQA%: L214-379, scratch sets for the extended checks; what survives is
+     UNCD7 of the CHP check (L346-349) and Z of the CHP ratio check (L365-370)]
 
 `OPTION a < b` of two parameters copies b's values when a has b's dimension (a permutation)
 and counts b's records per projected tuple when it has fewer (G31), matching repeated domains
-from the right (G52). An EXECERROR (L185-201) is assumed absent.
+from the right (G52). An EXECERROR (L183-196) is assumed absent.
 
-GAMS: pp_qack.mod L45-372, v4.9.7.
+GAMS: pp_qack.mod L45-379, v4.9.8.
 """
 function pp_qack_data!(tm::TimesModel)
     d = tm.data
@@ -311,7 +311,9 @@ function pp_qack_data!(tm::TimesModel)
     filter!(((k, x),) -> x != 1, ymax)
     isempty(S("RP_UPL", 3)) || empty!(ymax)                                    # L182
     gput!(tm, "PRC_YMAX", ymax)
-    # L207-372 (extended checks, %VDA% and %XTQA%): scratch sets end cleared, but UNCD7 and Z remain
+    # v4.9.8 L197-208: the two checks added after the EXECERROR block (qack_log.jl, `:bounds`)
+    qack_checks!(tm, :bounds)
+    # L214-379 (extended checks, %VDA% and %XTQA%): scratch sets end cleared, but UNCD7 and Z remain
     xtqa = uppercase(gswitch(tm, "VDA", "")) == "YES" &&
            (uppercase(gswitch(tm, "XTQA", "")) == "YES" || uppercase(gswitch(tm, "DEBUG", "")) == "YES")
     if xtqa
@@ -321,7 +323,7 @@ function pp_qack_data!(tm::TimesModel)
             gput!(tm, name, Set{NTuple{n,String}}())
         end
         chp = S("CHP", 2)
-        uncd7 = Set{NTuple{7,String}}()                                        # L339-342
+        uncd7 = Set{NTuple{7,String}}()                                        # L346-349
         for (r, v, p) in P("NCAP_BPME", 3).keys
             (r, p) in chp || push!(uncd7, ("1", r, v, p, "", "", ""))
         end
@@ -331,9 +333,9 @@ function pp_qack_data!(tm::TimesModel)
         for (r, v, p) in P("NCAP_CEH", 3).keys
             (r, p) in chp || push!(uncd7, ("3", r, v, p, "", "", ""))
         end
-        isempty(uncd7) || register_uel!(d, "")                                 # '' of L339-341, in no dump record (G36)
+        isempty(uncd7) || register_uel!(d, "")                                 # '' of L346-348, in no dump record (G36)
         gput!(tm, "UNCD7", uncd7)
-        # L358-363: Z = SUM(TRACKP(R,P)$(NOT RP_PGACT(R,P)),1) for the last region
+        # L365-370: Z = SUM(TRACKP(R,P)$(NOT RP_PGACT(R,P)),1) for the last region
         chpr, pgact, rtp_ = P("NCAP_CHPR", 4), S("RP_PGACT", 2), S("RTP", 3)
         if !isempty(regs)
             r = regs[end]
@@ -346,7 +348,7 @@ function pp_qack_data!(tm::TimesModel)
             gput_scalar!(tm, "Z", z)
         end
     end
-    qack_finish!(tm)                                                           # L374-387
+    qack_finish!(tm)                                                           # L381-394
     return tm
 end
 

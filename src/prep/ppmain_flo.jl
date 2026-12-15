@@ -5,7 +5,7 @@
 # attributes (pp_chp.mod: NCAP_CHPR, NCAP_CEH, NCAP_BPME, PRC_ACTFLO,
 # FLO_SUM, FLO_SHAR, NCAP_PKCNT).
 #
-# GAMS: ppmain.mod L800-821, pp_lvlfc.mod L19-45, pp_chp.mod L9-71, v4.9.7.
+# GAMS: ppmain.mod L800-821, pp_lvlfc.mod L19-45, pp_chp.mod L9-72 (v4.9.8), v4.9.7.
 #
 # Index sets: R is REG, P is PRC, C and COM are COM, CG is COM_GRP, S and TS
 # are ALL_TS, T is MILESTONYR, V is MODLYEAR, LL is ALLYEAR, BD is BND_TYPE
@@ -15,7 +15,7 @@
 # comparison takes EPS as 0 (G12); `$=` writes only a nonzero or EPS value
 # (G24); a right-hand side that names the symbol being assigned reads it as
 # it was before the statement (G11); a guarded expression is not evaluated
-# where its guard is false (G14). The QA log (pp_chp.mod L66-70) is written
+# where its guard is false (G14). The QA log (pp_chp.mod L67-71 of v4.9.8) is written
 # in LOOP order (M1.3 change 25b-1).
 
 """
@@ -24,7 +24,7 @@
 The symbols ppmain.mod L800-821 settles that nothing later in the prelv ->
 ppm segment changes (for the layer-1 check at the ppm checkpoint): the
 flow attributes levelled by pp_lvlfc.mod, CHP_ELC, NCAP_CHPR, NCAP_CEH,
-NCAP_BPME, PRC_ACTFLO, NCAP_PKCNT and COEF_RTP (cleared by pp_chp.mod L71);
+NCAP_BPME, NCAP_CDME (v4.9.8: pp_chp.mod L14), PRC_ACTFLO, NCAP_PKCNT and COEF_RTP (cleared by pp_chp.mod L72 of v4.9.8);
 FLO_BDLVL when FLO_BND and PRC_MARK have no data (ppmain.mod L998;
 eqflomrk.mod L31). Left out: FLO_SUM (pp_lvlfs.mod, ppmain.mod L835),
 FLO_SHAR (L840), PRC_ACT (pp_reduce.red L10), RVP (L1339), RPC_ACT (L837),
@@ -33,7 +33,7 @@ checks at L821 (scripts/m13_replay.jl, test/unit/test_m13_ppmain_flo.jl).
 """
 function ppmain_flo_symbols(tm)
     out = ["FLO_COST", "FLO_DELIV", "FLO_SUB", "FLO_TAX", "FLO_PKCOI", "ACT_FLO", "CHP_ELC", "NCAP_CHPR", "NCAP_CEH",
-           "NCAP_BPME", "PRC_ACTFLO", "NCAP_PKCNT", "COEF_RTP"]
+           "NCAP_BPME", "NCAP_CDME", "PRC_ACTFLO", "NCAP_PKCNT", "COEF_RTP"]
     (isempty(gparam_opt(tm.data, "FLO_BND", 6).keys) && isempty(gparam_opt(tm.data, "PRC_MARK", 6).keys)) && push!(out, "FLO_BDLVL")
     return out
 end
@@ -130,7 +130,7 @@ commodities, the low-temperature heat FLO_SUM, the electricity and heat
 FLO_SHAR, the ACT flows and NCAP_PKCNT per unit of electricity. PRC_ACT,
 RVP, TRACKP, TRACKPG, RP_PRC, RP_GRP and COEF_RTP are cleared at the end.
 
-GAMS: pp_chp.mod L9-71, v4.9.7.
+GAMS: pp_chp.mod L9-72, v4.9.8.
 """
 function pp_chp!(tm, tr::TsTree, modl)
     rtp = gset(tm, "RTP").members
@@ -158,13 +158,17 @@ function pp_chp!(tm, tr::TsTree, modl)
     for k in rtpV
         (k[1], k[3]) in chp && gassign!(coef, k, gmax(GZERO, reduce(gmax, (gv(chpr, (k..., b)) for b in bds))))
     end
-    # L16: NCAP_CEH(RTP)$((COEF_RTP(RTP)>0)$NCAP_CDME(RTP)) = MAX(.001,(NCAP_CDME(RTP)/NCAP_BPME(RTP)*(1+COEF_RTP(RTP))-1)/COEF_RTP(RTP))
+    # L14 (v4.9.8): NCAP_CDME(RTP)$(NCAP_CDME(RTP)=0)=0   (an EPS record is dropped)
+    foreach(k -> get(cdme, k, 1.0) == 0.0 && delete!(cdme, k), rtp)
+    # L17: NCAP_CEH(RTP)$((COEF_RTP(RTP)>0)$NCAP_CDME(RTP)) =
+    #   MAX(.001,(NCAP_CDME(RTP)/MAX(NCAP_CDME(RTP),NCAP_BPME(RTP))*(1+COEF_RTP(RTP))-1)/COEF_RTP(RTP))
+    # v4.9.8 divides by the larger of NCAP_CDME and NCAP_BPME (v4.9.7: by NCAP_BPME), so the ratio is at most 1.
     for k in rtp
         (gv(coef, k).v > 0 && haskey(cdme, k)) || continue
         c = gv(coef, k)
-        gassign!(ceh, k, gmax(GNum(0.001), (gv(cdme, k) / gv(bpme, k) * (GNum(1.0) + c) - GNum(1.0)) / c))
+        gassign!(ceh, k, gmax(GNum(0.001), (gv(cdme, k) / gmax(gv(cdme, k), gv(bpme, k)) * (GNum(1.0) + c) - GNum(1.0)) / c))
     end
-    # L18: FLO_SUM(RTP(R,V,P),C,COM,C,ANNUAL)$(RPC_SPG(R,P,COM)$RPC_PG(R,P,C)$NRG_TMAP(R,'ELC',C)) $= NCAP_CDME(RTP)
+    # L19: FLO_SUM(RTP(R,V,P),C,COM,C,ANNUAL)$(RPC_SPG(R,P,COM)$RPC_PG(R,P,C)$NRG_TMAP(R,'ELC',C)) $= NCAP_CDME(RTP)
     spg_of = by(gset(tm, "RPC_SPG").keys, k -> (k[1], k[2]), k -> k[3])
     for k in rtpV
         haskey(cdme, k) || continue
@@ -180,58 +184,59 @@ function pp_chp!(tm, tr::TsTree, modl)
     rp_pgact = gset(tm, "RP_PGACT").members
     rp = gset(tm, "RP").members
     top = gset(tm, "TOP").members
-    # L21-35: IF(CARD(CHP), ...)
+    # L22-36: IF(CARD(CHP), ...)
     if !isempty(chp)
-        # L23: OPTION PRC_ACT < NCAP_CHPR
+        # L24: OPTION PRC_ACT < NCAP_CHPR
         prc_act = project(keys(chpr), (1, 3))
-        # L24: CHP_ELC(RPC_PG(CHP(PRC_ACT(R,P)),C))$NRG_TMAP(R,'ELC',C) = YES
+        # L25: CHP_ELC(RPC_PG(CHP(PRC_ACT(R,P)),C))$NRG_TMAP(R,'ELC',C) = YES
         foreach(k -> ((k[1], k[2]) in chp && (k[1], k[2]) in prc_act && (k[1], k[3]) in elc) && push!(chp_elc, k), rpc_pg)
-        # L25: OPTION TRACKP < CHP_ELC; TRACKP(RP_PGACT) = NO
+        # L26: OPTION TRACKP < CHP_ELC; TRACKP(RP_PGACT) = NO
         trackp = project(chp_elc, (1, 2))
         setdiff!(trackp, rp_pgact)
-        # L26: RVP(R,V,P)$(COEF_RTP(R,V,P)$TRACKP(R,P)) = YES
-        foreach(k -> (k[1] in tr.reg && k[2] in modl && (k[1], k[3]) in trackp) && push!(rvp, k), keys(coef))
-        # L27: RP_GRP(RPC_PG(TRACKP(RP),C))$(NOT CHP_ELC(RP,C)) = YES
+        # L27: RVP(RTP(R,V,P))$(COEF_RTP(RTP)$TRACKP(R,P)) = YES   (v4.9.8: over RTP)
+        foreach(k -> (k in rtp && k[2] in modl && (k[1], k[3]) in trackp) && push!(rvp, k), keys(coef))
+        # L28: RP_GRP(RPC_PG(TRACKP(RP),C))$(NOT CHP_ELC(RP,C)) = YES
         foreach(k -> ((k[1], k[2]) in trackp && (k[1], k[2]) in rp && !(k in chp_elc)) && push!(rp_grp, k), rpc_pg)
-        # L28: RP_GRP(RP_PGACT(CHP),C)$(TOP(CHP,C,'OUT')$(NOT CHP_ELC(CHP,C))) = YES
+        # L29: RP_GRP(RP_PGACT(CHP),C)$(TOP(CHP,C,'OUT')$(NOT CHP_ELC(CHP,C))) = YES
         for k in top
             (k[4] == "OUT" && (k[1], k[2]) in chp && (k[1], k[2]) in rp_pgact && !((k[1], k[2], k[3]) in chp_elc)) && push!(rp_grp, (k[1], k[2], k[3]))
         end
-        # L29: TRACKPG(RP_GRP(RPC_PG(R,P,C)))$COM_LIM(R,C,'N')=YES; OPTION RP_PRC<TRACKPG
+        # L30: TRACKPG(RP_GRP(RPC_PG(R,P,C)))$COM_LIM(R,C,'N')=YES; OPTION RP_PRC<TRACKPG
         lim = gset_opt(tm.data, "COM_LIM", 3).members
         foreach(k -> (k in rpc_pg && (k[1], k[3], "N") in lim) && push!(trackpg, k), rp_grp)
         rp_prc = project(trackpg, (1, 2))
         rvpl = gams_sort!(collect(rvp), tm.data)
-        # L30: NCAP_CEH(RVP(R,V,P))$(NCAP_CEH(RVP)=0) = -0.5$RP_PRC(R,P)
+        # L31: NCAP_CEH(RVP(R,V,P))$(NCAP_CEH(RVP)=0) = -0.5$RP_PRC(R,P)
         foreach(k -> gv(ceh, k).v == 0 && gassign!(ceh, k, GNum((k[1], k[3]) in rp_prc ? -0.5 : 0.0)), rvpl)
-        # L31: NCAP_BPME(RVP) = MIN(0,SMIN(BD$NCAP_CHPR(RVP,BD),NCAP_CHPR(RVP,BD))*((NCAP_CEH(RVP)+1)$NCAP_CEH(RVP)-1))
+        # L32: NCAP_BPME(RVP) = MIN(0,SMIN(BD$NCAP_CHPR(RVP,BD),NCAP_CHPR(RVP,BD))*((NCAP_CEH(RVP)+1)$NCAP_CEH(RVP)-1))
         for k in rvpl
             sm = GNum(Inf)
             foreach(b -> haskey(chpr, (k..., b)) && (sm = gmin(sm, gv(chpr, (k..., b)))), bds)
             e = gv(ceh, k)
             gassign!(bpme, k, gmin(GZERO, sm * (gif(e + GNum(1.0), !iszero(e)) - GNum(1.0))))
         end
-        # L32: NCAP_CEH(RVP)$(NCAP_CEH(RVP)<0) = -NCAP_CEH(RVP)
+        # L33: NCAP_CEH(RVP)$(NCAP_CEH(RVP)<0) = -NCAP_CEH(RVP)
         foreach(k -> gv(ceh, k).v < 0 && gassign!(ceh, k, -gv(ceh, k)), rvpl)
-        # L34: NCAP_CHPR(RVP,'FX')$((ABS(NCAP_CEH(RVP)-1)>.01)$(NOT NCAP_CHPR(RVP,'UP'))) = COEF_RTP(RVP)+EPS
+        # L35: NCAP_CHPR(RVP,'FX')$((ABS(NCAP_CEH(RVP)-1)>.01)$(NOT NCAP_CHPR(RVP,'UP'))) = COEF_RTP(RVP)+EPS
         foreach(k -> (abs(gv(ceh, k).v - 1) > 0.01 && !haskey(chpr, (k..., "UP"))) && gassign!(chpr, (k..., "FX"), gv(coef, k) + GEPS), rvpl)
     end
     rvpl = gams_sort!(collect(rvp), tm.data)
     afl = gvalues(tm, "PRC_ACTFLO", 4)
-    # L38: PRC_ACTFLO(RVP(R,V,P),C)$RPC_PG(R,P,C) =
-    #   1+((PRC_ACTFLO(RVP,C)/COEF_RTP(RVP)+1)/MAX(1E-3,EXP(ABS(LOG(NCAP_CEH(RVP))))-PRC_ACTFLO(RVP,C))-1)$TRACKPG(R,P,C)
+    # L39: PRC_ACTFLO(RVP(R,V,P),C)$RPC_PG(R,P,C) =
+    #   1+((PRC_ACTFLO(RVP,C)/COEF_RTP(RVP)+1)/MAX(1E-3,EXP(ABS(LOG(NCAP_CEH(RVP))))-PRC_ACTFLO(RVP,C))-1)$(COEF_RTP(RVP)>0)$TRACKPG(R,P,C)
+    # v4.9.8 adds $(COEF_RTP(RVP)>0): a member of RVP with an EPS COEF_RTP gets 1, and nothing is divided by it.
     for k in rvpl, c in get(pg_of, (k[1], k[3]), none)
         kc = (k..., c)
         x = GNum(1.0)
-        if (k[1], k[3], c) in trackpg
+        if (k[1], k[3], c) in trackpg && gv(coef, k).v > 0
             a = gv(afl, kc)
             e = gv(ceh, k).v
-            e > 0 || throw(DomainError(e, "pp_chp.mod L38: LOG(NCAP_CEH$(k)) (GAMS: FUNC DOMAIN)"))
+            e > 0 || throw(DomainError(e, "pp_chp.mod L39: LOG(NCAP_CEH$(k)) (GAMS: FUNC DOMAIN)"))
             x += (a / gv(coef, k) + GNum(1.0)) / gmax(GNum(1e-3), GNum(exp(abs(log(e)))) - a) - GNum(1.0)
         end
         gassign!(afl, kc, x)
     end
-    # L39-40: PRC_ACTFLO(RVP(R,V,P),C)$((NCAP_CEH(RVP) LE 1)$RPC_PG(R,P,C)) =
+    # L40-41: PRC_ACTFLO(RVP(R,V,P),C)$((NCAP_CEH(RVP) LE 1)$RPC_PG(R,P,C)) =
     #   POWER(NCAP_CEH(RVP),(1$CHP_ELC(R,P,C)-1)$NCAP_CEH(RVP)) * (1-NCAP_BPME(RVP)) * PRC_ACTFLO(RVP,C)
     for k in rvpl
         e = gv(ceh, k)
@@ -241,7 +246,7 @@ function pp_chp!(tm, tr::TsTree, modl)
             gassign!(afl, (k..., c), gpower(e, n) * (GNum(1.0) - gv(bpme, k)) * gv(afl, (k..., c)))
         end
     end
-    # L41-42: PRC_ACTFLO(RVP(R,V,P),C)$(((NCAP_CEH(RVP) GT 1)*NCAP_CEH(RVP))$RPC_PG(R,P,C)) =
+    # L42-43: PRC_ACTFLO(RVP(R,V,P),C)$(((NCAP_CEH(RVP) GT 1)*NCAP_CEH(RVP))$RPC_PG(R,P,C)) =
     #   (1+(1/NCAP_CEH(RVP)-1)/(1+1/COEF_RTP(RVP))) * POWER(NCAP_CEH(RVP),1-1$CHP_ELC(R,P,C)) * PRC_ACTFLO(RVP,C)
     for k in rvpl
         e = gv(ceh, k)
@@ -251,7 +256,7 @@ function pp_chp!(tm, tr::TsTree, modl)
             gassign!(afl, (k..., c), f * gpower(e, (k[1], k[3], c) in chp_elc ? 0 : 1) * gv(afl, (k..., c)))
         end
     end
-    # L44: FLO_SUM(RTP(R,V,P),C,COM,C,ANNUAL)$(RP_GRP(R,P,COM)$CHP_ELC(R,P,C)$NCAP_CDME(RTP)) = -1/PRC_ACTFLO(RTP,COM)
+    # L45: FLO_SUM(RTP(R,V,P),C,COM,C,ANNUAL)$(RP_GRP(R,P,COM)$CHP_ELC(R,P,C)$NCAP_CDME(RTP)) = -1/PRC_ACTFLO(RTP,COM)
     grp_of = by(rp_grp, k -> (k[1], k[2]), k -> k[3])
     elc_of = by(chp_elc, k -> (k[1], k[2]), k -> k[3])
     for k in rtpV
@@ -261,22 +266,22 @@ function pp_chp!(tm, tr::TsTree, modl)
             cm in com && gassign!(fsum, (r, v, p, c, cm, c, a), -GNum(1.0) / gv(afl, (r, v, p, cm)))
         end
     end
-    # L48: RP_GRP(TRACKPG)=NO; TRACKP(RP_PRC)=NO
+    # L49: RP_GRP(TRACKPG)=NO; TRACKP(RP_PRC)=NO
     setdiff!(rp_grp, trackpg)
     setdiff!(trackp, rp_prc)
-    # L49: OPTION CLEAR=TRACKPG; TRACKPG(RP_PG(TRACKP,CG))=YES
+    # L50: OPTION CLEAR=TRACKPG; TRACKPG(RP_PG(TRACKP,CG))=YES
     trackpg = Set{NTuple{3,String}}(k for k in gset(tm, "RP_PG").keys if (k[1], k[2]) in trackp)
-    # L50: TRACKPG(RP_PGACT(CHP(R,P)),CG('NRG')) $= SUM(RP_GRP(R,P,C)$COM_GMAP(R,CG,C),1)
+    # L51: TRACKPG(RP_PGACT(CHP(R,P)),CG('NRG')) $= SUM(RP_GRP(R,P,C)$COM_GMAP(R,CG,C),1)
     gmap = gset(tm, "COM_GMAP").members
     if ("NRG",) in gset(tm, "COM_GRP").members
         for (r, p) in chp
             ((r, p) in rp_pgact && any(k -> k[1] == r && k[2] == p && (r, "NRG", k[3]) in gmap, rp_grp)) && push!(trackpg, (r, p, "NRG"))
         end
     end
-    # L51: RP_GRP(RP_GRP(RP,C))$SUM(TRACKPG(RP,CG),1) = NO
+    # L52: RP_GRP(RP_GRP(RP,C))$SUM(TRACKPG(RP,CG),1) = NO
     tpg_rp = Set((k[1], k[2]) for k in trackpg)
     filter!(k -> !((k[1], k[2]) in rp && (k[1], k[2]) in tpg_rp), rp_grp)
-    # L52-56: LOOP((CHP_ELC(R,P,C),TRACKPG(R,P,CG)), FLO_SHAR(RTP(R,V,P),C,CG,S,'LO'|'FX'|'UP')$(PRC_TS(R,P,S) *
+    # L53-57: LOOP((CHP_ELC(R,P,C),TRACKPG(R,P,CG)), FLO_SHAR(RTP(R,V,P),C,CG,S,'LO'|'FX'|'UP')$(PRC_TS(R,P,S) *
     #   NCAP_CHPR(RTP,'UP'|'FX'|'LO')) = 1 / (1+NCAP_CHPR(RTP,'UP'|'FX'|'LO')))
     shar = gvalues(tm, "FLO_SHAR", 7)
     pts_of = by(gset(tm, "PRC_TS").keys, k -> (k[1], k[2]), k -> k[3])
@@ -289,7 +294,7 @@ function pp_chp!(tm, tr::TsTree, modl)
             foreach(s -> gassign!(shar, (r, v, p, c, g, s, bdl), GNum(1.0) / (GNum(1.0) + y)), get(pts_of, (r, p), none))
         end
     end
-    # L58: FLO_SHAR(RTP(R,V,P),C,CG,S,BD)$(PRC_TS(R,P,S)$RP_PG(R,P,CG)$RP_GRP(R,P,C)) = NCAP_CHPR(RTP,BD)/(NCAP_CHPR(RTP,BD)+1)
+    # L59: FLO_SHAR(RTP(R,V,P),C,CG,S,BD)$(PRC_TS(R,P,S)$RP_PG(R,P,CG)$RP_GRP(R,P,C)) = NCAP_CHPR(RTP,BD)/(NCAP_CHPR(RTP,BD)+1)
     pgg_of = by(gset(tm, "RP_PG").keys, k -> (k[1], k[2]), k -> k[3])
     grp_of = by(rp_grp, k -> (k[1], k[2]), k -> k[3])
     for (r, v, p) in rtpV, c in get(grp_of, (r, p), none)
@@ -300,7 +305,7 @@ function pp_chp!(tm, tr::TsTree, modl)
         end
     end
     gput!(tm, "FLO_SHAR", shar)
-    # L60: FLO_SUM(RVP,COM,C,COM,S)$((NCAP_BPME(RVP)$NCAP_CEH(RVP)$PRC_ACTFLO(RVP,C)<0)$FLO_EFF(RVP,COM,C,S)) =
+    # L61: FLO_SUM(RVP,COM,C,COM,S)$((NCAP_BPME(RVP)$NCAP_CEH(RVP)$PRC_ACTFLO(RVP,C)<0)$FLO_EFF(RVP,COM,C,S)) =
     #   FLO_EFF(RVP,COM,C,S)/PRC_ACTFLO(RVP,C)
     if !isempty(rvp)
         for (k, y) in gparam_opt(tm.data, "FLO_EFF", 6).values
@@ -312,7 +317,7 @@ function pp_chp!(tm, tr::TsTree, modl)
         end
     end
     gput!(tm, "FLO_SUM", fsum)
-    # L61: IF(SUM(CHP(RP_XRED),1),PRC_ACTFLO(RVP(R,V,P),C)$RPC_AFLO(R,P,C)=1; RPC_ACT(RPC_AFLO(CHP(RP_XRED),C))=YES)
+    # L62: IF(SUM(CHP(RP_XRED),1),PRC_ACTFLO(RVP(R,V,P),C)$RPC_AFLO(R,P,C)=1; RPC_ACT(RPC_AFLO(CHP(RP_XRED),C))=YES)
     xred = gset_opt(tm.data, "RP_XRED", 2).members
     if any(k -> k in xred, chp)
         aflo = gset_opt(tm.data, "RPC_AFLO", 3).members
@@ -324,7 +329,7 @@ function pp_chp!(tm, tr::TsTree, modl)
         gput!(tm, "RPC_ACT", rpc_act)
     end
     gput!(tm, "PRC_ACTFLO", afl)
-    # L64: LOOP(RPC_PKC(CHP_ELC(R,P,C)),NCAP_PKCNT(RVP(R,V,P),S)$COM_TS(R,C,S)=NCAP_PKCNT(RVP,S)/MAX(1,PRC_ACTFLO(RVP,C)))
+    # L65: LOOP(RPC_PKC(CHP_ELC(R,P,C)),NCAP_PKCNT(RVP(R,V,P),S)$COM_TS(R,C,S)=NCAP_PKCNT(RVP,S)/MAX(1,PRC_ACTFLO(RVP,C)))
     pk = gvalues(tm, "NCAP_PKCNT", 4)
     pkc = gset(tm, "RPC_PKC").members
     cts_of = by(gset(tm, "COM_TS").keys, k -> (k[1], k[2]), k -> k[3])
@@ -333,8 +338,8 @@ function pp_chp!(tm, tr::TsTree, modl)
         gassign!(pk, (r, v, p, s), gv(pk, (r, v, p, s)) / gmax(GNum(1.0), gv(afl, (r, v, p, c))))
     end
     gput!(tm, "NCAP_PKCNT", pk)
-    # L65: RVP(RVP)$(NCAP_CEH(RVP)+1$NCAP_CHPR(RVP,'FX')+NCAP_CHPR(RVP,'LO')>0) = NO   (RVP is cleared at L71)
-    # L66-70: PUTGRP = 0; LOOP(RVP(R,V,P)$(T(V)+PRC_VINT(R,P)), pp_qaput 01 'CHP process with zero CEH but only upper
+    # L66: RVP(RVP)$(NCAP_CEH(RVP)+1$NCAP_CHPR(RVP,'FX')+NCAP_CHPR(RVP,'LO')>0) = NO   (RVP is cleared at L72)
+    # L67-71: PUTGRP = 0; LOOP(RVP(R,V,P)$(T(V)+PRC_VINT(R,P)), pp_qaput 01 'CHP process with zero CEH but only upper
     #   bound on CHPR.'; PUT QLOG ' WARNING       - Unusual CHP operation: R=',%RL%,' P=',%PL%,' V=',V.TL)
     qa_group!(tm)
     tmem = Set(k[1] for k in gset(tm, "T").keys)
@@ -345,10 +350,11 @@ function pp_chp!(tm, tr::TsTree, modl)
         pp_qaput!(tm, 1, "CHP process with zero CEH but only upper bound on CHPR.")
         qput!(qalog(tm), " WARNING       - Unusual CHP operation: R=" * qlab12(r) * " P=" * qlab12(p) * " V=" * v)
     end
-    # L71: OPTION CLEAR=PRC_ACT,CLEAR=RVP,CLEAR=TRACKP,CLEAR=TRACKPG,CLEAR=RP_PRC,CLEAR=RP_GRP,CLEAR=COEF_RTP
+    # L72: OPTION CLEAR=PRC_ACT,CLEAR=RVP,CLEAR=TRACKP,CLEAR=TRACKPG,CLEAR=RP_PRC,CLEAR=RP_GRP,CLEAR=COEF_RTP
     gput!(tm, "NCAP_CHPR", chpr)
     gput!(tm, "NCAP_CEH", ceh)
     gput!(tm, "NCAP_BPME", bpme)
+    gput!(tm, "NCAP_CDME", cdme)                                      # L14 (v4.9.8)
     gput!(tm, "CHP_ELC", chp_elc)
     for (n, N) in (("PRC_ACT", 2), ("RVP", 3), ("TRACKP", 2), ("TRACKPG", 3), ("RP_PRC", 2), ("RP_GRP", 3))
         gput!(tm, n, Set{NTuple{N,String}}())

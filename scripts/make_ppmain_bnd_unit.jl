@@ -33,7 +33,7 @@ possibly modified): the symbols of PPMAIN_BND_OUTPUTS at L1001
 (scripts/ppmain_replay.jl).
 """
 function ppmain_bnd_replay(tm, times_dir; kw...)
-    occursin("FLO_BDLVL(RTP,%PGPRIM%,S,BD)*G_YRFR(R,S)*8760", readlines(joinpath(times_dir, "ppmain.mod"))[1001]) ||
+    occursin("FLO_BDLVL(RTP,%PGPRIM%,S,BD)*G_YRFR(R,S)*8760", ppmain_lines(times_dir)[1001]) ||
         error("ppmain.mod L1001 is not the ACT_BND from FLO_BDLVL: is this TIMES v4.9.7?")
     return ppmain_replay(tm, times_dir, 1001; outputs=PPMAIN_BND_OUTPUTS,
                          declared=vcat(PPMAIN_DFLT_DECLARED, PPMAIN_TSATTR_DECLARED_NEW, PPMAIN_FLO_DECLARED_NEW, PPMAIN_FLOFS_DECLARED_NEW, PPMAIN_IRE_DECLARED_NEW, PPMAIN_BND_DECLARED_NEW), kw...)

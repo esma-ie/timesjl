@@ -1,0 +1,147 @@
+# Classes of the TIMES control variables, read by scripts/m15_inventory.jl
+# (docs/m15-plan.md, Gate, criterion 1). One table per variable:
+#   class = "translated" | "refused" | "outside" | "none" | "internal"
+#   note  = what TIMES.jl does, with the GAMS file and lines (v4.9.8 unless said)
+# A variable with no table here is "to settle" unless the script can class it
+# itself. First pass, 2 Dec 2026: only what was checked against the source
+# and `src/` that day; the rest is still to class.
+
+# --- translated -------------------------------------------------------------
+[TIMESTEP]
+class = "translated"
+note = "stepped runs: solve.stp, M1.5 changes 1 to 7; initmty.mod L443, L446"
+[STEPPED]
+class = "translated"
+note = "set by TIMESTEP (+) or FIXBOH (-), initmty.mod L445-446"
+pending = "the FIXBOH value (-) is refused until the restart points are translated"
+[OBJ]
+class = "translated"
+note = "AUTO, MOD, ALT, LIN, STD: initmty.mod L421-432, eqobj.mod L59 (objective_switches)"
+pending = "OBJ STD has never been compared with GAMS: no crafted case (m15-g5)"
+[OBLONG]
+class = "translated"
+note = "initmty.mod L427-432; coef_alt.lin"
+[VARCOST]
+class = "translated"
+note = "LIN: coef_obj.mod L136, eqobjvar.mod L17, eqbndcst.mod L86-87"
+pending = "never compared with GAMS as set by the run file: no crafted case (m15-g5)"
+[MID_YEAR]
+class = "translated"
+note = "maindrv.mod L71 sets DISCSHIFT 0.5 (discshift, src/model/eqobjinv_prep.jl)"
+pending = "never compared with GAMS: no crafted case (m15-g5)"
+[DISCSHIFT]
+class = "translated"
+note = "eqobjinv.mod L19, L76-80"
+pending = "never compared with GAMS: no crafted case (m15-g5); rpt_obj.rpt L23, L35 is M1.6"
+[ANNCOST]
+class = "translated"
+note = "LEV: coef_obj.mod L31-32 (M1.3 change 29; demo12_lev, demo12_levstd)"
+pending = "its report side: cost_ann.rpt L165-167 and wrtbprice.mod L30 (M1.6 change 11)"
+[TIMESED]
+class = "translated"
+note = "elastic demand, linear form: M1.3 change 69"
+pending = "wrtbprice.mod L21-25 (damage from a base run, change 69b) and L30 (ANNCOST LEV, M1.6 change 11) are refused"
+[STSFLX]
+class = "translated"
+note = "storage flexibility: coef_ext.vda L32, M1.3 change 52"
+[DYNTS]
+class = "translated"
+note = "dynamic timeslices: dynslite.vda (M1.3 changes 67, 68)"
+[MEMCLEAN]
+class = "translated"
+note = "pp_clean.mod L1-14 (src/model/qack_prep.jl)"
+[SHELL]
+class = "translated"
+note = "ANSWER: init_ext.vda and pp_prelv.vda branches (src/ext/vda)"
+[PGPRIM]
+class = "translated"
+note = "initmty.mod L454; prepret.dsc, init_ext.vda, pp_prelv.vda, ppm_ext.vda"
+[RETIRE]
+class = "translated"
+note = "YES: prepret.dsc"
+pending = "any other value is refused (prepret_unported, prepret.dsc L16-18): to read which values GAMS takes and where they belong"
+[DSCAUTO]
+class = "translated"
+note = "initmty.mod L453: loads the DSC extension (dsc_loaded); a model with discrete or semi-continuous capacity data is refused (after M1.7)"
+[DSC]
+class = "translated"
+note = "as DSCAUTO: init_ext.dsc L11-23 for a model without discrete capacity data; with such data refused (after M1.7)"
+[VAR_UC]
+class = "translated"
+note = "YES (every crafted run file; set by a stepped run, initmty.mod L447): translated"
+pending = "not YES is refused: eqmain.mod L204-207, L229-232; equcwrap.mod L13 (v4.9.7); in the M1.5 gate"
+[REDUCE]
+class = "translated"
+note = "pp_reduce.red, M1.3; every model is checked with REDUCE off and as run. With ETL YES refused (pp_reduce.red L43), as ETL is"
+
+# --- refused, in the M1.5 gate ------------------------------------------------
+[OBJANN]
+class = "refused"
+note = "eqobjann.tm; objective_unported (eqobj.mod L70, v4.9.7)"
+[VINTOPT]
+class = "refused"
+note = "1: fillvint.gms, prep_ext.vda L42-43 (v4.9.7), refused. 2 is translated (ppmain, coef_csv)"
+[WAVER]
+class = "refused"
+note = "fillwave.gms; coef_ext.vda L14-17 (v4.9.7)"
+[GDX_IREBND]
+class = "refused"
+note = "init_ext.vda L139-145: loads PAR_IRE of an earlier run; bnd_ire.vda. Waits for M1.6's PAR_IRE (m15-g4)"
+[GDX_IPRIC]
+class = "refused"
+note = "init_ext.vda L146-150: loads PAR_IPRIC of an earlier run; bnd_ire.vda L37-39. Waits for M1.6's PAR_IPRIC (m15-g4)"
+[SPOINT]
+class = "refused"
+note = "spoint.mod; maindrv.mod L104, L123; initmty.mod L442 (bounds_unported)"
+[LPOINT]
+class = "refused"
+note = "spoint.mod (bounds_unported)"
+[RPOINT]
+class = "refused"
+note = "spoint.mod; maindrv.mod L105; initmty.mod L441 sets it NO (bounds_unported refuses any other value)"
+[FIXBOH]
+class = "refused"
+note = "initmty.mod L444-445; solve.stp (stp_unported): needs a restart point"
+
+# --- refused until the stochastic changes (Phase 1, docs/m13-plan.md 71-76) ---
+[STAGES]
+class = "refused"
+note = "init_ext.vda L133 (init_ext_vda_unported); M1.3 changes 71 to 76"
+[SPINES]
+class = "refused"
+note = "maindrv.mod L33-36, initmty.mod L436; with STAGES"
+[SENSIS]
+class = "refused"
+note = "maindrv.mod L33-36, initmty.mod L435; with STAGES"
+
+# --- outside Phase 1 (CLAUDE.md, Phase 1 scope); refused -----------------------
+[VALIDATE]
+class = "outside"
+note = "after M1.7 (m16-q5); refused in the objective and coefficient code"
+[PREP_ANS]
+class = "outside"
+note = "after M1.7 (m16-q5); preppm.mod L12-13 (preppm_unported)"
+[INTEXT_ONLY]
+class = "outside"
+note = "after M1.7 (m16-q5); preppm.mod L10 (preppm_unported)"
+[MACRO]
+class = "outside"
+note = "after M1.7 (26 Nov 2026); objective_unported, coef_ext_unported"
+[ETL]
+class = "outside"
+note = "after M1.7 (26 Nov 2026)"
+[MICRO]
+class = "outside"
+note = "TIMES-Micro, after M1.7 (26 Nov 2026)"
+[CLI]
+class = "outside"
+note = "climate extension, after M1.7; init_ext.vda L129"
+[ABS]
+class = "outside"
+note = "after M1.7; coef_ext_unported"
+[PEAKCHP]
+class = "outside"
+note = "IER extension (prep_ext.ier L21): eqpeak.mod L49 refused when set (src/model/eqpeak.jl)"
+[DUC]
+class = "outside"
+note = "discrete unit commitment (a MIP), after M1.7; eqlducs.vda L128-175, eqactups.vda L106-109 (src/model/generate.jl)"

@@ -32,7 +32,7 @@ possibly modified): the symbols of PPMAIN_IRE_OUTPUTS at L933
 (scripts/ppmain_replay.jl).
 """
 function ppmain_ire_replay(tm, times_dir; kw...)
-    occursin("IRE_FLO(RTP(R,V,P),C,REG,COM,S)\$PRC_TS(REG,P,S) = 1", readlines(joinpath(times_dir, "ppmain.mod"))[933]) ||
+    occursin("IRE_FLO(RTP(R,V,P),C,REG,COM,S)\$PRC_TS(REG,P,S) = 1", ppmain_lines(times_dir)[933]) ||
         error("ppmain.mod L933 is not the IRE_FLO default: is this TIMES v4.9.7?")
     return ppmain_replay(tm, times_dir, 933; outputs=PPMAIN_IRE_OUTPUTS,
                          declared=vcat(PPMAIN_DFLT_DECLARED, PPMAIN_TSATTR_DECLARED_NEW, PPMAIN_FLO_DECLARED_NEW, PPMAIN_FLOFS_DECLARED_NEW, PPMAIN_IRE_DECLARED_NEW), kw...)

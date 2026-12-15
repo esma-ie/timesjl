@@ -34,7 +34,7 @@ possibly modified): the symbols of PPMAIN_STG_OUTPUTS at L1099
 (scripts/ppmain_replay.jl).
 """
 function ppmain_stg_replay(tm, times_dir; kw...)
-    occursin("OPTION CLEAR=TRACKP,CLEAR=TRACKPC;", readlines(joinpath(times_dir, "ppmain.mod"))[1099]) ||
+    occursin("OPTION CLEAR=TRACKP,CLEAR=TRACKPC;", ppmain_lines(times_dir)[1099]) ||
         error("ppmain.mod L1099 is not the end of the storage block: is this TIMES v4.9.7?")
     return ppmain_replay(tm, times_dir, 1099; outputs=PPMAIN_STG_OUTPUTS,
                          declared=vcat(PPMAIN_DFLT_DECLARED, PPMAIN_TSATTR_DECLARED_NEW, PPMAIN_FLO_DECLARED_NEW, PPMAIN_FLOFS_DECLARED_NEW, PPMAIN_IRE_DECLARED_NEW, PPMAIN_BND_DECLARED_NEW, PPMAIN_CUM_DECLARED_NEW, PPMAIN_STG_DECLARED_NEW), kw...)

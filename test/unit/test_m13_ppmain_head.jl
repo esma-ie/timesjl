@@ -53,12 +53,15 @@ include("ppmain_head_case.jl")
             @test s("RPC_STGN").keys == [(r1, "ELCTECOA00", "ELC", "IN")]
         else
             pasti = p("NCAP_PASTI")
-            # L125-132: 9 over three years plus the 1 at 1979; 5 over 2.5 years at lags 1.5 and 0.5 (rounded: 2 and 1)
+            # L125-132: 9 over three years plus the 1 at 1979; 5 over ROUND(2.5) = 3 years (v4.9.8; v4.9.7: 2 and 2 at
+            # the lags 1.5 and 0.5, nothing at 1980)
             @test [pasti[(r1, y, "ELCTECOA00")] for y in ("1978", "1979", "1980")] == [3.0, 4.0, 3.0]
-            @test [get(pasti.values, (r1, y, "ELCTEGAS00"), nothing) for y in ("1978", "1979", "1980")] == [2.0, 2.0, nothing]
+            @test [pasti[(r1, y, "ELCTEGAS00")] for y in ("1978", "1979", "1980")] ≈ [5 / 3, 5 / 3, 5 / 3]
+            # L124 (v4.9.8): the years of NCAP_PASTY, so 2004, not a PASTYEAR of the input, is spread too
+            @test [pasti[(r1, y, "COTECOA")] for y in ("2002", "2003", "2004")] ≈ [1 / 3, 1 / 3, 1 / 3]
             @test pasti.values[(r1, "1979", "COTNCOA1")] == 0.0 && pasti[(r1, "1960", "ELCREHYD00")] == 7.5   # EPS stays EPS
             # L134-135: PASTYEAR from NCAP_PASTI, '0' left out and flagged
-            @test [k[1] for k in s("PASTYEAR").keys] == ["1960", "1978", "1979", "1980", "2004"] && ("PASTI",) in s("INT_DEFAULT")
+            @test [k[1] for k in s("PASTYEAR").keys] == ["1960", "1978", "1979", "1980", "2002", "2003", "2004"] && ("PASTI",) in s("INT_DEFAULT")
         end
     end
 end

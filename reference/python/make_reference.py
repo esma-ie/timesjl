@@ -263,15 +263,17 @@ def run_gams(gams: str, workdir: Path, runfile: str, idirs: list[str], solver: s
     cmd += extra
     # The machine-wide run pool (runlimits.py, James, 26 Nov 2026): a run that solves reserves its
     # model's thread class, any other (pre-solve, CONVERT) 1 thread, and the RAM of its last peak.
-    # GamsWatch lowers the hold after barrier and records this run's peak RAM. The wait to start is
-    # not part of wall_s.
+    # From 2 Dec 2026 (James; the job scheduler) a run that solves holds 1 thread while GAMS compiles
+    # and generates, with its class earmarked, and takes the class when the solver starts.
+    # GamsWatch raises the hold then, lowers it after barrier and records this run's peak RAM. The
+    # wait to start is not part of wall_s.
     solves = solver.upper() != "CONVERT" and tag != "presolve"
     hold = limits.get("threads", 0) if solves and limits.get("threads", 0) > 0 else 1
     ram_need = (limits.get("peaks") or {}).get(tag) or DEFAULT_RAM_GB
     single = runfile_solves_once((workdir / runfile).read_text(errors="replace"))
-    with PoolRun(f"{workdir.parent.parent.name}/{workdir.parent.name} {tag}", hold, ram_need,
+    with PoolRun(f"{workdir.parent.parent.name}/{workdir.parent.name} {tag}", 1, ram_need,
                  pool=limits.get("pool"), max_parallel=limits.get("max_parallel", 0),
-                 slot_dir=limits.get("slot_dir")) as run:
+                 slot_dir=limits.get("slot_dir"), earmark=hold) as run:
         out_f, err_f = workdir / f"tjl_{tag}.stdout", workdir / f"tjl_{tag}.stderr"
         t0 = time.perf_counter()
         with open(out_f, "w") as so, open(err_f, "w") as se:

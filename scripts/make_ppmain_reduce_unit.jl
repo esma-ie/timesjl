@@ -38,7 +38,7 @@ possibly modified): the symbols of PPMAIN_REDUCE_OUTPUTS at L1350
 (scripts/ppmain_replay.jl).
 """
 function ppmain_reduce_replay(tm, times_dir; kw...)
-    occursin("OPTION CLEAR=R_UC,CLEAR=RVP,CLEAR=RTPCS_OUT", readlines(joinpath(times_dir, "ppmain.mod"))[1350]) ||
+    occursin("OPTION CLEAR=R_UC,CLEAR=RVP,CLEAR=RTPCS_OUT", ppmain_lines(times_dir)[1350]) ||
         error("ppmain.mod L1350 is not the CLEAR of R_UC, RVP, RTPCS_OUT: is this TIMES v4.9.7?")
     return ppmain_replay(tm, times_dir, 1350; outputs=PPMAIN_REDUCE_OUTPUTS,
                          declared=vcat(PPMAIN_DFLT_DECLARED, PPMAIN_TSATTR_DECLARED_NEW, PPMAIN_FLO_DECLARED_NEW, PPMAIN_FLOFS_DECLARED_NEW, PPMAIN_IRE_DECLARED_NEW, PPMAIN_BND_DECLARED_NEW, PPMAIN_CUM_DECLARED_NEW, PPMAIN_STG_DECLARED_NEW, PPMAIN_UC_DECLARED_NEW, PPMAIN_UCMAP_DECLARED_NEW, PPMAIN_BLEND_DECLARED_NEW, PPMAIN_REDUCE_DECLARED_NEW), kw...)

@@ -28,8 +28,8 @@ derived from it may be published (`redistribute`):
 
 - `public`: references and fixtures;
 - `summary`: only the summary results the tests and comparisons need (model
-  size, solve status, objective values, timings, gate verdicts and
-  differences: the rows of `summary.csv`). References, dumps and fixtures stay
+  size, solve status, objective values, timings (none of CPLEX or another
+  Restricted Solver), gate verdicts and differences: the rows of `summary.csv`). References, dumps and fixtures stay
   on James's machine and are not committed or packed for release;
 - `private`: nothing (the TIM exception).
 
@@ -63,7 +63,7 @@ conditions:
 | OTCGEN, case gc_ref (`esma-ie/OTCGEN` @ `08af95f`, public from 30 Oct 2026; the DD export of 30 Oct 2026 in its `dd/`) | CC-BY-SA-4.0 (ESMA), over US EPA Generative COMET v0.0.0 (US public domain) | ESMA | references and public fixtures (from M1.2, 30 Oct 2026) |
 | OTNYC, case s1_nyc_ref (`esma-ie/OTNYC` @ `bc1d276`, public from 30 Oct 2026; the DD export of 30 Oct 2026 in its `dd/`) | CC-BY-SA-4.0 (ESMA), over US EPA COMET-NYC v16.0.1 (US public domain) | ESMA | references and public fixtures (from M1.2, 30 Oct 2026) |
 | TIM, cases bau, mitigation_cb2024-300mt and its myopic variant (`esma-ie/times-ireland-model-marei`; James's DD export of 28 Oct 2026 in `timesjl-sources/TIM/dd/`) | CC-BY-NC-SA-4.0 | MaREI, UCC | the named exception: James's machine only, nothing derived committed |
-| JRC-EU-TIMES, PSI WIMBY version, scenario cli_ll and, from 11 Nov 2026, the other eight WIMBY scenarios cli_hh to cli_mm (`gitea.psi.ch/WIMBY/JRC-EU-TIMES` @ c18a076; DD and run files extracted from its dumps into `timesjl-sources/JRC-EU-TIMES`) | GPL-3.0-or-later (WIMBY), over JRC-EU-TIMES data (CC-BY-4.0) | WIMBY project (PSI); data JRC | large-model reference, summary results only (James, 29 Oct 2026) |
+| JRC-EU-TIMES, PSI WIMBY version, scenario cli_ll; the other eight WIMBY scenarios cli_hh to cli_mm were in the suite from 11 Nov to 30 Nov 2026 (#94, #214) (`gitea.psi.ch/WIMBY/JRC-EU-TIMES` @ c18a076; DD and run files extracted from its dumps into `timesjl-sources/JRC-EU-TIMES`) | GPL-3.0-or-later (WIMBY), over JRC-EU-TIMES data (CC-BY-4.0) | WIMBY project (PSI); data JRC | large-model reference, summary results only (James, 29 Oct 2026) |
 
 TIM is in the suite from 29 Oct 2026 as the exception above, from James's DD
 export of the esma-ie fork (local source `tim`, never committed).
@@ -94,7 +94,7 @@ TIMES-NZ-steady-v308, OTCGEN-gc_ref, OTNYC-s1_nyc_ref, OTUS9r-reference,
 TIM-bau), rerun in every development cycle. The milestone tier (TIMES-NZ-shift-v308, OTUS9r-tax1_wo_mou, the TIM
 carbon-budget cases, JRC-EU-TIMES-cli_ll) runs at milestone gates, or when a
 change reaches a feature only those cases have. OTUS9r-tax1_wo_mou is paused
-there: its REDUCE-on CPLEX solve did not leave crossover in 9 h, and its
+there: its REDUCE-on CPLEX solve did not leave crossover, and its
 REDUCE-off optimum has unscaled infeasibilities. It stays paused, and
 JRC-EU-TIMES-cli_ll is deferred, until later Phase 1 milestones (James, 31 Oct
 2026); neither ran for the M1.2 gate. JRC-EU-TIMES-cli_ll's checkpoints run
@@ -140,9 +140,10 @@ In the suite from 30 Oct 2026, beside the primary models:
   auto-relax step (`pp_qafs.mod`). Their policy cases were exported and
   checked on 30 Oct 2026 and can join the milestone tier later.
 
-Candidates, not yet in the suite: DEVTAI (ESMA's two-region power model;
-needs a LICENSE) and JRC-EU-TIMES v1.1.1 (CC-BY-4.0; Veda Excel only, so it
-joins through xl2times unless DD files are added).
+Candidate, not yet in the suite: JRC-EU-TIMES v1.1.1 (CC-BY-4.0; Veda Excel
+only, so it joins through xl2times unless DD files are added). DEVTAI, ESMA's
+private development repository of OTAI, is not a second suite model: its
+cases join as OTAI, below (James, 13 Dec 2026).
 
 OTAI (`esma-ie/otai`, CC-BY-SA-4.0, ESMA; no TIM data, James 27 Oct 2026;
 licence seen at the repository on 26 Nov 2026) joins the suite from DD
@@ -238,7 +239,7 @@ Coverage the removed tests gave, and where it has to come from now:
 | `test_canonical_dump` | CONVERT reader on a real export | any public fixture (layer 2) |
 | `test_eq_peak`, `_ire`, `_uc`, `_cpt`, `_floshr`, `_acteff`, `_actbnd` | trade, peak, user-constraint, capacity-transfer, flow-share, efficiency and activity-bound families, with a crafted ACTBND case | demo12 reaches most of them (`scripts/m11_probe.jl` lists which); crafted cases on demo12 for the rest |
 | `test_eq_ucdyn` | dynamic user constraints (GROWTH) | none yet: demo12 has no dynamic UCs; a crafted case on demo12 (CC BY permits derivatives with attribution) |
-| `test_eq_stg`, `_caflac`, `_ucrs`, `_ashar`, `_cum` | storage, VDA availabilities, timeslice and cumulative UCs, on crafted cases | TIM checks them locally; for CI, crafted cases on demo12 or TIMES-NZ |
+| `test_eq_stg`, `_caflac`, `_ucrs`, `_ashar`, `_cum` | storage, VDA availabilities, timeslice and cumulative UCs, on crafted cases | crafted cases on demo12 or TIMES-NZ |
 | `test_coef_cpt`, `_nio`, `_ptr`, `coef_ptr_case`, `scripts/make_coef_ptr_unit.jl` | M1.2 layer 1, an OBLONG NO variant and a crafted FLO_FUNC state run through GAMS | a demo12 ppm/coef fixture with `coef_symbols`; the OBLONG NO and FLO_FUNC cases rebuilt on demo12 |
 | `test_mod_vars` (fixture part), `test_coef_state` (gput!, layer1) | variable metadata; computed-symbol mechanics | a demo12 metadata fixture; tests on demo12's dumps |
 

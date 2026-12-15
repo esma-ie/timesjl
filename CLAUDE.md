@@ -10,8 +10,9 @@ Claude Code in the terminal, VS Code, or the desktop app).
   Version (James, 11 Nov 2026): v4.9.7 (`d9a6a25`) until the M1.3 gate
   closed (25 Nov 2026); then the whole baseline moves to v4.9.8: the source
   download re-pinned (26 Nov 2026), its diff translated, every GAMS reference
-  rerun with it. Until the diff is translated, the v4.9.8 changes to
-  ppmain.mod, pp_qack.mod, pp_chp.mod, coef_obj.mod and prepret.dsc are not
+  rerun with it. The diff was translated on 28 Nov 2026 (ppmain.mod,
+  pp_qack.mod, pp_chp.mod, coef_obj.mod, prepret.dsc; docs/m13-plan.md,
+  "The move to v4.9.8"); the suite references with v4.9.8 follow
   (docs/translation-guide.md, "Source of truth").
 - Equation reference: `jamesglynn/TIMES_Documentation`, Part II.
 - If the GAMS code and the documentation disagree, follow the GAMS code and
@@ -57,12 +58,11 @@ Claude Code in the terminal, VS Code, or the desktop app).
   Monday 30 Nov to Saturday 5 Dec 2026 the check-in and the review are at
   7:00 Central European Time). The PR starts with a "Decisions for you"
   list.
-- Parallel lanes (James, 26 Nov 2026): several agents may work at once, each
-  on its own branch and git worktree, managed by one Claude session that
-  briefs them, checks each change at the validation layers and combines the
-  verified ones into the daily PR. Only the managing session writes
-  `docs/decisions.md`. GAMS references still come from James's workstation
-  alone, within its run limits.
+- Parallel lanes (James, 26 Nov 2026; rules of 14 Dec 2026, plan-q9):
+  several agents may work at once, each on its own branch and git worktree,
+  managed by one Claude session: the managing session, also called the
+  integrator. Its rules are in "Parallel lanes" below. GAMS references still
+  come from James's workstation alone, within its run limits.
 - Phase 1 scope (James, 26 Nov 2026): MACRO with MSA and the mixed-integer
   and nonlinear features (the DSC lumpy investments and block retirements,
   the discrete unit commitment, ETL, TIMES-Micro, %DAMAGE% NLP, the gas-grid
@@ -75,16 +75,137 @@ Claude Code in the terminal, VS Code, or the desktop app).
   LP identical (the exception above: layer 2 at 1e-9, same rows, columns and
   order). Target: Phase 2 complete by Wednesday 2 Dec 2026, which means
   model generation within 5x GAMS, warm (P2-6), while aiming for 5x faster
-  than GAMS.
+  than GAMS. The target covers preprocessing, coefficients and generation
+  together, on one thread, with the data in memory (James, 27 Nov 2026;
+  #208 d1 to d3).
+- Speed work stays off `main` until the Phase 1 release (James, 28 Nov
+  2026): it is developed and gated on the branch `phase2-speed`, which
+  takes `main` in by merge after each daily merge (rule G; James, 14 Dec
+  2026) and joins `main` after M1.7. No PR to `main`
+  carries a change made for speed. The tag `faithful-2026-11-27` (`main`
+  after #208) marks the source before any speed change.
 - Decision log (James, 11 Nov 2026): every question in a PR's "Decisions for
   you" list or at a check-in goes into `docs/decisions.md` with its outcome.
   A merge accepts a recommendation the PR already builds in. A question with
   no built-in default, or a choice the PR made for him, stays on the log's
   "Open decisions" list and is asked again at each 9:00 check-in until James
-  answers; nothing that depends on it starts. Rule-level decisions (known
+  answers; nothing that depends on it starts, and after two check-ins
+  without an answer the lane that depends on it stops (rule J; James,
+  14 Dec 2026). Rule-level decisions (known
   differences, licences and test data, departures from these rules or the
   plan) need James's explicit yes; a merge never counts. Update the log in
   each PR, and record the outcome when it merges or James answers.
+
+## Parallel lanes
+Rules A to K and the roles (James, 14 Dec 2026; plan-q9). November's merge
+conflicts were in shared documents and lists, not in source code: these
+rules take those out of the lanes' hands. A **lane** is one agent on one
+named piece of work, on its own branch and in its own git worktree (a
+second working copy of the repository). The **managing session** is the one
+Claude session that runs the lanes; it is also called the integrator.
+
+- The managing session (James, 26 Nov and 14 Dec 2026): one, in the main
+  checkout. It briefs the lanes, gives out numbers, queues the proofs in
+  `tq`, checks each change at the validation layers, merges the verified
+  lanes in a fixed order into the day's combined branch, assembles the
+  fragments, opens the daily PR, and creates and removes worktrees. It
+  writes no translation code.
+- A lane (James, 14 Dec 2026): one change at a time, in its own worktree. It
+  edits the files it owns, runs its own unit tests, and writes fragments and
+  a handoff note. It never edits a shared document, queues a heavy run
+  (a GAMS run, a gate, a solve, a timing) or merges.
+- Briefs and handoff notes (James, 14 Dec 2026): a brief holds the goal in
+  one sentence; the change number and ids; the GAMS files and line ranges;
+  the files the lane owns and the shared lines it may touch; the proof and
+  its tolerance; the crafted case; the fragments to write; when to stop and
+  ask. A handoff note holds the commit ids; what was proved, with the
+  result; the proofs the managing session is asked to queue; the fragments;
+  open questions; anything not confirmed from the GAMS source.
+- Rule A, shared documents (James, 14 Dec 2026): `docs/decisions.md`,
+  `docs/translation-guide.md`, the milestone plans (`docs/m*-plan.md`),
+  `docs/gams-julia-map.md`, `docs/discrepancies.md`,
+  `docs/known-differences.md`, `reference/dd/README.md`, `README.md`,
+  `CLAUDE.md`, `docs/dashboard/**` and `reference/suite.toml` belong to the
+  managing session. A lane never edits them. It writes fragments instead:
+  one small file per decision, status line, map row or "as built" note, in
+  `docs/fragments/`. The managing session assembles them with
+  `reference/python/fragments.py`, and generates the dashboard and the
+  README status rows once a day.
+- Rule B, shared code lists (James, 14 Dec 2026): a lane cannot test a new
+  file without its line in `src/TIMES.jl`, `src/model/generate.jl`,
+  `test/runtests.jl`, the fixture lists (`test/fixtures/*.toml`) or
+  `reference/crafted.toml`, so lanes do edit these, on their own branch.
+  Three things keep that safe. (1) A lane with new files gets a hub file (a
+  short file that only lists that lane's new files): `src/report/report.jl`
+  for the reports and `src/ext/stc/stc.jl` for the stochastic files, created
+  on `main` by the managing session before the lane starts, so new files are listed in the
+  hub and not in `src/TIMES.jl`. (2) The managing session merges the lanes
+  in a fixed order, resolves these lists by hand and runs
+  `reference/python/test_suite.py` after each merge. (3) The known shared
+  lines are named in the briefs, with the order in which they merge.
+- Rule C, numbers (James, 14 Dec 2026): the managing session gives out every
+  number when it briefs a lane: change numbers, decision ids, and the G, D
+  and K numbers (GAMS behaviour confirmed and discrepancies, both in
+  `docs/discrepancies.md`; known differences). A lane invents none.
+- Rule D, owned paths and claims (James, 14 Dec 2026): each lane owns named
+  paths, written in its brief. A file outside them is claimed from the
+  managing session, one lane per file at a time.
+- Rule E, no stacked PRs (James, 14 Dec 2026; a stacked PR is built on top
+  of another PR that is not merged yet): a lane branches from `main`. A lane
+  that needs another lane's unmerged work branches from the day's combined
+  branch, `daily-YYYY-MM-DD`, never from the other lane. The managing
+  session opens one PR a day; dashboard, suite and decision-log changes go
+  into it, not into side PRs. One exception: the speed lane, which lives on
+  `phase2-speed` (rule G).
+- Rule F, the order check (James, 14 Dec 2026): two lanes that each add a
+  call in `src/model/generate.jl` can merge cleanly and still change the
+  order of the LP's rows and columns; layer 2 matches by name and cannot see
+  that. So every public fixture has a fingerprint (a short code computed
+  from the generated LP: its rows, columns, their order and every
+  coefficient) in `test/fixtures/order_fingerprints.json`, checked by the CI
+  job `order` (`scripts/order_fingerprints.jl`) on the one Julia version
+  that file records (1.13.2 when it was first written); the fingerprints
+  compare only within one Julia version. Only the managing session writes
+  them, on the daily branch.
+- Rule G, the speed branch (James, 14 Dec 2026): `phase2-speed` takes `main`
+  in every day. The speed lane merges `main` into it after each daily merge
+  and resolves the conflicts itself, since it knows its code; the managing
+  session then runs its gate checks again.
+- Rule H, worktrees (James, 14 Dec 2026): named `<repo>-wt-<lane>`, beside
+  the clone. One per lane, created by the managing session and removed by it
+  when the lane's work is merged. Long-lived: only the nightly batch's
+  worktree and one for `phase2-speed`.
+- Rule I, a second reader (James, 14 Dec 2026): every change is read by a
+  second reader (below) before it is combined.
+- Rule J, limits (James, 14 Dec 2026): at most five lanes at once; groups of
+  one lane that work side by side count as lanes. From 17 Dec 2026, at most
+  five new questions in a day's "Decisions for you" list, each with a
+  recommendation. An unanswered question stays on the Open decisions list
+  and is asked at each check-in; after two check-ins without an answer, the
+  lane that depends on it stops. Silence never decides a question.
+- Rule K, not before 1 Jan 2027 (James, 14 Dec 2026): no new suite model
+  beyond the OTAI ladder already decided; no redesign of the dashboard; no
+  new compute rule beyond what the first measured night decides; no rename;
+  no splitting of large source files; no change to how tests or fixture
+  lists are registered.
+- Second reader (James, 14 Dec 2026): one fresh agent per change, read-only.
+  It checks the change against the GAMS lines it cites (line ranges,
+  defaults, sparse sets) without having seen the lane's reasoning. It never
+  fixes the code itself. A change that fails its second reading twice is
+  parked as blocked, with a note, and the lane takes its next item; if it
+  needs a decision, it goes on James's list.
+- Morning triage (James, 14 Dec 2026): one agent after each night,
+  read-only. It sorts the night's failures into harness fault, reference
+  fault or real mismatch, for the managing session. It changes nothing.
+- Measurement role (James, 14 Dec 2026; plan-q17), from 16 Dec 2026: one
+  agent, read-only; a role, not a lane. It gathers evidence while CPUs are
+  idle: profiles (where a run spends its time) of preprocessing,
+  coefficients and generation; the time to hand the finished model to the
+  solver; the noise measurement (`tq spread`); and the identity check (the
+  same fingerprint before and after) of each speed commit on every open
+  model. It asks the managing session to queue these runs and writes its
+  results to the local board. It never edits a tracked file, queues a run
+  itself or publishes a timing.
 
 ## Validation (every PR)
 | Layer | Check | Tolerance |
@@ -110,37 +231,46 @@ Any mismatch blocks the merge. Justified differences go in
   machine. Pre-solve dumps need no solve and work under the demo licence, and
   so do the M1.3 checkpoint dumps (`input/`, `init/`, `prep/`, `prelv/`,
   harness 0.3.0): `make_reference.py --only presolve` adds them, with `ppm/`
-  and `coef/` where missing, to any reference (`run_references.ps1
-  -Checkpoints` on James's workstation, which stays the reference of record).
-- Full batch on Windows with GAMS and CPLEX: `scripts/run_references.ps1`
-  (clones and pins every model repo, runs the suite, then the M1.0 gate).
-  It runs the **core** tier by default: one baseline case per model, for fast
-  development cycles (James, 30 Oct 2026). Policy and secondary scenarios and
-  the very large models are in the **milestone** tier (`-Set milestone`),
-  run at milestone gates or when a change reaches a feature only they have.
-  `tier` is set per model in `reference/suite.toml`.
+  and `coef/` where missing, to any reference. James's workstation stays the
+  reference of record.
+- Full batch with GAMS and CPLEX: `scripts/run_references.ps1` (clones and
+  pins every model repo, runs the suite, then the M1.0 gate) is a Windows
+  script. The workstation runs Linux since 13 Dec 2026 and the script has no
+  Linux version yet; until it has, run `make_reference.py` by tier
+  (`--tier core` or `--tier milestone`, with a `--root` for each model's
+  source), then the M1.0 gate. The **core** tier is the everyday one: one
+  baseline case per model, for fast development cycles (James, 30 Oct 2026).
+  Policy and secondary scenarios and the very large models are in the
+  **milestone** tier, run at milestone gates or when a change reaches a
+  feature only they have. `tier` is set per model in `reference/suite.toml`.
 - Reference GAMS (James, 30 Oct 2026): every reference run is made with GAMS 54
   (54.6.1 on James's workstation), so solves, dumps and timings compare across
-  the suite. `run_references.ps1` stops if the GAMS it finds is another major
-  version (`-GamsMajor`, default 54), and `-Resume` redoes any run made with
-  another version. References made with GAMS 52.1.0 are rerun.
+  the suite. The Windows batch script stopped if the GAMS it found was
+  another major version and redid any run made with another
+  (`run_references.ps1 -GamsMajor`, `-Resume`). `make_reference.py` has no
+  such check: until the Linux batch script has it, confirm that `gams` is
+  GAMS 54 before a reference run (each run's `gams_version` is recorded in
+  the reference). References made with GAMS 52.1.0 are rerun.
 - cuOpt lane (James, 10 Nov 2026; `scripts/cuopt/README.md`): informational
   layer 3 with NVIDIA cuOpt on the GPU, never a merge gate. Nightly on a
   GitHub T4 runner for the public fixtures (GPU-share sweep 25/50/100% with
-  MPS), and in WSL2 on James's workstation for local runs (TIM allowed, results
-  stay there). A cuOpt run on the GPU has no limit on its CPU threads and reserves 2 in
-  the run pool; a cuOpt run that solves on the CPU keeps the 12-thread limit
-  (James, 27 Nov 2026). The local WSL2 nightly runs until 8 Dec 2026, then is
-  stopped and reassessed (James, 11 Nov 2026; `register_nightly.ps1 -Until`).
+  MPS), and on James's workstation for local runs (TIM allowed, results
+  stay there). A cuOpt run on the GPU has no limit on its CPU threads and
+  reserves 2 in the run pool; a cuOpt run that solves on the CPU keeps the
+  12-thread limit (James, 27 Nov 2026). The local nightly ran in WSL2 under
+  Windows until 8 Dec 2026 and stopped then, as decided (James, 11 Nov
+  2026). The workstation runs Linux since 13 Dec 2026: WSL2 is gone, cuOpt
+  is not installed there yet, and the local nightly does not restart before
+  James has reassessed it.
 - Single model by hand, from the repo root: pass a `--root` for every
   placeholder that model uses (see `reference/suite.toml`), e.g.
   `python reference/python/make_reference.py --out ../timesjl-reference --solvers CPLEX,HIGHS --root times_source=../TIMES_model --root times_demo=../TIMES_Demo --model TIMES_Demo-demo12`
   (clone `etsap-TIMES/TIMES_model` at the baseline commit and `etsap-TIMES/TIMES_Demo`)
   then `julia --project=. scripts/m10_gate.jl ../timesjl-reference/<model>/<variant>`.
-  On James's workstation `timesjl-reference` and `timesjl-sources\TIMES_model`
+  On James's workstation `timesjl-reference` and `timesjl-sources/TIMES_model`
   hold v4.9.7; v4.9.8 references go to their own folder, made with
-  `timesjl-sources\TIMES_model-v4.9.8` (make_reference.py refuses to mix them).
-- Local run limits on James's Windows workstation: a run pool (James, 26 Nov
+  `timesjl-sources/TIMES_model-v4.9.8` (make_reference.py refuses to mix them).
+- Local run limits on James's workstation: a run pool (James, 26 Nov
   2026; it replaced "12 threads per run, at most 4 runs at a time" of 29 Oct
   2026), for load management and comparable, fair resources across tests.
   Each model has a thread class (`threads` in `reference/suite.toml`): 6 for
@@ -158,7 +288,28 @@ Any mismatch blocks the merge. Justified differences go in
   from `TIMESJL_THREADS` (default 12) and are seen only through the measured
   load. Any other script
   started on that machine keeps to the same rule. Compare timings only
-  between runs made under the same rule and class.
+  between runs made under the same rule and class, and on the same
+  operating system: timings made under Windows (to 13 Dec 2026) do not
+  compare with timings made under Linux (James, 14 Dec 2026; #221 d1).
+- The job scheduler (James, 2 Dec 2026, q1 to q8; `reference/python/tq.py`,
+  `sched.py`; `reference/README.md`, "The job scheduler"): TIMES.jl's own runs
+  go through one queue, `tq`, which replaces the launcher's fixed reservation
+  and the nightly batch's limit of 4 jobs. A job is charged 1 thread while it
+  generates and asks for its threads when its solve starts (they may rise:
+  this replaces "nothing is re-acquired" for these runs); the class 6 or 12
+  is the upper limit, and the grant follows what the solve was measured to
+  use. A timing run keeps a fixed class from start to end and runs in a quiet
+  window. Runs outside the queue (GAMS by hand, GAMS references, cuOpt) count as they
+  are measured and through the ledger. Order: James's priority for the day,
+  then the cheapest proof, with large jobs booked so that they do not starve.
+  In the daytime a job whose stages did not change is skipped; the night runs
+  everything. A GAMS reference run holds 1 thread while GAMS generates, with
+  its class earmarked (other runs count it as taken, but for a queue job of 1
+  thread that ends within 15 minutes), and takes the class when its solver
+  starts; GAMS's own thread count is unchanged. Timings: `tq_jobs.py` queues them, in the quiet
+  window (the machine to itself, from 02:00) until the noise measurement
+  (`tq spread`) says otherwise; a solve whose time is compared waits for all
+  its threads. The queue's folder (`local/queue`) is never committed.
 
 ## Test-model licences
 - Translate, test, debug, profile and improve TIMES.jl only on models with a

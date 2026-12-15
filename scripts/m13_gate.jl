@@ -207,7 +207,8 @@ function model_check(tm, dir, model, variant; solve=false, solver="highs", sourc
     solve || return ok
     m = JSON.parsefile(joinpath(dir, "manifest.json"))
     si = get(get(get(m, "runs", Dict()), "solve_cplex", Dict()), "solveinfo", Dict())
-    threads = parse(Int, get(ENV, "TIMESJL_THREADS", "12"))
+    # the job scheduler's solve gate (TIMES.pool_gate): under `tq` the solve waits for its threads
+    threads = TIMES.pool_gate(parse(Int, get(ENV, "TIMESJL_THREADS", "12")))
     name = GATE_SOLVERS[solver]
     via = ""                                  # the handover through GAMS.jl (CPLEX only)
     if solver == "cplex"
@@ -227,6 +228,7 @@ function model_check(tm, dir, model, variant; solve=false, solver="highs", sourc
         ts = @elapsed JuMP.optimize!(tm.model)
         st = JuMP.termination_status(tm.model)
     end
+    TIMES.pool_release()
     pool_last && TIMES.pool_phase("reporting")
     if st != JuMP.OPTIMAL
         println("== ", model, "/", variant, " ", name, " solve: FAIL (", st, " after ", round(ts; digits=1), " s", via, ")")
@@ -336,14 +338,18 @@ function stepped_check(snap, dir, model, variant)
                     round(info.solve_s; digits=2), " s")
             own || TIMES.stp_load_point!(tm, DumpData(joinpath(d, "final")))
         end
+        # the job scheduler's solve gate, once for the steps of this run (the threads are one attribute for all)
+        granted = TIMES.pool_gate(threads)
         steps = try
-            TIMES.solve_stepped!(tm, HiGHS.Optimizer; attributes=("threads" => threads,), step_hook=hook)
+            TIMES.solve_stepped!(tm, HiGHS.Optimizer; attributes=("threads" => granted,), step_hook=hook)
         catch e
+            TIMES.pool_release()
             e isa ErrorException || rethrow()
             println(tag, ": FAIL (", sprint(showerror, e), ")")
             ok = false
             continue
         end
+        TIMES.pool_release()
         allok &= length(steps) == length(gsteps)
         note = string(length(steps), " steps, GAMS ", length(gsteps))
         if own && hfinal !== nothing && !isempty(steps)

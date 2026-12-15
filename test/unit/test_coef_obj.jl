@@ -57,8 +57,9 @@ end
     @test gset(tm, "G_RCUR").keys == [("REG1", "TJLA"), ("REG2", "MEuro05")]
     # L28: a lead of -1.5 is rounded away from zero
     @test glead(-1.5) == -2 && glead(2.5) == 3 && ("2002",) in gset(tm, "EACHYEAR")
-    # L66: G_RFRIR for every currency of RDCUR; L90, L123-124: NCAP_ISPCT
-    @test gparam(tm, "OBJ_RFR")[k("2010", "TJLB")] == 0.02 && iseps(gparam(tm, "OBJ_RFR"), k("2015", "MEuro05"))
+    # L66: a positive G_RFRIR for every currency of RDCUR; the EPS one of 2015 leaves the interpolated G_DRATE
+    # (v4.9.8; v4.9.7 put the EPS in); L90, L123-124: NCAP_ISPCT
+    @test gparam(tm, "OBJ_RFR")[k("2010", "TJLB")] == 0.02 && gparam(tm, "OBJ_RFR")[k("2015", "MEuro05")] ≈ 0.05
     @test collect(keys(gparam(tm, "NCAP_ISPCT").values)) == [("REG1", "2010", "COTNCOA1")]
     ic, isb = gparam(tm, "OB_ICOST"), gparam(tm, "OB_ISUB")
     kc = ("REG1", "COTNCOA1", "MEuro05", "2010")

@@ -347,13 +347,26 @@ end
 """
     holdfixed!(tm) -> Int
 
-`%MODEL_NAME%.HOLDFIXED=1` (dynslite.vda L111): GAMS generates the model with every fixed variable
+`%MODEL_NAME%.HOLDFIXED=1` (dynslite.vda L114): GAMS generates the model with every fixed variable
 (lower bound = upper bound, at any value; an EPS bound is not equal to a 0 bound there, so a variable
 between 0 and EPS stays: the bound table's `eps`) as a constant. Each such column's terms move to the
 right-hand side of its rows, and the column leaves the model; a row left with no column is not
-generated (its constant must hold). Returns the number of columns held.
+generated. Returns the number of columns held.
 
-GAMS: dynslite.vda L111, v4.9.7.
+Not confirmed: what GAMS does when such a row's constant does not hold (0 =E= 1, say). The row is
+removed here without that check, where `gconstraint!` stops on a row that never had a variable and
+is infeasible. The TIMES source does not say, and no fixture has the case: on the five public
+dynamic-timeslice fixtures the only rows removed are 14 rows of EQ_ACTRMPC (demo12_tsoff_disp),
+and their constants hold.
+
+The rows and the columns that leave the model leave the equation store (`deleteeqs!`) and the
+variable store with it, so both stores list exactly what the model holds. The rows are created by
+their generators before the bounds are known, which is why they are removed here and not skipped
+at their creation.
+
+GAMS: dynslite.vda L114, v4.9.8 (the same line in v4.9.7). The TIMES source only sets the attribute;
+what it does to the generated matrix is GAMS's own behaviour, checked at layer 2 against GAMS's
+matrix on the demo12_tsoff fixtures (test/fixtures/public_fixtures.toml).
 """
 function holdfixed!(tm)
     m = tm.model
@@ -382,7 +395,7 @@ function holdfixed!(tm)
             all(v -> haskey(fixed, v), keys(f.terms)) && push!(empty, con)
         end
     end
-    foreach(c -> JuMP.delete(m, c), empty)
+    deleteeqs!(tm, empty)             # from the model, in this order, and from the equation store
     for f in values(tm.vars.families)
         filter!(k -> !haskey(fixed, f.refs[k]), f.keys)
         filter!(((k, v),) -> !haskey(fixed, v), f.refs)

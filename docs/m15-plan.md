@@ -896,3 +896,155 @@ is the state after change 7 (15 Nov 2026):
 The report of a stepped run (M1.6), timings (Phase 2), and the solver's
 advanced basis (`BRATIO=1`, L285: a solver setting that does not change the
 LP or its optimum value).
+
+## Gate
+
+**Criteria agreed by James on 2 Dec 2026 ("m15-g1 to g5 and m16-g1 to g5
+yes, as recommended"); not passed.** A milestone gate is a rule-level
+decision: the gate is passed when James says so, on the evidence listed
+under each criterion. It waits for the M1.3 and M1.4 gates (both passed, 25 Nov 2026). Every
+reference is made with GAMS 54 and TIMES v4.9.8 @ `7064680`, on James's
+workstation, within the run pool. Line numbers in this section are v4.9.8
+unless a row says otherwise; the sections above cite v4.9.7.
+
+### Scope: the run options, as found on `main` at `70e14f4` (1 Dec 2026)
+
+A run option is a control variable of the run file (`$SET NAME value`) that
+changes the model, the solve or what one run takes from another. "Case" is a
+crafted demo12 case in `reference/dd/`; "none found" means no run file there
+sets the option, not that the code is wrong.
+
+| Run option | GAMS | State in TIMES.jl | Case |
+| --- | --- | --- | --- |
+| TIMESTEP (stepped runs), G_OVERLAP | solve.stp, clearsol.stp, coef_alt.lin (the lines of "The changes", v4.9.7) | translated, changes 1 to 7 | demo12_step, step2, step3, steplin, steplino, stepalt1 |
+| OBJ AUTO, MOD, ALT, LIN; OBLONG | initmty.mod L421-432; eqobj.mod L59 | translated (M1.1 to M1.3) | the crafted run files (86 set MOD, 1 AUTO, 6 LIN, 2 ALT, 1 OBLONG YES): demo12_alt, demo12_lin, demo12_cumlin, demo12_steplino among them |
+| OBJ STD | initmty.mod L421 | read by the code | none found |
+| MID_YEAR, DISCSHIFT | maindrv.mod L71; eqobjinv.mod L19, L76-80 | read by the code (`discshift`, `src/model/eqobjinv_prep.jl`) | none found |
+| VARCOST LIN | coef_obj.mod L136; eqobjvar.mod L17; eqbndcst.mod L86-87 | read by the code | none found for VARCOST set by the run (OBLONG with OBJ ALT sets it, initmty.mod L431) |
+| ANNCOST LEV | coef_obj.mod L31-32 (v4.9.7) | translated, M1.3 change 29 | demo12_lev, demo12_levstd |
+| The solver option file | none (a solver setting) | `src/solver_options.jl` | to be named in the inventory |
+| DSCAUTO, and PGPRIM ACT, which sets it | initmty.mod L453-455 | the DSC extension is loaded (`dsc_loaded`, `src/ext/dsc/init_ext.jl`); retirements with RETIRE YES are translated (prepret.dsc); a model with discrete or semi-continuous capacity data (PRC_DSCNCAP, NCAP_DISC, NCAP_SEMI, PRC_SEMI, RCAP_BLK) is refused (after M1.7) | to be named in the inventory |
+| OBJANN YES | eqobjann.tm (99 lines); eqobj.mod L70 (v4.9.7) | refused with its message | to make |
+| VINTOPT 1 | fillvint.gms (35 lines); prep_ext.vda L42-43 (v4.9.7) | refused with its message | to make |
+| WAVER YES | fillwave.gms (21 lines); coef_ext.vda L14-17 (v4.9.7) | refused with its message | to make |
+| User constraints with VAR_UC not YES | eqmain.mod L204-207, L229-232; equcwrap.mod L13 (v4.9.7) | refused with its message | to make |
+| GDX_IREBND, GDX_IPRIC (trade bounds and prices from an earlier run) | init_ext.vda L137-152: `$LOAD` of the report parameters PAR_IRE and PAR_IPRIC, with RPC_IREIO and MILESTONYR, from the earlier run's GDX file; bnd_ire.vda (39 lines); equ_ext.vda L67 (v4.9.7) | refused with its message | to make: a base run and a run that reads it |
+| SPOINT, LPOINT, RPOINT (restart points) | spoint.mod (87 lines); maindrv.mod L104-105, L123; initmty.mod L441-442 | refused with its message | to make: a run that saves and a run that loads |
+| FIXBOH, REG_FIXT | initmty.mod L444-447; solve.stp (v4.9.7: L46-49, L158, L177, L180-181, L186-189, L234-264, L315-317, L330) | refused with its message; needs a restart point | to make, after the restart points |
+
+`CLAUDE.md` says "three M1.5 options read report outputs" (m16-q1). They
+are (James, 2 Dec 2026, m15-g4), as the source shows: GDX_IREBND loads PAR_IRE (written by sol_ire.rpt
+L13-14); GDX_IPRIC loads PAR_IPRIC (written by cost_ann.rpt L126-152); and
+the base prices of an elastic-demand run under ANNCOST LEV, where
+wrtbprice.mod L30 reads REG_ACOST (refused in `src/prep/elastic.jl` until
+M1.6). A restart point holds levels and marginals, not report output.
+
+### Criteria
+
+1. **Inventory, nothing ignored.** A script lists every control variable
+   the TIMES source tests (`%NAME%` in a `$IF`, `$IFI` or `$SET` of a file a
+   Phase 1 run includes). Each is in one of four classes, recorded in this
+   file with its GAMS file and lines: translated; refused with a message
+   that names the GAMS file; outside Phase 1 and refused (the list below);
+   no effect on the model, the solve or the reports, with the reason. No
+   control variable is unclassified, and none is read by GAMS and silently
+   ignored by TIMES.jl. Every refusal left in `src/` is listed again, as in
+   the M1.3 audit of 18 Nov 2026.
+2. **Every option in the table is translated**, and every option the
+   inventory adds to it (the table is a starting list), one GAMS file or
+   family per commit, each citing its lines, and its refusal is removed.
+3. **Each translated option matches GAMS on a crafted case**: layer 1
+   (every set and parameter at each checkpoint, 1e-9), layer 2 (rows,
+   columns, order, coefficients, right-hand sides and bounds, 1e-9) and
+   layer 3 (objective at 1e-6, each optimum cross-evaluated in the other
+   model), with REDUCE off and as run, from GAMS's input dump and from the
+   DD files (`scripts/m13_gate.jl`, with `--from-dd --solve`). The options
+   marked "none found" get a case too. A stepped case is checked per step.
+4. **Options that read an earlier run** (restart points, FIXBOH and
+   REG_FIXT, GDX_IREBND, GDX_IPRIC). TIMES.jl writes and reads an Arrow
+   dump folder where GAMS writes and reads a GDX file (m16-q7), so the
+   files themselves are not compared. Checked in two ways: (a) fed GAMS's
+   base solution, converted by the harness, the follow-up run's data and LP
+   equal GAMS's follow-up run at 1e-9; (b) on TIMES.jl's own chain, base
+   run then follow-up run, the follow-up objective equals GAMS's at 1e-6.
+   The Arrow folder's layout is documented and has a round-trip test.
+5. **Nothing else moves.** Every core-tier run and every crafted case still
+   passes `scripts/m13_gate.jl` from its DD files, both variants; the LP of
+   a run that uses none of the new options is identical. The milestone tier
+   is run once on the merged stack (JRC-EU-TIMES-cli_ll: verdicts only).
+6. **No suite model stops at a refusal** from its run file to the solve.
+7. **CI** runs each new crafted case from its DD files to the model and the
+   objective, on fixtures from open models only.
+8. **Unreached branches are listed.** A branch of a translated file that no
+   open case reaches is named in this file with its lines (as "What
+   demo12_step reaches" does) and in `docs/discrepancies.md` (U-rows). It
+   gets a crafted case wherever one can be made from demo12 data; a listing
+   is enough only where it cannot, because the branch needs a refused
+   feature or a private model (m15-g2).
+9. **Records.** Discrepancies and known differences logged; the README's
+   status and the "Not translated yet" list updated; the stage timings of
+   the new cases logged against GAMS, with no figure from a CPLEX run in
+   this repository.
+10. **Private models.** TIM and OTAI runs are checked on the workstation and
+    their results stay there.
+
+### Not in this gate
+
+- VALIDATE, PREP_ANS and INTEXT_ONLY: after M1.7 (James, 27 Nov 2026,
+  m16-q5). BENCOST: stays refused (m16-q6).
+- The mixed-integer parts of the DSC extension, the discrete unit
+  commitment, ETL, TIMES-Micro, %DAMAGE% NLP, %SOLMIP%, MACRO: after M1.7
+  (James, 26 Nov 2026).
+- A stepped run with STAGES, SPINES or SENSIS, with CLI, or with TM_HSX:
+  with their extensions ("Flagged", above).
+- %IREAUXBAL% without %POWERFLO%: stays refused (#149 d1).
+- The reports of any of these options, the report of a stepped run, and
+  user-constraint marginals with VAR_UC not YES (par_uc.rpt): M1.6
+  (`docs/m16-plan.md`). The options that read a report parameter of an
+  earlier run (GDX_IREBND, GDX_IPRIC, the base prices under ANNCOST LEV)
+  are checked once that parameter passes layer 4, so this gate cannot
+  close before those parts of M1.6 are in.
+
+### Decisions (James, 2 Dec 2026: all five yes, as recommended)
+
+| # | Question | Decided |
+| --- | --- | --- |
+| m15-g1 | Are these the criteria of the M1.5 gate? Rule-level. | yes |
+| m15-g2 | A branch no open case reaches: is "translated as written and listed" enough for the gate, or does each need a crafted case? | A crafted case wherever one can be made from demo12 data; listed where it cannot (it needs a refused feature or a private model). |
+| m15-g3 | Restart points: parity as in criterion 4 (the follow-up run compared, not the saved file)? | yes |
+| m15-g4 | Which are the "three M1.5 options that read report outputs"? | GDX_IREBND (PAR_IRE), GDX_IPRIC (PAR_IPRIC) and the base prices under ANNCOST LEV (REG_ACOST), as the source shows. These three wait for M1.6's report parameters; the rest of M1.5 does not. |
+| m15-g5 | OBJ STD, MID_YEAR, DISCSHIFT and VARCOST LIN are read by the code but have no crafted case: add one each before the gate? | yes; one case may set several |
+
+### The inventory (criterion 1): first pass, 2 Dec 2026
+
+`scripts/m15_inventory.jl <TIMES source> [--md table.md] [--check]` scans
+the TIMES source for control variables (`$SET`, `$SETGLOBAL`, `$SETLOCAL`,
+`$IF SET NAME`, `%NAME%`), says where each is set, tested and read and
+whether `src/` names it, and joins the classes of
+`scripts/m15_controls.toml`. It needs no package and runs no model.
+`--check` fails while any variable has no class, a candidate class or
+something pending, or a `translated` or `refused` one is named nowhere in
+`src/`. It fails today, as it should.
+
+On v4.9.8 @ `7064680` it finds 235 control variables. The counts are
+provisional:
+
+| Class | Count | How |
+| --- | --- | --- |
+| internal, candidates | 74 | proposed by the script: in every file that uses the name, an unconditional `$SET` line stands above its first use, and no file tests it with `$IF SET`. Line order only (a `$GOTO` can skip a line): each is confirmed by hand in its file before it counts |
+| outside | 25 | 15 proposed by the script (only files of MACRO, CLI, ECB, IER, ETL, ABS or ANSWER use them; eqobjann.tm counts as Phase 1); 10 by hand |
+| translated | 19 | by hand, each with its GAMS lines. 9 of them have something pending: a value still refused (VAR_UC, STEPPED, RETIRE, TIMESED), a report side in M1.6 (ANNCOST), or no comparison with GAMS yet (OBJ STD, MID_YEAR, DISCSHIFT, VARCOST) |
+| refused | 12 | by hand: the M1.5 options and the stochastic switches |
+| not classed yet | 105 | to do: macros the source sets in one file for another (SWS, VAR, TPULSE, CTST, ...), and the run options the table above does not have yet (SOLVEDA, DUMPSOL, SOLANS, RPT_OPT, RPT_FLOTS, RPT_TOP, SOLVE_NOW, DATAGDX, DEBUG, XTQA, SHARELAX, SHARETOL, TRIVINT, IREAUXBAL, MERGE, RUNTIMES, ...) |
+
+The script reads names, not meaning: a class says what TIMES.jl does with
+the variable, and each hand-made one is checked against the GAMS lines in
+its note. A wrong `internal` would be an option TIMES.jl ignores without
+saying so, which is what criterion 1 is there to catch. The 105 and the 74
+candidates are settled before any new option is translated, so the table
+of run options above is complete first.
+
+### Evidence
+
+None yet. A table of criterion, evidence and result is added here at the
+close-out, as in `docs/m13-plan.md` and `docs/m14-plan.md`.

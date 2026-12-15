@@ -1,0 +1,18 @@
+# Which source files belong to which stage of a TIMES.jl run, for the job scheduler
+# (reference/python/sched.py, `unchanged_since`; James, 2 Dec 2026, q6).
+#
+# A job names the stages it runs through (`tq add --stages dd,prep,coef,model,solve`). In the daytime it
+# is skipped when no file of those stages changed since the commit it last passed on. A changed file
+# that is in no stage below, and not under `ignore`, counts for every stage: shared code (src/TIMES.jl,
+# src/run.jl, src/ext/, src/reference/, scripts/, reference/, test/, Project.toml, ...). So a file is
+# listed here only when it is certain which stage it can change. The night runs every job (`--always`).
+
+# changes that reach no job: prefixes, or patterns with * as in file names
+ignore = ["docs/", ".github/", "*.md", "LICENSE", "AUTHORS.md", "CITATION.cff"]
+
+[stage]
+dd    = ["src/dd/"]                       # the DD reader (M1.4)
+prep  = ["src/prep/"]                     # preprocessing (M1.3)
+coef  = ["src/coef/"]                     # coefficients (M1.2)
+model = ["src/model/"]                    # equations, bounds, model generation (M1.1)
+solve = ["src/solver_options.jl", "src/model/solve_stp.jl", "src/model/solution.jl"]

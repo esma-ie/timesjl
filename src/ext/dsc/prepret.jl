@@ -244,7 +244,7 @@ function ret_bounds!(bt::BoundTable, tm::TimesModel)
         ((r, v, p) in rvp && !((r, v, p) in done)) || continue
         push!(done, (r, v, p))
         # MIN of the two upper bounds as GAMS takes it: an EPS bound stays EPS (MIN(EPS,x) = EPS for x > 0),
-        # which matters under HOLDFIXED, where (EPS,EPS) is fixed and (EPS,0) is not (dynslite.vda L111;
+        # which matters under HOLDFIXED, where (EPS,EPS) is fixed and (EPS,0) is not (dynslite.vda L114;
         # found on demo12_tsoff_afc, M1.3 change 67)
         upg(name, key) = GNum(bounds(bt, tm, name, key)[2],
                               get(get(bt.eps, name, Dict{Tuple,Tuple{Bool,Bool}}()), key, (false, false))[2])
@@ -469,7 +469,7 @@ end
 #
 #   EQL_SCAP(RTP(R,V(LL),P),IPS)$(((OBJ_SUMS(RTP)+(NOT PRC_VINT(R,P))$T(V))$RVPRL(RTP)$L(IPS)
 #                                  OR NCAP_OLIFE(RTP)$IO(IPS))$PRC_RCAP(R,P))..
-#     SUM(IO(IPS), SUM((RTP_CPTYR(R,V,TT,P),PRC_TS(R,P,S)), VAR_ACT(R,V,TT,P,S)*FPD(TT))/PRC_CAPACT(R,P)/NCAP_OLIFE(RTP)) +
+#     SUM(IO(IPS), SUM((RTP_CPTYR(R,V,TT,P),PRC_TS(R,P,S)), VAR_ACT(R,V,TT,P,S)*FPD(TT))/PRC_CAPACT(R,P)/MAX(1,NCAP_OLIFE(RTP))) +
 #     SUM(VNTRT(V,T(LL+RVPRL(RTP))), VAR_SCAP(R,V,T,P))$LIM(IPS)
 #     =L= VAR_NCAP(R,V,P)$T(V) + NCAP_PASTI(R,V,P) - VAR_SCAP(R,V,'0',P)$RVPRL(RTP);
 #
@@ -532,7 +532,7 @@ of the period before (L100-101, `at = y`). `%EQ%L_SCAP(RTP(R,V,P),IPS%SOW%)`
 `%EQ%_DSCRET` (L92, block retirements) is refused: there
 `%VAR%_DRCAP(R,V,T,P%SOW%,J)` carries the SOW before its last index.
 
-GAMS: prepret.dsc L89-117, v4.9.7.
+GAMS: prepret.dsc L89-117, v4.9.8 (L107: the divisor MAX(1,NCAP_OLIFE); v4.9.7 divided by NCAP_OLIFE).
 """
 function eq_ret!(tm::TimesModel)
     d = tm.data
@@ -582,9 +582,9 @@ function eq_ret!(tm::TimesModel)
             for sow in sow_rows(tm)   # %SOW% (L105)
                 set_sow!(tm, sow)
                 lhs = JuMP.AffExpr(0.0)
-                div = gv(prc_capact, (r, p)) * gv(ncap_olife, (r, v, p))
+                div = gv(prc_capact, (r, p)) * gmax(GNum(1.0), gv(ncap_olife, (r, v, p)))   # v4.9.8: /MAX(1,NCAP_OLIFE(RTP))
                 for (_, _, tt, _) in get(cpt_of_rvp, (r, v, p), NTuple{4,String}[]), (_, _, s) in get(ts_of_rp, (r, p), NTuple{3,String}[])
-                    addterm!(lhs, gv(fpd, (tt,)) / div, tm, "VAR_ACT", r, v, tt, p, s; at=tt)   # %VARTT%_ACT(R,V,TT,P,S%SWS%)*FPD(TT)/PRC_CAPACT/NCAP_OLIFE (L107)
+                    addterm!(lhs, gv(fpd, (tt,)) / div, tm, "VAR_ACT", r, v, tt, p, s; at=tt)   # %VARTT%_ACT(R,V,TT,P,S%SWS%)*FPD(TT)/PRC_CAPACT/MAX(1,NCAP_OLIFE) (L107)
                 end
                 rhs = JuMP.AffExpr(0.0)
                 (v,) in t_set && addterm!(rhs, one, tm, "VAR_NCAP", r, v, p; at=v)   # %VARV%_NCAP(R,V,P%SWS%) (L110)

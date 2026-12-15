@@ -258,23 +258,26 @@ function ppmain_head!(tm)
     gput!(tm, "TOP", top)
 
     # --- Spread of past investments (L122-136) --------------------------------------
-    # L124: OPTION PRC_CAP < NCAP_PASTY
+    # L124: OPTION PRC_CAP < NCAP_PASTY, PASTYEAR < NCAP_PASTY
+    # v4.9.8: PASTYEAR is now the years of NCAP_PASTY, whatever the input gave; L134 sets it again.
     pasty = gparam_opt(tm.data, "NCAP_PASTY", 3)
     prc_cap = project(pasty.keys, (1, 3))
     # L125-130: LOOP((PRC_CAP(RP(R,P)),PASTYEAR(LL))$(NCAP_PASTY(R,PASTYEAR,P) > 1),
-    #   F = NCAP_PASTY(R,LL,P); MY_F = NCAP_PASTI(R,LL,P) / F;
+    #   F = ROUND(NCAP_PASTY(R,LL,P)); MY_F = NCAP_PASTI(R,LL,P) / F;
     #   FOR(Z = F-1 DOWNTO 0, PASTSUM(R,ALLYEAR(LL-Z),P) = PASTSUM(R,ALLYEAR,P) + MY_F);
     #   NCAP_PASTI(R,LL,P) = 0)
-    # In GAMS loop order (R, P, then LL); a lag by a non-integer Z is rounded (G29); a lag before the first year selects nothing.
+    # In GAMS loop order (R, P, then LL); F is rounded half away from zero (v4.9.8), so Z is whole;
+    # a lag before the first year selects nothing.
     allyear = [k[1] for k in gset(tm, "ALLYEAR").keys]
     pos = Dict(y => i for (i, y) in enumerate(allyear))
-    pastyear = [k[1] for k in gset(tm, "PASTYEAR").keys]
+    pastyear = sort!([k[1] for k in project(pasty.keys, (2,))]; by=y -> pos[y])
     pasti = gvalues(tm, "NCAP_PASTI", 3)
     pastsum = Dict{NTuple{3,String},Float64}()
     loop_rp = gams_sort!([k for k in prc_cap if k in rp], tm.data)
     for (r, p) in loop_rp, ll in pastyear
         f = get(pasty.values, (r, ll, p), 0.0)
         f > 1 || continue
+        f = round(f, RoundNearestTiesAway)
         my_f = gv(pasti, (r, ll, p)) / GNum(f)
         z = f - 1
         while z >= 0

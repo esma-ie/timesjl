@@ -19,7 +19,7 @@ include(joinpath(REPO, "test", "unit", "ppmain_tsattr_case.jl"))
 include(joinpath(REPO, "test", "unit", "ppmain_flo_case.jl"))
 
 "What ppmain.mod L616-821 writes (compared at L821, scratch included)."
-const PPMAIN_FLO_OUTPUTS = unique(vcat(PPMAIN_DFLT_OUTPUTS, PPMAIN_TSATTR_NEW, PPMAIN_FLO_NEW))
+const PPMAIN_FLO_OUTPUTS = unique(vcat(PPMAIN_DFLT_OUTPUTS, PPMAIN_TSATTR_NEW, PPMAIN_FLO_NEW, PPMAIN_FLO_V498))
 
 """
     ppmain_flo_replay(tm, times_dir; workdir, kw...) -> DumpData
@@ -29,7 +29,7 @@ possibly modified): the symbols of PPMAIN_FLO_OUTPUTS at L821
 (scripts/ppmain_replay.jl).
 """
 function ppmain_flo_replay(tm, times_dir; kw...)
-    occursin("pp_chp", readlines(joinpath(times_dir, "ppmain.mod"))[821]) ||
+    occursin("pp_chp", ppmain_lines(times_dir)[821]) ||
         error("ppmain.mod L821 is not the pp_chp call: is this TIMES v4.9.7?")
     return ppmain_replay(tm, times_dir, 821; outputs=PPMAIN_FLO_OUTPUTS,
                          declared=vcat(PPMAIN_DFLT_DECLARED, PPMAIN_TSATTR_DECLARED_NEW, PPMAIN_FLO_DECLARED_NEW), kw...)

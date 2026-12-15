@@ -28,6 +28,73 @@ jobs:
       - uses: julia-actions/julia-buildpkg@v1
       - uses: julia-actions/julia-runtest@v1
 
+  # The order check. Two changes that each add a call in src/model/generate.jl can be merged
+  # without a conflict and still change the order of the rows and columns of the generated LP.
+  # The parity tests above match rows and columns by name, so they cannot see that. This job
+  # generates every public fixture again and compares its fingerprint (hashes of the rows, the
+  # columns, their order and their values) with test/fixtures/order_fingerprints.json.
+  #
+  # Why one exact Julia version, and not the 'lts' and '1' of the job above: the order in which
+  # a Dict (Julia's lookup table) hands out its entries, and the last binary digit of a computed
+  # number (the result of exp, for one), may differ between Julia versions. A fingerprint written
+  # with one version can only be checked with the same one. The version is read from the file
+  # itself ("julia", 1.13.2 when this job was added), so the job and the file cannot drift apart.
+  # The same goes for JuMP and MathOptInterface, the two packages that hold the LP: the job
+  # installs the versions the file records ("packages"), so a new release of either cannot turn
+  # this job red on a pull request that changed nothing. The job above runs the newest packages.
+  #
+  # Who writes the file: only the managing session (the one Claude session that combines the
+  # day's verified changes into the daily pull request), on the day's combined branch, once the
+  # change that moved the order has passed layers 2 and 3 (the matrix and the solution checks).
+  # A lane (an agent working on its own branch) never rewrites it. See CLAUDE.md, "Parallel
+  # lanes" and "Validation". The command:
+  #   julia --project=test scripts/order_fingerprints.jl --write test/fixtures/order_fingerprints.json
+  # If this job fails, its log names each fixture and each part that differs. A difference in
+  # coefficients, row_bounds or objective alone, on this runner and not on the machine that
+  # wrote the file, points to arithmetic on another processor, not to a change of order.
+  order:
+    name: Row and column order (fingerprints, one Julia version)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the Julia and package versions the fingerprints were written with
+        id: pin
+        # The step stops here, with the reason, if the file is missing or if one of the three
+        # entries is not a plain version number such as 1.13.2 (a file edited by hand).
+        run: |
+          file=test/fixtures/order_fingerprints.json
+          if [ ! -f "$file" ]; then
+            echo "::error::$file is missing: the managing session writes it (see the comment above this job in ci.yml)"
+            exit 1
+          fi
+          for key in julia packages.JuMP packages.MathOptInterface; do
+            value="$(jq -r ".$key" "$file")"
+            if ! [[ "$value" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error file=$file::\"$key\" is \"$value\": expected a plain version number such as 1.13.2"
+              exit 1
+            fi
+            echo "${key##*.}=$value" >> "$GITHUB_OUTPUT"
+          done
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: ${{ steps.pin.outputs.julia }}
+      - uses: julia-actions/cache@v2
+      - name: Install the test environment, with the JuMP and MathOptInterface versions of the file
+        # Pkg.add with a version installs exactly that version and fits the other packages to it.
+        run: |
+          julia --project=test -e '
+            using Pkg
+            Pkg.add([PackageSpec(name="JuMP", version=ENV["ORDER_JUMP"]),
+                     PackageSpec(name="MathOptInterface", version=ENV["ORDER_MOI"])])'
+        env:
+          ORDER_JUMP: ${{ steps.pin.outputs.JuMP }}
+          ORDER_MOI: ${{ steps.pin.outputs.MathOptInterface }}
+      - name: Check the order fingerprint of every public fixture
+        run: julia --project=test scripts/order_fingerprints.jl --check test/fixtures/order_fingerprints.json
+        env:
+          JULIA_NUM_THREADS: 1
+
   harness:
     name: Reference harness (Python, no GAMS)
     runs-on: ubuntu-latest
@@ -39,3 +106,6 @@ jobs:
           python-version: '3.12'
       - run: pip install pyarrow pandas
       - run: python -m unittest discover -s reference/python -p 'test_*.py' -v
+      # The fragments lanes write for the shared documents (docs/fragments/README.md):
+      # each is well formed, names a known target and has a certain place.
+      - run: python reference/python/fragments.py check

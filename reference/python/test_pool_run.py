@@ -28,9 +28,10 @@ MARK = "[timesjl-pool] phase="
 
 # The command: each argument is one step. say:<text> prints a line; wait:<file> waits for the file;
 # env:<name> prints the variable (or "unset"); pid:<file> writes its process id; raw:<hex> writes bytes;
-# exit:<n> ends with that code.
+# mem:<MB> holds that much written memory to the end; exit:<n> ends with that code.
 CHILD = r"""
 import os, sys, time
+held = []
 for step in sys.argv[1:]:
     what, _, arg = step.partition(":")
     if what == "say":
@@ -45,6 +46,8 @@ for step in sys.argv[1:]:
             f.write(str(os.getpid()))
     elif what == "raw":
         sys.stdout.buffer.write(bytes.fromhex(arg)); sys.stdout.buffer.flush()
+    elif what == "mem":
+        held.append(b"\1" * (int(arg) << 20))
     elif what == "exit":
         sys.exit(int(arg))
 """
@@ -101,7 +104,7 @@ class PhaseTests(LauncherCase):
     def test_class_then_lower_then_removed(self):
         self.assertLess(AFTER_BARRIER_THREADS, 12)
         rec = self.tmp / "rec" / "run.json"
-        p = self.start("env:TIMESJL_THREADS", "env:TIMESJL_POOL_MARKERS", "env:TIMESJL_POOL", self.w("a"),
+        p = self.start("mem:64", "env:TIMESJL_THREADS", "env:TIMESJL_POOL_MARKERS", "env:TIMESJL_POOL", self.w("a"),
                        "say:" + MARK + "after-barrier", self.w("b"), "say:" + MARK + "reporting", self.w("c"), "say:done",
                        opts=("--threads", "12", "--label", "a run", "--ram-gb", "3", "--record", str(rec)))
         e = self.until(lambda e: len(e) == 1, "the reservation")[0]
@@ -113,6 +116,7 @@ class PhaseTests(LauncherCase):
         self.go("b")
         e = self.until(lambda e: len(e) == 1 and e[0]["threads"] < AFTER_BARRIER_THREADS, "reporting")[0]
         self.assertEqual((e["threads"], e["phase"]), (1, "reporting"))
+        time.sleep(0.5)                 # the launcher reads the RAM a few times while the command waits
         self.go("c")
         rc, out, err = self.finish(p)
         self.assertEqual(rc, 0)
@@ -126,7 +130,10 @@ class PhaseTests(LauncherCase):
         r = json.loads(rec.read_text())
         self.assertEqual((r["returncode"], r["pool_threads"], [x[1:] for x in r["pool_phases"]]),
                          (0, 12, [["after-barrier", AFTER_BARRIER_THREADS], ["reporting", 1]]))
-        self.assertGreater(r["peak_ram_gb"], 0.0)
+        # The record holds GB to two decimals, and the command alone is a few MB, which can round to 0.00
+        # (so it did on the GitHub runner, 28 Nov 2026). It holds 64 MB, read while it waits.
+        self.assertGreaterEqual(r["peak_ram_gb"], 0.06)
+        self.assertLess(r["peak_ram_gb"], 1.0)
 
     def test_no_marker_keeps_the_class_to_the_end(self):
         p = self.start("say:solving", self.w("a"), "say:solved again", self.w("b"), opts=("--threads", "6"))

@@ -175,6 +175,60 @@ function gconstraint!(tm, name::AbstractString, key::NTuple{N,String}, eqtype::A
 end
 
 """
+    deleteeqs!(tm, rows) -> Int
+
+Remove generated rows from the JuMP model and from the equation store together, so that the store
+never lists a row the model no longer has. This is the one way to remove a row: a row deleted with
+`JuMP.delete` alone stays in its family's `keys` and `refs`, and whatever walks the store afterwards
+(the solution reader, the reports, the order check) stops on the dead reference.
+
+The rows given are checked first, before anything is deleted: each must be in the model, be given
+once, and be listed in the store (every row is, when it was created through `gconstraint!`). The
+store's entries are matched to the rows given by their index in the model, not by what is left in
+the model afterwards, so a row unknown to the store cannot pass for another one. Then the rows are
+deleted from the model one by one, in the order given, and the key and the reference of each leave
+its family; a family left without a row leaves the store too (`addeq!` creates a family with its
+first row, so a family in the store always has one). The rows that stay are not touched: they keep
+their order in `keys`, their names and their indices in JuMP's backend, so the LP is the one
+`JuMP.delete` alone would leave.
+
+Returns the number of rows removed. It does not look at the other rows of the store: a row deleted
+earlier with `JuMP.delete` alone stays listed (`order_store_rows` of scripts/order_fingerprints.jl
+and test/unit/test_holdfixed_store.jl find such a row).
+
+The one caller is `holdfixed!` (GAMS: dynslite.vda L114, `%MODEL_NAME%.HOLDFIXED=1`, v4.9.8).
+"""
+function deleteeqs!(tm, rows)
+    isempty(rows) && return 0
+    m, eqs = tm.model, tm.eqs
+    for c in rows
+        JuMP.is_valid(m, c) ||
+            error("deleteeqs!: the row $(JuMP.index(c)) is not in the JuMP model (deleted before, or of another model); ",
+                  "nothing was deleted")
+    end
+    gone = Set{Any}(JuMP.index(c) for c in rows)        # the row's type and number in the model
+    length(gone) == length(rows) ||
+        error("deleteeqs!: $(length(rows)) rows given, $(length(gone)) different ones (a row is given twice)")
+    held = 0
+    for u in eqs.order
+        f = eqs.families[u]
+        held += count(k -> JuMP.index(f.refs[k]) in gone, f.keys)
+    end
+    held == length(rows) ||
+        error("deleteeqs!: $(length(rows)) rows to delete, $held of them listed in the equation store ",
+              "(a row created outside gconstraint!); nothing was deleted")
+    foreach(c -> JuMP.delete(m, c), rows)
+    for u in eqs.order
+        f = eqs.families[u]
+        filter!(k -> !(JuMP.index(f.refs[k]) in gone), f.keys)
+        length(f.keys) == length(f.refs) || filter!(kv -> !(JuMP.index(kv.second) in gone), f.refs)
+        isempty(f.keys) && delete!(eqs.families, u)
+    end
+    filter!(u -> haskey(eqs.families, u), eqs.order)
+    return held
+end
+
+"""
     UnportedError(what)
 
 Raised when the data would send generation down a GAMS code path that has

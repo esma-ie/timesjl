@@ -1503,3 +1503,36 @@ redistribute = "public"
 kind = "run"
 run_file = "{crafted}/demo12_tradeoff/demo12_tradeoff.run"
 idirs = ["{times_demo}/model", "{crafted}/demo12_tradeoff"]
+
+# TIMES_Demo demo12 + demo12_scapin/olife.dd + demo12_v498/v498.dd (28 Nov 2026): the lines
+# TIMES v4.9.8 changes against v4.9.7 (ppmain.mod L124-126, coef_obj.mod L66, pp_chp.mod,
+# prepret.dsc L107): spread past investments, a negative G_RFRIR, three CHP plants, an
+# operating life under one year.
+[[model]]
+name = "TIMES_Demo-demo12_v498"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_v498/demo12_v498.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_scapin", "{crafted}/demo12_v498"]
+
+# TIMES_Demo demo12 + demo12_v498q/v498q.dd (28 Nov 2026): the QA checks TIMES v4.9.8 adds
+# (pp_qack.mod L197-208; ppmain.mod L539-544). FATAL (ERRLEV 99): the run aborts before the
+# solve, like demo12_qa99, so only `--only presolve` applies.
+[[model]]
+name = "TIMES_Demo-demo12_v498q"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_v498q/demo12_v498q.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_v498q"]

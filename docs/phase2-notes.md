@@ -13,13 +13,13 @@ robustness). Phase 1 changes none of them unless a parity check needs it.
 | P2-4 | GPU solving (NVIDIA cuOpt) | 9 Nov 2026, James | cuOpt 26.10 through cuOpt.jl: PDLP and barrier on the GPU, with crossover. In Phase 1 an informational lane only (`scripts/cuopt/`): layer 3 with pinned methods on the public fixtures, nightly on a GitHub T4 runner (`.github/workflows/nightly-gpu.yml`) and in WSL2 on James's workstation (Quadro RTX 4000, 8 GB). Questions for Phase 2: on which models and with which method cuOpt reaches 1e-6 parity faster than HiGHS (OTUS9r first: HiGHS does not solve it in reasonable time, docs/m13-plan.md finding 20b-4), and whether barrier's factorisation fits in GPU memory on the largest models. |
 | P2-5 | Schemas for data and equations (Pandera, mathspec): **provisional** | 10 Nov 2026, James | To be confirmed by James before any work starts. Three small pilots, one PR each, none touching generation before M1.7: (a) a schema for every dump symbol, generated from the GAMS declarations `src/dd/compile.jl` parses, checked with Pandera where `gdx2arrow.py` writes the dump; (b) a format 2 dump with integer-coded labels, read without string-tuple keys (serves P2-2 and P2-3); (c) mathspec YAML for `EQ_ACTFLO` and `EQ_COMBAL`, typeset beside Part II and checked against the rows TIMES.jl generates. Details in "Schemas for data and equations (P2-5)" below. |
 | P2-6 | The speed target: model generation within 5x GAMS, warm | 17 Nov 2026, James (moved from M1.7) | Preprocessing to solver hand-off no worse than 5x GAMS on one machine, warm. Where it stood when it moved (the ratios, to GAMS's CPLEX runs, are in `esma-ie/timesjl-unpublished`; #184 d6): preprocessing 13 Nov 2026 (docs/timings.md), model generation on OTCGEN (issue #116); the coefficient stage the furthest off (P2-2). P2-2 and P2-3 are the route to it. James, 26 Nov 2026: Phase 2 is complete when this target is met, aimed for Wednesday 2 Dec 2026, "while aiming for 5x faster than GAMS"; the speed work runs alongside the rest of Phase 1, limited to changes that leave the generated LP identical (CLAUDE.md, "Phase 2 lane"). James, 27 Nov 2026 (p2-q1 to p2-q4): the target holds for every open model, TIMES-NZ steady and OTCGEN first; the timed stretch ends at the finished JuMP model; where a model has no GAMS/HiGHS run, GAMS's generation time is taken from its CONVERT run plus its pre-solve run (no solver timed), the method stated; the work starts with change 0, which changes no LP: a bit-for-bit identity check of the LP and of the pre-solve state, a timing script and a warm profile. James, 27 Nov 2026 (#208 d1 to d3): the target covers preprocessing, coefficients and generation together, each stage also reported alone; it is timed on one thread, with the data already in memory (the read time recorded beside it). The first measurement (below, "Change 0") is of the generation step alone and includes the read. |
-| P2-7 | Large high-resolution runs as the test bed for model generation and writing to memory | 26 Nov 2026, James | The OTAI scenarios (local only until the model is published; docs/test-models.md) are larger than the models tested so far. Use them to measure and speed up model generation and the build of the model in memory (P2-2, P2-3; direct mode, "Memory" below). Their figures stay on the local board until publication. |
+| P2-7 | Large high-resolution runs as the test bed for model generation and writing to memory | 26 Nov 2026, James | The OTAI scenarios (local only until the model is published; docs/test-models.md) are this test bed: use them to measure and speed up model generation and the build of the model in memory (P2-2, P2-3; direct mode, "Memory" below). Their figures stay on the local board until publication. |
 
 ## Model generation: where the time goes (21 Oct 2026)
 
-Measured on a local-only model of about a million rows (TIM, 21 Oct 2026;
+Measured on a local-only model (TIM, 21 Oct 2026;
 its figures are not recorded in this repository, CLAUDE.md), with GAMS on
-James's machine; to be measured again on an open model of that size
+James's machine; to be measured again on an open model
 (TIMES-NZ, OTUS9r or JRC-EU-TIMES). The findings are about TIMES.jl's own
 code and hold for any large model: four generators (eq_combal!,
 eq_acteff!, eq_floshr!, eq_capact!) take most of the time, each makes
@@ -371,17 +371,16 @@ drop.
 
 ## Memory
 
-- A million-row model takes several GB of resident memory (the JuMP model
-  with named rows and columns, plus the dump caches and index contexts).
-- At that size the JuMP model plus HiGHS's own copy did not fit in 6 GB
-  (HiGHS was killed in its interior point after presolve). Direct mode
+- A large model's memory is mostly the JuMP model with named rows and
+  columns, plus the dump caches and index contexts.
+- JuMP's cache and the solver's own copy hold the model twice. Direct mode
   (Phase 2) builds the model in the solver once instead of in JuMP's cache
   and again in the solver.
 - The parity tools hold whole LPs keyed by name strings
-  (`Dict{Tuple{String,String},Float64}`, millions of entries per side at
-  that size); scripts/m11_large.jl splits the check into processes to fit
-  8 GB. Interned integer ids would make million-row parity checks a single
-  process.
+  (`Dict{Tuple{String,String},Float64}`, one entry per coefficient on each
+  side); scripts/m11_large.jl splits the check into processes to fit a
+  small machine. Interned integer ids would let a large parity check run as
+  a single process.
 
 ## Solving
 

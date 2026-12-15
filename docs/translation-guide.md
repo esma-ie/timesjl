@@ -8,23 +8,25 @@ optimisation. Performance work happens in Phase 2.
 ## Source of truth
 - Baseline: TIMES v4.9.8, etsap-TIMES/TIMES_model @ 7064680 (from 26 Nov
   2026; v4.9.7 @ d9a6a25 until the M1.3 gate). Pin this commit and never
-  translate from any other version. The move, in order: the re-pin (the
-  source download, the harness, the baseline in the documents); the GAMS
-  references rerun with v4.9.8 into their own folder; the diff translated
-  one GAMS file per pull request, each checked against those references:
-  ppmain.mod, pp_qack.mod, pp_chp.mod, coef_obj.mod and prepret.dsc
-  (initsys.mod changes only its title). `TIMES_GAMS_VERSION` stays 4.9.7
-  (the QA log's title, which GAMS takes from initsys.mod L1, and the CI
-  fixtures are v4.9.7) until the last diff pull request, which moves it
-  with the fixtures. Until a file's pull request merges,
-  TIMES.jl follows v4.9.7 there, and the citations of the code stay
-  `v4.9.7`: v4.9.8 shifts lines only in ppmain.mod (+2 after L542),
-  pp_qack.mod (+1 at L199-200, +7 after L201) and pp_chp.mod (+1 after
-  L13).
+  translate from any other version. The move: the re-pin (26 Nov 2026: the
+  source download, the harness, the baseline in the documents); the diff
+  translated on 28 Nov 2026, one commit per GAMS file (ppmain.mod,
+  pp_qack.mod, pp_chp.mod, coef_obj.mod, prepret.dsc; initsys.mod changes
+  only its title), with `TIMES_GAMS_VERSION` moved to 4.9.8 (the QA log's
+  title, which GAMS takes from initsys.mod L1); the GAMS references of the
+  suite models rerun with v4.9.8 into their own folder (James's
+  workstation; open on 28 Nov 2026). What was checked and what was not:
+  docs/m13-plan.md, "The move to v4.9.8".
+  Citations: a docstring written before the move still says `v4.9.7`. The
+  two versions are the same there; only the changed lines cite v4.9.8.
+  v4.9.8 shifts lines in ppmain.mod (+2 after L542), pp_qack.mod (+1 at
+  L199-200, +7 after L201) and pp_chp.mod (+1 after L13); the citations of
+  ppmain.mod and pp_qack.mod keep their v4.9.7 line numbers, those of
+  pp_chp.mod are moved.
   The scripts that run slices of ppmain.mod with GAMS (`scripts/ppmain_replay.jl`,
   `scripts/m13_replay.jl`, `scripts/make_*_unit.jl`) cut it by v4.9.7 line
-  numbers: run them with the v4.9.7 clone (`timesjl-sources\TIMES_model`)
-  until the ppmain.mod pull request moves them.
+  numbers and take either clone: `ppmain_lines` (scripts/gams_replay.jl)
+  maps the numbers for a v4.9.8 clone.
 - Equation reference: jamesglynn/TIMES_Documentation, Part II.
 - If the GAMS code and the documentation disagree, the GAMS code is
   authoritative. Log every discrepancy in `docs/discrepancies.md`.
@@ -36,7 +38,8 @@ optimisation. Performance work happens in Phase 2.
 2. M1.1 Model generation: variables, core + VDA equations, bounds and
    objective, built from GAMS-dumped data.
 3. M1.2 Coefficients (coefmain, coef_*).
-4. M1.3 Preprocessing (ppmain, pp_*, VDA prep, REDUCE). Gate passed 25 Nov 2026.
+4. M1.3 Preprocessing (ppmain, pp_*, VDA prep, REDUCE). Gate passed 25 Nov 2026;
+   open: the stochastic changes and v4.9.8 (the suite references to rerun).
 5. M1.4 GAMS-free DD/.run reader. Gate passed 25 Nov 2026.
 6. M1.5 Run options (OBJ variants, MID_YEAR, DSCAUTO, VAR_UC, FIXBOH, ...).
 7. M1.6 Reporting + Veda .vd output.
@@ -133,7 +136,10 @@ Any mismatch blocks the merge. Record known, justified differences in
   James, 26 Nov 2026: MACRO with MSA and the mixed-integer and nonlinear
   features move after M1.7, with the other extensions; a Phase 2 speed
   lane (LP-identical changes only) runs alongside the rest of Phase 1
-  (docs/decisions.md; CLAUDE.md, How to work).
+  (docs/decisions.md; CLAUDE.md, How to work). James, 28 Nov 2026: the
+  lane's changes stay on the branch `phase2-speed` and join `main` after
+  M1.7, so the Phase 1 release holds the source as translated; the tag
+  `faithful-2026-11-27` marks `main` before any speed change.
 
 ## Status
 Entries up to 22 Oct 2026 summarise the pre-publication work. Until 27 Oct
@@ -278,7 +284,7 @@ those checks, their figures and their crafted cases are not published
   repository: they came from a TIM source that is no longer used (the
   archived esma-cgep organisation, CLAUDE.md), and TIM material is never
   committed. TIM's new export (esma-ie fork, 28 Oct) is checked on James's
-  machine only. The million-row timings and memory figures are to be measured
+  machine only. The large-model timings and memory figures are to be measured
   again on an open model (TIMES-NZ, OTUS9r or JRC-EU-TIMES).
 - 30 Oct 2026: references for TIMES-NZ 3.0.8 (steady-v308, shift-v308) and
   OTUS9r (reference, tax1_wo_mou) on James's workstation (GAMS 52.1.0 +
