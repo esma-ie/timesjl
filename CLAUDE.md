@@ -57,7 +57,9 @@ Claude Code in the terminal, VS Code, or the desktop app).
   reviews one PR a day, at the 9:00 check-in (James, 26 Nov 2026; from
   Monday 30 Nov to Saturday 5 Dec 2026 the check-in and the review are at
   7:00 Central European Time). The PR starts with a "Decisions for you"
-  list.
+  list. A second, short check-in at 16:00 (James, 15 Dec 2026), on the
+  days of the 9:00 review: the questions that came up during the day and
+  the night's runs to approve; no PR review and no merge.
 - Parallel lanes (James, 26 Nov 2026; rules of 14 Dec 2026, plan-q9):
   several agents may work at once, each on its own branch and git worktree,
   managed by one Claude session: the managing session, also called the
@@ -88,10 +90,10 @@ Claude Code in the terminal, VS Code, or the desktop app).
   you" list or at a check-in goes into `docs/decisions.md` with its outcome.
   A merge accepts a recommendation the PR already builds in. A question with
   no built-in default, or a choice the PR made for him, stays on the log's
-  "Open decisions" list and is asked again at each 9:00 check-in until James
-  answers; nothing that depends on it starts, and after two check-ins
+  "Open decisions" list and is asked again at each check-in until James
+  answers; nothing that depends on it starts, and after two days
   without an answer the lane that depends on it stops (rule J; James,
-  14 Dec 2026). Rule-level decisions (known
+  14 Dec 2026; days, not check-ins, from 15 Dec 2026). Rule-level decisions (known
   differences, licences and test data, departures from these rules or the
   plan) need James's explicit yes; a merge never counts. Update the log in
   each PR, and record the outcome when it merges or James answers.
@@ -181,8 +183,9 @@ Claude session that runs the lanes; it is also called the integrator.
   one lane that work side by side count as lanes. From 17 Dec 2026, at most
   five new questions in a day's "Decisions for you" list, each with a
   recommendation. An unanswered question stays on the Open decisions list
-  and is asked at each check-in; after two check-ins without an answer, the
-  lane that depends on it stops. Silence never decides a question.
+  and is asked at each check-in; after two days without an answer (James,
+  15 Dec 2026: days, not check-ins, now that there are two check-ins a
+  day), the lane that depends on it stops. Silence never decides a question.
 - Rule K, not before 1 Jan 2027 (James, 14 Dec 2026): no new suite model
   beyond the OTAI ladder already decided; no redesign of the dashboard; no
   new compute rule beyond what the first measured night decides; no rename;
