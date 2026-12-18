@@ -44,6 +44,15 @@ end
     @test qa_compare(qa_text(tm), ref)[1] && !qa_compare(qa_text(tm), ref; complete=true)[1]
     @test !qa_compare(qa_text(tm), replace(ref, "*11" => "*12"))[1]
     @test qa_compare("", "")[1]
+    # GAMS on Linux ends its lines with "\n" alone (18 Dec 2026): the same log, complete and not
+    lf = replace(ref, "\r\n" => "\n")
+    @test qa_compare(qa_text(tm), lf)[1] && !qa_compare(qa_text(tm), lf; complete=true)[1]
+    @test qa_compare(qa_text(tm) * "\r\n *** Next group\r\n *01 W\r\n", lf; complete=true) == (true, "identical")
+    @test !qa_compare(qa_text(tm), replace(lf, "*11" => "*12"))[1]
+    @test !qa_compare(qa_text(tm), replace(lf, "*11" => "*12"); complete=true)[1]
+    @test qa_compare("", replace(qa_text(tm), "\r\n" => "\n"))[1]               # empty, GAMS's header
+    # a mismatch is reported by line, not as one long line
+    @test startswith(qa_compare(qa_text(tm), replace(lf, "*11" => "*12"); complete=true)[2], "line 5: TIMES.jl \" *11\", GAMS \" *12\"")
     # the compilation summary of a listing
     f = tempname()
     write(f, "x\n**** 0 ERROR(S)   88 WARNING(S)\n")
