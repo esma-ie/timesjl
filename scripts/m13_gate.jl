@@ -61,6 +61,7 @@
 const GATE_T0 = time()
 include(joinpath(@__DIR__, "m13_probe.jl"))      # M13_STEPS, M13_SEGMENTS, run_switches, runfile_of, suite_switches
 include(joinpath(@__DIR__, "m14_models.jl"))     # REFGAMS, dd_model_dirs, take_local!
+include(joinpath(@__DIR__, "gams_status.jl"))    # gams_status_notes: GAMS's raw status codes next to a verdict
 import HiGHS, JuMP
 using TIMES: compile_run, write_dump, generate!
 using TIMES.Reference: load_dump, compare_dumps, canonical_from_jump, canonical_from_dump, compare_lp
@@ -184,6 +185,7 @@ function model_check(tm, dir, model, variant; solve=false, solver="highs", sourc
     threads = TIMES.pool_gate(parse(Int, get(ENV, "TIMESJL_THREADS", "12")))
     name = GATE_SOLVERS[solver]
     via = ""                                  # the handover through GAMS.jl (CPLEX only)
+    r = nothing                               # the solve through GAMS.jl, for its raw status codes
     if solver == "cplex"
         opt = cplex_optfile(model, sources)
         r = solve_cplex_in_gams!(tm.model; optfile=opt, threads, time_limit=HIGHS_TIME_LIMIT)
@@ -203,21 +205,22 @@ function model_check(tm, dir, model, variant; solve=false, solver="highs", sourc
     end
     TIMES.pool_release()
     pool_last && TIMES.pool_phase("reporting")
+    raw = gams_status_notes(r, si)            # printed only; the verdict is unchanged
     if st != JuMP.OPTIMAL
-        println("== ", model, "/", variant, " ", name, " solve: FAIL (", st, " after ", round(ts; digits=1), " s", via, ")")
+        println("== ", model, "/", variant, " ", name, " solve: FAIL (", st, " after ", round(ts; digits=1), " s", via, raw, ")")
         return false
     end
     obj = JuMP.objective_value(tm.model)
     gobj = get(si, "objval", nothing)
     if gobj === nothing
         println("== ", model, "/", variant, " ", name, " solve: optimal, objective ", obj, " in ", round(ts; digits=1),
-                " s", via, "; no GAMS/CPLEX objective to compare")
+                " s", via, raw, "; no GAMS/CPLEX objective to compare")
         return ok
     end
     rel = abs(obj - gobj) / max(1.0, abs(gobj))
     ok &= rel <= 1e-6
     println("== ", model, "/", variant, " ", name, " solve vs GAMS/CPLEX: ", rel <= 1e-6 ? "PASS" : "FAIL", " (objective ",
-            obj, " vs ", gobj, ", relative difference ", round(rel; sigdigits=2), "; solved in ", round(ts; digits=1), " s", via, ")")
+            obj, " vs ", gobj, ", relative difference ", round(rel; sigdigits=2), "; solved in ", round(ts; digits=1), " s", via, raw, ")")
     return ok
 end
 

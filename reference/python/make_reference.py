@@ -438,6 +438,9 @@ def make_one(args, suite, model_name: str, variant: str, source_info: dict):
         res = run_gams(args.gams, work, runfile, idirs, solver, extra_k, tag, final_gdx=True, limits=args.limits)
         res["gams_version"] = gams_version_line(work / f"tjl_{tag}.lst")
         res["abort_lines"] = abort_lines(work / f"tjl_{tag}.lst")
+        # GAMS's raw solver status and model status of every SOLVE of the run, from its listing (solveinfo
+        # holds the last SOLVE's): a solve that is not 1/1 is recorded as GAMS gave it, not judged here
+        res["solves"] = parse_solves(work / f"tjl_{tag}.lst")
         res["solveinfo"] = read_solveinfo(work / "tjl_solveinfo.gdx", args.sysdir)
         res["solver_options"] = {n: (work / n).read_text() for n in find_solver_opts(model, solver)}
         manifest["runs"][tag] = res
@@ -715,7 +718,31 @@ def finish(out: Path, manifest: dict, model_name: str, variant: str) -> str:
                     "not the expected abort: " + ", ".join(f"{t} returned {x['returncode']}" + ("" if x["line"] else ", no matching abort line")
                                                           for t, x in ac["runs"].items() if not x["matched"]))
     print(f"[{model_name}/{variant}] {status}" + (f" ({'; '.join(note)})" if note else ""), flush=True)
+    for line in raw_status_lines(manifest):
+        print(f"[{model_name}/{variant}]   {line}", flush=True)
     return status
+
+
+def raw_status_lines(manifest: dict) -> list[str]:
+    """GAMS's raw codes of each solve that did not end with solver status 1 and model status 1 (``solves``
+    of a run, else its ``solveinfo``), e.g. CPLEX's "optimal with unscaled infeasibilities", solver status
+    4 with model status 1 or 7. Printed for the record only: they do not change the status."""
+    lines = []
+    for tag, r in manifest["runs"].items():
+        solves = r.get("solves") or r.get("steps")
+        if solves:
+            codes = [(s.get("step"), s.get("solver_status"), s.get("model_status")) for s in solves]
+        elif r.get("solveinfo") and "solvestat" in r["solveinfo"]:
+            codes = [(None, r["solveinfo"].get("solvestat"), r["solveinfo"].get("modelstat"))]
+        else:
+            continue
+        for k, ss, ms in codes:
+            if ss is None and ms is None:
+                continue
+            if (ss, ms) != (1, 1) and not (tag == "convert"):
+                lines.append(f"{tag}{'' if k is None or len(codes) == 1 else f' solve {k}'}: GAMS solver status "
+                             f"{int(ss) if ss is not None else '?'}, model status {int(ms) if ms is not None else '?'}")
+    return lines
 
 
 def check_roots(suite: dict, models: list[str]) -> None:

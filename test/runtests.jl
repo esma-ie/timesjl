@@ -31,6 +31,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "The run pool's phase markers (src/pool.jl; reference/python/pool_run.py)" begin
         include("unit/test_pool.jl")
     end
+    @testset "GAMS's raw status codes next to the gate's solve verdict (scripts/gams_status.jl)" begin
+        include("unit/test_gams_status.jl")
+    end
     @testset "Reference: layer 1 comparison" begin
         include("unit/test_compare.jl")
     end
