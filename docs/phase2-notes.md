@@ -243,7 +243,7 @@ label strings (11%), garbage collection (a third of the time).
 
 ## Lever 2: the data in memory (18 Dec 2026)
 
-James fixed the start point of the timed stretch on 14 Dec 2026 (plan-q7 b,
+James fixed the start point of the timed stretch on 18 Dec 2026 (plan-q7 b,
 after #208 d3): the data already in memory, read from GAMS's input dump
 before the timer. It had never been built. The tables above that say "with
 the data in memory" measured the dump read lazily: each set or parameter was
