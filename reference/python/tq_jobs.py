@@ -23,9 +23,10 @@ has none and measures as ``lazy`` (each set or parameter read in the first step 
 stops on an option it does not know. So the job is built for the checkout it times (``--repo``, whose
 scripts/p2_timing.jl the job runs): where that script takes ``--data``, the mode is passed (default
 ``all``, the script's own default); where it does not, the mode is ``lazy`` and nothing is passed,
-and asking for ``all`` or ``used`` there is refused. The mode is part of the job's key
-(``timing-<model>-<variant>[-from-input]-data-<mode>``), so records of different modes never share
-one history. A bisect (``tq report --bisect``) runs the same command on older commits; on a commit
+and asking for ``all`` or ``used`` there is refused. The modes ``all`` and ``used`` are part of the
+job's key (``timing-<model>-<variant>[-from-input]-data-<mode>``); ``lazy``, the measure of every
+record before 18 Dec 2026 and the only one of main's script, keeps the key it always had (no suffix),
+so it stays one history and records of different modes never share one. A bisect (``tq report --bisect``) runs the same command on older commits; on a commit
 whose p2_timing.jl has no ``--data`` such a run stops.
 
 Standard library only.
@@ -88,7 +89,7 @@ def timing_specs(records: Path, ref: str, model: str, *, repo: Path = sched.REPO
         raise ValueError(f"--from {start}: presolve or input")
     takes_data = script_takes_data(repo) if takes_data is None else takes_data
     mode = data_mode(data, takes_data)
-    key = f"{prefix}-{model}-{variant}" + ("" if start == "presolve" else f"-from-{start}") + f"-data-{mode}"
+    key = f"{prefix}-{model}-{variant}" + ("" if start == "presolve" else f"-from-{start}") + ("" if mode == "lazy" else f"-data-{mode}")
     commit = commit or head_commit(repo)
     specs = []
     for k in range(1, count + 1):

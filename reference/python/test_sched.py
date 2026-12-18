@@ -373,19 +373,19 @@ class LearningTests(unittest.TestCase):
 
     def test_timing_and_noise_jobs(self):
         (s,) = tq_jobs.timing_specs(Path("R"), "ref", "M", repo=Path("repo"), quiet=True, commit="abcdef0123456789", roots=["a=b"])
-        # "repo" has no scripts/p2_timing.jl with --data: the mode is lazy, and no --data is passed
+        # "repo" has no scripts/p2_timing.jl with --data: the mode is lazy (the key as before 18 Dec 2026), no --data passed
         self.assertEqual((s["name"], s["kind"], s["fixed"], s["exclusive"], s["not_before"], s["threads"], s["stages"]),
-                         ("timing-M-reduce_off-data-lazy", "timing", True, True, "02:00", 1, ["model"]))
-        self.assertEqual(s["cmd"][-3:], ["--out", str(Path("R") / "timing-M-reduce_off-data-lazy-abcdef012345.json"), "M"])
+                         ("timing-M-reduce_off", "timing", True, True, "02:00", 1, ["model"]))
+        self.assertEqual(s["cmd"][-3:], ["--out", str(Path("R") / "timing-M-reduce_off-abcdef012345.json"), "M"])
         self.assertNotIn("--data", s["cmd"])
         self.assertIn("--root", s["cmd"])
         self.assertEqual(s["record"], s["cmd"][-2])
         (s,) = tq_jobs.timing_specs(Path("R"), "ref", "M", repo=Path("repo"), start="input", commit="c")
-        self.assertEqual((s["stages"], "exclusive" in s, s["key"]), (["prep", "coef", "model"], False, "timing-M-reduce_off-from-input-data-lazy"))
+        self.assertEqual((s["stages"], "exclusive" in s, s["key"]), (["prep", "coef", "model"], False, "timing-M-reduce_off-from-input"))
         ns = tq_jobs.noise_specs(Path("R"), "ref", "M", n=3, repo=Path("repo"), commit="c")
-        self.assertEqual([x["name"] for x in ns], [f"noise-quiet-M-reduce_off-data-lazy-{k}" for k in (1, 2, 3)] +
-                         [f"noise-busy-M-reduce_off-data-lazy-{k}" for k in (1, 2, 3)])
-        self.assertEqual({x["key"] for x in ns}, {"noise-quiet-M-reduce_off-data-lazy", "noise-busy-M-reduce_off-data-lazy"})
+        self.assertEqual([x["name"] for x in ns], [f"noise-quiet-M-reduce_off-{k}" for k in (1, 2, 3)] +
+                         [f"noise-busy-M-reduce_off-{k}" for k in (1, 2, 3)])
+        self.assertEqual({x["key"] for x in ns}, {"noise-quiet-M-reduce_off", "noise-busy-M-reduce_off"})
         self.assertTrue(all(x["always"] and x["fixed"] for x in ns))
         self.assertEqual([bool(x.get("exclusive")) for x in ns], [True] * 3 + [False] * 3)
         self.assertEqual(len({x["record"] for x in ns}), 6)
@@ -405,12 +405,12 @@ class LearningTests(unittest.TestCase):
             self.assertEqual(s["key"], "timing-M-reduce_off-from-input-data-used")
             self.assertEqual(s["cmd"][s["cmd"].index("--data") + 1], "used")
             (s,) = tq_jobs.timing_specs(Path("R"), "ref", "M", repo=repo, commit="c", data="lazy")
-            self.assertEqual((s["key"], s["cmd"][s["cmd"].index("--data") + 1]), ("timing-M-reduce_off-data-lazy", "lazy"))
+            self.assertEqual((s["key"], s["cmd"][s["cmd"].index("--data") + 1]), ("timing-M-reduce_off", "lazy"))   # lazy: the old key
             # main's p2_timing.jl, with no --data: lazy only, nothing passed, and all or used refused
             script.write_text('for o in ("--variant", "--from")\n')
             self.assertFalse(tq_jobs.script_takes_data(repo))
             (s,) = tq_jobs.timing_specs(Path("R"), "ref", "M", repo=repo, commit="c")
-            self.assertEqual(s["key"], "timing-M-reduce_off-data-lazy")
+            self.assertEqual(s["key"], "timing-M-reduce_off")
             self.assertNotIn("--data", s["cmd"])
             for mode in ("all", "used"):
                 with self.subTest(mode=mode), self.assertRaises(ValueError):
@@ -423,7 +423,7 @@ class LearningTests(unittest.TestCase):
         # the two modes are two histories
         keys = {tq_jobs.timing_specs(Path("R"), "ref", "M", repo=Path("repo"), commit="c", takes_data=True, data=m)[0]["key"]
                 for m in tq_jobs.DATA_MODES}
-        self.assertEqual(len(keys), 3)
+        self.assertEqual(keys, {"timing-M-reduce_off-data-all", "timing-M-reduce_off-data-used", "timing-M-reduce_off"})
 
     def test_history(self):
         h = {}
