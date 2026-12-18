@@ -22,8 +22,14 @@
 # every set and parameter of the dump (`all_symbols`), so a side effect on a
 # symbol it should leave alone shows too. Both variants (reduce_off, as_run)
 # are probed.
+#
+# A stepped (myopic) run (TIMESTEP): its pre-solve dump holds the state after the loop of
+# solve.stp (every step without a solve), so the coef -> presolve steps are compared there less
+# the symbols that loop assigns (STEPPED_LOOP_SYMBOLS, scripts/stepped_loop.jl), as
+# scripts/m13_gate.jl does; the gate compares those after each step.
 
 include(joinpath(@__DIR__, "m11_probe.jl"))      # run_switches, runfile_of, suite_switches, parse_probe_args
+include(joinpath(@__DIR__, "stepped_loop.jl"))   # STEPPED_LOOP_SYMBOLS, stepped_presolve_names
 using TIMES: DumpData, layer1, init_ext!, ppmain_head!, ppmain_head_symbols, ppmain_years!, ppmain_years_symbols,
              timslice!, timslice_symbols, ppmain_rtp!, ppmain_rtp_symbols, preppm!, preppm_symbols,
              prep_ext!, prep_ext_symbols, preppm_shape!, preppm_shape_symbols, ppmain_topo!, ppmain_topo_symbols,
@@ -113,14 +119,18 @@ function probe13(refdir, model; roots=Dict{String,String}(), variant="reduce_off
         tm = TimesModel(joinpath(dir, a); switches=sw)
         TIMES.qa_warnings!(tm, TIMES.gams_warnings(joinpath(dir, "raw", "tjl_presolve.lst")))   # ppmain.mod L35
         ref = DumpData(joinpath(dir, b))
+        stp = TIMES.stepped(tm)
         for (_, name, f, syms, extra) in seg
             try
                 t = @elapsed f(tm)
                 # a symbol of the start dump the next dump lacks (declared in another run, e.g. ADESC under %POWERFLO%) is skipped
-                r = layer1(tm, ref, filter(n -> haskey(ref.dump.symbols, uppercase(n)), vcat(syms, extra(tm))))
+                # a stepped run: less the symbols the loop of solve.stp assigns (stepped_presolve_names)
+                names = stepped_presolve_names(vcat(syms, extra(tm)), stp, b)
+                r = layer1(tm, ref, filter(n -> haskey(ref.dump.symbols, uppercase(n)), names))
                 bad = filter(!ispass, r)
                 println("== ", model, " ", name, ": ", isempty(bad) ? "PASS" : "FAIL", " (", length(r), " symbols, ",
-                        sum(d -> d.n_ref, r; init=0), " GAMS records at ", b, ", ", round(t; digits=2), " s)")
+                        sum(d -> d.n_ref, r; init=0), " GAMS records at ", b, ", ", round(t; digits=2), " s",
+                        stp && b == "presolve" ? "; stepped run: less the symbols the loop of solve.stp assigns" : "", ")")
                 for d in bad
                     println("     ", d)
                     foreach(e -> println("        ", e), d.examples)

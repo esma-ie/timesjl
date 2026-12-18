@@ -87,33 +87,6 @@ end
 gate_segments(tm, dir) = TIMES.stepped(tm) && isdir(joinpath(dir, "equ")) ?
                          [GATE_SEGMENTS[1:end-1]..., ("coef", "equ"), ("equ", "presolve")] : GATE_SEGMENTS
 
-"""
-The sets and parameters the loop of solve.stp (v4.9.7) assigns and does not restore, in a stepped
-run's pre-solve dump (the state after the last step, each step without a solve):
-- L43-57, L111-114, L303-308, the partition into steps: YR_V1, YR_VL, MY_FYEAR, G_OVERLAP, F, Z, SUBT,
-  BACKWARD, RT_PP, NO_RT, and RTC_NET, RTC_PRD (L53);
-- clearsol.stp L9 (L60): RVT;
-- L78-94, UC_RN and R_UC; L97, RTP_CAPYR; L101-103, STP_UCT; L132-134, UNCD1; L155-161, UC_BND; L217, NO_RVP;
-  L225, FIL; L295, PRESOL;
-- L124, coef_alt.lin STP: L160 clears YK1 (eqflomrk.mod left it set);
-- L127, eqobsalv.mod STP EXIT (L26-82 for the last step): OBJ_SUMS, SALV_INV, OBJSCC, OBJ_DCEOH;
-- reached by demo12_step2: L69 and L190-191, CAP_BND; L70-75 and L176-181, UC_RHS, UC_RHSR, UC_RHST,
-  UC_RHSTS, UC_RHSRT, UC_RHSRTS; L76 and L183-185, PRC_DYNUC; L96, RTP_VARP; L132-136, RXX and
-  UC_T_SUM; L140-151, UC_T, UC_T_EACH, UC_T_SUCC; L195, UC_RTSUC; L196, REG_CUMCST; L186-189 and
-  L227 (bnd_cum.mod in every step), COM_CUM, FLO_CUM, RC_CUMCOM.
-Every one of them is compared after each step instead (`stepped_check`, steps/<k>/final).
-"""
-const STEPPED_LOOP_SYMBOLS = ("YR_V1", "YR_VL", "MY_FYEAR", "G_OVERLAP", "F", "Z", "SUBT", "BACKWARD", "RT_PP", "NO_RT",
-                              "RTC_NET", "RTC_PRD", "RVT", "UC_RN", "R_UC", "RTP_CAPYR", "STP_UCT", "UNCD1", "UC_BND",
-                              "NO_RVP", "FIL", "PRESOL", "YK1", "OBJ_SUMS", "SALV_INV", "OBJSCC", "OBJ_DCEOH",
-                              "CAP_BND", "UC_RHS", "UC_RHSR", "UC_RHST", "UC_RHSTS", "UC_RHSRT", "UC_RHSRTS", "PRC_DYNUC",
-                              "RTP_VARP", "RXX", "UC_T_SUM", "UC_T", "UC_T_EACH", "UC_T_SUCC", "UC_RTSUC", "REG_CUMCST",
-                              "COM_CUM", "FLO_CUM", "RC_CUMCOM",
-                              # under LINFLO (coef_alt.lin L137-157) and with decommissioning costs (the objective's
-                              # preparation runs in every step)
-                              "RTP_CAPVL", "STP_DIV", "OBJ_DIVI", "OBJ_DIVIV", "OBJ_DIVIII", "FIL2", "MY_F",
-                              "COR_SALVD", "OBJ_CRFD", "OBJ_SUMS3", "SALV_DEC")
-
 "Carry `tm`'s state (every symbol read or written, and the switches) into a TimesModel of `dir`."
 function carry(tm, dir)
     nt = TimesModel(dir; switches=tm.switches)
@@ -393,7 +366,7 @@ function gate13(refdir, model; roots=Dict{String,String}(), variant="reduce_off"
         stp && a == "equ" && isdir(joinpath(dir, "steps")) &&
             (snap = qa_carry!(TimesModel(deepcopy(tm.data); switches=tm.switches), tm))
         names = gate_symbols(tm.data)                 # the segment's start dump
-        # a stepped run's pre-solve dump is the state after the loop of solve.stp (STEPPED_LOOP_SYMBOLS)
+        # a stepped run's pre-solve dump is the state after the loop of solve.stp (STEPPED_LOOP_SYMBOLS, scripts/stepped_loop.jl)
         stp && b == "presolve" && filter!(n -> !(n in STEPPED_LOOP_SYMBOLS), names)
         t = try
             @elapsed foreach(f -> f(tm), gate_steps(a, b))
