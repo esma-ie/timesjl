@@ -31,8 +31,9 @@ Ordered by priority (James, 27 Nov 2026): first the questions that hold work bac
 
 | Asked | Where | Question | Recommended | Status |
 | --- | --- | --- | --- | --- |
+| 18 Dec 2026 | #223 d1 | The run options the M1.5 inventory found that GAMS reads and TIMES.jl neither translates nor refuses (`docs/m15-plan.md`, "Found by the inventory, 14 Dec 2026"): close them inside the M1.5 gate, a refusal with a message for each, with DAMAGE NO and SOLVE_NOW NO translated; PUNITS, RPT_TOP and SOLVEDA 1 in M1.6. Rule-level (the gate's scope). | yes | Open; the M1.5 gate (criterion 1) cannot close without it. |
 
-On 29 Nov 2026 James answered #210 d1 to d5 (the log of #210) and the list was empty until 14 Dec 2026. #132 (a) was answered on 15 Dec 2026; (b) stays below. With plan-q11 and plan-q18 answered on 15 Dec 2026, the list is empty again.
+On 29 Nov 2026 James answered #210 d1 to d5 (the log of #210) and the list was empty until 14 Dec 2026. #132 (a) was answered on 15 Dec 2026; (b) stays below. With plan-q11 and plan-q18 answered on 15 Dec 2026, the list is empty again. #223 d1 joined it on 18 Dec 2026.
 
 ### Not blocking
 
@@ -209,6 +210,15 @@ On 18 Dec 2026 James answered plan-q7 in the chat (below, Decisions in the chat)
 | 11 Nov 2026 | Keep this decision log, with its rule. | `docs/decisions.md` |
 
 ## Log by pull request
+
+### #223 Daily PR, 16-18 Dec 2026: Phase 1 scope (plan-q11, q18), plan-q7, the M1.5 inventory (lane B), the scheduler's stage list (opened 18 Dec 2026)
+
+| # | Question | Decided | How |
+| --- | --- | --- | --- |
+| 1 | Close the run options the M1.5 inventory found inside the M1.5 gate: a refusal with a message for each, with DAMAGE NO and SOLVE_NOW NO translated; PUNITS, RPT_TOP and SOLVEDA 1 in M1.6. MIXLP and SOLMIP refused until the mixed-integer features are translated (plan-q11); NONLP until after M1.7 (plan-q18). Rule-level. Recommended: yes. Not built here. | Open (Blocking). | |
+| 2 | ERR_ABORT NO: refuse it with a message naming err_stat.mod L47 and L65, or record a known difference (TIMES.jl stops where GAMS under NO goes on)? Recommended: refuse. Not built here. | Open. | |
+| 3 | The 17 names the source sets for itself with `$SETGLOBAL` alone and does not guard (`scripts/m15_controls.toml`, header): the DD reader stops when a run file or a DD file sets one, naming it and the GAMS line that sets it. Recommended: yes. Not built here. | Open. | |
+| 4 | MERGE YES: refuse it with a message (solve.mrg and clears.mrg are not in the source). Recommended: yes. Not built here. | Open. | |
 
 ### #221 Daily PR, 15 Dec 2026: the set-up for parallel lanes (fragments, hub files, the order check), the lane rules, the answers of 14 Dec (opened 14 Dec 2026)
 
