@@ -156,9 +156,9 @@ What the folder holds: the level and marginal of every column and row of the ste
 solver left them at the end of the SOLVE of that step (solve.mod L37, in the loop of solve.stp
 L109-321; v4.9.8). The rows of a step's model are those over the periods of the step (SUBT,
 maindrv.mod L38-40); its columns of the earlier steps' periods are fixed at the levels found
-(solve.stp L199-233), those of the later periods at zero (L266-282). Not in it: what solve.stp does after the SOLVE (L297-299, a zero marginal
-of VAR_UC, VAR_UCR or VAR_CUMFLO given the value saved before the solve; L325-329 after the loop),
-and the run's merged point (SOLVEOPT=MERGE, L286), which `solve_stepped!` keeps in its point store.
+(solve.stp L199-233), those of the later periods at zero (L266-282). Not in it: what solve.stp
+does after the SOLVE (L299-301, a zero marginal of VAR_UC, VAR_UCR or VAR_CUMFLO given the value
+saved before the solve; L325-329 after the loop), and the run's merged point (SOLVEOPT=MERGE, L286), which `solve_stepped!` keeps in its point store.
 
 GAMS: solve.stp L109, L286, L294 (the SOLVE of a step); solve.mod L37, v4.9.8.
 """

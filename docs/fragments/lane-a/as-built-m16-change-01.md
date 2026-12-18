@@ -24,11 +24,12 @@ the units of every column are in `docs/arrow-v1.md` (gate criterion 6).
   domain column of its symbols (`VAS_*`, `ES_*`), so the layout takes it with
   no change. A step's folder holds what the SOLVE of that step leaves
   (solve.mod L37; solve.stp L294, v4.9.8), not solve.stp's statements after
-  it (L297-299, L325-329) and not the run's merged point (L286), which the
-  reports of a stepped run read from memory (criterion 4).
-- Two small changes to the writer: a family with no record is listed with
-  its dimension (its dimension was read from its first record), and a
-  solver's `-0.0` is written as `0.0`, since `-0.0` is the format's EPS
+  it (L299-301, L325-329) and not the run's merged point (L286), which
+  `solve_stepped!` keeps in memory and which is not written.
+- Three small changes to the writer: a family with no record is listed with
+  its dimension (its dimension was read from its first record); an =N= row
+  gets GAMS's type `nonbinding` (it was `range`; demo12_step3's EQN_BLND);
+  and a solver's `-0.0` is written as `0.0`, since `-0.0` is the format's EPS
   (HiGHS gives `-0.0` for about a quarter of demo12's levels and a third of
   its duals).
 

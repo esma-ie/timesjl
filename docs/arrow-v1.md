@@ -52,10 +52,10 @@ of that step's model. Its columns of the earlier steps' periods are fixed at
 the levels found (solve.stp L199-233), those of the later periods at zero
 (L266-282). It does not hold what solve.stp does after that SOLVE: the zero
 marginals of VAR_UC, VAR_UCR and VAR_CUMFLO given their saved value
-(L297-299), and the statements after the loop (L325-329). The run's merged
+(L299-301), and the statements after the loop (L325-329). The run's merged
 point (SOLVEOPT=MERGE, L286: every variable with the level of the last step
-that solved it) is not written; `solve_stepped!` keeps it in memory, and the
-reports of a stepped run read it from there (gate criterion 4).
+that solved it) is not written; `solve_stepped!` keeps it in memory (its
+point store).
 
 ## The files of a folder
 
