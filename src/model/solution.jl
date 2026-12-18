@@ -155,8 +155,11 @@ its periods in the manifest (`step`, `periods`).
 What the folder holds: the level and marginal of every column and row of the step's model, as the
 solver left them at the end of the SOLVE of that step (solve.mod L37, in the loop of solve.stp
 L109-321; v4.9.8). The rows of a step's model are those over the periods of the step (SUBT,
-maindrv.mod L38-40); its columns of the earlier steps' periods are fixed at the levels found
-(solve.stp L199-233), those of the later periods at zero (L266-282). Not in it: what solve.stp
+maindrv.mod L38-40). Its columns of the earlier steps' periods (BACKWARD) are fixed at the levels
+found (solve.stp L199-212, L220, L233), but for VAR_NCAP, fixed at MAX(EPS, level) (L214), and
+VAR_CAP, freed (UP = INF, LO = 0; L215-216). Its columns of the later periods (FORWARD) are fixed at
+zero (L266-282), but for VAR_IRE, whose fixing is commented out (L270), and VAR_CAP, which gets
+LO = 0 and UP = CAP_BND's upper bound where one is given (L278-279). Not in it: what solve.stp
 does after the SOLVE (L299-301, a zero marginal of VAR_UC, VAR_UCR or VAR_CUMFLO given the value
 saved before the solve; L325-329 after the loop), and the run's merged point (SOLVEOPT=MERGE, L286), which `solve_stepped!` keeps in its point store.
 

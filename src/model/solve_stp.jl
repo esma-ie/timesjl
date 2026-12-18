@@ -862,7 +862,9 @@ end
 
 Solve a stepped (myopic) run, `\$SET TIMESTEP n`: the horizon is solved in
 steps, each step with the periods of the earlier steps fixed at the levels
-found and the periods after it fixed at zero. `tm` is the run in the state
+found and the periods after it fixed at zero, but for VAR_NCAP and VAR_CAP
+(solve.stp L214-216, L278-279) and VAR_IRE (L270) (see
+[`write_step_solution`](@ref)). `tm` is the run in the state
 before the SOLVE (the state `generate!` takes for a run that is not stepped:
 after `bnd_data!` and `pp_qack_data!`, maindrv.mod L92-108). `optimizer` is
 what `JuMP.set_optimizer` takes (`HiGHS.Optimizer`); `attributes` are pairs
@@ -896,7 +898,7 @@ Not reproduced: L285 (`OPTION BRATIO=1`, no starting basis is passed
 between the steps here), the optimizer file and PRIOROPT (solve.mod
 L14-15), TOLPROJ (L18), ERR_ABORT=NO (err_stat.mod L65).
 
-GAMS: solve.stp L109-329; solve.mod L12-41; err_stat.mod L63-69, v4.9.7.
+GAMS: solve.stp L109-329; solve.mod L12-41; err_stat.mod L63-69, v4.9.8.
 """
 function solve_stepped!(tm::TimesModel, optimizer; silent::Bool=true, attributes=(), step_hook=nothing)
     stp_init!(tm)                                                               # L9-107

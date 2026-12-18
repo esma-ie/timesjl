@@ -42,15 +42,20 @@ in exactly the layout of a single solve:
   columns;
 - a step column would be an index GAMS does not have. In a stochastic run
   the state of the world (SOW) is already an index of the variables and
-  equations themselves (`VAS_*`, `ES_*`: `%SOW%`, `%SWT%`, maindrv.mod L66),
+  equations themselves (`VAS_*`, `ES_*`: `%SOW%`, `%SWT%`, set by `SW_TAGS`
+  of stages.stc L12, which maindrv.mod L65-66 include and apply),
   so it is a domain column of the symbol, `d<n>`, as in GAMS; the step stays
   out of the symbols.
 
 What a step's folder holds: the values the solver left at the end of the
 SOLVE of that step (solve.mod L37; solve.stp L294), for the rows and columns
-of that step's model. Its columns of the earlier steps' periods are fixed at
-the levels found (solve.stp L199-233), those of the later periods at zero
-(L266-282). It does not hold what solve.stp does after that SOLVE: the zero
+of that step's model. Its columns of the earlier steps' periods (BACKWARD)
+are fixed at the levels found (solve.stp L199-212, L220, L233), but for
+VAR_NCAP, fixed at MAX(EPS, level) (L214), and VAR_CAP, freed (UP = INF,
+LO = 0; L215-216). Its columns of the later periods (FORWARD) are fixed at
+zero (L266-282), but for VAR_IRE, whose fixing is commented out (L270), and
+VAR_CAP, which gets LO = 0 and UP = CAP_BND's upper bound where one is given
+(L278-279). It does not hold what solve.stp does after that SOLVE: the zero
 marginals of VAR_UC, VAR_UCR and VAR_CUMFLO given their saved value
 (L299-301), and the statements after the loop (L325-329). The run's merged
 point (SOLVEOPT=MERGE, L286: every variable with the level of the last step
