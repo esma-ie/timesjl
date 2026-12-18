@@ -13,7 +13,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from make_reference import abort_lines, expected_abort, finish  # noqa: E402
+from make_reference import abort_lines, check_expect_abort, expected_abort, finish  # noqa: E402
 
 # the end of the pre-solve listing of demo12_v498q (GAMS 54.6.1, TIMES v4.9.8)
 LISTING = """\
@@ -98,6 +98,22 @@ class ExpectAbortTests(unittest.TestCase):
         for bad in (True, {"returncode": 3}, {"message": "x"}, {"returncode": "3", "message": "x"}):
             with self.subTest(bad=bad), self.assertRaises(SystemExit):
                 expected_abort(manifest(expect=bad))
+
+    def test_a_malformed_expect_abort_stops_before_any_run(self):
+        # checked when the suite is loaded (main, check_expect_abort), before GAMS runs
+        suite = {"models": {"A": {"name": "A"}, "B": {"name": "B", "expect_abort": {"returncode": "3", "message": "x"}},
+                            "C": {"name": "C", "expect_abort": EXPECT}}}
+        check_expect_abort(suite, ["A", "C"])
+        with self.assertRaises(SystemExit):
+            check_expect_abort(suite, ["A", "B"])
+
+    def test_the_manifest_is_kept_when_finish_stops(self):
+        # a bad entry reaching finish all the same: the manifest of the runs is on disk before it stops
+        m = manifest(expect={"returncode": "3", "message": "x"})
+        with self.assertRaises(SystemExit):
+            finish(self.out, m, "M", "reduce_off")
+        written = json.loads((self.out / "manifest.json").read_text())
+        self.assertEqual(written["runs"]["presolve"]["returncode"], 3)
 
     def test_abort_lines(self):
         f = self.out / "x.lst"

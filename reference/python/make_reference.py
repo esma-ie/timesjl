@@ -675,6 +675,12 @@ def expected_abort(manifest: dict) -> dict | None:
     return {"returncode": e["returncode"], "message": str(e["message"])}
 
 
+def check_expect_abort(suite: dict, models: list[str]) -> None:
+    """Stop before any GAMS run if a model's ``expect_abort`` is not well formed (expected_abort)."""
+    for m in models:
+        expected_abort({"model": m, "suite_entry": suite["models"][m]})
+
+
 def abort_check(out: Path, manifest: dict, expect: dict) -> dict:
     """Each run of a case made to abort against ``expect``: it matches when GAMS returned the expected
     code and an abort line of its listing (``abort_lines``; else raw/tjl_<run>.lst) holds the expected
@@ -693,6 +699,8 @@ def abort_check(out: Path, manifest: dict, expect: dict) -> dict:
 
 
 def finish(out: Path, manifest: dict, model_name: str, variant: str) -> str:
+    # written first, so that nothing below can lose the record of the GAMS runs; again with the status
+    (out / "manifest.json").write_text(json.dumps(manifest, indent=1, default=str))
     missing = [k for k, v in manifest["dumps"].items() if v is None]
     runs = manifest["runs"].values()
     # gdx2veda (harness 0.3.10): each solve run it was called for must have given a .vd file
@@ -808,6 +816,7 @@ def main(argv=None):
     models = a.model or [n for n, m in suite["models"].items() if a.tier is None or m.get("tier", "core") == a.tier]
     variants = a.variant or list(VARIANTS)
     check_roots(suite, models)
+    check_expect_abort(suite, models)
     results = {}
     for m in models:
         for v in variants:
