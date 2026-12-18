@@ -241,6 +241,50 @@ building the incidence maps (`indexby`, 27% on OTCGEN; the same map is
 rebuilt by several generators), loading sets and parameters (18%), hashing
 label strings (11%), garbage collection (a third of the time).
 
+## Lever 2: the data in memory (18 Dec 2026)
+
+James fixed the start point of the timed stretch on 14 Dec 2026 (plan-q7 b,
+after #208 d3): the data already in memory, read from GAMS's input dump
+before the timer. It had never been built. The tables above that say "with
+the data in memory" measured the dump read lazily: each set or parameter was
+read from its Arrow file inside the first step that used it, and that
+reading was in the step's time.
+
+What was built, in the measuring scripts only (nothing in `src/` changes):
+`--data` in `scripts/p2_timing.jl`, `p2_profile.jl` and `p2_identity.jl`
+(`P2_DATA`, `p2_hold!`, `p2_used` in `p2_identity.jl`). Before the first
+timed step the dump's sets and parameters are read and made typed with the
+same `gset`/`gparam` a step would call at first use, held under the same
+names; the time is recorded beside the stages as `hold_s`, then a full
+garbage collection runs. Each repeat holds a fresh copy, so no repeat sees
+what an earlier one computed. Aliases, variables, equations and the
+harness's `TJL_SOLVEINFO` are not held; a parameter `gparam` refuses (NA or
+UNDEF) stays on disk and is named in the record.
+
+What counts as "loaded before the timer" can be read two ways, and both are
+built; which one is the start point is a question to James, not decided
+here:
+
+| `--data` | Held before the timer | For | Against |
+| --- | --- | --- | --- |
+| `all` (the scripts' default for timings and profiles) | every set and parameter of the dump | Like GAMS, whose timed stages start with all of the run's data read into its own tables | Also reads what the run never uses; a larger heap, which the garbage collector walks inside the timed steps |
+| `used` | the sets and parameters a warm-up build of the same model read | Only what the run needs: the smallest heap | The list comes from a build of the model itself, so not with `--warm-on` |
+
+`--data lazy` keeps the old measure (the default of `p2_identity.jl`, so the
+identity gate and the order fingerprints read the dump as every other path
+of TIMES.jl does). Records carry `meta.data`; one made before 18 Dec 2026
+has no such key and is `lazy`.
+
+Proof (18 Dec 2026, Linux `w1`, Julia 1.13.2; no timing): the generated LP
+is the same, bit for bit, whether the data is held or read lazily. On
+demo12 from the v4.9.8 reference, `reduce_off` and `as_run`, from the
+pre-solve dump and from the input dump (TIMES.jl's own preprocessing and
+coefficients), the state and the LP with `--data all` and `--data used`
+equal those written with `--data lazy` (`p2_identity.jl --check`); and all
+67 public fixtures, generated with their data held, equal
+`test/fixtures/order_fingerprints.json`. The open models' identity and the
+timings themselves are queued by the managing session.
+
 ## Multi-threaded equation generation (P2-3, 31 Oct 2026)
 
 What can run in parallel:
