@@ -17,6 +17,7 @@ using TIMES: TimesModel, DumpData, layer1, coef_cpt!, coef_nio!, coef_ptr!, coef
              generate!, untranslated_families, stepped, gset, gparam, stp_unported
 using TIMES.Reference: ispass
 import TOML
+include(joinpath(@__DIR__, "..", "..", "scripts", "stepped_loop.jl"))   # STEPPED_LOOP_SYMBOLS, stepped_presolve_names
 
 @testset "demo12_step: TIMESTEP 20" begin
     p = "demo12_step"
@@ -61,7 +62,6 @@ import TOML
         # scripts/m13_probe.jl compares the coef -> presolve steps at the pre-solve dump; in a stepped run
         # that dump holds the state after the loop of solve.stp, so the symbols the loop assigns are left out
         # there, and only there (18 Dec 2026, as scripts/m13_gate.jl does)
-        include(joinpath(@__DIR__, "..", "..", "scripts", "stepped_loop.jl"))
         syms = vcat(TIMES.eqobsalv_prep_symbols(tm), TIMES.eqmain_prep_symbols(tm))
         loop = filter(n -> uppercase(n) in STEPPED_LOOP_SYMBOLS, syms)
         @test !isempty(loop)                                           # e.g. OBJ_SUMS, SALV_INV, YK1
