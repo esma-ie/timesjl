@@ -1,0 +1,3 @@
+kind: crafted-case
+---
++ | `demo12_dambase/` | TIMES_Demo demo12 (`etsap-TIMES/TIMES_Demo` @ `962db86`, CC BY 4.0) and `demo12_dam/dam.dd` | `demo12_dambase.run`: `demo12.run` with `$SET TIMESED NO` after `$SET OBJ MOD` and the includes of `dam.dd` and `dambase.dd`. `dambase.dd`: DAM_ELAST 'N' on REG1's COA and GAS (ANNUAL) and REG2's ELC (DAYNITE), with neither DAM_BQTY nor DAM_COST; REG2's TOTCO2 of `dam.dd` has DAM_ELAST 'N' with DAM_BQTY and DAM_COST | M1.3 change 69b, 18 Dec 2026: the base run of damage costs as elastic supply curves. After the solve wrtbprice.mod L21-25 writes DAM_COEF and DAM_TVOC 'N' of COA, GAS and ELC, not of TOTCO2 (L21-22), to `com_bprice.gdx`, which `demo12_damed` reads |
