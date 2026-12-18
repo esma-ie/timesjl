@@ -17,6 +17,17 @@ threshold for ``tq report --noise``, and the answer to whether timings need the 
 Timings of both sides compare only when made on one machine (scripts/p2_timing.jl). The records stay
 in the queue's folder (``records/``).
 
+``--data all|used|lazy`` (18 Dec 2026): how p2_timing.jl holds the model's data before the timed steps
+(Phase 2 lever 2). The option exists only in the p2_timing.jl of the branch ``phase2-speed``; main's
+has none and measures as ``lazy`` (each set or parameter read in the first step that uses it), and
+stops on an option it does not know. So the job is built for the checkout it times (``--repo``, whose
+scripts/p2_timing.jl the job runs): where that script takes ``--data``, the mode is passed (default
+``all``, the script's own default); where it does not, the mode is ``lazy`` and nothing is passed,
+and asking for ``all`` or ``used`` there is refused. The mode is part of the job's key
+(``timing-<model>-<variant>[-from-input]-data-<mode>``), so records of different modes never share
+one history. A bisect (``tq report --bisect``) runs the same command on older commits; on a commit
+whose p2_timing.jl has no ``--data`` such a run stops.
+
 Standard library only.
 """
 
@@ -34,6 +45,28 @@ import sched  # noqa: E402
 import tq  # noqa: E402
 
 STAGES = {"presolve": ["model"], "input": ["prep", "coef", "model"]}
+DATA_MODES = ("all", "used", "lazy")
+
+
+def script_takes_data(repo: Path) -> bool:
+    """Whether the checkout's scripts/p2_timing.jl takes ``--data`` (phase2-speed's does, main's not yet)."""
+    try:
+        return '"--data"' in (Path(repo) / "scripts" / "p2_timing.jl").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+
+
+def data_mode(data: str | None, takes_data: bool) -> str:
+    """The data mode a timing measures: ``data`` (default ``all``) where the script takes ``--data``, else
+    ``lazy``, the only one it measures; ``all`` or ``used`` asked of such a script is refused."""
+    if data is not None and data not in DATA_MODES:
+        raise ValueError(f"--data {data}: one of {', '.join(DATA_MODES)}")
+    if takes_data:
+        return data or "all"
+    if data not in (None, "lazy"):
+        raise ValueError(f"--data {data}: this checkout's scripts/p2_timing.jl has no --data option and measures "
+                         "lazy only (the option is on the branch phase2-speed); time that checkout (--repo) or use --data lazy")
+    return "lazy"
 
 
 def head_commit(repo: Path) -> str | None:
@@ -47,11 +80,15 @@ def head_commit(repo: Path) -> str | None:
 def timing_specs(records: Path, ref: str, model: str, *, repo: Path = sched.REPO, variant: str = "reduce_off",
                  start: str = "presolve", roots: list[str] | None = None, repeats: int = 3, count: int = 1,
                  quiet: bool = False, not_before: str | None = "02:00", prefix: str = "timing", priority: int = 60,
-                 always: bool = False, julia: str = "julia", commit: str | None = None, extra: list[str] | None = None) -> list[dict]:
-    """The job specs of ``count`` runs of scripts/p2_timing.jl on one model."""
+                 always: bool = False, julia: str = "julia", commit: str | None = None, extra: list[str] | None = None,
+                 data: str | None = None, takes_data: bool | None = None) -> list[dict]:
+    """The job specs of ``count`` runs of scripts/p2_timing.jl on one model. ``data``: the data mode (see the
+    module's text); ``takes_data``: whether the script takes ``--data`` (None: read from ``repo``)."""
     if start not in STAGES:
         raise ValueError(f"--from {start}: presolve or input")
-    key = f"{prefix}-{model}-{variant}" + ("" if start == "presolve" else f"-from-{start}")
+    takes_data = script_takes_data(repo) if takes_data is None else takes_data
+    mode = data_mode(data, takes_data)
+    key = f"{prefix}-{model}-{variant}" + ("" if start == "presolve" else f"-from-{start}") + f"-data-{mode}"
     commit = commit or head_commit(repo)
     specs = []
     for k in range(1, count + 1):
@@ -59,6 +96,8 @@ def timing_specs(records: Path, ref: str, model: str, *, repo: Path = sched.REPO
         record = Path(records) / f"{name}-{(commit or 'nocommit')[:12]}.json"
         cmd = [julia, "-t", "1", f"--project={repo / 'test'}", str(repo / "scripts" / "p2_timing.jl"), str(ref),
                "--variant", variant, "--from", start, "--repeats", str(repeats), "--threads", "1"]
+        if takes_data:
+            cmd += ["--data", mode]
         for r in roots or []:
             cmd += ["--root", r]
         cmd += list(extra or []) + ["--out", str(record), model]
@@ -90,6 +129,9 @@ def main(argv=None) -> int:
     p.add_argument("--from", dest="start", default="presolve", choices=tuple(STAGES),
                    help="presolve: generation only; input: preprocessing, coefficients and generation")
     p.add_argument("--root", action="append", default=[], metavar="NAME=PATH", help="as scripts/p2_timing.jl (may repeat)")
+    p.add_argument("--data", choices=DATA_MODES, default=None,
+                   help="how p2_timing.jl holds the data before the timed steps; default all where the --repo "
+                        "checkout's p2_timing.jl takes --data (phase2-speed), else lazy, the only mode it has")
     p.add_argument("--repeats", type=int, default=3, help="warm repeats inside one run (default 3)")
     p.add_argument("-n", "--count", type=int, default=None, help="runs: 1 for timing, 5 each for noise")
     p.add_argument("--quiet", action="store_true", help="timing: the machine to itself, in the quiet window")
@@ -100,12 +142,16 @@ def main(argv=None) -> int:
     p.add_argument("--julia", default="julia")
     p.add_argument("--plan", action="store_true", help="print the jobs, queue nothing")
     a = p.parse_args(argv)
+    try:
+        data_mode(a.data, script_takes_data(a.repo))
+    except ValueError as e:
+        p.error(str(e))
     q = sched.Queue(a.queue).init()
     records = q.dir / "records"
     specs = []
     for model in a.model:
         kw = dict(repo=a.repo, variant=a.variant, start=a.start, roots=a.root, repeats=a.repeats, not_before=a.not_before or None,
-                  priority=a.priority, julia=a.julia)
+                  priority=a.priority, julia=a.julia, data=a.data)
         if a.what == "noise":
             specs += noise_specs(records, a.ref, model, n=a.count or 5, **kw)
         else:
