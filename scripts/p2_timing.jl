@@ -3,21 +3,30 @@
 # nothing in src/ changes.
 #
 #   julia -t 1 --project=test scripts/p2_timing.jl <reference dir> [--variant as_run] [--root name=path ...]
-#         [--from presolve|input] [--repeats 3] [--threads 1] [--warm-on <fixture prefix>]
+#         [--from presolve|input] [--data all|used|lazy] [--repeats 3] [--threads 1] [--warm-on <fixture prefix>]
 #         [--no-families] [--no-identity] [--identity-out <file.json>] --out <file.json> <model>
 #
 # <reference dir>, --variant and --root are those of scripts/m11_probe.jl; one model per call.
 #
 # TIMES.jl. Warm: the model is built once and that build is thrown away (it holds Julia's compilation),
 # then built --repeats times (default 3); the record holds every repeat, the minimum and the median.
-# Each repeat starts from a new TimesModel, so it reads the dump again: the dump is read lazily, each
-# set or parameter from its Arrow file inside the first step that uses it, and that reading is in the
-# step's time. The timed stretch ends at the finished JuMP model (James, 27 Nov 2026, p2-q4): no copy
+# Each repeat starts from a new TimesModel on a new copy of the dump's data, so no step of a repeat
+# finds what an earlier one computed. --data (Phase 2 lever 2, "the data in memory": #208 d3,
+# plan-q7 b; P2_DATA in scripts/p2_identity.jl) says how that data is held when the timed steps start:
+#   all   (the default) every set and parameter of the dump read from its Arrow file and made typed
+#         before the first timed step, timed apart as "hold"; then a full garbage collection, so the
+#         reading's garbage is not collected inside the timed steps
+#   used  the same for the sets and parameters the warm-up build read (not with --warm-on)
+#   lazy  as before 18 Dec 2026: each set or parameter read inside the first step that uses it, its
+#         reading in that step's time; no hold, no collection between load and the steps
+# Which of all and used is the start point of the P2-6 target is open (handoff of 18 Dec 2026).
+# The timed stretch ends at the finished JuMP model (James, 27 Nov 2026, p2-q4): no copy
 # into a solver. --warm-on <prefix> warms up on a public fixture (test/fixtures/public_fixtures.toml,
 # e.g. demo12_off) instead of the model itself, for a model whose build takes minutes: code that only
 # the model reaches is then compiled inside the first repeat, and the record says so.
 # Stages, as the code has them:
 #   load      TimesModel on the dump (its manifest and label list only)
+#   hold      with --data all or used: the sets and parameters read and made typed (outside the stretch)
 #   prep      with --from input: TIMES.PRESOLVE_STEPS input -> ppm (preprocessing), step by step
 #   coef      with --from input: TIMES.PRESOLVE_STEPS ppm -> presolve (coefficients, equation data)
 #   check     untranslated_families (generate! runs it first)
@@ -150,11 +159,17 @@ function generate_by_statement!(tm::TimesModel, fs)
 end
 
 "One build of the model: the stages' times; the model is returned generated (`families`: statement by statement)."
-function p2_build(make; from="presolve", families=false, state=nothing)
+function p2_build(make; from="presolve", families=false, state=nothing, data="lazy", used=nothing)
     rec = Dict{String,Any}()
     r = @timed make()
     tm = r.value
     rec["load_s"] = r3(r.time)
+    if data != "lazy"
+        r = @timed p2_hold_as!(tm, data; used)
+        rec["hold_s"] = r3(r.time)
+        rec["held"] = r.value
+        GC.gc(true)                                         # the reading's garbage, before the timed steps
+    end
     if from == "input"
         steps = Any[]
         p2_chain!(tm; each=(a, name, f) -> begin
@@ -285,7 +300,9 @@ function p2_commit()
 end
 
 function p2_timing(refdir, model; variant="reduce_off", roots=Dict{String,String}(), from="presolve", repeats=3, threads=1,
-                   warm_on=nothing, families=true, identity=true, identity_out=nothing)
+                   warm_on=nothing, families=true, identity=true, identity_out=nothing, data="all")
+    data in P2_DATA || error("--data is one of $(join(P2_DATA, ", ")), not $data")
+    data == "used" && warm_on !== nothing && error("--data used takes its list from a build of the model itself; not with --warm-on")
     Threads.nthreads() == threads ||
         error("p2_timing: Julia runs on $(Threads.nthreads()) threads, --threads is $threads; start it with `julia -t $threads`")
     identity_out === nothing || identity || error("--identity-out needs the fingerprints (not with --no-identity)")
@@ -296,16 +313,19 @@ function p2_timing(refdir, model; variant="reduce_off", roots=Dict{String,String
     say(x...) = (println(x...); flush(stdout))
     lphash(tm) = identity ? lp_fingerprint(lp_record(tm))["lp"] : nothing
 
-    # the build that is thrown away
+    # the build that is thrown away (with --data used, read lazily: it gives the list of what the run reads)
+    used = nothing
     t = @elapsed begin
         if warm_on === nothing
-            p2_build(make; from)
-            families && p2_build(make; from, families=true)
+            tmw, _ = p2_build(make; from, data=data == "used" ? "lazy" : data)
+            data == "used" && (used = p2_used(tmw))
+            tmw = nothing
+            families && p2_build(make; from, families=true, data, used)
         else
             from == "presolve" || error("--warm-on warms up generation only; not with --from input")
-            p2_build(() -> p2_fixture_model(warm_on))
-            families && p2_build(() -> p2_fixture_model(warm_on); families=true)
-            identity && lphash(p2_build(() -> p2_fixture_model(warm_on))[1])
+            p2_build(() -> p2_fixture_model(warm_on); data)
+            families && p2_build(() -> p2_fixture_model(warm_on); families=true, data)
+            identity && lphash(p2_build(() -> p2_fixture_model(warm_on); data)[1])
         end
     end
     say("== ", model, "/", variant, ": warmed up on ", warm_on === nothing ? "the model itself" : "fixture $warm_on", " in ", round(t; digits=1), " s (thrown away)")
@@ -315,14 +335,15 @@ function p2_timing(refdir, model; variant="reduce_off", roots=Dict{String,String
     for i in 1:repeats
         if i == 1 && identity_out !== nothing
             st = Ref{Any}()
-            tm, rec = p2_build(make; from, state=st)
+            tm, rec = p2_build(make; from, state=st, data, used)
             fp = lp_fingerprint(lp_record(tm))
             merge!(fp, Dict("state" => st[], "format" => P2_FORMAT, "format_version" => P2_FORMAT_VERSION, "from" => from,
-                            "times_version" => string(TIMES.TIMES_GAMS_VERSION, " @ ", TIMES.TIMES_GAMS_COMMIT), "julia" => string(VERSION)))
+                            "times_version" => string(TIMES.TIMES_GAMS_VERSION, " @ ", TIMES.TIMES_GAMS_COMMIT), "julia" => string(VERSION),
+                            "data" => merge(Dict{String,Any}("held" => data), get(rec, "held", Dict{String,Any}()))))
             say("== ", model, "/", variant, ": fingerprint written to ", p2_write(identity_out, fp))
             rec["lp"] = fp["lp"]
         else
-            tm, rec = p2_build(make; from)
+            tm, rec = p2_build(make; from, data, used)
             rec["lp"] = lphash(tm)
         end
         push!(reps, rec)
@@ -336,18 +357,24 @@ function p2_timing(refdir, model; variant="reduce_off", roots=Dict{String,String
     julia = Dict{String,Any}("repeats" => reps, "generate_s" => stat("generate_s"), "load_s" => stat("load_s"), "check_s" => stat("check_s"),
                              "rows" => reps[1]["rows"], "columns" => reps[1]["columns"])
     from == "input" && (julia["prep_s"] = stat("prep_s"); julia["coef_s"] = stat("coef_s"))
+    if data != "lazy"
+        julia["hold_s"] = stat("hold_s")
+        julia["held"] = reps[1]["held"]
+    end
     if identity
         julia["deterministic"] = length(unique(r["lp"] for r in reps)) == 1
         julia["deterministic"] || say("== ", model, "/", variant, ": the repeats did NOT give the same LP (hashes in the record)")
     end
     if families
-        tm, rec = p2_build(make; from, families=true)
+        tm, rec = p2_build(make; from, families=true, data, used)
         h = lphash(tm)
         identity && h != reps[1]["lp"] && error("p2_timing: generate! statement by statement gave another LP than generate! ($h, $(reps[1]["lp"]))")
         (rec["rows"], rec["columns"]) == (julia["rows"], julia["columns"]) || error("p2_timing: generate! statement by statement gave another size")
         julia["by_statement"] = Dict{String,Any}("statements" => rec["statements"], "generate_s" => rec["generate_s"],
             "same_lp_as_generate" => identity ? true : nothing,
-            "note" => "one build, generate! statement by statement; a set or parameter is read from the dump inside the first statement that uses it")
+            "note" => "one build, generate! statement by statement; " *
+                      (data == "lazy" ? "a set or parameter is read from the dump inside the first statement that uses it" :
+                       "the data held before the timed steps (--data $data); a set or parameter not held is read inside the first statement that uses it"))
         tm = nothing
         GC.gc(true)
     end
@@ -370,6 +397,9 @@ function p2_timing(refdir, model; variant="reduce_off", roots=Dict{String,String
     string(TIMES.TIMES_GAMS_VERSION) == string(man["times"]["version"]) ||
         push!(notes, "TIMES.jl translates TIMES v$(TIMES.TIMES_GAMS_VERSION), the reference was run with v$(man["times"]["version"])")
     warm_on === nothing || push!(notes, "warm-up on fixture $warm_on, not on the model: code only this model reaches is compiled inside the first repeat")
+    push!(notes, data == "lazy" ? "--data lazy: the dump is read inside the timed steps, each set or parameter in the first step that uses it (as every record before 18 Dec 2026)" :
+                 "--data $data: $(julia["held"]["symbols"]) sets and parameters ($(julia["held"]["records"]) records) read and made typed before the timed steps (hold_s, outside them)" *
+                 (isempty(julia["held"]["left_on_disk"]) ? "" : "; left on disk, read inside the steps if at all: " * join(julia["held"]["left_on_disk"], "; ")))
     repeats < 3 && push!(notes, "$repeats repeat(s), fewer than the default 3")
     push!(notes, "GAMS ran with threads=$(gams["gams_threads_option"]) (its generation is not known to use more than one); TIMES.jl on $threads Julia thread(s)")
     red = get(get(suite, model, Dict()), "redistribute", "?")
@@ -379,6 +409,10 @@ function p2_timing(refdir, model; variant="reduce_off", roots=Dict{String,String
                                    "threads" => threads, "date" => string(Dates.now(Dates.UTC)), "repeats" => repeats,
                                    "warm_up" => warm_on === nothing ? "one build of the model itself, thrown away" : "fixture $warm_on",
                                    "timed_stretch" => "ends at the finished JuMP model (p2-q4)", "redistribute" => red,
+                                   "data" => data,
+                                   "data_definition" => data == "all" ? "every set and parameter of the dump held, typed, before the timed steps" :
+                                                        data == "used" ? "the sets and parameters the warm-up build read held, typed, before the timed steps" :
+                                                        "the dump read lazily inside the timed steps",
                                    "units" => "seconds; bytes allocated"),
         "julia" => julia, "gams" => gams, "ratio" => ratio, "notes" => notes)
 end
@@ -386,7 +420,7 @@ end
 function p2_timing_main(args)
     args = collect(args)
     opt = Dict{String,String}()
-    for o in ("--variant", "--from", "--repeats", "--threads", "--warm-on", "--out", "--identity-out")
+    for o in ("--variant", "--from", "--repeats", "--threads", "--warm-on", "--out", "--identity-out", "--data")
         i = findfirst(==(o), args)
         i === nothing && continue
         opt[o] = args[i+1]
@@ -394,16 +428,17 @@ function p2_timing_main(args)
     end
     flags = Set(filter(a -> a in ("--no-families", "--no-identity"), args))
     filter!(a -> !(a in flags), args)
-    haskey(opt, "--out") || error("usage: p2_timing.jl <reference dir> [--variant v] [--root n=p ...] [--from presolve|input] [--repeats 3] [--threads 1] [--warm-on <fixture>] [--no-families] [--no-identity] [--identity-out <file.json>] --out <file.json> <model>")
+    haskey(opt, "--out") || error("usage: p2_timing.jl <reference dir> [--variant v] [--root n=p ...] [--from presolve|input] [--data all|used|lazy] [--repeats 3] [--threads 1] [--warm-on <fixture>] [--no-families] [--no-identity] [--identity-out <file.json>] --out <file.json> <model>")
     refdir, roots, models = parse_probe_args(args)
     length(models) == 1 || error("one model per call, got $(length(models))")
     rec = p2_timing(refdir, models[1]; variant=get(opt, "--variant", "reduce_off"), roots, from=get(opt, "--from", "presolve"),
                     repeats=parse(Int, get(opt, "--repeats", "3")), threads=parse(Int, get(opt, "--threads", "1")),
-                    warm_on=get(opt, "--warm-on", nothing), families=!("--no-families" in flags), identity=!("--no-identity" in flags), identity_out=get(opt, "--identity-out", nothing))
+                    warm_on=get(opt, "--warm-on", nothing), families=!("--no-families" in flags), identity=!("--no-identity" in flags), identity_out=get(opt, "--identity-out", nothing),
+                    data=get(opt, "--data", "all"))
     p2_write(opt["--out"], rec)
     j, g = rec["julia"], rec["gams"]
     println("== ", models[1], ": TIMES.jl generate! min ", j["generate_s"]["min"], " s, median ", j["generate_s"]["median"], " s (",
-            rec["meta"]["repeats"], " warm repeats, ", rec["meta"]["threads"], " thread); GAMS ",
+            rec["meta"]["repeats"], " warm repeats, ", rec["meta"]["threads"], " thread, data ", rec["meta"]["data"], "); GAMS ",
             g["generate_s"] === nothing ? "generation time not recorded" : "$(g["generate_s"]) s ($(g["generate_source"]))",
             haskey(rec["ratio"], "generate") ? "; ratio $(rec["ratio"]["generate"])" : "")
     isempty(g["missing"]) || foreach(m -> println("     not recorded: ", m), g["missing"])

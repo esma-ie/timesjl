@@ -7,8 +7,8 @@
 # (every bit, and the order) but only compares TIMES.jl with itself.
 #
 #   julia --project=test scripts/p2_identity.jl <reference dir> [--variant as_run] [--root name=path ...]
-#         [--from presolve|input] (--write | --check) <file.json> <model>
-#   julia --project=test scripts/p2_identity.jl --fixture <prefix> (--write | --check) <file.json>
+#         [--from presolve|input] [--data lazy|all|used] (--write | --check) <file.json> <model>
+#   julia --project=test scripts/p2_identity.jl --fixture <prefix> [--data lazy|all|used] (--write | --check) <file.json>
 #
 # <reference dir>, --variant and --root are those of scripts/m11_probe.jl (one model per call).
 # --fixture takes an entry of test/fixtures/public_fixtures.toml (its pre-solve dump and switches).
@@ -16,6 +16,11 @@
 # --from input runs TIMES.jl's own preprocessing and coefficient stages first (TIMES.PRESOLVE_STEPS on
 # the input dump, no GAMS checkpoint read in between), then generates from TIMES.jl's own state: the
 # gate for a speed change to those stages.
+# --data (Phase 2 lever 2, "the data in memory"; see P2_DATA below) says how the dump's sets and
+# parameters are held when the steps start: lazy (the default, as everywhere else in TIMES.jl: each read
+# at first use), all (every one read before the first step) or used (those a first build read, read
+# before the first step of a second build). The lever's proof: --write with lazy, --check with all and
+# with used, on the same commit; the state and the LP must be identical.
 # --write writes the fingerprint; --check generates again and compares: exit code 0 when every part is
 # identical, 1 otherwise, with the parts that differ named.
 #
@@ -479,14 +484,98 @@ function p2_fixture_model(prefix; fixtures=joinpath(P2_REPO, "test", "fixtures")
                       switches=Dict{String,String}(k => string(v) for (k, v) in get(fx, "switches", Dict())))
 end
 
+# --- the data in memory (Phase 2, lever 2) ----------------------------------------------------------
+
 """
-    p2_fingerprint!(tm; from="presolve", by_symbol=true, generate=generate!) -> Dict
+How the dump's sets and parameters are held when the steps of a build start (Phase 2 lever 2, "the
+data in memory": #208 d3, plan-q7 b). Which of `all` and `used` is the start point of the timed
+stretch is a question to James (handoff of 18 Dec 2026); nothing here decides it.
+
+    lazy  as TIMES.jl reads a dump everywhere else: each set or parameter is read from its Arrow file
+          and made typed (`GamsSet`, `GamsParam`) inside the first step that uses it, so the reading
+          is inside the timed stretch. What every timing record before 18 Dec 2026 measured.
+    all   every set and parameter of the dump read and made typed before the first step
+          (`p2_hold!`), whether the run uses it or not.
+    used  only the sets and parameters the run reads, read and made typed before the first step: the
+          list (`p2_used`) is taken from an earlier build of the same model (the warm-up build).
+
+Holding changes no value and no order: `p2_hold!` calls the same `gset`/`gparam` a step would call
+at first use, on the same records, and keeps the result under the same name; a step that computes a
+symbol replaces it (`gput!`) as it replaces a symbol read at first use. No TIMES.jl code iterates the
+held tables (`DumpData.sets`, `DumpData.params`), so the order in which they fill is not seen by any
+step; `state_fingerprint` sorts their names.
+"""
+const P2_DATA = ("lazy", "all", "used")
+
+"""
+    p2_used(tm) -> Set{String}
+
+The sets and parameters of `tm`'s dump that `tm.data` holds after a build (upper-case names): those
+the build read from the dump, and those it computed under a name the dump also has (holding these
+before the steps changes nothing: the computed value replaces the held one, as it would replace the
+dump's).
+"""
+function p2_used(tm::TimesModel)
+    d = tm.data
+    return Set{String}(n for (n, i) in d.dump.symbols
+                       if i.kind in (:set, :parameter) && (haskey(d.sets, n) || haskey(d.params, n)))
+end
+
+"""
+    p2_hold!(data; names=nothing) -> Dict
+
+Read the sets and parameters of the dump into `data` (a `TIMES.DumpData`) before any step runs,
+typed, as `gset` and `gparam` read them at first use. With `names`, only those (upper case).
+Aliases are not held under their own name (`gset` follows the target, as GAMS's alias does);
+variables and equations of the dump, and the harness's TJL_SOLVEINFO, are not read: generation
+reads none of them. A parameter `gparam`
+refuses (an NA or UNDEF entry) is left on disk, so a run that never reads it is not stopped by
+holding it, and one that reads it stops where it stopped before; it is named in the result
+(`left_on_disk`). Returns the number of symbols and records held.
+"""
+function p2_hold!(d::TIMES.DumpData; names=nothing)
+    held, records, left = 0, 0, String[]
+    for n in sort!(collect(keys(d.dump.symbols)))
+        info = d.dump.symbols[n]
+        info.kind in (:set, :parameter) || continue
+        n == "TJL_SOLVEINFO" && continue                  # the harness's own (state_fingerprint leaves it out too)
+        names === nothing || n in names || continue
+        x = try
+            info.kind === :set ? TIMES.gset(d, n) : TIMES.gparam(d, n)
+        catch e
+            e isa ArgumentError || rethrow()
+            push!(left, string(info.name, ": ", sprint(showerror, e)))
+            continue
+        end
+        held += 1
+        records += length(x.keys)
+    end
+    return Dict{String,Any}("symbols" => held, "records" => records, "left_on_disk" => left)
+end
+
+"""
+    p2_hold_as!(tm, data; used=nothing) -> Dict or nothing
+
+Hold `tm`'s data as `data` (one of `P2_DATA`) says: nothing for `lazy`; for `used`, `used` is the
+list `p2_used` gave on an earlier build of the same model.
+"""
+function p2_hold_as!(tm::TimesModel, data::AbstractString; used=nothing)
+    data in P2_DATA || error("--data is one of $(join(P2_DATA, ", ")), not $data")
+    data == "lazy" && return nothing
+    data == "used" && used === nothing && error("--data used needs the list of an earlier build of the same model (p2_used)")
+    return p2_hold!(tm.data; names=data == "used" ? used : nothing)
+end
+
+"""
+    p2_fingerprint!(tm; from="presolve", by_symbol=true, generate=generate!, data="lazy", used=nothing) -> Dict
 
 Fingerprint the state of `tm` (after `p2_chain!` with `from="input"`), generate its model with
 `generate` and fingerprint the LP. A model TIMES.jl cannot generate, or a stepped run (one LP per
-step), is an error.
+step), is an error. `data` and `used`: how the dump's data is held before the first step
+(`P2_DATA`, `p2_hold_as!`); recorded in the result as `data`, which `p2_compare` does not compare.
 """
-function p2_fingerprint!(tm::TimesModel; from="presolve", by_symbol::Bool=true, generate=generate!)
+function p2_fingerprint!(tm::TimesModel; from="presolve", by_symbol::Bool=true, generate=generate!, data="lazy", used=nothing)
+    held = p2_hold_as!(tm, data; used)
     from == "input" && p2_chain!(tm)
     u = untranslated_families(tm)
     isempty(u) || error("p2_identity: not generated, needs " * join(unique(x.family for x in u), ", "))
@@ -500,6 +589,7 @@ function p2_fingerprint!(tm::TimesModel; from="presolve", by_symbol::Bool=true, 
     fp["from"] = from
     fp["times_version"] = string(TIMES.TIMES_GAMS_VERSION, " @ ", TIMES.TIMES_GAMS_COMMIT)
     fp["julia"] = string(VERSION)                          # for the reader; not compared
+    fp["data"] = held === nothing ? Dict{String,Any}("held" => data) : merge(Dict{String,Any}("held" => data), held)   # not compared
     return fp
 end
 
@@ -598,7 +688,7 @@ end
 function p2_identity_main(args)
     args = collect(args)
     opt = Dict{String,String}()
-    for o in ("--variant", "--from", "--write", "--check", "--fixture")
+    for o in ("--variant", "--from", "--write", "--check", "--fixture", "--data")
         i = findfirst(==(o), args)
         i === nothing && continue
         i < length(args) || error("$o needs a value")
@@ -607,19 +697,34 @@ function p2_identity_main(args)
     end
     haskey(opt, "--write") != haskey(opt, "--check") || error("give one of --write <file.json> and --check <file.json>")
     from = get(opt, "--from", "presolve")
-    label, tm = if haskey(opt, "--fixture")
+    data = get(opt, "--data", "lazy")
+    data in P2_DATA || error("--data is one of $(join(P2_DATA, ", ")), not $data")
+    label, make = if haskey(opt, "--fixture")
         isempty(args) || error("--fixture takes no reference dir or model")
         from == "presolve" || error("--fixture generates from the fixture's pre-solve dump only")
-        "fixture " * opt["--fixture"], p2_fixture_model(opt["--fixture"])
+        "fixture " * opt["--fixture"], () -> p2_fixture_model(opt["--fixture"])
     else
-        isempty(args) && error("usage: p2_identity.jl <reference dir> [--variant v] [--root n=p ...] [--from presolve|input] (--write|--check) <file.json> <model>")
+        isempty(args) && error("usage: p2_identity.jl <reference dir> [--variant v] [--root n=p ...] [--from presolve|input] [--data lazy|all|used] (--write|--check) <file.json> <model>")
         refdir, roots, models = parse_probe_args(args)
         length(models) == 1 || error("one model per call (one fingerprint file), got $(length(models))")
         variant = get(opt, "--variant", "reduce_off")
-        models[1] * "/" * variant, p2_model(refdir, models[1]; variant, roots, from)
+        models[1] * "/" * variant, () -> p2_model(refdir, models[1]; variant, roots, from)
     end
-    t = @elapsed fp = p2_fingerprint!(tm; from)
-    println("== ", label, " (from ", from, "): ", p2_summary(fp), " (", round(t; digits=1), " s)")
+    used = nothing
+    if data == "used"                                      # a first build, read lazily, gives the list
+        tm0 = make()
+        from == "input" && p2_chain!(tm0)
+        generate!(tm0)
+        used = p2_used(tm0)
+        tm0 = nothing
+        println("== ", label, ": a first build read ", length(used), " sets and parameters of the dump")
+    end
+    tm = make()
+    t = @elapsed fp = p2_fingerprint!(tm; from, data, used)
+    println("== ", label, " (from ", from, ", data ", data, "): ", p2_summary(fp), " (", round(t; digits=1), " s)")
+    data == "lazy" || println("== ", label, ": held before the first step: ", fp["data"]["symbols"], " sets and parameters, ",
+                              fp["data"]["records"], " records", isempty(fp["data"]["left_on_disk"]) ? "" :
+                              "; left on disk: " * join(fp["data"]["left_on_disk"], "; "))
     if haskey(opt, "--write")
         println("== ", label, ": fingerprint written to ", p2_write(opt["--write"], fp))
         return 0

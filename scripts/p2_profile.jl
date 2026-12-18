@@ -2,12 +2,14 @@
 # (docs/phase2-notes.md P2-2, P2-3, P2-6). Measurement only: nothing in src/ changes.
 #
 #   julia -t 1 --project=test scripts/p2_profile.jl <reference dir> [--variant as_run] [--root name=path ...]
-#         [--warm-on <fixture prefix>] [--top 40] [--delay 0.01] [--no-identity] --out <folder> <model>
+#         [--warm-on <fixture prefix>] [--data all|used|lazy] [--top 40] [--delay 0.01] [--no-identity] --out <folder> <model>
 #
 # One process: a warm-up build that is thrown away (the model itself, or with --warm-on a public
 # fixture such as demo12_off, for a model whose build takes minutes: the code only the model reaches
 # is then compiled inside the profiled build, and the summary shows how many samples that was), then
-# one build under Julia's sampling profiler (Profile, one sample every --delay seconds), generate!
+# the model's data held as --data says (scripts/p2_timing.jl: all, the default, holds every set and
+# parameter of the dump before the profiler starts; used, those the warm-up build read; lazy, none,
+# so that reading the dump is in the profile as before 18 Dec 2026), then one build under Julia's sampling profiler (Profile, one sample every --delay seconds), generate!
 # statement by statement as scripts/p2_timing.jl does it, so that the same build also gives the time,
 # the bytes allocated and the rows of each statement. Written to <folder> (large; not for the
 # repository):
@@ -129,6 +131,9 @@ function p2_profile_text(io, s)
     println(io, m["model"], "/", m["variant"], ": warm profile of model generation (generate!, from the ", m["from"], " dump)")
     println(io, "TIMES.jl ", m["commit"], ", Julia ", m["julia"], ", ", m["threads"], " thread, ", m["date"], "; warm-up: ", m["warm_up"])
     println(io, "one build, generate! statement by statement, under Profile (one sample every ", m["delay"], " s)")
+    d = get(m, "data", "lazy")
+    println(io, "data: ", d == "lazy" ? "read lazily, inside the profiled build (--data lazy)" :
+                "--data $d, $(m["held"]["symbols"]) sets and parameters held before the profiler started")
     println(io)
     Printf.@printf(io, "generation      %10.2f s   (of which garbage collection %.2f s)\n", t["generate_s"], t["generate_gc_s"])
     Printf.@printf(io, "allocated       %10.2f GiB (%.0f bytes per row)\n", t["generate_bytes"] / 2^30, t["generate_bytes"] / max(t["rows"], 1))
@@ -158,26 +163,32 @@ function p2_profile_text(io, s)
 end
 
 function p2_profile(refdir, model, outdir; variant="reduce_off", roots=Dict{String,String}(), warm_on=nothing, top=40, delay=0.01,
-                    threads=1, identity=true)
+                    threads=1, identity=true, data="all")
     Threads.nthreads() == threads || error("p2_profile: Julia runs on $(Threads.nthreads()) threads; start it with `julia -t $threads`")
+    data in P2_DATA || error("--data is one of $(join(P2_DATA, ", ")), not $data")
+    data == "used" && warm_on !== nothing && error("--data used takes its list from a build of the model itself; not with --warm-on")
     say(x...) = (println(x...); flush(stdout))
     make() = p2_model(refdir, model; variant, roots, from="presolve")
+    used = nothing
     t = @elapsed begin
         if warm_on === nothing
-            tmw, _ = p2_build(make; families=true)
+            tmw, _ = p2_build(make; families=true, data=data == "used" ? "lazy" : data)
+            data == "used" && (used = p2_used(tmw))
             identity && lp_fingerprint(lp_record(tmw))
             tmw = nothing
         else
-            tmw, _ = p2_build(() -> p2_fixture_model(warm_on); families=true)
+            tmw, _ = p2_build(() -> p2_fixture_model(warm_on); families=true, data)
             lp_fingerprint(lp_record(tmw))
             tmw = nothing
         end
     end
     say("== ", model, "/", variant, ": warmed up on ", warm_on === nothing ? "the model itself" : "fixture $warm_on", " in ", round(t; digits=1), " s (thrown away)")
     GC.gc(true)
+    tm = make()
+    held = p2_hold_as!(tm, data; used)
+    GC.gc(true)
     Profile.init(n=2^27, delay=delay)
     Profile.clear()
-    tm = make()
     u = untranslated_families(tm)
     isempty(u) || error("p2_profile: not generated, needs " * join(unique(x.family for x in u), ", "))
     stepped(tm) && error("p2_profile: a stepped run has one model per step")
@@ -216,6 +227,7 @@ function p2_profile(refdir, model, outdir; variant="reduce_off", roots=Dict{Stri
     s = Dict{String,Any}(
         "meta" => Dict{String,Any}("model" => model, "variant" => variant, "from" => "presolve", "commit" => p2_commit(), "julia" => string(VERSION),
                                    "threads" => threads, "date" => string(Dates.now(Dates.UTC)), "delay" => delay, "redistribute" => red,
+                                   "data" => data, "held" => held,
                                    "warm_up" => warm_on === nothing ? "one build of the model itself, thrown away" :
                                                 "fixture $warm_on (code only this model reaches is compiled inside the profiled build)"),
         "build" => build, "profile" => prof)
@@ -228,7 +240,7 @@ end
 function p2_profile_main(args)
     args = collect(args)
     opt = Dict{String,String}()
-    for o in ("--variant", "--warm-on", "--top", "--delay", "--out", "--threads")
+    for o in ("--variant", "--warm-on", "--top", "--delay", "--out", "--threads", "--data")
         i = findfirst(==(o), args)
         i === nothing && continue
         opt[o] = args[i+1]
@@ -236,12 +248,12 @@ function p2_profile_main(args)
     end
     identity = !("--no-identity" in args)
     filter!(!=("--no-identity"), args)
-    haskey(opt, "--out") || error("usage: p2_profile.jl <reference dir> [--variant v] [--root n=p ...] [--warm-on <fixture>] [--top 40] [--delay 0.01] [--no-identity] --out <folder> <model>")
+    haskey(opt, "--out") || error("usage: p2_profile.jl <reference dir> [--variant v] [--root n=p ...] [--warm-on <fixture>] [--data all|used|lazy] [--top 40] [--delay 0.01] [--no-identity] --out <folder> <model>")
     refdir, roots, models = parse_probe_args(args)
     length(models) == 1 || error("one model per call, got $(length(models))")
     p2_profile(refdir, models[1], opt["--out"]; variant=get(opt, "--variant", "reduce_off"), roots, warm_on=get(opt, "--warm-on", nothing),
                top=parse(Int, get(opt, "--top", "40")), delay=parse(Float64, get(opt, "--delay", "0.01")),
-               threads=parse(Int, get(opt, "--threads", "1")), identity)
+               threads=parse(Int, get(opt, "--threads", "1")), identity, data=get(opt, "--data", "all"))
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__

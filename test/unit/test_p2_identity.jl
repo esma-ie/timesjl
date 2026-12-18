@@ -134,3 +134,26 @@ end
     s3 = P2Identity.state_fingerprint(tm)
     @test [n for n in keys(s0["by_symbol"]) if s0["by_symbol"][n] != s3["by_symbol"][n]] == ["(switches)"]
 end
+
+# Phase 2 lever 2, the data in memory (scripts/p2_identity.jl P2_DATA): holding the dump's sets and
+# parameters before the first step changes neither the state nor the LP.
+@testset "the data in memory: held all or as used, the same state and LP as read lazily" begin
+    lazy = P2Identity.p2_fingerprint!(P2Identity.p2_fixture_model("demo12_off"))
+    tm = P2Identity.p2_fixture_model("demo12_off")
+    fa = P2Identity.p2_fingerprint!(tm; data="all")
+    @test isempty(P2Identity.p2_compare(lazy, fa))
+    @test fa["state"]["sha256"] == lazy["state"]["sha256"]
+    d = tm.data
+    sp = [n for (n, i) in d.dump.symbols if i.kind in (:set, :parameter) && n != "TJL_SOLVEINFO"]
+    @test all(n -> haskey(d.sets, n) || haskey(d.params, n), sp)              # every set and parameter held
+    @test fa["data"]["symbols"] == length(sp) && isempty(fa["data"]["left_on_disk"])
+    @test !any(i.kind === :alias && (haskey(d.sets, n) || haskey(d.params, n)) for (n, i) in d.dump.symbols)
+    used = P2Identity.p2_used(tm)
+    @test !isempty(used) && issubset(used, Set(sp))
+    u = P2Identity.p2_fingerprint!(P2Identity.p2_fixture_model("demo12_off"); data="used", used)
+    @test isempty(P2Identity.p2_compare(lazy, u))
+    @test u["data"]["symbols"] == length(used)
+    @test_throws ErrorException P2Identity.p2_hold_as!(P2Identity.p2_fixture_model("demo12_off"), "used")
+    @test_throws ErrorException P2Identity.p2_hold_as!(P2Identity.p2_fixture_model("demo12_off"), "eager")
+    @test P2Identity.p2_hold_as!(P2Identity.p2_fixture_model("demo12_off"), "lazy") === nothing
+end
