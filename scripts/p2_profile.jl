@@ -202,19 +202,19 @@ function p2_profile(refdir, model, outdir; variant="reduce_off", roots=Dict{Stri
         " GiB allocated, GC ", build["generate_gc_s"], " s; ", build["rows"], " rows, ", build["columns"], " columns")
     mkpath(outdir)
     base = joinpath(outdir, "$model-$variant")
-    data, lidict = Profile.retrieve()
+    pbuf, lidict = Profile.retrieve()
     Profile.is_buffer_full() && say("== ", model, "/", variant, ": the profile buffer filled up: the last part of the build has no samples")
-    samples = p2_samples(data, lidict)
+    samples = p2_samples(pbuf, lidict)
     prof = p2_profile_summary(samples; top)
     prof["buffer_full"] = Profile.is_buffer_full()
     n = length(samples)
     open(base * ".flat.txt", "w") do io
-        Profile.print(IOContext(io, :displaysize => (100000, 250)), data, lidict; format=:flat, sortedby=:count, C=false, mincount=max(1, n ÷ 2000))
+        Profile.print(IOContext(io, :displaysize => (100000, 250)), pbuf, lidict; format=:flat, sortedby=:count, C=false, mincount=max(1, n ÷ 2000))
     end
     open(base * ".tree.txt", "w") do io
-        Profile.print(IOContext(io, :displaysize => (100000, 400)), data, lidict; format=:tree, C=false, mincount=max(1, n ÷ 200), maxdepth=60)
+        Profile.print(IOContext(io, :displaysize => (100000, 400)), pbuf, lidict; format=:tree, C=false, mincount=max(1, n ÷ 200), maxdepth=60)
     end
-    samples = nothing; data = nothing; lidict = nothing
+    samples = nothing; pbuf = nothing; lidict = nothing
     Profile.clear()
     if identity
         fp = lp_fingerprint(lp_record(tm))
