@@ -94,7 +94,11 @@ Claude Code in the terminal, VS Code, or the desktop app).
   model generation within 5x GAMS, warm (P2-6), while aiming for 5x faster
   than GAMS. The target covers preprocessing, coefficients and generation
   together, on one thread, with the data in memory (James, 27 Nov 2026;
-  #208 d1 to d3).
+  #208 d1 to d3). "Complete" (James, 18 Dec 2026; plan-q7): on every open
+  model of the suite, not only the core tier; timed from the data in
+  memory (GAMS's input dump), with the run from DD files reported beside it
+  once a tool for it exists; integer labels start right after the Phase 1
+  release.
 - Speed work stays off `main` until the Phase 1 release (James, 28 Nov
   2026): it is developed and gated on the branch `phase2-speed`, which
   takes `main` in by merge after each daily merge (rule G; James, 14 Dec

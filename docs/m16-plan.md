@@ -105,6 +105,35 @@ On 2 Dec 2026 the workstation's v4.9.8 folder has them for 6 models (12
 variants); the v4.9.7 folder has none. The crafted cases and the rest of
 the core tier need theirs before changes 3 to 16 can be checked on them.
 
+Report options found by the M1.5 inventory (second pass, 14 Dec 2026,
+`scripts/m15_controls.toml`). GAMS reads them and the list above did not
+name them. None changes the model or the solve of a deterministic run.
+Each is named in the change that holds its lines, translated with a
+crafted case or refused with a message:
+
+- PUNITS YES: solsetv.v3 L183-192 fill the set PRC_UNITS and add default
+  entries to G_UNCA; change 3 (solsetv.v3 L9-194). No `.vdd` file lists
+  either symbol, so they show only in `final/`.
+- RPT_TOP YES: solsetv.v3 L204-210 add the attribute PAR_Top and fill
+  PAR_TOP (times2veda.vdd L60); change 15 (solsetv.v3 L195-210). If
+  translated, it can join the crafted report-options case of criterion 3.
+- SOLVEDA 1 set by the run file: rptlite.rpt L10 then keeps its three SOW
+  arguments, and a deterministic run writes the SOW-indexed report
+  parameters (rpt_dam.mod L11; solsetv.v3 L15-16). rptmain.mod L17 sets
+  its own 1 with `$SETLOCAL`, which the files it includes do not see (G62).
+  Change 18 covers SOLVEDA YES without VDA, not this value. With SPINES it
+  also changes the model (recurrin.stc L96, L163): the stochastic changes
+  71 to 76.
+
+Two smaller points. Change 18: BENCOST, DUMPSOL and SOLANS are named
+nowhere in `src/` today, so a run file that sets one runs without a word
+until that change is in; SUPZERO's class (`none`) rests on the refusals of
+SOLANS and of SOLVEDA YES without VDA. Change 4: `run_model` compiles with
+SOLVE_NOW NO (`src/run.jl` L211-217), so its compile never reaches the
+RPT_OPT data statement of rptlite.rpt L16; and a non-empty SYSPREFIX
+(initmty.mod L417, not guarded by GAMS) would change the system labels of
+changes 4, 6, 11, 13 and 14.
+
 Flagged, not confirmed from the source yet: whether `final/` shows every
 effect of the reports (a symbol the reports fill and clear again leaves no
 trace there), and which report statements read the model status that a GDX
