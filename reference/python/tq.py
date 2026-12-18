@@ -2,6 +2,8 @@
 
     tq serve                          run the queue (one per machine; leave it running in a terminal)
     tq add --name N [...] -- cmd ...  put one job in the queue        tq add --file jobs.json  (several)
+                                      refused (exit code 3) while a job with its key on its commit is open:
+                                      --again adds it all the same
     tq list [--all]                   the queue in its order, with why each job waits
     tq prio PATTERN N                 set the priority of waiting jobs (lower is sooner; 50 if not given)
     tq top PATTERN / tq bottom PATTERN   before / behind every other waiting job (a lane of 10 points)
@@ -462,10 +464,43 @@ def wait_job(q: Queue, job_id: str, start_timeout_s: float | None = None, poll_s
         time.sleep(poll_s)
 
 
-def add_job(q: Queue, spec: dict, repo: Path | None = None) -> dict:
-    """Put one job in the queue (under the lock). A job whose stages did not change is kept as skipped."""
+EXIT_REFUSED = 3                 # tq add: a job (or an entry of a job file) was refused; the other entries were added
+
+
+class Refused(Exception):
+    """``tq add`` does not queue the same proof twice: ``twin`` is open with the key of ``job`` on its commit."""
+
+    def __init__(self, job: dict, twin: dict):
+        self.job, self.twin = job, twin
+        super().__init__(f"refused {job['name']}: the job {twin['id']} ({twin['state']}) is in the queue already with the key "
+                         f"\"{job['key']}\" on the commit {str(job['commit'])[:7]}. Wait for it (tq wait {twin['id']}), take it out "
+                         f"(tq cancel {twin['id']}), or add this one all the same with --again.")
+
+
+def full_commit(commit: str, repo: Path | str) -> str:
+    """The full id of a commit given as a short id or as a name (``HEAD``, a branch, a tag), read in the
+    checkout ``repo`` at this moment; as given when git cannot tell (no such checkout, or no such commit
+    in it). A name moves with its branch, so two jobs on ``HEAD`` can be on different commits: the queue
+    keeps the id, which says what code a job runs on."""
+    try:
+        p = subprocess.run(["git", "-C", str(repo), "rev-parse", "--verify", "--quiet", f"{commit}^{{commit}}"],
+                           capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return commit
+    out = p.stdout.strip()
+    return out if p.returncode == 0 and out else commit
+
+
+def add_job(q: Queue, spec: dict, repo: Path | None = None, again: bool = False) -> dict:
+    """Put one job in the queue (under the lock). A job whose stages did not change is kept as skipped.
+
+    Raises ``Refused``, and adds nothing, while another job with its key on its commit is open (waiting, held
+    or running): the same proof on the same code. ``always`` does not change that (it is about skipping
+    unchanged code, and every job of the night has it); ``again`` does, given here or as ``"again": true``
+    in the spec (an entry of a job file). A job with no commit is never refused."""
     now = time.time()
     spec = dict(spec)
+    again = bool(spec.pop("again", False)) or again
     name, cmd = spec.pop("name"), spec.pop("cmd")
     for k in ("deadline", "not_before"):
         if isinstance(spec.get(k), str):
@@ -477,6 +512,9 @@ def add_job(q: Queue, spec: dict, repo: Path | None = None) -> dict:
         import pool_run
         spec["threads"] = pool_run.suite_threads(spec["model"])
     job = sched.new_job(name, cmd, **spec)
+    twin = None if again else sched.open_twin(job, q.load())
+    if twin is not None:
+        raise Refused(job, twin)
     hist = q.history()
     job["id"] = q.next_id(name)
     job["failed_before"] = (hist.get(job["key"]) or {}).get("last_state") == FAILED
@@ -519,11 +557,27 @@ def cmd_add(a, cmd: list[str]) -> int:
             "always": a.always, "cwd": a.cwd, "log": a.log, "env": dict(e.split("=", 1) for e in a.env),
             "full_grant": a.full_grant, "record": a.record, "light": a.light, "bisectable": a.bisectable,
         }.items() if not (v is None or v is False or v == [] or v == {})}]
+    ids: dict[tuple[str, str], str] = {}
+    for s in specs:                              # --commit HEAD, a branch or a short id: the queue keeps the full id
+        if s.get("commit"):
+            k = (str(s["commit"]), str(s.get("repo") or a.repo or sched.REPO))
+            if k not in ids:
+                ids[k] = full_commit(*k)
+            s["commit"] = ids[k]
+    refused = 0
     with q.lock():
         for s in specs:
-            j = add_job(q, s, Path(a.repo) if a.repo else None)
+            try:
+                j = add_job(q, s, Path(a.repo) if a.repo else None, again=a.again)
+            except Refused as e:                 # the same proof on the same commit is open: say so, go on with the others
+                refused += 1
+                print(f"tq add: {e}", file=sys.stderr)
+                continue
             print(f"{j['id']}  {j['state']}  {j['note']}".rstrip())
-    return 0
+    if refused and a.file:
+        print(f"tq add: {a.file}: {refused} of {len(specs)} jobs refused (named above), {len(specs) - refused} added",
+              file=sys.stderr)
+    return EXIT_REFUSED if refused else 0
 
 
 def _change(a, states, fn) -> int:
@@ -732,7 +786,7 @@ def queue_bisects(q: Queue, slower: list[dict], results: list[dict], most: int =
                 continue
             specs, why = bisect_specs(q, job, x["what"], x["from"], x["to"], most)
             for s in specs:
-                j = add_job(q, s)
+                j = add_job(q, s, again=True)    # bisect_specs left out the commits queued or run already
                 said.append(f"  queued {j['id']} ({x['what']})")
             if why:
                 said.append("  " + why)
@@ -748,7 +802,7 @@ def cmd_bisect(a) -> int:
             return 1
         specs, why = bisect_specs(q, job, a.what, a.from_, a.to, a.most)
         for s in specs:
-            print(add_job(q, s)["id"])
+            print(add_job(q, s, again=True)["id"])           # bisect_specs left out the commits queued or run already
     if why:
         print(why)
     return 0
@@ -872,9 +926,11 @@ def main(argv=None) -> int:
     s.add_argument("--deadline", help="HH:MM or 'YYYY-MM-DD HH:MM'")
     s.add_argument("--not-before", help="HH:MM or 'YYYY-MM-DD HH:MM'")
     s.add_argument("--stages", type=lambda v: [x for x in v.split(",") if x], help="e.g. dd,prep,coef,model,solve (reference/stages.toml)")
-    s.add_argument("--commit")
+    s.add_argument("--commit", help="the commit the job runs on: an id, or a name such as HEAD (kept as the full id it has now)")
     s.add_argument("--repo", help="the checkout --commit is in (default: this one)")
     s.add_argument("--always", action="store_true", help="run it even if its stages did not change")
+    s.add_argument("--again", action="store_true",
+                   help="add it even if a job with the same key on the same commit is waiting, held or running (refused otherwise)")
     s.add_argument("--cwd")
     s.add_argument("--log")
     s.add_argument("--env", action="append", default=[], metavar="NAME=VALUE")

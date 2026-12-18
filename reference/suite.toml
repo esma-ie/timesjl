@@ -126,8 +126,8 @@
 #   its cases join as OTAI, below; James, 13 Dec 2026.)
 #   jrc_eu     JRC-EU-TIMES v1.1.1 (Zenodo, Veda Excel)     CC-BY-4.0, candidate, M1.4
 #              (the PSI WIMBY version, from DD files, is in the suite below)
-# TIMES_Demo model-ge (demo12 with MACRO MLF) waits for the MACRO extension,
-# after M1.7.
+# TIMES_Demo model-ge (demo12 with MACRO MLF) is used as crafted cases, not
+# as a suite model (James, 15 Dec 2026; plan-q11c).
 
 # IEA-ETSAP training model. Its own run file (REDUCE YES, VDA, DSCAUTO, OBJ MOD,
 # SOLVEDA) with milestone years trimmed to fit the GAMS community licence.
