@@ -399,8 +399,70 @@ Then, in another terminal:
   While large jobs wait and none runs, the first of them is at the head.
 - **Skipped when unchanged.** With `--stages` and `--commit`, a job is not
   run if no file of its stages (`reference/stages.toml`) changed since the
-  commit it last passed on; a changed file in no stage counts for all.
-  `--always` runs it anyway, as the nightly does.
+  commit it last passed on. `--always` runs it anyway, as the nightly does.
+  The stages are `dd`, `prep`, `coef`, `model`, `solve` and `report`, and a
+  changed file counts for the stage of its folder (`src/dd/`, `src/prep/`,
+  `src/coef/`, `src/model/`, `src/report/`). Two kinds of file count for
+  every stage:
+  - a file in no stage: shared code such as `src/ext/`, `scripts/`,
+    `reference/` and `test/`;
+  - a file listed under `every_stage` in `stages.toml`: a file of one
+    stage's folder that other stages call too. The folders follow the GAMS
+    files, not who calls whom: preprocessing calls the state writer of
+    `src/coef/state.jl` several hundred times, and every stage reads its
+    data through `src/model/gams_data.jl`. The list holds these two and 19
+    more files with shared helpers (14 Dec 2026): 12 of the 21 are called
+    from the folder of another stage, and 9 from `src/ext/` only (the
+    extensions run in several stages, so they count for every stage).
+
+  A unit test helps to keep that list true (`test_sched.py`,
+  `StageTableTests`): it reads the names in `src/` and fails when a file
+  that counts for some stages only is used from a file in another folder,
+  and says which line to add. It reads names, not Julia. So the same word
+  used for something else (a local variable of that name) is reported too;
+  the test has a short list for those (`SAME_WORD`). And it cannot see a
+  name that is defined inside a block or by a macro or `@eval`, nor a call
+  made through a name built as text: it is a help, not a proof.
+- **The report stage.** `report` (`src/report/`, M1.6) is the last stage:
+  the reports read the solution and the data, and today no earlier stage
+  calls report code. When one does (`docs/m16-plan.md` expects it for the
+  base prices that preprocessing reads and for the M1.5 options that read
+  report outputs), the report file it calls goes under `every_stage`. So a
+  change in `src/report/` alone re-runs only the jobs that name `report`,
+  and no model proof runs again. "Alone" matters: `test/` counts for every
+  stage, so a report change that also edits its unit test or
+  `test/runtests.jl`, as most do, still re-runs every job. The other way
+  round, a change in `src/model/` does not re-run a job that names `report`
+  alone: that fits the layer 4 check, which runs the report code on GAMS's
+  own solution and builds no model. A job that makes its own solution first
+  names every stage it runs through
+  (`--stages dd,prep,coef,model,solve,report`).
+  Likewise a job that runs to the `presolve` checkpoint names `model`: the
+  data steps between the coefficients and the model are in `src/model/`.
+- **Not queued twice.** `tq add` refuses a job while another job with the
+  same key (`--key`; the name if none is given) on the same commit is
+  waiting, held or running: the same proof on the same code. It says which
+  job is in the way and ends with exit code 3. `--always` does not change
+  that; `--again` adds the job all the same. With a job file (`--file`) the
+  other entries are added, the refused ones are named, and the exit code is
+  3 if any was refused; an entry with `"again": true` is added in any case.
+  A job with no `--commit` is never refused: it cannot be told what code it
+  runs on. `--commit` given as a name (`HEAD`, a branch) or a short id is
+  looked up in the checkout (`--repo`, else this one) when the job is added,
+  and the queue keeps the full id: two jobs on `HEAD` before and after a new
+  commit are different code. If git cannot tell, the text is kept as given,
+  and a short and a full id of one commit still count as the same. Once the
+  first job is over (done, failed, cancelled or skipped) the same key and
+  commit are accepted again, so a night that follows a finished night on
+  the same commit is added whole; each of the night's jobs has its own key.
+  A script that adds a night's jobs and stops on any exit code but 0 must
+  take 3 for what it is (some jobs were open already; the others are in the
+  queue), or pass `--again`.
+  `tq_jobs.py` checks in the same way against the jobs that were open
+  before its call (the repeats of one call share a key on purpose) and has
+  `--again` too. A daytime timing and a `--quiet` timing of one model share
+  a key, so the second needs `--again` while the first is open. The runs of
+  `tq report --bisect` have their own check.
 - **Ladders.** `--group G --ladder`: if a job fails, the waiting jobs of its
   group on higher rungs are cancelled. `--after NAME` waits for a job.
 - **The ratio to GAMS.** A job with `--record <file>` (the `--out` of
