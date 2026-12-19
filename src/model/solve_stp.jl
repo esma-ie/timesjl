@@ -863,9 +863,11 @@ end
 Solve a stepped (myopic) run, `\$SET TIMESTEP n`: the horizon is solved in
 steps, each step with the periods of the earlier steps fixed at the levels
 found, but for VAR_NCAP (MAX(EPS, level), solve.stp L214) and VAR_CAP
-(freed, L215-216), and the periods after it fixed at zero (what earlier
-vintages do there; L115 leaves a pending vintage's own records alone), but
-for VAR_IRE (L270) and VAR_CAP (L278-279); some columns are not fixed at all
+(freed, L215-216), and the periods after it fixed at zero (for VAR_ACT,
+VAR_FLO, VAR_SIN and VAR_SOUT, L268-272, what earlier vintages do there:
+L115 leaves a pending vintage's own records alone; VAR_COMNET, VAR_COMPRD,
+VAR_ELAST and VAR_BLND, L274-276 and L281, have no vintage), but for VAR_IRE
+(L270) and VAR_CAP (L278-279); some columns are not fixed at all
 (examples: [`write_step_solution`](@ref)). `tm` is the run in the state
 before the SOLVE (the state `generate!` takes for a run that is not stepped:
 after `bnd_data!` and `pp_qack_data!`, maindrv.mod L92-108). `optimizer` is
