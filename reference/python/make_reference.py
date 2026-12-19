@@ -249,6 +249,16 @@ def gams_version_line(lst: Path) -> str:
     return ""
 
 
+def abort_lines(lst: Path, most: int = 5) -> list[str]:
+    """The lines of a GAMS listing that say why the run stopped: GAMS's ``**** Exec Error ...`` lines
+    (an ``abort`` statement writes "Execution halted: abort ... '<its text>'"). Empty if none."""
+    if not lst.exists():
+        return []
+    hits = [ln.strip() for ln in lst.read_text(errors="replace").splitlines()
+            if ln.startswith("****") and ("Exec Error" in ln or "Execution halted" in ln)]
+    return hits[:most]
+
+
 def run_gams(gams: str, workdir: Path, runfile: str, idirs: list[str], solver: str, extra: list[str],
              tag: str, final_gdx: bool, gdx_name: str = "tjl_final", limits: dict | None = None) -> dict:
     limits = limits or {}
@@ -427,6 +437,10 @@ def make_one(args, suite, model_name: str, variant: str, source_info: dict):
         print(f"[{model_name}/{variant}] GAMS solve with {solver} ...", flush=True)
         res = run_gams(args.gams, work, runfile, idirs, solver, extra_k, tag, final_gdx=True, limits=args.limits)
         res["gams_version"] = gams_version_line(work / f"tjl_{tag}.lst")
+        res["abort_lines"] = abort_lines(work / f"tjl_{tag}.lst")
+        # GAMS's raw solver status and model status of every SOLVE of the run, from its listing (solveinfo
+        # holds the last SOLVE's): a solve that is not 1/1 is recorded as GAMS gave it, not judged here
+        res["solves"] = parse_solves(work / f"tjl_{tag}.lst")
         res["solveinfo"] = read_solveinfo(work / "tjl_solveinfo.gdx", args.sysdir)
         res["solver_options"] = {n: (work / n).read_text() for n in find_solver_opts(model, solver)}
         manifest["runs"][tag] = res
@@ -556,6 +570,7 @@ def presolve_run(args, model, overrides, idirs, extra, out, work_root, manifest,
     res = run_gams(args.gams, work, runfile, idirs, args.solvers[0], [*extra, *flags], tag,
                    final_gdx=True, gdx_name="tjl_presolve", limits=args.limits)
     res["gams_version"] = gams_version_line(work / f"tjl_{tag}.lst")
+    res["abort_lines"] = abort_lines(work / f"tjl_{tag}.lst")
     manifest["runs"][tag] = res
     manifest["dumps"]["presolve"] = convert(work / "tjl_presolve.gdx", out / "presolve", args.sysdir)
     for name in CHECKPOINTS:
@@ -609,6 +624,7 @@ def convert_run(args, model, overrides, idirs, extra, out, work_root, manifest, 
     res = run_gams(args.gams, work, runfile, idirs, "CONVERT", [*extra, "--TJL_NODUMP=1", "--ERR_ABORT=NO"], tag,
                    final_gdx=False, limits=args.limits)
     res["gams_version"] = gams_version_line(work / f"tjl_{tag}.lst")
+    res["abort_lines"] = abort_lines(work / f"tjl_{tag}.lst")
     res["solveinfo"] = read_solveinfo(work / "tjl_solveinfo.gdx", args.sysdir)
     manifest["runs"][tag] = res
     if points:
@@ -647,17 +663,94 @@ def parse_only(only: str | None) -> tuple[str, ...]:
     return runs
 
 
+def expected_abort(manifest: dict) -> dict | None:
+    """The abort a crafted case is made to end with (``expect_abort`` of reference/crafted.toml, kept in
+    the manifest's ``suite_entry``): ``{"returncode": <GAMS's return code>, "message": <text of the
+    abort line>}``, or None for a run that should end cleanly."""
+    e = (manifest.get("suite_entry") or {}).get("expect_abort")
+    if not e:
+        return None
+    if not isinstance(e, dict) or not isinstance(e.get("returncode"), int) or not e.get("message"):
+        raise SystemExit(f"{manifest.get('model')}: expect_abort takes {{ returncode = <int>, message = \"<text>\" }}, not {e!r}")
+    return {"returncode": e["returncode"], "message": str(e["message"])}
+
+
+def check_expect_abort(suite: dict, models: list[str]) -> None:
+    """Stop before any GAMS run if a model's ``expect_abort`` is not well formed (expected_abort)."""
+    for m in models:
+        expected_abort({"model": m, "suite_entry": suite["models"][m]})
+
+
+def abort_check(out: Path, manifest: dict, expect: dict) -> dict:
+    """Each run of a case made to abort against ``expect``: it matches when GAMS returned the expected
+    code and an abort line of its listing (``abort_lines``; else raw/tjl_<run>.lst) holds the expected
+    message. A run that returned 0 did not abort, so it does not match either."""
+    runs = {}
+    for tag, r in manifest["runs"].items():
+        lines = r.get("abort_lines")
+        if lines is None:
+            lines = abort_lines(out / "raw" / f"tjl_{tag}.lst")
+        line = next((ln for ln in lines if expect["message"] in ln), None)
+        rc = r.get("returncode")
+        runs[tag] = {"returncode": rc, "line": line,
+                     "matched": rc != 0 and rc == expect["returncode"] and line is not None}
+    return {"expected": expect, "runs": runs,
+            "as_expected": bool(runs) and all(x["matched"] for x in runs.values())}
+
+
 def finish(out: Path, manifest: dict, model_name: str, variant: str) -> str:
+    # written first, so that nothing below can lose the record of the GAMS runs; again with the status
     (out / "manifest.json").write_text(json.dumps(manifest, indent=1, default=str))
     missing = [k for k, v in manifest["dumps"].items() if v is None]
     runs = manifest["runs"].values()
     # gdx2veda (harness 0.3.10): each solve run it was called for must have given a .vd file
     missing += [k for k, v in manifest.get("vd", {}).items()
                 if v.get("returncode") != 0 or not any(f.lower().endswith(".vd") for f in v.get("files", {}))]
-    status = "OK" if (not missing and all(r["returncode"] == 0 for r in runs)
-                      and all(r.get("steps_match_solve", True) for r in runs)) else "CHECK"
-    print(f"[{model_name}/{variant}] {status}" + (f" (missing: {', '.join(missing)})" if missing else ""), flush=True)
+    # A crafted case made to stop (expect_abort, reference/crafted.toml; e.g. a FATAL QA error): its runs
+    # must abort as stated. An abort that matches counts as a clean end; another abort, or no abort, is CHECK.
+    expect = expected_abort(manifest)
+    if expect is None:
+        ended = all(r["returncode"] == 0 for r in runs)
+    else:
+        manifest["abort_check"] = abort_check(out, manifest, expect)
+        ended = manifest["abort_check"]["as_expected"]
+    status = "OK" if (not missing and ended and all(r.get("steps_match_solve", True) for r in runs)) else "CHECK"
+    manifest["status"] = status
+    (out / "manifest.json").write_text(json.dumps(manifest, indent=1, default=str))
+    note = []
+    if missing:
+        note.append(f"missing: {', '.join(missing)}")
+    if expect is not None:
+        ac = manifest["abort_check"]
+        note.append("aborted as expected" if ac["as_expected"] else
+                    "not the expected abort: " + ", ".join(f"{t} returned {x['returncode']}" + ("" if x["line"] else ", no matching abort line")
+                                                          for t, x in ac["runs"].items() if not x["matched"]))
+    print(f"[{model_name}/{variant}] {status}" + (f" ({'; '.join(note)})" if note else ""), flush=True)
+    for line in raw_status_lines(manifest):
+        print(f"[{model_name}/{variant}]   {line}", flush=True)
     return status
+
+
+def raw_status_lines(manifest: dict) -> list[str]:
+    """GAMS's raw codes of each solve that did not end with solver status 1 and model status 1 (``solves``
+    of a run, else its ``solveinfo``), e.g. CPLEX's "optimal with unscaled infeasibilities", solver status
+    4 with model status 1 or 7. Printed for the record only: they do not change the status."""
+    lines = []
+    for tag, r in manifest["runs"].items():
+        solves = r.get("solves") or r.get("steps")
+        if solves:
+            codes = [(s.get("step"), s.get("solver_status"), s.get("model_status")) for s in solves]
+        elif r.get("solveinfo") and "solvestat" in r["solveinfo"]:
+            codes = [(None, r["solveinfo"].get("solvestat"), r["solveinfo"].get("modelstat"))]
+        else:
+            continue
+        for k, ss, ms in codes:
+            if ss is None and ms is None:
+                continue
+            if (ss, ms) != (1, 1) and not (tag == "convert"):
+                lines.append(f"{tag}{'' if k is None or len(codes) == 1 else f' solve {k}'}: GAMS solver status "
+                             f"{int(ss) if ss is not None else '?'}, model status {int(ms) if ms is not None else '?'}")
+    return lines
 
 
 def check_roots(suite: dict, models: list[str]) -> None:
@@ -723,6 +816,7 @@ def main(argv=None):
     models = a.model or [n for n, m in suite["models"].items() if a.tier is None or m.get("tier", "core") == a.tier]
     variants = a.variant or list(VARIANTS)
     check_roots(suite, models)
+    check_expect_abort(suite, models)
     results = {}
     for m in models:
         for v in variants:

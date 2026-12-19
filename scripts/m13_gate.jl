@@ -61,6 +61,8 @@
 const GATE_T0 = time()
 include(joinpath(@__DIR__, "m13_probe.jl"))      # M13_STEPS, M13_SEGMENTS, run_switches, runfile_of, suite_switches
 include(joinpath(@__DIR__, "m14_models.jl"))     # REFGAMS, dd_model_dirs, take_local!
+include(joinpath(@__DIR__, "gams_status.jl"))    # gams_status_notes: GAMS's raw status codes next to a verdict
+include(joinpath(@__DIR__, "gate_highs.jl"))     # stepped_highs_attributes: time limit, no infeasibility certificate
 import HiGHS, JuMP
 using TIMES: compile_run, write_dump, generate!
 using TIMES.Reference: load_dump, compare_dumps, canonical_from_jump, canonical_from_dump, compare_lp
@@ -86,33 +88,6 @@ end
 "The segments of one run: a stepped run with an equ checkpoint (harness 0.3.3) goes coef -> equ -> presolve."
 gate_segments(tm, dir) = TIMES.stepped(tm) && isdir(joinpath(dir, "equ")) ?
                          [GATE_SEGMENTS[1:end-1]..., ("coef", "equ"), ("equ", "presolve")] : GATE_SEGMENTS
-
-"""
-The sets and parameters the loop of solve.stp (v4.9.7) assigns and does not restore, in a stepped
-run's pre-solve dump (the state after the last step, each step without a solve):
-- L43-57, L111-114, L303-308, the partition into steps: YR_V1, YR_VL, MY_FYEAR, G_OVERLAP, F, Z, SUBT,
-  BACKWARD, RT_PP, NO_RT, and RTC_NET, RTC_PRD (L53);
-- clearsol.stp L9 (L60): RVT;
-- L78-94, UC_RN and R_UC; L97, RTP_CAPYR; L101-103, STP_UCT; L132-134, UNCD1; L155-161, UC_BND; L217, NO_RVP;
-  L225, FIL; L295, PRESOL;
-- L124, coef_alt.lin STP: L160 clears YK1 (eqflomrk.mod left it set);
-- L127, eqobsalv.mod STP EXIT (L26-82 for the last step): OBJ_SUMS, SALV_INV, OBJSCC, OBJ_DCEOH;
-- reached by demo12_step2: L69 and L190-191, CAP_BND; L70-75 and L176-181, UC_RHS, UC_RHSR, UC_RHST,
-  UC_RHSTS, UC_RHSRT, UC_RHSRTS; L76 and L183-185, PRC_DYNUC; L96, RTP_VARP; L132-136, RXX and
-  UC_T_SUM; L140-151, UC_T, UC_T_EACH, UC_T_SUCC; L195, UC_RTSUC; L196, REG_CUMCST; L186-189 and
-  L227 (bnd_cum.mod in every step), COM_CUM, FLO_CUM, RC_CUMCOM.
-Every one of them is compared after each step instead (`stepped_check`, steps/<k>/final).
-"""
-const STEPPED_LOOP_SYMBOLS = ("YR_V1", "YR_VL", "MY_FYEAR", "G_OVERLAP", "F", "Z", "SUBT", "BACKWARD", "RT_PP", "NO_RT",
-                              "RTC_NET", "RTC_PRD", "RVT", "UC_RN", "R_UC", "RTP_CAPYR", "STP_UCT", "UNCD1", "UC_BND",
-                              "NO_RVP", "FIL", "PRESOL", "YK1", "OBJ_SUMS", "SALV_INV", "OBJSCC", "OBJ_DCEOH",
-                              "CAP_BND", "UC_RHS", "UC_RHSR", "UC_RHST", "UC_RHSTS", "UC_RHSRT", "UC_RHSRTS", "PRC_DYNUC",
-                              "RTP_VARP", "RXX", "UC_T_SUM", "UC_T", "UC_T_EACH", "UC_T_SUCC", "UC_RTSUC", "REG_CUMCST",
-                              "COM_CUM", "FLO_CUM", "RC_CUMCOM",
-                              # under LINFLO (coef_alt.lin L137-157) and with decommissioning costs (the objective's
-                              # preparation runs in every step)
-                              "RTP_CAPVL", "STP_DIV", "OBJ_DIVI", "OBJ_DIVIV", "OBJ_DIVIII", "FIL2", "MY_F",
-                              "COR_SALVD", "OBJ_CRFD", "OBJ_SUMS3", "SALV_DEC")
 
 "Carry `tm`'s state (every symbol read or written, and the switches) into a TimesModel of `dir`."
 function carry(tm, dir)
@@ -143,13 +118,13 @@ function dd_input(dir, model, variant, sources, sw)
     r = compare_dumps(mine, theirs)
     bad = filter(!ispass, r.symbols)
     ok = isempty(bad) && isempty(r.only_left) && isempty(r.only_right) && mine.uels == theirs.uels
-    println("== ", model, "/", variant, " DD files -> input: ", ok ? "PASS" : "FAIL", " (", length(r.symbols),
+    say("== ", model, "/", variant, " DD files -> input: ", ok ? "PASS" : "FAIL", " (", length(r.symbols),
             " sets and parameters, ", length(mine.uels), " labels; compiled in ", round(t; digits=1), " s, written in ",
             round(tw; digits=1), " s, ", g.warnings, " compile warnings)")
-    foreach(d -> println("     ", d), first(bad, 10))
-    isempty(r.only_left) || println("     reader only: ", first(r.only_left, 10))
-    isempty(r.only_right) || println("     GAMS only: ", first(r.only_right, 10))
-    mine.uels == theirs.uels || println("     the label lists differ")
+    foreach(d -> say("     ", d), first(bad, 10))
+    isempty(r.only_left) || say("     reader only: ", first(r.only_left, 10))
+    isempty(r.only_right) || say("     GAMS only: ", first(r.only_right, 10))
+    mine.uels == theirs.uels || say("     the label lists differ")
     # REDUCE YES generates the reduced model (cal_red.red), as scripts/m13_cross_eval.jl sets it
     tm = TimesModel(out; switches=sw, reduce=uppercase(get(sw, "REDUCE", "NO")) == "YES")
     qa_warnings!(tm, g.warnings)            # $IF WARNINGS (ppmain.mod L35) from the reader's own count
@@ -197,12 +172,12 @@ function model_check(tm, dir, model, variant; solve=false, solver="highs", sourc
     if isdir(joinpath(dir, "matrix")) && isdir(joinpath(dir, "matrix_dictmap"))
         cmp = compare_lp(mine, canonical_from_dump(joinpath(dir, "matrix"), joinpath(dir, "matrix_dictmap")))
         ok &= ispass(cmp)
-        println("== ", model, "/", variant, " model vs GAMS's matrix: ", ispass(cmp) ? "PASS" : "FAIL", " (",
+        say("== ", model, "/", variant, " model vs GAMS's matrix: ", ispass(cmp) ? "PASS" : "FAIL", " (",
                 length(mine.rows), " rows, ", length(mine.cols), " columns, ", length(mine.coefs), " nonzeros; generated in ",
                 round(t; digits=1), " s)")
-        ispass(cmp) || foreach(e -> println("     ", e), first(cmp.examples, 10))
+        ispass(cmp) || foreach(e -> say("     ", e), first(cmp.examples, 10))
     else
-        println("== ", model, "/", variant, " model: generated in ", round(t; digits=1), " s; no CONVERT matrix to compare")
+        say("== ", model, "/", variant, " model: generated in ", round(t; digits=1), " s; no CONVERT matrix to compare")
     end
     solve || return ok
     m = JSON.parsefile(joinpath(dir, "manifest.json"))
@@ -211,13 +186,14 @@ function model_check(tm, dir, model, variant; solve=false, solver="highs", sourc
     threads = TIMES.pool_gate(parse(Int, get(ENV, "TIMESJL_THREADS", "12")))
     name = GATE_SOLVERS[solver]
     via = ""                                  # the handover through GAMS.jl (CPLEX only)
+    r = nothing                               # the solve through GAMS.jl, for its raw status codes
     if solver == "cplex"
         opt = cplex_optfile(model, sources)
         r = solve_cplex_in_gams!(tm.model; optfile=opt, threads, time_limit=HIGHS_TIME_LIMIT)
         st = r.status
         ts = something(r.solver, r.wall)
         r.handover === nothing || (via = string("; GAMS.jl handover ", round(r.handover; digits=1), " s"))
-        println("== ", model, "/", variant, " CPLEX in GAMS (GAMS.jl ", pkgversion(GAMS), "): ",
+        say("== ", model, "/", variant, " CPLEX in GAMS (GAMS.jl ", pkgversion(GAMS), "): ",
                 opt === nothing ? "no cplex.opt, CPLEX's defaults" : string("cplex.opt ", join(("$k $v" for (k, v) in r.options), ", ")),
                 "; threads ", threads)
     else
@@ -230,21 +206,22 @@ function model_check(tm, dir, model, variant; solve=false, solver="highs", sourc
     end
     TIMES.pool_release()
     pool_last && TIMES.pool_phase("reporting")
+    raw = gams_status_notes(r, si)            # printed only; the verdict is unchanged
     if st != JuMP.OPTIMAL
-        println("== ", model, "/", variant, " ", name, " solve: FAIL (", st, " after ", round(ts; digits=1), " s", via, ")")
+        say("== ", model, "/", variant, " ", name, " solve: FAIL (", st, " after ", round(ts; digits=1), " s", via, raw, ")")
         return false
     end
     obj = JuMP.objective_value(tm.model)
     gobj = get(si, "objval", nothing)
     if gobj === nothing
-        println("== ", model, "/", variant, " ", name, " solve: optimal, objective ", obj, " in ", round(ts; digits=1),
-                " s", via, "; no GAMS/CPLEX objective to compare")
+        say("== ", model, "/", variant, " ", name, " solve: optimal, objective ", obj, " in ", round(ts; digits=1),
+                " s", via, raw, "; no GAMS/CPLEX objective to compare")
         return ok
     end
     rel = abs(obj - gobj) / max(1.0, abs(gobj))
     ok &= rel <= 1e-6
-    println("== ", model, "/", variant, " ", name, " solve vs GAMS/CPLEX: ", rel <= 1e-6 ? "PASS" : "FAIL", " (objective ",
-            obj, " vs ", gobj, ", relative difference ", round(rel; sigdigits=2), "; solved in ", round(ts; digits=1), " s", via, ")")
+    say("== ", model, "/", variant, " ", name, " solve vs GAMS/CPLEX: ", rel <= 1e-6 ? "PASS" : "FAIL", " (objective ",
+            obj, " vs ", gobj, ", relative difference ", round(rel; sigdigits=2), "; solved in ", round(ts; digits=1), " s", via, raw, ")")
     return ok
 end
 
@@ -263,11 +240,18 @@ function stepped_state(snap)
     return nt
 end
 
+"A reference step that GAMS did not solve to optimality (reference_step_fault): the steps after it are not compared."
+struct ReferenceStepFault <: Exception
+    step::Int
+    fault::Tuple
+end
+
 """
     stepped_check(snap, dir, model, variant) -> Bool
 
 M1.5 change 4 (docs/m15-plan.md): a stepped (myopic) run solved to its end by `solve_stepped!` with
-HiGHS (TIMESJL_THREADS threads), against the per-step reference `steps/<k>/` (harness 0.3.4), twice:
+HiGHS (TIMESJL_THREADS threads; each step within TIMESJL_GATE_TIME_LIMIT seconds, default 4 hours, and no
+infeasibility certificate: scripts/gate_highs.jl), against the per-step reference `steps/<k>/` (harness 0.3.4), twice:
 
 - with GAMS's levels loaded after each step, so that a difference in one step cannot hide in the
   next: the sets and parameters of the step against GAMS's dump after its SOLVE (layer 1, 1e-9), its
@@ -277,6 +261,10 @@ HiGHS (TIMESJL_THREADS threads), against the per-step reference `steps/<k>/` (ha
   GAMS/CPLEX's, and of the last step against GAMS/HiGHS's (1e-6). The LPs of the later steps are
   not compared there: where a step has more than one optimum, HiGHS and CPLEX may fix the periods
   solved at different levels.
+
+A step of the reference GAMS/CPLEX run that did not end model status 1, solve status 1 (its raw codes,
+`runs.solve_cplex.steps` of the manifest) is compared, but its point is not loaded: the run on GAMS's
+levels stops there with a CHECK line, and the check is not a pass (19 Dec 2026).
 """
 function stepped_check(snap, dir, model, variant)
     m = JSON.parsefile(joinpath(dir, "manifest.json"))
@@ -303,14 +291,14 @@ function stepped_check(snap, dir, model, variant)
                 bad = filter(!ispass, r)
                 good &= isempty(bad)
                 push!(parts, string("layer 1 ", isempty(bad) ? "PASS" : "FAIL", " (", length(r), " symbols)"))
-                foreach(x -> println("     ", x, " ", x.examples), first(bad, 10))
+                foreach(x -> say("     ", x, " ", x.examples), first(bad, 10))
                 mine = canonical_from_jump(st.model)
                 theirs = canonical_from_dump(joinpath(d, "matrix"), joinpath(d, "matrix_dictmap"))
                 cmp = compare_lp(mine, theirs)
                 good &= ispass(cmp)
                 push!(parts, string("layer 2 ", ispass(cmp) ? "PASS" : "FAIL", " (", length(mine.rows), " rows, ", length(mine.cols),
                                     " columns, ", length(mine.coefs), " nonzeros)"))
-                ispass(cmp) || foreach(e -> println("     ", e), first(cmp.examples, 10))
+                ispass(cmp) || foreach(e -> say("     ", e), first(cmp.examples, 10))
                 # each optimum in the other LP
                 g = evaluate_point(mine, solution_levels(joinpath(d, "final"); columns=keys(mine.cols)); nworst=typemax(Int))
                 gref = g.feasible ? g : evaluate_point(theirs, solution_levels(joinpath(d, "final"); columns=keys(theirs.cols)); nworst=typemax(Int))
@@ -333,19 +321,30 @@ function stepped_check(snap, dir, model, variant)
                                     ", relative difference ", round(rel(info.objective, gobj); sigdigits=2), ")"))
             end
             allok &= good
-            println(tag, ", step ", k, " (periods ", join(info.periods, ", "), "): ", good ? "PASS" : "FAIL", "; ", join(parts, "; "),
+            say(tag, ", step ", k, " (periods ", join(info.periods, ", "), "): ", good ? "PASS" : "FAIL", "; ", join(parts, "; "),
                     "; prepared, generated, solved in ", round(info.prepare_s; digits=2), ", ", round(info.generate_s; digits=2), ", ",
                     round(info.solve_s; digits=2), " s")
-            own || TIMES.stp_load_point!(tm, DumpData(joinpath(d, "final")))
+            if !own
+                # a reference step GAMS did not solve to optimality is no start for the next step: stop here
+                fault = reference_step_fault(gsteps, k)
+                fault === nothing || throw(ReferenceStepFault(k, fault))
+                TIMES.stp_load_point!(tm, DumpData(joinpath(d, "final")))
+            end
         end
         # the job scheduler's solve gate, once for the steps of this run (the threads are one attribute for all)
         granted = TIMES.pool_gate(threads)
         steps = try
-            TIMES.solve_stepped!(tm, HiGHS.Optimizer; attributes=("threads" => granted,), step_hook=hook)
+            TIMES.solve_stepped!(tm, HiGHS.Optimizer; attributes=stepped_highs_attributes(granted), step_hook=hook)
         catch e
             TIMES.pool_release()
+            if e isa ReferenceStepFault
+                # not a PASS: whether such a reference step may count as one is James's to decide
+                say(tag, ": ", reference_step_note(e.step, e.fault))
+                ok = false
+                continue
+            end
             e isa ErrorException || rethrow()
-            println(tag, ": FAIL (", sprint(showerror, e), ")")
+            say(tag, ": FAIL (", sprint(showerror, e), ")")
             ok = false
             continue
         end
@@ -358,7 +357,7 @@ function stepped_check(snap, dir, model, variant)
             note *= string("; last objective vs GAMS/HiGHS ", same ? "PASS" : "FAIL", " (", steps[end].objective, " vs ", hfinal, ")")
         end
         ok &= allok
-        println(tag, ": ", allok ? "PASS" : "FAIL", " (", note, ")")
+        say(tag, ": ", allok ? "PASS" : "FAIL", " (", note, ")")
     end
     return ok
 end
@@ -373,9 +372,9 @@ reached matches GAMS and the chain reaches ppm at least.
 function gate13(refdir, model; roots=Dict{String,String}(), variant="reduce_off", from_dd=nothing, solve=false, solver="highs",
                 pool_last::Bool=false)
     dir = joinpath(refdir, model, variant)
-    isfile(joinpath(dir, "manifest.json")) || (println("== ", model, "/", variant, ": no reference"); return false)
+    isfile(joinpath(dir, "manifest.json")) || (say("== ", model, "/", variant, ": no reference"); return false)
     missing_cp = filter(c -> !isdir(joinpath(dir, c)), ["input", "init", "prep", "prelv", "ppm"])
-    isempty(missing_cp) || (println("== ", model, "/", variant, ": no checkpoint dump ", join(missing_cp, ", ")); return false)
+    isempty(missing_cp) || (say("== ", model, "/", variant, ": no checkpoint dump ", join(missing_cp, ", ")); return false)
     m = JSON.parsefile(joinpath(dir, "manifest.json"))
     rf = runfile_of(refdir, model, variant)
     sw = rf === nothing ? suite_switches(model, m, roots) : run_switches(rf)
@@ -389,11 +388,11 @@ function gate13(refdir, model; roots=Dict{String,String}(), variant="reduce_off"
     stp = TIMES.stepped(tm)
     snap = nothing          # a stepped run: TIMES.jl's state at the equ checkpoint, for the steps
     for (a, b) in gate_segments(tm, dir)
-        isdir(joinpath(dir, b)) || (println("== ", model, "/", variant, ": no ", b, " dump; the chain ends at ", a); break)
+        isdir(joinpath(dir, b)) || (say("== ", model, "/", variant, ": no ", b, " dump; the chain ends at ", a); break)
         stp && a == "equ" && isdir(joinpath(dir, "steps")) &&
             (snap = qa_carry!(TimesModel(deepcopy(tm.data); switches=tm.switches), tm))
         names = gate_symbols(tm.data)                 # the segment's start dump
-        # a stepped run's pre-solve dump is the state after the loop of solve.stp (STEPPED_LOOP_SYMBOLS)
+        # a stepped run's pre-solve dump is the state after the loop of solve.stp (STEPPED_LOOP_SYMBOLS, scripts/stepped_loop.jl)
         stp && b == "presolve" && filter!(n -> !(n in STEPPED_LOOP_SYMBOLS), names)
         t = try
             @elapsed foreach(f -> f(tm), gate_steps(a, b))
@@ -402,7 +401,7 @@ function gate13(refdir, model; roots=Dict{String,String}(), variant="reduce_off"
             # Before ppm a refusal fails the gate ("not translated", as run_overnight.ps1 counts it); past
             # ppm it only ends the chain, worded so that run_overnight.ps1 does not count it as a failure
             past_gate = reached in ("ppm", "coef", "equ")
-            println("== ", model, "/", variant, past_gate ? ": the chain ends before $b (" : " $a -> $b: not translated (",
+            say("== ", model, "/", variant, past_gate ? ": the chain ends before $b (" : " $a -> $b: not translated (",
                     sprint(showerror, e), ")")
             break
         end
@@ -411,21 +410,21 @@ function gate13(refdir, model; roots=Dict{String,String}(), variant="reduce_off"
         r = layer1(tm, ref, filter(n -> haskey(ref.dump.symbols, n), names))
         bad = filter(!ispass, r)
         ok &= isempty(bad)
-        println("== ", model, "/", variant, " input -> ", b, ": ", isempty(bad) ? "PASS" : "FAIL", " (", length(r), " symbols, ",
+        say("== ", model, "/", variant, " input -> ", b, ": ", isempty(bad) ? "PASS" : "FAIL", " (", length(r), " symbols, ",
                 sum(d -> d.n_ref, r; init=0), " GAMS records; ", a, " -> ", b, " in ", round(t; digits=1), " s",
                 stp && b == "presolve" ? "; stepped run: less the $(length(STEPPED_LOOP_SYMBOLS)) symbols the loop of solve.stp assigns" : "", ")")
         for d in bad
-            println("     ", d)
-            foreach(e -> println("        ", e), d.examples)
+            say("     ", d)
+            foreach(e -> say("        ", e), d.examples)
         end
         qalog = joinpath(dir, "raw", "tjl_presolve_qa_check.log")
         if b in ("ppm", "presolve")
             if isfile(qalog)
                 qok, note = qa_compare(qa_text(tm), read(qalog, String); complete=b == "presolve")
                 ok &= qok
-                println("== ", model, "/", variant, " QA log at ", b, ": ", qok ? "PASS" : "FAIL", " (", note, ")")
+                say("== ", model, "/", variant, " QA log at ", b, ": ", qok ? "PASS" : "FAIL", " (", note, ")")
             else
-                println("== ", model, "/", variant, " QA log at ", b, ": no GAMS log (reference/python/keep_qa_log.py)")
+                say("== ", model, "/", variant, " QA log at ", b, ": no GAMS log (reference/python/keep_qa_log.py)")
             end
         end
         reached = b
@@ -436,19 +435,19 @@ function gate13(refdir, model; roots=Dict{String,String}(), variant="reduce_off"
     # the coef -> pre-solve step go as far as TIMES.jl translates them (reduced flows under REDUCE are
     # refused by the M1.2 coefficient stage, coef_ptr.mod L38-42 and coef_ext.vda L62-69)
     gate = reached in ("ppm", "coef", "equ", "presolve")
-    println("== ", model, "/", variant, ": M1.3 chain", from_dd === nothing ? " " : " from DD files ",
+    say("== ", model, "/", variant, ": M1.3 chain", from_dd === nothing ? " " : " from DD files ",
             ok && gate ? "PASS" : "FAIL", " to ", reached, " (TIMES.jl ", round(t_all; digits=1), " s)")
     # M1.4: the model from TIMES.jl's own state, against GAMS's matrix and objective
     if stp
         # M1.5: no single model; the steps of solve.stp, each against GAMS's (stepped_check)
         if snap === nothing || reached != "presolve"
-            println("== ", model, "/", variant, ": stepped run (TIMESTEP ", TIMES.gswitch(tm, "TIMESTEP", ""), "): ",
+            say("== ", model, "/", variant, ": stepped run (TIMESTEP ", TIMES.gswitch(tm, "TIMESTEP", ""), "): ",
                     snap === nothing ? "no per-step reference (steps/, harness 0.3.4), the steps are not run" :
                                        "the chain did not reach the pre-solve state, the steps are not run")
             return ok && gate
         end
         if solve && solver != "highs"
-            println("== ", model, "/", variant, ": stepped run: not solved with ", GATE_SOLVERS[solver],
+            say("== ", model, "/", variant, ": stepped run: not solved with ", GATE_SOLVERS[solver],
                     " (the stepped solve is HiGHS only)")
             return ok && gate
         end
@@ -484,10 +483,10 @@ if abspath(PROGRAM_FILE) == @__FILE__
                                   pool_last=(model, variant) == last_run)
             catch e
                 e isa TIMES.UnportedError || rethrow()
-                println("== ", model, "/", variant, ": not translated: ", sprint(showerror, e))
+                say("== ", model, "/", variant, ": not translated: ", sprint(showerror, e))
             end
             t1 = time()
-            println("== ", model, "/", variant, ": whole run ", round(t1 - t0; digits=1), " s (wall time, with the checks against GAMS",
+            say("== ", model, "/", variant, ": whole run ", round(t1 - t0; digits=1), " s (wall time, with the checks against GAMS",
                     t0 == GATE_T0 ? " and the loading of TIMES.jl" : "", ")")
             t0 = t1
         end

@@ -17,6 +17,7 @@ using TIMES: TimesModel, DumpData, layer1, coef_cpt!, coef_nio!, coef_ptr!, coef
              generate!, untranslated_families, stepped, gset, gparam, stp_unported
 using TIMES.Reference: ispass
 import TOML
+include(joinpath(@__DIR__, "..", "..", "scripts", "stepped_loop.jl"))   # STEPPED_LOOP_SYMBOLS, stepped_presolve_names
 
 @testset "demo12_step: TIMESTEP 20" begin
     p = "demo12_step"
@@ -56,5 +57,18 @@ import TOML
         tmf = TimesModel(joinpath(FIXTURES, p * "_ppm"); reduce=vx["reduce"], switches=merge(vx["switches"], Dict("FIXBOH" => "2010")))
         u = [x for x in untranslated_families(tmf) if x.family == "(stepped run)"]
         @test length(u) == 1 && occursin("FIXBOH", u[1].why) && u[1].gams == "solve.stp L28-39, L45"
+    end
+    @testset "the probe and the gate leave out the symbols of solve.stp's loop at presolve (scripts/stepped_loop.jl)" begin
+        # scripts/m13_probe.jl compares the coef -> presolve steps at the pre-solve dump; in a stepped run
+        # that dump holds the state after the loop of solve.stp, so the symbols the loop assigns are left out
+        # there, and only there (18 Dec 2026, as scripts/m13_gate.jl does)
+        syms = vcat(TIMES.eqobsalv_prep_symbols(tm), TIMES.eqmain_prep_symbols(tm))
+        loop = filter(n -> uppercase(n) in STEPPED_LOOP_SYMBOLS, syms)
+        @test !isempty(loop)                                           # e.g. OBJ_SUMS, SALV_INV, YK1
+        kept = stepped_presolve_names(syms, true, "presolve")
+        @test isempty(intersect(kept, loop)) && length(kept) == length(syms) - length(loop)
+        @test stepped_presolve_names(syms, true, "equ") == syms        # at equ: every symbol
+        @test stepped_presolve_names(syms, false, "presolve") == syms  # a run that is not stepped: every symbol
+        @test stepped_presolve_names(["obj_sums", "COEF_CPT"], true, "presolve") == ["COEF_CPT"]   # upper case match
     end
 end
