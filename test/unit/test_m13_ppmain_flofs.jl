@@ -25,7 +25,10 @@ import TOML
     r = layer1(tm, DumpData(joinpath(FIXTURES, "demo12_off_ppm")), names)
     foreach(d -> ispass(d) || println(d, " ", d.examples), r)
     # demo12 has VDA_EMCB data, so FLO_SUM is left to the replay (ppm_ext.vda L20)
-    @test length(names) == 9 && all(ispass, r)
+    @test length(names) == 8 && all(ispass, r)
+    # IRE_FLOSUM is levelled again at ppmain.mod L852 (pp_lvlfc.mod, ppmain_ire!; v4.9.8), e.g. the ANNUAL
+    # records of gasgrids.vda L89: the ppmain_ire step compares it at ppm, whatever %PGPRIM% holds
+    @test !("IRE_FLOSUM" in names)
 end
 
 isdefined(@__MODULE__, :PPMAIN_DFLT_OUTPUTS) || include("ppmain_dflt_case.jl")

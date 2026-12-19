@@ -23,17 +23,20 @@
 The symbols ppmain.mod L823-843 settles that nothing later in the prelv ->
 ppm segment changes (for the layer-1 check at the ppm checkpoint): FLO_FUNC,
 FLO_SHAR and the market shares (PRC_MARK, RX_MARK, RTX_MARK, RMKC, COM_TSL,
-YK1); FLO_SUM when VDA_EMCB has no data (ppm_ext.vda L20); IRE_FLOSUM when
-it has no record at the %PGPRIM% label (ppmain.mod L924-926). Left out:
+YK1); FLO_SUM when VDA_EMCB has no data (ppm_ext.vda L20). Left out:
+IRE_FLOSUM, which ppmain.mod L852 (v4.9.8; pp_lvlfc.mod, in ppmain_ire!)
+levels again to PRC_TS whenever a record lies above the process timeslices,
+as the ANNUAL records of gasgrids.vda L89 do, and L926-928 move from the
+%PGPRIM% label; the ppmain_ire step compares it at ppm. Also left out:
 RPC_NOFLO (ppm_ext.vda L71, L86), RHS_COMPRD (ppmain.mod L1035-1067),
 FLO_BND (L999-1001), RXX (L858) and the scratch, which the replay checks at
 L843 (scripts/m13_replay.jl, test/unit/test_m13_ppmain_flofs.jl).
+
+GAMS: ppmain.mod L825-845, L852, L926-928, gasgrids.vda L89, v4.9.8.
 """
 function ppmain_flofs_symbols(tm)
     out = ["FLO_FUNC", "FLO_SHAR", "PRC_MARK", "RX_MARK", "RTX_MARK", "RMKC", "COM_TSL", "YK1"]
     isempty(gparam_opt(tm.data, "VDA_EMCB", 4).keys) && push!(out, "FLO_SUM")
-    pg = uppercase(strip(gswitch(tm, "PGPRIM", "'ACT'"), ['\'', '"']))
-    any(k -> uppercase(k[4]) == pg, gparam_opt(tm.data, "IRE_FLOSUM", 8).keys) || push!(out, "IRE_FLOSUM")
     return out
 end
 
