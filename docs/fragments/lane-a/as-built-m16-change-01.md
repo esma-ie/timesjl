@@ -24,7 +24,7 @@ the units of every column are in `docs/arrow-v1.md` (gate criterion 6).
   domain column of its symbols (`VAS_*`, `ES_*`), so the layout takes it with
   no change. A step's folder holds what the SOLVE of that step leaves
   (solve.mod L37; solve.stp L294, v4.9.8), not solve.stp's statements after
-  it (L299-301, L325-329) and not the run's merged point (L286), which
+  it (L299-301, L325-330) and not the run's merged point (L286), which
   `solve_stepped!` keeps in memory and which is not written.
 - Three small changes to the writer: a family with no record is listed with
   its dimension (its dimension was read from its first record); an =N= row
