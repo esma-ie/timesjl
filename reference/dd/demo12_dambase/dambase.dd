@@ -1,0 +1,18 @@
+* TIMES.jl crafted case demo12_dambase (reference/crafted.toml, 18 Dec 2026): the base run of damage costs
+* as elastic supply curves (M1.3 change 69b). With %TIMESED% NO, wrtbprice.mod L21-25 (maindrv.mod
+* L121-122) writes, besides the base prices, DAM_COEF (the marginal of EQE_COMPRD in the money of its
+* period) and DAM_TVOC 'N' (the value of the production at those prices) of every commodity with a
+* DAM_ELAST 'N' record and neither DAM_BQTY nor DAM_COST; demo12_damed reads them (readbprice.mod
+* L37-45). Added to demo12 and demo12_dam/dam.dd:
+* - DAM_ELAST 'N' on REG1's coal and natural gas (ANNUAL) and on REG2's electricity (DAYNITE):
+*   written (ppmain.mod L1039 also gives them EQE_COMPRD rows);
+* - REG2 TOTCO2 of dam.dd has DAM_ELAST 'N' too, with DAM_BQTY and DAM_COST: not written (L21-22).
+$ONEMPTY
+$ONEPS
+$ONWARNING
+PARAMETER
+DAM_ELAST ' '/
+REG1.COA.N 1
+REG1.GAS.N 1
+REG2.ELC.N 1
+/

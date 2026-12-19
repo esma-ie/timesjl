@@ -6,8 +6,12 @@
 # compile step loads them (`gload_bprice!`, readbprice.mod L11-27), so they are in the input dump as
 # in GAMS's.
 #
-# Not translated (UnportedError): the damage costs of the base run (readbprice.mod L37-45, DAM_ELAST
-# with DAM_TVOC data); TIMES-Micro's nonlinear form (pp_micro.mod NLP, %MICRO% YES).
+# Damage costs as elastic supply curves from a base run (DAM_ELAST 'N'; M1.3 change 69b, 18 Dec 2026):
+# the base run writes DAM_COEF and DAM_TVOC beside the base prices (wrtbprice.mod L21-25,
+# `bprice_dam_records`), carried in the same Arrow folder; the next run loads them in the compile step
+# (readbprice.mod L24-25) and makes damage costs of them (L37-45, `readbprice_dam!`), v4.9.8.
+#
+# Not translated (UnportedError): TIMES-Micro's nonlinear form (pp_micro.mod NLP, %MICRO% YES).
 
 """
     timesed(tm) -> String
@@ -30,18 +34,26 @@ timesed_on(tm) = timesed(tm) == "YES"
     readbprice!(tm) -> tm
 
 The statements of readbprice.mod (maindrv.mod L28-29, when %TIMESED% is neither NO nor 0) after the
-base prices are loaded: DEM, FORWARD and FIL, and COM_BPRICE from SOL_BPRICE. When no base prices
-were loaded (no file: GAMS's `\$GOTO FINISH` at L19 or L22 skips these lines), nothing is done
-(UNCONFIRMED: a file holding no SOL_BPRICE record takes the same path here, while GAMS would run
-the statements on an empty SOL_BPRICE).
+base prices are loaded: DEM, FORWARD and FIL, and COM_BPRICE from SOL_BPRICE (L29-35); then the
+damage costs of the base run (L37-45, `readbprice_dam!`). When no base prices were loaded (no file:
+GAMS's `\$GOTO FINISH` at L19 or L22 skips these lines), L29-35 are not run (UNCONFIRMED: a file
+holding no SOL_BPRICE record takes the same path here, while GAMS would run the statements on an
+empty SOL_BPRICE); L37-45 then find no DAM_TVOC (the compile `\$KILL`s it at L11 and loads it only
+from the file) and do nothing.
 
-GAMS: readbprice.mod L29-45, v4.9.7.
+GAMS: readbprice.mod L29-45, v4.9.7; L37-45, v4.9.8.
 """
 function readbprice!(tm)
     t = timesed(tm)
     (uppercase(t) == "NO" || t == "0") && return tm           # maindrv.mod L28-29
     sb = gparam_opt(tm.data, "SOL_BPRICE", 5)
-    isempty(sb.keys) && return tm
+    isempty(sb.keys) || readbprice_com!(tm, sb)
+    readbprice_dam!(tm)                                       # L37-45
+    return tm
+end
+
+# readbprice.mod L29-35 (see `readbprice!`), on the loaded base prices `sb`
+function readbprice_com!(tm, sb)
     tl = [k[1] for k in gset(tm, "MILESTONYR").keys]          # T (initmty.mod L94)
     tset = Set(tl)
     # L29: OPTION DEM < COM_PROJ; L30: DEM(R,C)$COM_TMAP(R,'DEM',C) = YES
@@ -77,9 +89,65 @@ function readbprice!(tm)
     end
     gput!(tm, "COM_BPRICE", cbp)
     gput!(tm, "DEM", Set{NTuple{2,String}}())                 # L35: OPTION CLEAR=DEM
-    # L37-45 (under DAM_ELAST): damage costs from the base run's DAM_TVOC; refused when it has data
-    any(k -> k[4] == "N", gparam_opt(tm.data, "DAM_TVOC", 4).keys) &&
-        throw(UnportedError("readbprice.mod L37-45 (damage costs from the base run: DAM_ELAST with DAM_TVOC)"))
+    return tm
+end
+
+"""
+    readbprice_dam!(tm) -> tm
+
+Damage costs as elastic supply curves from the base run (`\$IF NOT DEFINED DAM_ELAST \$GOTO FINISH`):
+each commodity with a DAM_TVOC 'N' record from the base file (loaded by the compile step, L25), a
+DAM_ELAST 'N' record of this run and neither DAM_BQTY nor DAM_COST gets a DAM_COST of 1 where its base
+value is positive and EPS elsewhere, in every period and currency, and its base value as DAM_TQTY.
+eqdamage.mod then prices it with the base run's DAM_COEF (L24, kept by eqdamage.mod L64):
+
+    LOOP((R,T,C)\$DAM_TVOC(R,T,C,'N'),TRACKC(R,C) = YES);                                   (L39)
+    TRACKC(R,C)\$DAM_BQTY(R,C) = NO;                                                        (L40)
+    TRACKC(R,C)\$(NOT DAM_ELAST(R,C,'N')) = NO;                                             (L41)
+    \$IF DEFINED DAM_COST LOOP((R,T,C,CUR)\$DAM_COST(R,T,C,CUR), TRACKC(R,C) = NO);          (L42)
+    DAM_COST(R,T,C,CUR)\$TRACKC(R,C) = 1\$(DAM_TVOC(R,T,C,'N')>0)+EPS;                       (L43)
+    DAM_TQTY(R,T,C)\$TRACKC(R,C) \$= DAM_TVOC(R,T,C,'N');                                    (L44)
+    OPTION CLEAR=DAM_TVOC,CLEAR=TRACKC;                                                    (L45)
+
+T is MILESTONYR and CUR every currency of the set CUR. An EPS DAM_TVOC counts in L39 (G3) and is not
+above 0 in L43 (G12). L37 is not tested on the data: the compile step loads DAM_TVOC only under the
+same `\$IF DEFINED DAM_ELAST` (L25, after the `\$KILL` of L11), so a DAM_TVOC record means DAM_ELAST
+was DEFINED, and a DAM_ELAST data statement with no record still clears DAM_TVOC here (L45), with L41
+tracking nothing. A DAM_COST with no record holds nothing for L42 to find. TRACKC holds nothing
+before L39 (no statement of the TIMES source sets it before maindrv.mod L29).
+
+GAMS: readbprice.mod L37-45, v4.9.8.
+"""
+function readbprice_dam!(tm)
+    tv = gparam_opt(tm.data, "DAM_TVOC", 4)                   # L37: loaded only if DAM_ELAST is DEFINED
+    isempty(tv.keys) && return tm                             # L39-45 change nothing
+    tl = [k[1] for k in gset(tm, "MILESTONYR").keys]          # T (initmty.mod L94)
+    tset = Set(tl)
+    # L39
+    trackc = Set{NTuple{2,String}}()
+    for k in tv.keys
+        (k[4] == "N" && k[2] in tset) && push!(trackc, (k[1], k[3]))
+    end
+    # L40-41
+    bqty, elast = gparam(tm, "DAM_BQTY"), gparam_opt(tm.data, "DAM_ELAST", 3)
+    filter!(rc -> !haskey(bqty.values, rc) && haskey(elast.values, (rc..., "N")), trackc)
+    # L42
+    cost = gvalues(tm, "DAM_COST", 4)
+    foreach(k -> k[2] in tset && delete!(trackc, (k[1], k[3])), collect(keys(cost)))
+    # L43-44
+    tqty = gvalues(tm, "DAM_TQTY", 3)
+    curs = [k[1] for k in gset(tm, "CUR").keys]
+    for (r, c) in gams_sort!(collect(trackc), tm.data), t in tl
+        v = gv(tv, (r, t, c, "N"))
+        x = gif(1, v.v > 0) + GEPS                            # 1$(DAM_TVOC(R,T,C,'N')>0)+EPS
+        foreach(cu -> gassign!(cost, (r, t, c, cu), x), curs)
+        iszero(v) || gassign!(tqty, (r, t, c), v)             # $=
+    end
+    gput!(tm, "DAM_COST", cost)
+    gput!(tm, "DAM_TQTY", tqty)
+    # L45
+    gput!(tm, "DAM_TVOC", Dict{NTuple{4,String},Float64}())
+    gput!(tm, "TRACKC", Set{NTuple{2,String}}())
     return tm
 end
 
@@ -288,40 +356,98 @@ function bprice_records(tm, marginal)
 end
 
 """
-    write_bprice(tm, dirs; marginal) -> Vector{String}
+    bprice_dam_records(tm, marginal, level) -> (DAM_COEF, DAM_TVOC)
 
-Write the base prices (`bprice_records`) to each folder in `dirs` as TIMES.jl's Arrow form of
-GAMS's `com_bprice.gdx` (a dump with SOL_BPRICE, DAM_COEF, DAM_TVOC and SOL_ACFR, the last three
-empty), which a later run with %TIMESED% YES reads (q1, 19 Nov 2026). Refused: the damage
-coefficients of DAM_ELAST (L21-25) and SOL_ACFR under %ANNCOST% LEV (L30), which needs the
-reports' REG_ACOST (M1.6).
+The damage coefficients a base run leaves for a later run that turns them into damage costs, elastic
+supply curves (DAM_ELAST 'N'; `readbprice_dam!`). The commodities (TRACKC) are those of RC with a
+DAM_ELAST 'N' record and neither a DAM_BQTY record nor a DAM_COST record in a milestone year. For each,
+DAM_COEF(R,T,C,S) over RTCS_VARC is the marginal of its EQE_COMPRD row (ppmain.mod L1039 gives it one)
+in the money of its period, plus EPS, so every slice has a record; DAM_TVOC(R,T,C,'N') over RTC is the
+value of its production at those prices:
 
-GAMS: wrtbprice.mod L1-34 (maindrv.mod L121-122), v4.9.7.
+    \$ IF DEFINED DAM_ELAST TRACKC(RC)\$((NOT DAM_BQTY(RC))\$DAM_ELAST(RC,'N')) = YES;            (L21)
+    \$ IF DEFINED DAM_COST LOOP((R,T,C,CUR)\$DAM_COST(R,T,C,CUR), TRACKC(R,C) = NO);             (L22)
+      OPTION CLEAR=DAM_COEF,CLEAR=DAM_TVOC;                                                   (L23)
+      DAM_COEF(RTCS_VARC(R,T,C,S))\$TRACKC(R,C) = EQE_COMPRD.M(R,T,C,S)/COEF_PVT(R,T)+EPS;     (L24)
+      DAM_TVOC(RTC(R,T,C),'N')\$TRACKC(R,C) = SUM(RTCS_VARC(RTC,S),DAM_COEF(RTC,S)*VAR_COMPRD.L(RTC,S));   (L25)
+
+`marginal(name, key)` gives the marginal of row `name` at `key` and `level(name, key)` the level of
+column `name` at `key`, or `nothing` when the model has no such row or column (GAMS reads 0 there).
+EPS arithmetic as GAMS's (G6): a zero marginal gives EPS; EPS times a nonzero level is EPS. DEFINED
+is read as having records (G35). TRACKC holds nothing before L21: eqdamage.mod L160 and rptmisc.rpt
+L266 and L279 clear it, and nothing sets it between them and wrtbprice.mod. Under %ANNCOST% LEV the
+L30 refusal of `write_bprice` comes first.
+
+GAMS: wrtbprice.mod L21-25, v4.9.8.
 """
-function write_bprice(tm, dirs; marginal)
-    any(k -> k[3] == "N", gparam_opt(tm.data, "DAM_ELAST", 3).keys) &&
-        throw(UnportedError("wrtbprice.mod L21-25 (damage coefficients for DAM_ELAST)"))
+function bprice_dam_records(tm, marginal, level)
+    coef, tvoc = Dict{NTuple{4,String},Float64}(), Dict{NTuple{4,String},Float64}()
+    hasdata(tm, "DAM_ELAST", 3) || return coef, tvoc           # L21: $IF DEFINED DAM_ELAST
+    elast, bqty = gparam(tm, "DAM_ELAST"), gparam(tm, "DAM_BQTY")
+    trackc = Set{NTuple{2,String}}()
+    for rc in gset(tm, "RC").keys                              # L21
+        (haskey(elast.values, (rc..., "N")) && !haskey(bqty.values, rc)) && push!(trackc, rc)
+    end
+    tset = Set(k[1] for k in gset(tm, "MILESTONYR").keys)
+    for k in gparam_opt(tm.data, "DAM_COST", 4).keys           # L22
+        k[2] in tset && delete!(trackc, (k[1], k[3]))
+    end
+    isempty(trackc) && return coef, tvoc
+    pvt = gparam(tm, "COEF_PVT")
+    num(x) = x === nothing ? GZERO : GNum(x)
+    sums = Dict{NTuple{3,String},GNum}()
+    for (r, t, c, s) in gset(tm, "RTCS_VARC").keys             # L24, in RTCS_VARC's order
+        (r, c) in trackc || continue
+        x = num(marginal("EQE_COMPRD", (r, t, c, s))) / gv(pvt, (r, t)) + GEPS
+        gassign!(coef, (r, t, c, s), x)
+        sums[(r, t, c)] = get(sums, (r, t, c), GZERO) + x * num(level("VAR_COMPRD", (r, t, c, s)))
+    end
+    for (r, t, c) in gset(tm, "RTC").keys                      # L25
+        (r, c) in trackc || continue
+        gassign!(tvoc, (r, t, c, "N"), get(sums, (r, t, c), GZERO))
+    end
+    return coef, tvoc
+end
+
+"""
+    write_bprice(tm, dirs; marginal, level) -> Vector{String}
+
+Write the base prices (`bprice_records`) and the damage coefficients of DAM_ELAST 'N'
+(`bprice_dam_records`) to each folder in `dirs` as TIMES.jl's Arrow form of GAMS's
+`com_bprice.gdx` (a dump with SOL_BPRICE, DAM_COEF, DAM_TVOC and SOL_ACFR, the last one empty), which
+a later run with %TIMESED% YES reads (q1, 19 Nov 2026). A symbol with no record has no file, so a run
+without DAM_ELAST 'N' data writes the folder it wrote before change 69b. Refused: SOL_ACFR under
+%ANNCOST% LEV (L30), which needs the reports' REG_ACOST (M1.6).
+
+GAMS: wrtbprice.mod L1-34 (maindrv.mod L121-122), v4.9.7; L21-25, v4.9.8.
+"""
+function write_bprice(tm, dirs; marginal, level)
     uppercase(strip(gswitch(tm, "ANNCOST", ""))) == "LEV" &&
         throw(UnportedError("wrtbprice.mod L30 (SOL_ACFR under %ANNCOST% LEV: REG_ACOST, M1.6)"))
     recs = bprice_records(tm, marginal)
+    coef, tvoc = bprice_dam_records(tm, marginal, level)
     keys_ = gams_sort!(collect(keys(recs)), tm.data)
+    ckeys, tkeys = gams_sort!(collect(keys(coef)), tm.data), gams_sort!(collect(keys(tvoc)), tm.data)
     uels = String[]
     seen = Set{String}()
-    foreach(k -> foreach(x -> x in seen || (push!(seen, x); push!(uels, x)), k), keys_)
+    foreach(k -> foreach(x -> x in seen || (push!(seen, x); push!(uels, x)), k), Iterators.flatten((keys_, ckeys, tkeys)))
     sym(name, dom, text) = Dict{String,Any}("name" => name, "kind" => "parameter", "type" => "", "dimension" => length(dom),
                                             "domain" => dom, "description" => text, "records" => 0, "file" => nothing)
+    # one parameter's records, EPS as value 0 with special-value code 1 (gdx2arrow.py's layout)
+    function put(dir, e, ks, vals)
+        isempty(ks) && return e
+        cols = Pair{Symbol,Any}[Symbol("d", i) => String[k[i] for k in ks] for i in 1:length(first(ks))]
+        v = [vals[k] for k in ks]
+        push!(cols, :value => v, :value__sv => Int8[x == 0.0 ? Int8(1) : Int8(0) for x in v])
+        Arrow.write(joinpath(dir, e["name"] * ".arrow"), NamedTuple(cols))
+        e["records"], e["file"] = length(ks), e["name"] * ".arrow"
+        return e
+    end
     for dir in dirs
         mkpath(dir)
-        e = sym("SOL_BPRICE", ["REG", "ALLYEAR", "COM", "ALL_TS", "CUR"], "")
-        if !isempty(keys_)
-            cols = Pair{Symbol,Any}[Symbol("d", i) => String[k[i] for k in keys_] for i in 1:5]
-            v = [recs[k] for k in keys_]
-            push!(cols, :value => v, :value__sv => Int8[x == 0.0 ? Int8(1) : Int8(0) for x in v])
-            Arrow.write(joinpath(dir, "SOL_BPRICE.arrow"), NamedTuple(cols))
-            e["records"], e["file"] = length(keys_), "SOL_BPRICE.arrow"
-        end
-        entries = [e, sym("DAM_COEF", ["REG", "ALLYEAR", "COM", "S"], "Coefficient from commodity to damage"),
-                   sym("DAM_TVOC", ["REG", "ALLYEAR", "COM", "LIM"], "Variance of emissions by year"),
+        entries = [put(dir, sym("SOL_BPRICE", ["REG", "ALLYEAR", "COM", "ALL_TS", "CUR"], ""), keys_, recs),
+                   put(dir, sym("DAM_COEF", ["REG", "ALLYEAR", "COM", "S"], "Coefficient from commodity to damage"), ckeys, coef),
+                   put(dir, sym("DAM_TVOC", ["REG", "ALLYEAR", "COM", "LIM"], "Variance of emissions by year"), tkeys, tvoc),
                    sym("SOL_ACFR", ["R", "UC_COST", "YEAR"], "")]
         Arrow.write(joinpath(dir, "uels.arrow"), (uel=uels,))
         manifest = Dict{String,Any}("format" => Reference.FORMAT, "format_version" => 1, "content" => "base prices",
@@ -338,15 +464,24 @@ end
 
 maindrv.mod L121-122: with %TIMESED% neither 0 nor YES (as written, compared case-exactly), the base
 prices of the solved model go to `com_bprice` and to `%GDXPATH%%RUN_NAME%_DP`, both in `out`, the
-folder that stands for GAMS's working folder (docs/known-differences.md K4). Nothing otherwise.
+folder that stands for GAMS's working folder (docs/known-differences.md K4). Nothing otherwise. The
+marginals are JuMP's duals (for a minimisation, the change of the objective per unit of the
+right-hand side, GAMS's marginal) and the levels JuMP's values.
 """
 function write_bprice_after_solve(tm, out::AbstractString)
     t = timesed(tm)
     (t == "0" || t == "YES") && return String[]
-    m = tm.model
     marg(name, k) = (c = constraint_ref(tm, name, k); c === nothing ? nothing : JuMP.dual(c))
+    lev(name, k) = (v = column_ref(tm, name, k); v === nothing ? nothing : JuMP.value(v))
     dp = gswitch(tm, "GDXPATH", "") * gswitch(tm, "RUN_NAME", "") * "_DP"
-    return write_bprice(tm, [joinpath(out, "com_bprice"), isabspath(dp) ? dp : joinpath(out, dp)]; marginal=marg)
+    return write_bprice(tm, [joinpath(out, "com_bprice"), isabspath(dp) ? dp : joinpath(out, dp)]; marginal=marg, level=lev)
+end
+
+"The JuMP column of variable `name` at `key`, or `nothing` when the model has no such column."
+function column_ref(tm, name::AbstractString, key::Tuple)
+    f = get(tm.vars.families, uppercase(name), nothing)
+    f === nothing && return nothing
+    return get(f.refs, key, nothing)
 end
 
 "The JuMP row of equation `name` at `key`, or `nothing` when the model has no such row."
