@@ -1,11 +1,11 @@
-# M1.3 (11b): ppmain.mod L823-843 (v4.9.7): FLO_FUNC and FLO_SUM levelled
+# M1.3 (11b): ppmain.mod L825-845 (v4.9.8): FLO_FUNC and FLO_SUM levelled
 # (pp_lvlff.mod, pp_lvlfs.mod), FLO_SUM and IRE_FLOSUM from PRC_ACTFLO,
 # FLO_SHAR levelled (pp_lvlbr.mod) and the market shares (eqflomrk.mod).
 # Layer 1 on TIMES_Demo demo12 reduce_off from the prelv checkpoint,
 # compared at the ppm checkpoint on what these lines settle
 # (scripts/m13_probe.jl does the same on the core reference runs), and on
-# crafted states against GAMS running ppmain.mod L616-843 itself, every
-# symbol written compared at L843 (scripts/m13_replay.jl does the same on
+# crafted states against GAMS running ppmain.mod L616-845 itself, every
+# symbol written compared at L845 (scripts/m13_replay.jl does the same on
 # the core models' own states).
 
 using TIMES: TimesModel, DumpData, layer1, pp_qafs!, ppmain_dflt!, ppmain_tsattr!, ppmain_flo!, ppmain_flofs!, ppmain_flofs_symbols,
@@ -13,7 +13,7 @@ using TIMES: TimesModel, DumpData, layer1, pp_qafs!, ppmain_dflt!, ppmain_tsattr
 using TIMES.Reference: ispass
 import TOML
 
-@testset "prelv -> ppm: ppmain.mod L823-843 layer 1, TIMES_Demo demo12" begin
+@testset "prelv -> ppm: ppmain.mod L825-845 layer 1, TIMES_Demo demo12" begin
     fx = only(filter(f -> f["prefix"] == "demo12_off", TOML.parsefile(joinpath(FIXTURES, "public_fixtures.toml"))["fixture"]))
     tm = TimesModel(joinpath(FIXTURES, "demo12_off_prelv"); switches=fx["switches"])
     pp_qafs!(tm)
@@ -25,10 +25,28 @@ import TOML
     r = layer1(tm, DumpData(joinpath(FIXTURES, "demo12_off_ppm")), names)
     foreach(d -> ispass(d) || println(d, " ", d.examples), r)
     # demo12 has VDA_EMCB data, so FLO_SUM is left to the replay (ppm_ext.vda L20)
-    @test length(names) == 8 && all(ispass, r)
-    # IRE_FLOSUM is levelled again at ppmain.mod L852 (pp_lvlfc.mod, ppmain_ire!; v4.9.8), e.g. the ANNUAL
-    # records of gasgrids.vda L89: the ppmain_ire step compares it at ppm, whatever %PGPRIM% holds
-    @test !("IRE_FLOSUM" in names)
+    @test length(names) == 9 && all(ispass, r)
+end
+
+@testset "ppmain_flofs_symbols: IRE_FLOSUM kept only where ppmain.mod L852 and L926-928 change nothing" begin
+    fx = only(filter(f -> f["prefix"] == "demo12_off", TOML.parsefile(joinpath(FIXTURES, "public_fixtures.toml"))["fixture"]))
+    tm = TimesModel(joinpath(FIXTURES, "demo12_off_prelv"); switches=fx["switches"])
+    ifs, pts = gparam(tm, "IRE_FLOSUM").values, gset(tm, "PRC_TS").members
+    @test isempty(ifs) && "IRE_FLOSUM" in ppmain_flofs_symbols(tm)          # demo12 has no IRE_FLOSUM
+    # a process with a timeslice in PRC_TS and one outside it
+    (r, p, s) = first(k for k in gset(tm, "PRC_TS").keys if k[3] != "ANNUAL")
+    @test !((r, p, "ANNUAL") in pts)
+    rec(s, c="GAS") = (r, "2020", p, c, s, "IMP", c, "IN")
+    # a record at PRC_TS(R,P,S): pp_lvlfc.mod L29 marks nothing, so L852 leaves it: kept
+    ifs[rec(s)] = 1.0
+    @test "IRE_FLOSUM" in ppmain_flofs_symbols(tm)
+    # a record not at PRC_TS (the ANNUAL records of gasgrids.vda L89): L852 levels it: left out
+    ifs[rec("ANNUAL")] = 1.0
+    @test !("IRE_FLOSUM" in ppmain_flofs_symbols(tm))
+    # a record at the %PGPRIM% label ('ACT'): ppmain.mod L926-928 move it: left out
+    delete!(ifs, rec("ANNUAL"))
+    ifs[rec(s, "ACT")] = 1.0
+    @test !("IRE_FLOSUM" in ppmain_flofs_symbols(tm))
 end
 
 isdefined(@__MODULE__, :PPMAIN_DFLT_OUTPUTS) || include("ppmain_dflt_case.jl")
@@ -37,7 +55,7 @@ isdefined(@__MODULE__, :PPMAIN_FLO_NEW) || include("ppmain_flo_case.jl")
 include("ppmain_flofs_case.jl")
 const PPMAIN_FLOFS_ALL = unique(vcat(PPMAIN_DFLT_OUTPUTS, PPMAIN_TSATTR_NEW, PPMAIN_FLO_NEW, PPMAIN_FLOFS_NEW))
 
-@testset "ppmain.mod L616-843 against GAMS on crafted states" begin
+@testset "ppmain.mod L616-845 against GAMS on crafted states" begin
     for name in PPMAIN_FLOFS_CASES
         tm = ppmain_flofs_start(FIXTURES, name)
         pp_qafs!(tm)
@@ -72,7 +90,7 @@ const PPMAIN_FLOFS_ALL = unique(vcat(PPMAIN_DFLT_OUTPUTS, PPMAIN_TSATTR_NEW, PPM
             @test g("PRC_MARK", "REG1", "2012", p, "ELCTECOA00", "ELCGAS", "UP") === nothing
             # L29-32: the EPS group share bounds the flow with EPS and is removed
             @test g("FLO_BND", "REG1", "2015", p, "ELC", "ANNUAL", "UP") == 0.0 && g("PRC_MARK", "REG1", "2015", p, "ELCTECOA00", "ELC", "UP") === nothing
-            # L52, ppmain.mod L843: RMKC holds the market-share commodities
+            # L52, ppmain.mod L845: RMKC holds the market-share commodities
             @test ("REG1", "ELCTECOA00", "ELC") in gset(tm, "RMKC").members
         end
     end

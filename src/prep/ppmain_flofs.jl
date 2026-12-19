@@ -1,12 +1,12 @@
-# M1.3 (11b): ppmain.mod L823-843 (docs/m13-plan.md): FLO_FUNC and FLO_SUM
+# M1.3 (11b): ppmain.mod L825-845 (docs/m13-plan.md): FLO_FUNC and FLO_SUM
 # levelled to the process and flow timeslices (pp_lvlff.mod, pp_lvlfs.mod),
 # the FLO_SUM and IRE_FLOSUM of the processes whose activity is one
 # commodity (from PRC_ACTFLO), FLO_SHAR levelled to the flow timeslices
 # (pp_lvlbr.mod) and the market shares (eqflomrk.mod: PRC_MARK, RX_MARK,
 # RTX_MARK, RMKC).
 #
-# GAMS: ppmain.mod L823-843, pp_lvlff.mod L13-39, pp_lvlfs.mod L13-42,
-# pp_lvlbr.mod L15-55, eqflomrk.mod L13-54, v4.9.7.
+# GAMS: ppmain.mod L825-845, pp_lvlff.mod L13-39, pp_lvlfs.mod L13-42,
+# pp_lvlbr.mod L15-55, eqflomrk.mod L13-54, v4.9.8.
 #
 # Index sets: R is REG, P is PRC, C and COM are COM, CG and COM_GRP are
 # COM_GRP, S, TS and SL are ALL_TS, T and TT are MILESTONYR, V is MODLYEAR,
@@ -20,35 +20,41 @@
 """
     ppmain_flofs_symbols(tm) -> Vector{String}
 
-The symbols ppmain.mod L823-843 settles that nothing later in the prelv ->
+The symbols ppmain.mod L825-845 settles that nothing later in the prelv ->
 ppm segment changes (for the layer-1 check at the ppm checkpoint): FLO_FUNC,
 FLO_SHAR and the market shares (PRC_MARK, RX_MARK, RTX_MARK, RMKC, COM_TSL,
-YK1); FLO_SUM when VDA_EMCB has no data (ppm_ext.vda L20). Left out:
-IRE_FLOSUM, which ppmain.mod L852 (v4.9.8; pp_lvlfc.mod, in ppmain_ire!)
-levels again to PRC_TS whenever a record lies above the process timeslices,
-as the ANNUAL records of gasgrids.vda L89 do, and L926-928 move from the
-%PGPRIM% label; the ppmain_ire step compares it at ppm. Also left out:
-RPC_NOFLO (ppm_ext.vda L71, L86), RHS_COMPRD (ppmain.mod L1035-1067),
-FLO_BND (L999-1001), RXX (L858) and the scratch, which the replay checks at
-L843 (scripts/m13_replay.jl, test/unit/test_m13_ppmain_flofs.jl).
+YK1); FLO_SUM when VDA_EMCB has no data (ppm_ext.vda L20); IRE_FLOSUM when
+it has no record at the %PGPRIM% label (L926-928 move those) and every
+record is at a PRC_TS timeslice of its process. A record not at PRC_TS is
+marked by pp_lvlfc.mod L29 (ppmain.mod L852, in ppmain_ire!) and levelled
+again, as the ANNUAL records of gasgrids.vda L89 are; the ppmain_ire step
+then compares IRE_FLOSUM at ppm. Left out: RPC_NOFLO (ppm_ext.vda L71, L86),
+RHS_COMPRD (ppmain.mod L1037-1069), FLO_BND (L1001-1003), RXX (L860) and the
+scratch, which the crafted unit test checks at L845
+(test/unit/ppmain_flofs_case.jl, test/unit/test_m13_ppmain_flofs.jl).
 
-GAMS: ppmain.mod L825-845, L852, L926-928, gasgrids.vda L89, v4.9.8.
+GAMS: ppmain.mod L825-845, L852, L926-928, pp_lvlfc.mod L29, gasgrids.vda L89, v4.9.8.
 """
 function ppmain_flofs_symbols(tm)
     out = ["FLO_FUNC", "FLO_SHAR", "PRC_MARK", "RX_MARK", "RTX_MARK", "RMKC", "COM_TSL", "YK1"]
     isempty(gparam_opt(tm.data, "VDA_EMCB", 4).keys) && push!(out, "FLO_SUM")
+    pg = uppercase(strip(gswitch(tm, "PGPRIM", "'ACT'"), ['\'', '"']))
+    ks = keys(gparam_opt(tm.data, "IRE_FLOSUM", 8).values)
+    prc_ts = gset_opt(tm.data, "PRC_TS", 3).members
+    # L926-928 change nothing without a %PGPRIM% record; pp_lvlfc.mod L29 marks nothing when every record is at PRC_TS(R,P,S)
+    (any(k -> uppercase(k[4]) == pg, ks) || any(k -> !((k[1], k[3], k[5]) in prc_ts), ks)) || push!(out, "IRE_FLOSUM")
     return out
 end
 
 """
     ppmain_flofs!(tm) -> tm
 
-ppmain.mod L823-843 on the state after `ppmain_flo!`: pp_lvlff.mod and
+ppmain.mod L825-845 on the state after `ppmain_flo!`: pp_lvlff.mod and
 pp_lvlfs.mod; IRE_FLOSUM and FLO_SUM from PRC_ACTFLO for the processes in
-RPC_ACT (L833-837); pp_lvlbr.mod for FLO_SHAR (L840); eqflomrk.mod (L842);
-RPC_NOFLO without the market-share commodities (L843).
+RPC_ACT (L835-839); pp_lvlbr.mod for FLO_SHAR (L842); eqflomrk.mod (L844);
+RPC_NOFLO without the market-share commodities (L845).
 
-GAMS: ppmain.mod L823-843, v4.9.7.
+GAMS: ppmain.mod L825-845, v4.9.8.
 """
 function ppmain_flofs!(tm)
     tr = TsTree(tm)
@@ -59,14 +65,14 @@ function ppmain_flofs!(tm)
     rtpV = gams_sort!([k for k in gset(tm, "RTP").members if k[2] in modl], tm.data)
     vs_of = Dict{NTuple{2,String},Vector{String}}()
     foreach(k -> pushat!(vs_of, (k[1], k[3]), k[2]), rtpV)
-    # L829: $BATINCLUDE pp_lvlff.mod
+    # L831: $BATINCLUDE pp_lvlff.mod
     a = pp_lvlff!(tm, tr, modl, vs_of)
     a === nothing || (ts_array = a)
-    # L830: $BATINCLUDE pp_lvlfs.mod
+    # L832: $BATINCLUDE pp_lvlfs.mod
     a, Z = pp_lvlfs!(tm, tr, modl, vs_of, Z)
     a === nothing || (ts_array = a)
 
-    # --- L832-837: FLO_SUM and IRE_FLOSUM from PRC_ACTFLO --------------------------------------------
+    # --- L834-839: FLO_SUM and IRE_FLOSUM from PRC_ACTFLO --------------------------------------------
     afl = gparam_opt(tm.data, "PRC_ACTFLO", 4).values
     rpc_act = gset_opt(tm.data, "RPC_ACT", 3).members
     com = Set(k[1] for k in gset(tm, "COM").keys)
@@ -77,7 +83,7 @@ function ppmain_flofs!(tm)
     rpcs_of = by(gset(tm, "RPCS_VAR").keys, k -> (k[1], k[2], k[3]), k -> k[4])
     # actflo(com)/actflo(c): PRC_ACTFLO(R,V,P,COM)*(1/PRC_ACTFLO(R,V,P,C)), 1/0 a division error as in GAMS
     ratio(r, v, p, cm, c) = gv(afl, (r, v, p, cm)) * (GNum(1.0) / gv(afl, (r, v, p, c)))
-    # L833-834: IRE_FLOSUM(RTP(R,V,P),C,S,IE,COM,IO)$(RPC_PG(R,P,C)*RPC_IRE(R,P,C,IE)*RPCS_VAR(R,P,C,S)*TOP(R,P,COM,IO)) $=
+    # L835-836: IRE_FLOSUM(RTP(R,V,P),C,S,IE,COM,IO)$(RPC_PG(R,P,C)*RPC_IRE(R,P,C,IE)*RPCS_VAR(R,P,C,S)*TOP(R,P,COM,IO)) $=
     #   SUM(RPC_ACT(RP_IRE(R,P),COM),PRC_ACTFLO(R,V,P,COM)*(1/PRC_ACTFLO(R,V,P,C)))
     ifs = gvalues(tm, "IRE_FLOSUM", 8)
     rp_ire = gset_opt(tm.data, "RP_IRE", 2).members
@@ -94,7 +100,7 @@ function ppmain_flofs!(tm)
         end
     end
     gput!(tm, "IRE_FLOSUM", ifs)
-    # L835-836: FLO_SUM(RTP(R,V,P),CG,C,COM,S)$(RP_PG(R,P,CG)*RPC_PG(R,P,C)*PRC_TS(R,P,S)) $=
+    # L837-838: FLO_SUM(RTP(R,V,P),CG,C,COM,S)$(RP_PG(R,P,CG)*RPC_PG(R,P,C)*PRC_TS(R,P,S)) $=
     #   SUM(RPC_ACT(RP_FLO(R,P),COM),PRC_ACTFLO(R,V,P,COM)*(1/PRC_ACTFLO(R,V,P,C)))
     fsum = gvalues(tm, "FLO_SUM", 7)
     rp_flo = gset(tm, "RP_FLO").members
@@ -111,10 +117,10 @@ function ppmain_flofs!(tm)
         end
     end
     gput!(tm, "FLO_SUM", fsum)
-    # L837: OPTION CLEAR=RPC_ACT
+    # L839: OPTION CLEAR=RPC_ACT
     gput!(tm, "RPC_ACT", Set{NTuple{3,String}}())
 
-    # --- L840: $BATINCLUDE pp_lvlbr.mod FLO_SHAR ',C,CG' RPCS_VAR "" 1 0 C, -------------------------
+    # --- L842: $BATINCLUDE pp_lvlbr.mod FLO_SHAR ',C,CG' RPCS_VAR "" 1 0 C, -------------------------
     shar = gvalues(tm, "FLO_SHAR", 7)
     rpcsv = gset(tm, "RPCS_VAR").members
     Z, F, a = lvlbr!(tm, tr, shar, (k, s) -> (k[1], k[3], k[4], s) in rpcsv, Set(rtpV), Z, F; name="FLO_SHAR",
@@ -122,7 +128,7 @@ function ppmain_flofs!(tm)
     a === nothing || (ts_array = a)
     gput!(tm, "FLO_SHAR", shar)
 
-    # --- L842: $BATINCLUDE eqflomrk.mod mod; L843: RPC_NOFLO(RMKC(RPC)) = NO ---------------------------
+    # --- L844: $BATINCLUDE eqflomrk.mod mod; L845: RPC_NOFLO(RMKC(RPC)) = NO ---------------------------
     rmkc = eqflomrk!(tm, tmem)
     noflo = gmembers(tm, "RPC_NOFLO", 3)
     rpc = gset(tm, "RPC").members
@@ -144,7 +150,7 @@ pp_lvlff.mod: FLO_FUNC of the groups given at timeslices outside PRC_TS
 where FLO_FUNC has no value; an ANNUAL value outside PRC_TS copied down to
 the PRC_TS timeslices without a value.
 
-GAMS: pp_lvlff.mod L13-39, v4.9.7.
+GAMS: pp_lvlff.mod L13-39, v4.9.8.
 """
 function pp_lvlff!(tm, tr::TsTree, modl, vs_of)
     ff = gvalues(tm, "FLO_FUNC", 6)
@@ -195,7 +201,7 @@ years outside RTP removed, then the RPCS_VAR timeslices still without a
 value take the original values at the levels from WEEKLY up to ANNUAL
 above them.
 
-GAMS: pp_lvlfs.mod L13-42, v4.9.7.
+GAMS: pp_lvlfs.mod L13-42, v4.9.8.
 """
 function pp_lvlfs!(tm, tr::TsTree, modl, vs_of, Z)
     fs = gvalues(tm, "FLO_SUM", 7)
@@ -275,14 +281,14 @@ end
 """
     eqflomrk!(tm, tmem) -> RMKC
 
-eqflomrk.mod with %2 empty (ppmain.mod L842): PRC_MARK cleaned (LO and UP
+eqflomrk.mod with %2 empty (ppmain.mod L844): PRC_MARK cleaned (LO and UP
 under FX, processes without activity), RX_MARK flags the shares of a
 process's own flows (ITEM = P), the zero shares bound the flow with EPS,
 the shares extrapolated forward over the milestones, the commodities of the
 groups prepared for VAR_COMPRD, RTX_MARK set at the commodity timeslices
-(or ANNUAL) and RMKC kept for ppmain.mod L843.
+(or ANNUAL) and RMKC kept for ppmain.mod L845.
 
-GAMS: eqflomrk.mod L13-54, v4.9.7.
+GAMS: eqflomrk.mod L13-54, v4.9.8.
 """
 function eqflomrk!(tm, tmem)
     pm = gvalues(tm, "PRC_MARK", 6)                                     # (R,LL,P,ITEM,C,BD)
