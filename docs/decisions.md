@@ -31,9 +31,8 @@ Ordered by priority (James, 27 Nov 2026): first the questions that hold work bac
 
 | Asked | Where | Question | Recommended | Status |
 | --- | --- | --- | --- | --- |
-| 18 Dec 2026 | #223 d1 | The run options the M1.5 inventory found that GAMS reads and TIMES.jl neither translates nor refuses (`docs/m15-plan.md`, "Found by the inventory, 14 Dec 2026"): close them inside the M1.5 gate, a refusal with a message for each, with DAMAGE NO and SOLVE_NOW NO translated; PUNITS, RPT_TOP and SOLVEDA 1 in M1.6. Rule-level (the gate's scope). | yes | Open; the M1.5 gate (criterion 1) cannot close without it. |
 
-On 29 Nov 2026 James answered #210 d1 to d5 (the log of #210) and the list was empty until 14 Dec 2026. #132 (a) was answered on 15 Dec 2026; (b) stays below. With plan-q11 and plan-q18 answered on 15 Dec 2026, the list is empty again. #223 d1 joined it on 18 Dec 2026.
+On 29 Nov 2026 James answered #210 d1 to d5 (the log of #210) and the list was empty until 14 Dec 2026. #132 (a) was answered on 15 Dec 2026; (b) stays below. With plan-q11 and plan-q18 answered on 15 Dec 2026, the list is empty again. #223 d1 joined it on 18 Dec 2026 and left it on 19 Dec 2026 ("d1 yes"); the list is empty again.
 
 ### Not blocking
 
@@ -215,10 +214,10 @@ On 18 Dec 2026 James answered plan-q7 in the chat (below, Decisions in the chat)
 
 | # | Question | Decided | How |
 | --- | --- | --- | --- |
-| 1 | Close the run options the M1.5 inventory found inside the M1.5 gate: a refusal with a message for each, with DAMAGE NO and SOLVE_NOW NO translated; PUNITS, RPT_TOP and SOLVEDA 1 in M1.6. MIXLP and SOLMIP refused until the mixed-integer features are translated (plan-q11); NONLP until after M1.7 (plan-q18). Rule-level. Recommended: yes. Not built here. | Open (Blocking). | |
-| 2 | ERR_ABORT NO: refuse it with a message naming err_stat.mod L47 and L65, or record a known difference (TIMES.jl stops where GAMS under NO goes on)? Recommended: refuse. Not built here. | Open. | |
-| 3 | The 17 names the source sets for itself with `$SETGLOBAL` alone and does not guard (`scripts/m15_controls.toml`, header): the DD reader stops when a run file or a DD file sets one, naming it and the GAMS line that sets it. Recommended: yes. Not built here. | Open. | |
-| 4 | MERGE YES: refuse it with a message (solve.mrg and clears.mrg are not in the source). Recommended: yes. Not built here. | Open. | |
+| 1 | Close the run options the M1.5 inventory found inside the M1.5 gate: a refusal with a message for each, with DAMAGE NO and SOLVE_NOW NO translated; PUNITS, RPT_TOP and SOLVEDA 1 in M1.6. MIXLP and SOLMIP refused until the mixed-integer features are translated (plan-q11); NONLP until after M1.7 (plan-q18). Rule-level. Recommended: yes. Not built here. | Yes ("d1 yes"; rule-level, explicit). To build inside the M1.5 gate (criterion 1); nothing built in this PR. | James, 19 Dec 2026, in the chat |
+| 2 | ERR_ABORT NO: refuse it with a message naming err_stat.mod L47 and L65, or record a known difference (TIMES.jl stops where GAMS under NO goes on)? Recommended: refuse. Not built here. | Refuse ("d2 refuse"): ERR_ABORT NO is refused with a message naming err_stat.mod L47 and L65; no known difference. To build in M1.5. | James, 19 Dec 2026, in the chat |
+| 3 | The 17 names the source sets for itself with `$SETGLOBAL` alone and does not guard (`scripts/m15_controls.toml`, header): the DD reader stops when a run file or a DD file sets one, naming it and the GAMS line that sets it. Recommended: yes. Not built here. | Yes ("d3 yes"). To build in M1.5. | James, 19 Dec 2026, in the chat |
+| 4 | MERGE YES: refuse it with a message (solve.mrg and clears.mrg are not in the source). Recommended: yes. Not built here. | Yes ("d4 yes"). To build in M1.5. | James, 19 Dec 2026, in the chat |
 
 ### #221 Daily PR, 15 Dec 2026: the set-up for parallel lanes (fragments, hub files, the order check), the lane rules, the answers of 14 Dec (opened 14 Dec 2026)
 
