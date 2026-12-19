@@ -24,6 +24,16 @@ import TOML
     @test ("2052",) in gset(tm, "EACHYEAR").members && ("2050", "2060") in gset(tm, "PERIODYR").members
 end
 
+@testset "preppm_shape_symbols: DFUNC and MY_F are settled at prelv only without %POWERFLO% YES" begin
+    # powerflo.vda (pp_prelv.vda L114) sets DFUNC again at L45 (CARD(RP_PRC)), L181 and gasgrids.vda L68-76,
+    # MY_F at powerflo.vda L80 and gasgrids.vda L73-76: under POWERFLO the pp_prelv step compares them
+    fx = only(filter(f -> f["prefix"] == "demo12_off", TOML.parsefile(joinpath(FIXTURES, "public_fixtures.toml"))["fixture"]))
+    plain = preppm_shape_symbols(TimesModel(joinpath(FIXTURES, "demo12_off_prep"); switches=fx["switches"]))
+    pf = preppm_shape_symbols(TimesModel(joinpath(FIXTURES, "demo12_off_prep"); switches=merge(fx["switches"], Dict("POWERFLO" => "YES"))))
+    @test "DFUNC" in plain && "MY_F" in plain && length(plain) == 20
+    @test !("DFUNC" in pf) && !("MY_F" in pf) && setdiff(plain, pf) == ["DFUNC", "MY_F"]
+end
+
 include("preppm_case.jl")
 include("prep_ext_case.jl")
 include("ppmain_topo_case.jl")
