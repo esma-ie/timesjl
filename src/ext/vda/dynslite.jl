@@ -1,9 +1,10 @@
 # M1.3 (63): dynslite.vda, dynamic timeslice trees (%DYNTS% YES with TS_OFF data, so %RTS% is
 # S+NORTS(R,T,S): timslice.mod L31-39), "an experimental lite implementation" in its own words.
 #
-# GAMS (v4.9.7): dynslite.vda L8-89 (PRELEV, pp_prelv.vda L125, with the CLEAR block).
-# Not yet translated (refused where they run): REDUCE (pp_reduce.red L188), POSTLEV (ppm_ext.vda
-# L169), BOUNDS (bndmain.mod L87) and the RTS(S) domains of the equations.
+# GAMS (v4.9.8; dynslite.vda is the same file in v4.9.7): dynslite.vda L8-128. PRELEV (L13-39,
+# pp_prelv.vda L125) and the CLEAR block it falls into (L40-77); REDUCE (L80-89, pp_reduce.red
+# L188); POSTLEV (L92-107, ppm_ext.vda L169), which goes on to CLEAR; BOUNDS (L109-126, bndmain.mod
+# L87). All four are translated below. Some docstrings further down still give older line numbers.
 
 "Whether %RTS% is S+NORTS(R,T,S): %DYNTS% YES and TS_OFF defined (timslice.mod L32-33; %OBMAC% is YES)."
 dynts_on(tm) = uppercase(strip(gswitch(tm, "DYNTS", ""), ['\'', '"'])) == "YES" && !isempty(gset_opt(tm.data, "TS_OFF", 4).keys)
@@ -27,13 +28,13 @@ end
 """
     dynslite_clear!(tm) -> tm
 
-dynslite.vda's CLEAR block (L39-73), run by PRELEV and POSTLEV: the data of timeslices turned off
+dynslite.vda's CLEAR block (L40-77), run by PRELEV and POSTLEV: the data of timeslices turned off
 removed, for non-vintaged processes by period (RVP(RTP(R,T,P)) with NORTS(R,T,S)), for vintaged
 processes at the ANNUAL level by vintage (in the first period MIYR_1, with
 `%RTS%` = `\$(NORTS(R,V,S)+NORTS(R,T,S)\$PASTMILE(V))`), and the period data of every process,
 commodity and user constraint. RVP is cleared after each part.
 
-GAMS: dynslite.vda L39-73, v4.9.7.
+GAMS: dynslite.vda L40-77, v4.9.8.
 """
 function dynslite_clear!(tm)
     d = tm.data
@@ -220,7 +221,7 @@ FLO_SUM gets option 3 at year '0' and is interpolated and extrapolated again ove
 RVP by fillparm.gms with a write cache; L54 then resets the options (MIN(0,3), so they go). With
 no such row the fillparm calls leave UNCD7 empty; FIL keeps the data years.
 
-GAMS: dynslite.vda L88-104, L39-73; fillparm.gms L20-56, v4.9.7.
+GAMS: dynslite.vda L92-107, L40-77; fillparm.gms L20-56, v4.9.8.
 """
 function dynslite_postlev!(tm)
     dynts_on(tm) || return tm
