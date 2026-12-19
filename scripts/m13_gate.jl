@@ -62,6 +62,7 @@ const GATE_T0 = time()
 include(joinpath(@__DIR__, "m13_probe.jl"))      # M13_STEPS, M13_SEGMENTS, run_switches, runfile_of, suite_switches
 include(joinpath(@__DIR__, "m14_models.jl"))     # REFGAMS, dd_model_dirs, take_local!
 include(joinpath(@__DIR__, "gams_status.jl"))    # gams_status_notes: GAMS's raw status codes next to a verdict
+include(joinpath(@__DIR__, "gate_highs.jl"))     # stepped_highs_attributes: time limit, no infeasibility certificate
 import HiGHS, JuMP
 using TIMES: compile_run, write_dump, generate!
 using TIMES.Reference: load_dump, compare_dumps, canonical_from_jump, canonical_from_dump, compare_lp
@@ -243,7 +244,8 @@ end
     stepped_check(snap, dir, model, variant) -> Bool
 
 M1.5 change 4 (docs/m15-plan.md): a stepped (myopic) run solved to its end by `solve_stepped!` with
-HiGHS (TIMESJL_THREADS threads), against the per-step reference `steps/<k>/` (harness 0.3.4), twice:
+HiGHS (TIMESJL_THREADS threads; each step within TIMESJL_GATE_TIME_LIMIT seconds, default 4 hours, and no
+infeasibility certificate: scripts/gate_highs.jl), against the per-step reference `steps/<k>/` (harness 0.3.4), twice:
 
 - with GAMS's levels loaded after each step, so that a difference in one step cannot hide in the
   next: the sets and parameters of the step against GAMS's dump after its SOLVE (layer 1, 1e-9), its
@@ -317,7 +319,7 @@ function stepped_check(snap, dir, model, variant)
         # the job scheduler's solve gate, once for the steps of this run (the threads are one attribute for all)
         granted = TIMES.pool_gate(threads)
         steps = try
-            TIMES.solve_stepped!(tm, HiGHS.Optimizer; attributes=("threads" => granted,), step_hook=hook)
+            TIMES.solve_stepped!(tm, HiGHS.Optimizer; attributes=stepped_highs_attributes(granted), step_hook=hook)
         catch e
             TIMES.pool_release()
             e isa ErrorException || rethrow()
