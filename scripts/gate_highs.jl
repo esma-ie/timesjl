@@ -10,9 +10,9 @@ import HiGHS
 
 """
 The time limit of each HiGHS solve of a stepped run's steps in the gate, in seconds:
-`TIMESJL_GATE_TIME_LIMIT`, default 14400 (4 hours).
+`TIMESJL_GATE_TIME_LIMIT`, default 86400 (24 hours: James, 19 Nov 2026, #173, "allow all HiGHS runs 24 hours runtime"; as HIGHS_TIME_LIMIT in m13_gate.jl).
 """
-gate_time_limit() = parse(Float64, get(ENV, "TIMESJL_GATE_TIME_LIMIT", "14400"))
+gate_time_limit() = parse(Float64, get(ENV, "TIMESJL_GATE_TIME_LIMIT", "86400"))
 
 """
     stepped_highs_attributes(threads; time_limit=gate_time_limit()) -> Tuple

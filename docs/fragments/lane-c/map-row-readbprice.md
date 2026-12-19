@@ -1,3 +1,0 @@
-kind: map-row
----
-+ | `readbprice.mod` | L1-48, v4.9.8 (maindrv.mod L28-29) | `src/dd/compile.jl` (`bprice_find`, `gload_bprice!`: L11-27, the compile's `$GDXIN`/`$LOAD`); `src/prep/elastic.jl` (`readbprice!`: L29-35; `readbprice_dam!`: L37-45) | M1.3 (69, 69b) | done; the base file is TIMES.jl's Arrow folder (docs/known-differences.md K4); damage costs from the base run (L24-25, L37-45) since change 69b, 18 Dec 2026 | demo12_ed and demo12_edagg, layers 1 to 3 (CI); L37-45: unit tests and the chain demo12_dambase -> demo12_damed from the DD files, TIMES.jl alone (`test/unit/test_elastic_dam.jl`, CI); demo12_damed layers 1 to 3 once its GAMS reference is made |

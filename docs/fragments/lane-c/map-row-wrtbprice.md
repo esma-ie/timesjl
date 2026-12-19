@@ -1,3 +1,0 @@
-kind: map-row
----
-+ | `wrtbprice.mod` | L1-35, v4.9.8 (maindrv.mod L121-122) | `src/prep/elastic.jl` (`bprice_records`: L15-18; `bprice_dam_records`: L21-25; `write_bprice`, `write_bprice_after_solve`: L33-34) | M1.3 (69, 69b) | done except L30 (SOL_ACFR under %ANNCOST% LEV reads the report parameter REG_ACOST; refused until M1.6 change 11); DAM_COEF and DAM_TVOC (L21-25) since change 69b, 18 Dec 2026 | demo12_edbase, both variants: from GAMS/CPLEX's own marginals TIMES.jl gives GAMS's SOL_BPRICE, 120 of 120 records (`test/unit/test_elastic_dam.jl` with `TIMESJL_BPRICE_REFERENCE`, 18 Dec 2026); L21-25: unit tests (CI) and, once its GAMS reference is made, demo12_dambase the same way |

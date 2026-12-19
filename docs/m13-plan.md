@@ -213,7 +213,7 @@ Each stays refused with its message until its change merges, and each is transla
 
 | Item | Decided | Note |
 | --- | --- | --- |
-| Damage costs from a base run (DAM_ELAST 'N': DAM_COEF and DAM_TVOC written by wrtbprice.mod L21-25, read by readbprice.mod L24-25 and L37-45) | James, 22 Nov 2026 (#192 d1) | change 69b: carried in the base-price Arrow folder, with a crafted case and its GAMS reference; about half a day |
+| Damage costs from a base run (DAM_ELAST 'N': DAM_COEF and DAM_TVOC written by wrtbprice.mod L21-25, read by readbprice.mod L24-25 and L37-45) | James, 22 Nov 2026 (#192 d1) | change 69b: translated 18 Dec 2026 ("Change 69b as built"), carried in the base-price Arrow folder; crafted cases demo12_dambase and demo12_damed; done when demo12_damed passes layers 1 to 3 against its GAMS reference |
 | The stochastic extension (%STAGES%, SPINES, SENSIS): changes 71-76 | James, 22 Nov 2026 (the chat; #192 d2) | after the move to v4.9.8; change 73 first ("Plan: the stochastic extension") |
 
 James, 26 Nov 2026 ("ok, move them"; docs/decisions.md): the mixed-integer and nonlinear features (DSC lumpy investments and block retirements, the discrete unit commitment, ETL, TIMES-Micro (RD_NLP, MICRO), %DAMAGE% NLP, gas-grid pressure points and %SOLMIP%, the PTDF candidate lines; on this list since 17 Nov 2026, q5) and MACRO with MSA (17 Nov 2026; to be checked with IPOPT on both sides) left this list for after M1.7. They stay refused with their message.
@@ -2568,6 +2568,72 @@ files are five commits of one daily PR, not five PRs (the rule of 26 Nov
 2026); the fixtures made with v4.9.7 were kept; the citations of unchanged
 lines still say `v4.9.7`.
 
+## Change 69b as built (18 Dec 2026)
+
+Damage costs as elastic supply curves carried from a base run (DAM_ELAST
+'N'; James, 22 Nov 2026, #192 d1), translated from TIMES v4.9.8. Until now
+both ends were refused (`UnportedError` in `write_bprice` and `readbprice!`).
+
+- The base run, wrtbprice.mod L21-25 (`bprice_dam_records`,
+  `src/prep/elastic.jl`): the commodities of RC with a DAM_ELAST 'N' record
+  and neither DAM_BQTY nor a DAM_COST record in a milestone year get
+  DAM_COEF(R,T,C,S) over RTCS_VARC, the marginal of EQE_COMPRD divided by
+  COEF_PVT plus EPS (ppmain.mod L1039 gives these commodities EQE_COMPRD
+  rows), and DAM_TVOC(R,T,C,'N') over RTC, the sum of DAM_COEF times the
+  level of VAR_COMPRD. EPS arithmetic as GAMS's (G6). `write_bprice` writes
+  them as `DAM_COEF.arrow` and `DAM_TVOC.arrow` in the base-price folder,
+  beside `SOL_BPRICE.arrow`; without DAM_ELAST 'N' data the folder is the
+  one change 69 wrote (same files, same labels). `write_bprice_after_solve`
+  gives it JuMP's duals and levels (`column_ref`, new).
+- The compile step already loads both from the folder (readbprice.mod
+  L24-25, `gload_bprice!`, change 69).
+- The next run, readbprice.mod L37-45 (`readbprice_dam!`, called by
+  `readbprice!` at maindrv.mod L29): TRACKC from DAM_TVOC 'N' in the
+  milestone years, less DAM_BQTY, less no DAM_ELAST 'N', less DAM_COST in a
+  milestone year; DAM_COST(R,T,C,CUR) = 1 where the base value is positive,
+  else EPS, for every milestone year and every member of CUR; DAM_TQTY $=
+  the base value; DAM_TVOC and TRACKC cleared. It no longer sits behind the
+  test for loaded base prices (L29-35): with no file DAM_TVOC is empty and
+  it does nothing. L37 (`$IF NOT DEFINED DAM_ELAST`) is not tested on the
+  data: the compile step loads DAM_TVOC only under the same test (L25,
+  after the `$KILL` of L11), so a DAM_ELAST with no record still has its
+  loaded DAM_TVOC cleared (L45).
+- eqdamage.mod is unchanged: L64 keeps the base run's DAM_COEF, and
+  EQ_DAMAGE sums DAM_COEF times VAR_COMPRD for a DAM_ELAST 'N' commodity
+  (`dam_prep!`, `eq_damage!`, change 56). `$IF DEFINED DAM_COST` is read
+  as DAM_COST having records (G35), which holds once L43 has assigned
+  some; the case where L43 assigns none is U9.
+- TRACKC holds nothing when wrtbprice.mod L21 runs: eqdamage.mod L160 and
+  rptmisc.rpt L266 and L279 clear it, and nothing between them and
+  wrtbprice.mod sets it (read in the source).
+
+Crafted cases (`reference/dd/README.md`): `demo12_dambase` (demo12 with
+`dam.dd` and DAM_ELAST 'N' on REG1's COA and GAS and REG2's ELC,
+%TIMESED% NO) and `demo12_damed` (demo12 with DAM_ELAST 'N', LO and UP,
+DAM_STEP and DAM_VOC on COA and ELC, %TIMESED% YES, reading the base run's
+`com_bprice`).
+
+Checks (`test/unit/test_elastic_dam.jl`, CI): the written records on a
+state set by hand (the three tests of TRACKC, EPS, the sum); the base
+folder round-trips, and is unchanged without DAM_ELAST 'N' data; the read
+on a state set by hand (L39-45, EPS, years outside the milestones); the
+chain from the DD files with TIMES.jl alone: demo12_dambase solved (HiGHS,
+objective 24,391,292.52) writes DAM_COEF (36 records) and DAM_TVOC (18) for
+COA, GAS and ELC and none for TOTCO2; demo12_damed reads them, makes COA
+and ELC damage costs (12 EQ_DAMAGE rows, 2 EQ_OBJDAM rows, EQ_DAMAGE's
+VAR_COMPRD coefficient the base run's DAM_COEF) and solves (objective
+30,528,681.88). With `TIMESJL_BPRICE_REFERENCE` the same file feeds GAMS's
+own marginals and levels through `bprice_records` and
+`bprice_dam_records` and compares with GAMS's `com_bprice` records in its
+final dump: demo12_edbase, both variants, SOL_BPRICE 120 of 120.
+
+Still to do, on the GAMS references of both cases (made on w1 by the
+managing session): demo12_dambase with `TIMESJL_BPRICE_REFERENCE` (DAM_COEF
+and DAM_TVOC from GAMS/CPLEX's marginals against GAMS's); its
+`com_bprice.gdx` copied to `reference/dd/demo12_damed/` with its Arrow form;
+then demo12_damed, layers 1 to 3 from the DD files (`scripts/m13_gate.jl
+--from-dd`), both variants.
+
 ## Plan: the stochastic extension (approved by James, 20 Nov 2026)
 
 Asked as q2 at the check-in of 19 Nov 2026 ("yes show me the plan"); James
@@ -2714,6 +2780,55 @@ check-in of 19 Nov 2026: reading the files showed the solve loops (change
 Elastic demand (change 69) comes first, about half a day. With them done,
 every item of the gate is translated, and the gate question is asked again
 after a nightly pass on the merged stack.
+
+## Crafted cases made to abort, as built (18 Dec 2026)
+
+`make_reference.py`'s `finish` marked CHECK on any non-zero GAMS return
+code, so a crafted case made to stop with a FATAL QA error was CHECK on
+every run. A case of `reference/crafted.toml` may now say how it must end:
+`expect_abort = { returncode = 3, message = "*** FATAL QA ERROR" }`. Every
+run of it must return that code, with an abort line of its listing
+(`**** Exec Error ...`) holding the message; then it counts as a clean end.
+Another code, another message, or a run that does not abort is CHECK, and a
+missing dump is still CHECK. Each run records its abort lines
+(`abort_lines`), the manifest the check (`abort_check`) and the status.
+Only demo12_v498q is marked.
+
+Check: `reference/python/test_expect_abort.py` (made-up manifests);
+`finish` on a copy of demo12_v498q's v4.9.8 reference: CHECK without the
+field, OK (aborted as expected) with it.
+
+## The QA log compare on Linux, as built (18 Dec 2026)
+
+`qa_text` writes "\r\n" at each line end, as GAMS does on Windows. GAMS
+54.6.1 on Linux writes "\n", so `qa_compare` (`src/prep/qalog.jl`), which
+split both texts on "\r\n", failed every reference made on Linux on line 1.
+It now treats the two line endings alike, in the prefix branch ("GAMS's log
+goes on") too. What `qa_text` writes is unchanged, and so is the generated
+LP.
+
+Check: `test/unit/test_qalog.jl` (an "\n"-only log, complete and not; a
+mismatch named by line); `scripts/m13_gate.jl` on the Linux-made reference
+of demo12_dambase, from GAMS's input dump: QA log PASS (identical) at ppm
+and presolve, both variants; `scripts/order_fingerprints.jl --check`: 67
+fixtures IDENTICAL.
+
+## GAMS's raw solve status, as built (18 Dec 2026)
+
+GAMS.jl maps a GAMS solve status other than 1 to a JuMP termination
+status; solve status 4 ("terminated by solver", e.g. CPLEX's "optimal
+with unscaled infeasibilities", model status 1 or 7) becomes OTHER_LIMIT,
+whatever the model status. The raw codes are now kept:
+`make_reference.py` records GAMS's solver and model status of each SOLVE
+of every solve run, from its listing (`runs.<run>.solves`), and prints
+those not 1/1; `solve_cplex_in_gams!` returns GAMS's modelStat and
+solveStat, and `scripts/m13_gate.jl` prints them on its solve lines with
+the reference GAMS/CPLEX run's (`scripts/gams_status.jl`). They are printed
+only: nothing that counts as a pass or a fail changed.
+
+Check: `reference/python/test_solve_status.py`,
+`test/unit/test_gams_status.jl`; the gate with `--solve` on demo12 (HiGHS):
+PASS, the reference's codes on the solve lines. The CPLEX path was not run.
 
 ## Open items
 

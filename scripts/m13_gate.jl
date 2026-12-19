@@ -250,7 +250,7 @@ end
     stepped_check(snap, dir, model, variant) -> Bool
 
 M1.5 change 4 (docs/m15-plan.md): a stepped (myopic) run solved to its end by `solve_stepped!` with
-HiGHS (TIMESJL_THREADS threads; each step within TIMESJL_GATE_TIME_LIMIT seconds, default 4 hours, and no
+HiGHS (TIMESJL_THREADS threads; each step within TIMESJL_GATE_TIME_LIMIT seconds, default 24 hours (#173), and no
 infeasibility certificate: scripts/gate_highs.jl), against the per-step reference `steps/<k>/` (harness 0.3.4), twice:
 
 - with GAMS's levels loaded after each step, so that a difference in one step cannot hide in the

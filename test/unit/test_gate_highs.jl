@@ -6,7 +6,7 @@ import HiGHS, JuMP
 include(joinpath(@__DIR__, "..", "..", "scripts", "gate_highs.jl"))
 
 withenv("TIMESJL_GATE_TIME_LIMIT" => nothing) do
-    @test gate_time_limit() == 14400.0
+    @test gate_time_limit() == 86400.0
 end
 withenv("TIMESJL_GATE_TIME_LIMIT" => "60") do
     @test gate_time_limit() == 60.0
