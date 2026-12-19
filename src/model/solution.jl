@@ -159,22 +159,27 @@ maindrv.mod L38-40). Its columns of the earlier steps' periods (BACKWARD) are se
 L199-233: VAR_ACT, VAR_FLO, VAR_IRE, VAR_SIN, VAR_SOUT, VAR_UPS, VAR_UPT, VAR_UDP, VAR_COMNET,
 VAR_COMPRD, VAR_ELAST and VAR_DAM (L200-212), VAR_SCAP (L220) and VAR_BLND (L233) are fixed at their
 levels; VAR_NCAP is fixed at MAX(EPS, level) (L214); VAR_CAP is freed (UP = INF, LO = 0; L215-216).
-VAR_RCAP, VAR_RLD and the period-indexed UC slacks (VAR_UCT, VAR_UCRT, VAR_UCTS, VAR_UCRTS) are not
-fixed there. L250-255, inside `IF(MY_FYEAR, ...)` (L236), would loosen the fixing of VAR_IRE, and of
-VAR_ACT under REDUCE, to a band around the level (TOLX); MY_FYEAR is set only when %RTPX% is X (L46;
-maindrv.mod L41, REG_FIXT, which needs FIXBOH), and `solve_stepped!` refuses FIXBOH (`stp_init!`),
-so those lines never apply here. Its columns of the later periods (FORWARD) are set at L266-282:
-VAR_ACT, VAR_FLO, VAR_SIN and VAR_SOUT (L268-272), VAR_COMNET, VAR_COMPRD and VAR_ELAST (L274-276)
-and VAR_BLND (L281) are fixed at zero; VAR_IRE is not (its line is commented out, L270); VAR_CAP
+Not fixed there are, among others, VAR_RCAP, VAR_RLD and the period-indexed UC slacks (VAR_UCT,
+VAR_UCRT, VAR_UCTS, VAR_UCRTS). L250-255, inside `IF(MY_FYEAR, ...)` (L236), would loosen the fixing
+of VAR_IRE, and of VAR_ACT under REDUCE, to a band around the level (TOLX); MY_FYEAR is set only
+when %RTPX% is X (L46; maindrv.mod L41), which needs REG_FIXT, and REG_FIXT exists only with FIXBOH
+(setglobs.gms L11); `solve_stepped!` refuses FIXBOH (`stp_init!`), so those lines never apply here.
+Its columns of the later periods (FORWARD) are set at L266-282: VAR_ACT, VAR_FLO, VAR_SIN and
+VAR_SOUT (L268-272), VAR_COMNET, VAR_COMPRD and VAR_ELAST (L274-276) and VAR_BLND (L281) are fixed
+at zero. L268-272 run over RTP_VINTYR(R,V,FORWARD(T),P), and V (an alias of MODLYEAR, setglobs.gms
+L147) is without the pending periods in a step (solve.stp L115, `V(FORWARD) = NO`): so L268-272 fix
+what earlier vintages do in a pending period and leave a pending vintage's own records alone
+(as src/model/bnd_stp.jl says). VAR_IRE is not fixed (its line is commented out, L270); VAR_CAP
 gets LO = 0 and UP = CAP_BND's upper bound where one is given (L278-279). The other columns of those
-periods (VAR_NCAP, VAR_UPS, VAR_UPT, VAR_UDP, VAR_SCAP, VAR_RCAP, VAR_DAM, the UC slacks) are not
-touched there. Whether they are in a step's model at all is not confirmed from the source: the rows
-are over the step's periods (SUBT, maindrv.mod L38-40) and L115 (`V(FORWARD) = NO`) takes the later
-periods out of the vintages V, but solve.stp alone does not show that no row of a step reaches such
-a column. Not in it: what solve.stp does after the SOLVE (L299-301, a zero marginal of VAR_UC,
-VAR_UCR or VAR_CUMFLO given the value saved before the solve; L325-330 after the loop, L330 only
-under MY_FYEAR), and the run's merged point (SOLVEOPT=MERGE, L286), which `solve_stepped!` keeps in
-its point store.
+periods are not touched there: among others VAR_NCAP, VAR_UPS, VAR_UPT, VAR_UDP, VAR_SCAP, VAR_RCAP,
+VAR_RLD, VAR_DAM and the UC slacks. Whether they are in a step's model at all is not confirmed from
+the source: the rows are over the step's periods (SUBT, maindrv.mod L38-40), but solve.stp alone
+does not show that no row of a step reaches such a column. VAR_ELAST (elastic demand) and VAR_DAM
+(damage; L212 only under `\$IF DEFINED %VAR%_DAM`) are fixed in GAMS, but TIMES.jl refuses those
+features (src/model/bnd_stp.jl L39-40), so a TIMES.jl step never has them. Not in it: what solve.stp
+does after the SOLVE (L299-301, a zero marginal of VAR_UC, VAR_UCR or VAR_CUMFLO given the value
+saved before the solve; L325-330 after the loop, L330 only under MY_FYEAR), and the run's merged
+point (SOLVEOPT=MERGE, L286), which `solve_stepped!` keeps in its point store.
 
 GAMS: solve.stp L109, L286, L294 (the SOLVE of a step); solve.mod L37, v4.9.8.
 """
