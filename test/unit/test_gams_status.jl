@@ -14,3 +14,14 @@ si = Dict{String,Any}("modelstat" => 1, "solvestat" => 1, "objval" => 2.5)
 @test gams_status_notes(nothing, si) == "; reference GAMS/CPLEX: model status 1, solve status 1"   # a HiGHS solve
 @test gams_status_notes(nothing, Dict{String,Any}()) == ""                                         # no reference codes
 @test gams_status_notes((status=:OPTIMAL, modelstat=nothing, solvestat=nothing), Dict{String,Any}()) == ""
+
+# a reference step that GAMS/CPLEX did not solve to optimality (stepped_check, 19 Dec 2026)
+gsteps = [Dict{String,Any}("step" => 1, "solver_status" => 1, "model_status" => 1, "objective" => 1.0),
+          Dict{String,Any}("step" => 2, "solver_status" => 4, "model_status" => 7, "objective" => 2.0),
+          Dict{String,Any}("step" => 3, "rows" => 10)]                       # a step the listing gave no codes for
+@test reference_step_fault(gsteps, 1) === nothing
+@test reference_step_fault(gsteps, 2) == (7, 4)
+@test reference_step_fault(gsteps, 3) === nothing && reference_step_fault(gsteps, 4) === nothing
+@test reference_step_fault([Dict{String,Any}("solver_status" => 1, "model_status" => 2)], 1) == (2, 1)
+@test reference_step_note(2, (7, 4)) == "CHECK (reference step 2 ended model status 7, solve status 4: the steps after it " *
+                                        "are not compared (a reference fault, not a mismatch))"

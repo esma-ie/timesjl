@@ -30,3 +30,25 @@ function gams_status_notes(run, refinfo)
     push!(notes, gams_status_note("reference GAMS/CPLEX", get(refinfo, "modelstat", nothing), get(refinfo, "solvestat", nothing)))
     return join(("; " * n for n in notes if !isempty(n)))
 end
+
+"""
+    reference_step_fault(gsteps, k) -> Union{Nothing,Tuple}
+
+The raw codes `(model status, solve status)` of the reference GAMS/CPLEX run's step `k` (`gsteps`: the
+manifest's `runs.solve_cplex.steps`, from the listing) when they are not 1 and 1; `nothing` when they
+are, or when the listing gave none (a step not recorded is not judged here). The gate loads GAMS's
+point of step k as the start of step k+1 only when this is `nothing` (19 Dec 2026): a step GAMS did not
+solve to optimality (e.g. CPLEX's solve status 4, model status 7) is no reference for the steps after it.
+"""
+function reference_step_fault(gsteps, k)
+    k <= length(gsteps) || return nothing
+    ms, ss = get(gsteps[k], "model_status", nothing), get(gsteps[k], "solver_status", nothing)
+    (ms === nothing && ss === nothing) && return nothing
+    (ms == 1 && ss == 1) && return nothing
+    return (ms, ss)
+end
+
+"The CHECK line's text for a reference step `k` that ended with `fault` (reference_step_fault)."
+reference_step_note(k, fault) =
+    string("CHECK (reference step ", k, " ended model status ", gams_code(fault[1]), ", solve status ", gams_code(fault[2]),
+           ": the steps after it are not compared (a reference fault, not a mismatch))")

@@ -240,6 +240,12 @@ function stepped_state(snap)
     return nt
 end
 
+"A reference step that GAMS did not solve to optimality (reference_step_fault): the steps after it are not compared."
+struct ReferenceStepFault <: Exception
+    step::Int
+    fault::Tuple
+end
+
 """
     stepped_check(snap, dir, model, variant) -> Bool
 
@@ -255,6 +261,10 @@ infeasibility certificate: scripts/gate_highs.jl), against the per-step referenc
   GAMS/CPLEX's, and of the last step against GAMS/HiGHS's (1e-6). The LPs of the later steps are
   not compared there: where a step has more than one optimum, HiGHS and CPLEX may fix the periods
   solved at different levels.
+
+A step of the reference GAMS/CPLEX run that did not end model status 1, solve status 1 (its raw codes,
+`runs.solve_cplex.steps` of the manifest) is compared, but its point is not loaded: the run on GAMS's
+levels stops there with a CHECK line, and the check is not a pass (19 Dec 2026).
 """
 function stepped_check(snap, dir, model, variant)
     m = JSON.parsefile(joinpath(dir, "manifest.json"))
@@ -314,7 +324,12 @@ function stepped_check(snap, dir, model, variant)
             say(tag, ", step ", k, " (periods ", join(info.periods, ", "), "): ", good ? "PASS" : "FAIL", "; ", join(parts, "; "),
                     "; prepared, generated, solved in ", round(info.prepare_s; digits=2), ", ", round(info.generate_s; digits=2), ", ",
                     round(info.solve_s; digits=2), " s")
-            own || TIMES.stp_load_point!(tm, DumpData(joinpath(d, "final")))
+            if !own
+                # a reference step GAMS did not solve to optimality is no start for the next step: stop here
+                fault = reference_step_fault(gsteps, k)
+                fault === nothing || throw(ReferenceStepFault(k, fault))
+                TIMES.stp_load_point!(tm, DumpData(joinpath(d, "final")))
+            end
         end
         # the job scheduler's solve gate, once for the steps of this run (the threads are one attribute for all)
         granted = TIMES.pool_gate(threads)
@@ -322,6 +337,12 @@ function stepped_check(snap, dir, model, variant)
             TIMES.solve_stepped!(tm, HiGHS.Optimizer; attributes=stepped_highs_attributes(granted), step_hook=hook)
         catch e
             TIMES.pool_release()
+            if e isa ReferenceStepFault
+                # not a PASS: whether such a reference step may count as one is James's to decide
+                say(tag, ": ", reference_step_note(e.step, e.fault))
+                ok = false
+                continue
+            end
             e isa ErrorException || rethrow()
             say(tag, ": FAIL (", sprint(showerror, e), ")")
             ok = false
