@@ -1253,7 +1253,7 @@ those checks, their figures and their crafted cases are not published
   prep -> prelv lines, not dynslite. LP order fingerprints identical.
 - 19 Dec 2026: harness, `scripts/m13_gate.jl` on stepped runs: every line
   of the gate and the probe is flushed as printed; each step's HiGHS solve
-  has a time limit (`TIMESJL_GATE_TIME_LIMIT`, default 4 hours) and no
+  has a time limit (`TIMESJL_GATE_TIME_LIMIT`, default 24 hours, as #173) and no
   infeasibility certificate; a reference step GAMS/CPLEX did not solve to
   optimality ends the run on GAMS's levels with a CHECK line, not a pass.
 - 19 Dec 2026: lane D: the probe's ppmain_flofs step compares IRE_FLOSUM at

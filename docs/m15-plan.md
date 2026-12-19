@@ -889,7 +889,7 @@ job lost its output. Three changes:
   dual ray, which HiGHS builds with a second dual simplex solve on one
   thread, with no limit. `stepped_check` now solves each step with
   `HiGHS.ComputeInfeasibilityCertificate() => false` (no ray asked for) and
-  `time_limit` from `TIMESJL_GATE_TIME_LIMIT` (default 14400 s), beside
+  `time_limit` from `TIMESJL_GATE_TIME_LIMIT` (default 86400 s, 24 hours as #173), beside
   `threads` (`scripts/gate_highs.jl`). A step not optimal, the limit
   included, is a FAIL with its status, as before.
 - A step of the reference GAMS/CPLEX run that did not end model status 1,
