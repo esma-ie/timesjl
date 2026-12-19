@@ -113,11 +113,17 @@ function probe13(refdir, model; roots=Dict{String,String}(), variant="reduce_off
         tm = TimesModel(joinpath(dir, a); switches=sw)
         TIMES.qa_warnings!(tm, TIMES.gams_warnings(joinpath(dir, "raw", "tjl_presolve.lst")))   # ppmain.mod L35
         ref = DumpData(joinpath(dir, b))
+        # under dynamic timeslices, what dynslite.vda changes later in the segment is compared from the step
+        # that settles it on (TIMES.dynslite_deferred_symbols: pp_reduce.red L188, ppm_ext.vda L169)
+        order = Dict(s[2] => i for (i, s) in enumerate(steps))
+        deferred = TIMES.dynslite_deferred_symbols(tm)
+        later(name) = Set(n for (from, ns) in deferred if haskey(order, from) && order[name] < order[from] for n in ns)
         for (_, name, f, syms, extra) in seg
             try
                 t = @elapsed f(tm)
                 # a symbol of the start dump the next dump lacks (declared in another run, e.g. ADESC under %POWERFLO%) is skipped
-                r = layer1(tm, ref, filter(n -> haskey(ref.dump.symbols, uppercase(n)), vcat(syms, extra(tm))))
+                skip = later(name)
+                r = layer1(tm, ref, filter(n -> haskey(ref.dump.symbols, uppercase(n)) && !(n in skip), vcat(syms, extra(tm))))
                 bad = filter(!ispass, r)
                 println("== ", model, " ", name, ": ", isempty(bad) ? "PASS" : "FAIL", " (", length(r), " symbols, ",
                         sum(d -> d.n_ref, r; init=0), " GAMS records at ", b, ", ", round(t; digits=2), " s)")

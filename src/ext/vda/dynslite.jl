@@ -265,6 +265,35 @@ function dynslite_postlev!(tm)
 end
 
 
+"""
+    dynslite_deferred_symbols(tm) -> Dict{String,Vector{String}}
+
+For the per-step layer-1 checks of the prelv -> ppm segment (scripts/m13_probe.jl): the symbols
+dynslite.vda changes again later in that segment, by the step from which they are settled, when it
+runs (%RTS% is S+NORTS(R,T,S) and NORTS has records, L8-10); empty otherwise. A step before that
+one must not compare them at ppm; the step itself and those after it do.
+
+- "ppmain_reduce": dynslite.vda REDUCE (L80-89), included at pp_reduce.red L188 (ppmain.mod L1343):
+  RTPS_OFF, RTPCS_OUT, RTCS_VARC, RCS_COMBAL, RCS_COMPRD, RHS_COMBAL, RHS_COMPRD, RTX_MARK.
+- "ppm_ext": dynslite.vda POSTLEV (L92-107), included at ppm_ext.vda L169, then the CLEAR block
+  (L40-77): the data of the timeslices turned off cleared (ACT_FLO, FLO_FUNC, FLO_SUM, NCAP_AF,
+  FLO_SHAR, FLO_ASHAR, STG_LOSS, IRE_FLO, ACT_EFF, COM_IE, COM_PKFLX, COM_ELAST, FLO_PKCOI,
+  STG_SIFT, IRE_FLOSUM, UC_ACT, UC_FLO, UC_IRE, UC_COM, UC_RHSRTS), RVP, FIL and DATAYEAR (L95-96,
+  L99, L106), and the fillparm.gms scratch of L98 and L103-105 (UNCD7, MY_FIL2, MY_ARRAY, CNT, DFUNC,
+  MY_F, F, Z, LAST_VAL, FIRST_VAL, MY_FYEAR).
+
+GAMS: dynslite.vda L8-10, L40-107; pp_reduce.red L188; ppm_ext.vda L169; fillparm.gms L26-55, v4.9.8.
+"""
+function dynslite_deferred_symbols(tm)
+    dynslite_bounds_on(tm) || return Dict{String,Vector{String}}()
+    return Dict("ppmain_reduce" => ["RTPS_OFF", "RTPCS_OUT", "RTCS_VARC", "RCS_COMBAL", "RCS_COMPRD", "RHS_COMBAL",
+                                    "RHS_COMPRD", "RTX_MARK"],
+                "ppm_ext" => ["ACT_FLO", "FLO_FUNC", "FLO_SUM", "NCAP_AF", "FLO_SHAR", "FLO_ASHAR", "STG_LOSS", "IRE_FLO",
+                              "ACT_EFF", "COM_IE", "COM_PKFLX", "COM_ELAST", "FLO_PKCOI", "STG_SIFT", "IRE_FLOSUM", "UC_ACT",
+                              "UC_FLO", "UC_IRE", "UC_COM", "UC_RHSRTS", "RVP", "FIL", "DATAYEAR", "UNCD7", "MY_FIL2",
+                              "MY_ARRAY", "CNT", "DFUNC", "MY_F", "F", "Z", "LAST_VAL", "FIRST_VAL", "MY_FYEAR"])
+end
+
 "Whether dynslite.vda BOUNDS runs (bndmain.mod L87): %RTS% is S+NORTS(R,T,S) and NORTS has records."
 dynslite_bounds_on(tm) = dynts_on(tm) && !isempty(gparam(tm, "NORTS").values)
 

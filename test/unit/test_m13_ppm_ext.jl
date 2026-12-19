@@ -57,3 +57,17 @@ const PPM_EXT_ACTEF_ALL = unique(vcat(PPMAIN_REDUCE_ALL, PPM_EXT_ACTEF_OUTPUTS))
         end
     end
 end
+
+@testset "dynslite_deferred_symbols: what dynslite.vda changes later in prelv -> ppm (v4.9.8)" begin
+    pf = TOML.parsefile(joinpath(FIXTURES, "public_fixtures.toml"))["fixture"]
+    fx(p) = only(filter(f -> f["prefix"] == p, pf))
+    # demo12: %RTS% is S, dynslite.vda exits at L8: nothing deferred
+    @test isempty(TIMES.dynslite_deferred_symbols(TimesModel(joinpath(FIXTURES, "demo12_off_ppm"); switches=fx("demo12_off")["switches"])))
+    # demo12_tsoff (%DYNTS% YES, TS_OFF data): REDUCE at pp_reduce.red L188, POSTLEV and CLEAR at ppm_ext.vda L169
+    d = TIMES.dynslite_deferred_symbols(TimesModel(joinpath(FIXTURES, "demo12_tsoff_presolve"); switches=fx("demo12_tsoff")["switches"]))
+    @test sort(collect(keys(d))) == ["ppm_ext", "ppmain_reduce"]
+    @test all(n -> n in d["ppmain_reduce"], ("RHS_COMBAL", "RHS_COMPRD", "RCS_COMBAL", "RCS_COMPRD"))      # dynslite.vda L85-88
+    @test all(n -> n in d["ppm_ext"], ("COM_IE", "NCAP_AF", "FLO_PKCOI", "FLO_SHAR", "IRE_FLO", "IRE_FLOSUM", "UC_FLO",
+                                       "UC_COM", "FLO_SUM", "ACT_EFF", "FLO_FUNC"))                          # L45-76, L97-105
+    @test isempty(intersect(d["ppm_ext"], d["ppmain_reduce"]))
+end
