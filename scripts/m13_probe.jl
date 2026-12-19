@@ -108,6 +108,23 @@ const STEP_SYMBOLS = Dict{String,Function}(
 const M13_STEPS = Tuple{String,String,Function,Vector{String},Function}[
     (a, n, f, String[], STEP_SYMBOLS[n]) for (a, n, f) in TIMES.PRESOLVE_STEPS if a != "ppm"]
 
+"""
+    deferred_skip(steps, seg, deferred, name) -> Set{String}
+
+The symbols the step `name` of the segment `seg` leaves out of its layer-1 check: under dynamic
+timeslices, what dynslite.vda changes later in the same segment (`deferred`, from
+TIMES.dynslite_deferred_symbols: REDUCE at pp_reduce.red L188, POSTLEV at ppm_ext.vda L169), for a
+step before the one that settles it. Only a deferring step of this segment counts, so the steps of
+another segment (prep -> prelv, where pp_prelv compares dynslite.vda PRELEV's CLEAR block at prelv)
+skip nothing.
+"""
+function deferred_skip(steps, seg, deferred, name)
+    order = Dict(s[2] => i for (i, s) in enumerate(steps))
+    inseg = Set(s[2] for s in seg)
+    name in inseg || return Set{String}()
+    return Set{String}(n for (from, ns) in deferred if from in inseg && order[name] < order[from] for n in ns)
+end
+
 function probe13(refdir, model; roots=Dict{String,String}(), variant="reduce_off", steps=M13_STEPS)
     dir = joinpath(refdir, model, variant)
     isfile(joinpath(dir, "manifest.json")) || return say("== ", model, ": no reference")
@@ -128,13 +145,16 @@ function probe13(refdir, model; roots=Dict{String,String}(), variant="reduce_off
         TIMES.qa_warnings!(tm, TIMES.gams_warnings(joinpath(dir, "raw", "tjl_presolve.lst")))   # ppmain.mod L35
         ref = DumpData(joinpath(dir, b))
         stp = TIMES.stepped(tm)
+        deferred = TIMES.dynslite_deferred_symbols(tm)
         for (_, name, f, syms, extra) in seg
             try
                 t = @elapsed f(tm)
                 # a symbol of the start dump the next dump lacks (declared in another run, e.g. ADESC under %POWERFLO%) is skipped
-                # a stepped run: less the symbols the loop of solve.stp assigns (stepped_presolve_names)
+                # a stepped run: less the symbols the loop of solve.stp assigns (stepped_presolve_names);
+                # dynamic timeslices: less those dynslite.vda settles later in this segment (deferred_skip)
                 names = stepped_presolve_names(vcat(syms, extra(tm)), stp, b)
-                r = layer1(tm, ref, filter(n -> haskey(ref.dump.symbols, uppercase(n)), names))
+                skip = deferred_skip(steps, seg, deferred, name)
+                r = layer1(tm, ref, filter(n -> haskey(ref.dump.symbols, uppercase(n)) && !(n in skip), names))
                 bad = filter(!ispass, r)
                 say("== ", model, " ", name, ": ", isempty(bad) ? "PASS" : "FAIL", " (", length(r), " symbols, ",
                         sum(d -> d.n_ref, r; init=0), " GAMS records at ", b, ", ", round(t; digits=2), " s",

@@ -41,7 +41,7 @@ const PRESOLVE_STEPS = Tuple{String,String,Function}[
     ("prelv", "ppmain_dflt", ppmain_dflt!),         # ppmain.mod L619-682
     ("prelv", "ppmain_tsattr", ppmain_tsattr!),     # ppmain.mod L683-797
     ("prelv", "ppmain_flo", ppmain_flo!),           # ppmain.mod L800-821
-    ("prelv", "ppmain_flofs", ppmain_flofs!),       # ppmain.mod L823-843
+    ("prelv", "ppmain_flofs", ppmain_flofs!),       # ppmain.mod L825-845 (v4.9.8)
     ("prelv", "ppmain_ire", ppmain_ire!),           # ppmain.mod L846-933
     ("prelv", "ppmain_bnd", ppmain_bnd!),           # ppmain.mod L936-1001
     ("prelv", "ppmain_cum", ppmain_cum!),           # ppmain.mod L1003-1056

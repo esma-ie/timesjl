@@ -1,0 +1,3 @@
+kind: harness-note
+---
+- `ppmain_flofs_symbols` keeps IRE_FLOSUM at ppm only when no record is at the %PGPRIM% label (ppmain.mod L926-928 move those) and every record is at a PRC_TS timeslice of its process; otherwise pp_lvlfc.mod L29 marks the records not at PRC_TS and ppmain.mod L852 (v4.9.8, in the later ppmain_ire step) levels them again. On TIMES_Demo-demo12_gg the ANNUAL records of gasgrids.vda L89 are spread to the four seasonal timeslices there. When it is left out, the ppmain_ire step checks IRE_FLOSUM at ppm, and the crafted unit test (test/unit/ppmain_flofs_case.jl) checks it at L845 (lane D, 19 Dec 2026).
