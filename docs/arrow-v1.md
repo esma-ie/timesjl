@@ -50,17 +50,32 @@ in exactly the layout of a single solve:
 What a step's folder holds: the values the solver left at the end of the
 SOLVE of that step (solve.mod L37; solve.stp L294), for the rows and columns
 of that step's model. Its columns of the earlier steps' periods (BACKWARD)
-are fixed at the levels found (solve.stp L199-212, L220, L233), but for
-VAR_NCAP, fixed at MAX(EPS, level) (L214), and VAR_CAP, freed (UP = INF,
-LO = 0; L215-216). Its columns of the later periods (FORWARD) are fixed at
-zero (L266-282), but for VAR_IRE, whose fixing is commented out (L270), and
-VAR_CAP, which gets LO = 0 and UP = CAP_BND's upper bound where one is given
-(L278-279). It does not hold what solve.stp does after that SOLVE: the zero
-marginals of VAR_UC, VAR_UCR and VAR_CUMFLO given their saved value
-(L299-301), and the statements after the loop (L325-329). The run's merged
-point (SOLVEOPT=MERGE, L286: every variable with the level of the last step
-that solved it) is not written; `solve_stepped!` keeps it in memory (its
-point store).
+are set at solve.stp L199-233: VAR_ACT, VAR_FLO, VAR_IRE, VAR_SIN, VAR_SOUT,
+VAR_UPS, VAR_UPT, VAR_UDP, VAR_COMNET, VAR_COMPRD, VAR_ELAST and VAR_DAM
+(L200-212), VAR_SCAP (L220) and VAR_BLND (L233) are fixed at their levels;
+VAR_NCAP is fixed at MAX(EPS, level) (L214); VAR_CAP is freed (UP = INF, LO
+= 0; L215-216). VAR_RCAP, VAR_RLD and the period-indexed UC slacks (VAR_UCT,
+VAR_UCRT, VAR_UCTS, VAR_UCRTS) are not fixed there. L250-255, inside
+`IF(MY_FYEAR, ...)` (L236), would loosen the fixing of VAR_IRE, and of
+VAR_ACT under REDUCE, to a band around the level (TOLX); MY_FYEAR is set
+only when %RTPX% is X (L46; maindrv.mod L41, REG_FIXT, which needs FIXBOH),
+and `solve_stepped!` refuses FIXBOH (`stp_init!`), so those lines never
+apply here. Its columns of the later periods (FORWARD) are set at L266-282:
+VAR_ACT, VAR_FLO, VAR_SIN and VAR_SOUT (L268-272), VAR_COMNET, VAR_COMPRD
+and VAR_ELAST (L274-276) and VAR_BLND (L281) are fixed at zero; VAR_IRE is
+not (its line is commented out, L270); VAR_CAP gets LO = 0 and UP =
+CAP_BND's upper bound where one is given (L278-279). The other columns of
+those periods (VAR_NCAP, VAR_UPS, VAR_UPT, VAR_UDP, VAR_SCAP, VAR_RCAP,
+VAR_DAM, the UC slacks) are not touched there. Whether they are in a step's
+model at all is not confirmed from the source: the rows are over the step's
+periods (SUBT, maindrv.mod L38-40) and L115 (`V(FORWARD) = NO`) takes the
+later periods out of the vintages V, but solve.stp alone does not show that
+no row of a step reaches such a column. It does not hold what solve.stp does
+after that SOLVE: the zero marginals of VAR_UC, VAR_UCR and VAR_CUMFLO given
+their saved value (L299-301), and the statements after the loop (L325-330;
+L330 only under MY_FYEAR). The run's merged point (SOLVEOPT=MERGE, L286:
+every variable with the level of the last step that solved it) is not
+written; `solve_stepped!` keeps it in memory (its point store).
 
 ## The files of a folder
 

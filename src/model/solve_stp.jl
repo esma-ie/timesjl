@@ -815,7 +815,7 @@ Not reproduced, flagged (docs/m15-plan.md, "Change 4 as built"): GAMS
 returns EPS as the marginal of a nonbasic variable whose reduced cost is
 zero; here such a marginal is zero (no record). No statement of solve.stp
 that prepares a later step reads a marginal, so no step's LP depends on it;
-PAR_CUMFLOM and PAR_UCR (L288-289, L298-300) can differ in such a record.
+PAR_CUMFLOM and PAR_UCR (L288-289, L299-301) can differ in such a record.
 The levels and marginals of the equations are not kept (the reports, M1.6).
 
 GAMS: solve.stp L286; solve.mod L37, v4.9.7.
@@ -862,8 +862,9 @@ end
 
 Solve a stepped (myopic) run, `\$SET TIMESTEP n`: the horizon is solved in
 steps, each step with the periods of the earlier steps fixed at the levels
-found and the periods after it fixed at zero, but for VAR_NCAP and VAR_CAP
-(solve.stp L214-216, L278-279) and VAR_IRE (L270) (see
+found, but for VAR_NCAP (MAX(EPS, level), solve.stp L214) and VAR_CAP
+(freed, L215-216), and the periods after it fixed at zero, but for VAR_IRE
+(L270) and VAR_CAP (L278-279); some columns are not fixed at all (the list:
 [`write_step_solution`](@ref)). `tm` is the run in the state
 before the SOLVE (the state `generate!` takes for a run that is not stepped:
 after `bnd_data!` and `pp_qack_data!`, maindrv.mod L92-108). `optimizer` is
