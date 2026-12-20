@@ -32,4 +32,7 @@ L276's fix at zero would stay when a pending period becomes the step's own;
 the LO bound of L211 stays, as in GAMS); bnd_elas.mod's data statements run
 again (L13-19: with a demand aggregate, RD_SHAR is taken from a COM_AGG the
 first run set to zero); VAR_ELAST and VAR_DAM in `STP_POINT_VARS`; and, for
-L212, U10.
+L212, the translation of that line, now known to be live whenever DAM_COST
+has data and %DAMAGE% is not NO (G64). The refusal by `damage_on` also
+refuses a stepped run with %DAMAGE%==NO, where L212 does nothing: safe, and
+broader than needed until L212 is translated.

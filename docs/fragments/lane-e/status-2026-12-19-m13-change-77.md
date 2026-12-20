@@ -5,4 +5,5 @@ kind: status
   solve.stp L211, L276 and L212 not translated), where it used to run and
   differ from GAMS silently. Step 2 (translating those lines) is not started:
   it is larger than the three lines (bndmain.mod L20-21 again after each
-  step, the point store) and L212 depends on U10.
+  step, the point store); G64 confirms that L212 is live with DAM_COST
+  data and %DAMAGE% not NO.
