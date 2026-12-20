@@ -58,3 +58,32 @@ import TOML
         @test length(u) == 1 && occursin("FIXBOH", u[1].why) && u[1].gams == "solve.stp L28-39, L45"
     end
 end
+
+# M1.3 change 77 (19 Dec 2026): solve.stp fixes VAR_ELAST in the periods already solved (L211) and in the
+# pending ones (L276), and VAR_DAM in the periods already solved (L212, under `$IF DEFINED %VAR%_DAM`).
+# Those lines are not translated, so a stepped run with elastic demand (`timesed_on`) or with damage costs
+# (`damage_on`: DAM_COST data) is refused, before the first step and in `untranslated_families`.
+@testset "stepped run with elastic demand or damage costs: refused (solve.stp L211-212, L276)" begin
+    p = "demo12_step"
+    vx = only(v for v in TOML.parsefile(joinpath(FIXTURES, "variant_fixtures.toml"))["variant"] if v["prefix"] == p)
+    dx = only(v for v in TOML.parsefile(joinpath(FIXTURES, "public_fixtures.toml"))["fixture"] if v["prefix"] == "demo12_dam")
+    cases = [("elastic demand", "solve.stp L211, L276", "VAR_ELAST",
+              () -> TimesModel(joinpath(FIXTURES, p * "_ppm"); reduce=vx["reduce"], switches=merge(vx["switches"], Dict("TIMESED" => "YES")))),
+             ("damage costs", "solve.stp L212", "VAR_DAM",
+              () -> TimesModel(joinpath(FIXTURES, "demo12_dam_presolve"); reduce=dx["reduce"], switches=merge(dx["switches"], Dict("TIMESTEP" => "20"))))]
+    for (what, gams, var, mk) in cases
+        @testset "$what" begin
+            tm = mk()
+            @test stepped(tm)
+            u = stp_unported(tm)
+            @test length(u) == 1 && u[1][1] == gams && occursin(var, u[1][2])
+            f = [x for x in untranslated_families(tm) if x.family == "(stepped run)"]
+            @test length(f) == 1 && f[1].gams == gams
+            @test_throws TIMES.UnportedError TIMES.stp_init!(tm)
+        end
+    end
+    # the same data in an ordinary run is not refused by this
+    tm = TimesModel(joinpath(FIXTURES, "demo12_dam_presolve"); reduce=dx["reduce"], switches=dx["switches"])
+    @test !stepped(tm) && TIMES.damage_on(tm)
+    @test isempty([x for x in untranslated_families(tm) if x.family == "(stepped run)"])
+end

@@ -136,9 +136,16 @@ end
 What a stepped run asks for that is not translated, as (GAMS lines, what):
 STAGES, SPINES or SENSIS (solve.stp L10-13 and the stochastic branches),
 FIXBOH (L28-39, L45; it needs a restart point), CLI (L149, clearsol.stp
-L26), UC_CLI data (L91) and TM_HSX (L154: other tolerances). Empty when
+L26), UC_CLI data (L91), TM_HSX (L154: other tolerances), elastic demand
+(VAR_ELAST: the fixes of L211 and L276 are not translated; the switch test
+`timesed_on` is the one that creates the columns, eqcombal.jl, eqpeak.jl,
+eqobjels.jl, bndmain.jl) and damage costs (VAR_DAM: the fix of L212 is not
+translated; `damage_on`, the test of eq_damage! and bnd_dam!). Empty when
 the run can be solved step by step. `stp_init!` refuses with it, and
 `untranslated_families` lists it for a stepped run.
+
+GAMS: solve.stp L10-13, L28-39, L45, L91, L149, L154, L211-212, L276;
+clearsol.stp L26, v4.9.8.
 """
 function stp_unported(tm::TimesModel)
     out = Tuple{String,String}[]
@@ -152,6 +159,11 @@ function stp_unported(tm::TimesModel)
     yes("CLI") && push!(out, ("solve.stp L149, clearsol.stp L26", "a stepped run with the climate extension"))
     isempty(gparam_opt(d, "UC_CLI", 5)) || push!(out, ("solve.stp L91", "UC_CLI in a stepped run"))
     Reference.has_symbol(d.dump, "TM_HSX") && push!(out, ("solve.stp L154", "the tolerances under TM_HSX"))
+    # L211, L276: %VAR%_ELAST.FX(RTC(R,BACKWARD(T),C),S,J,BD%SOW%)$(COM_TS(R,C,S)$RCJ(R,C,J,BD)) = VAR_ELAST.L(RTC,S,J,BD);
+    #             VAR_ELAST.FX(RTCS_VARC(R,FORWARD(T),C,S),J,BD)$RCJ(R,C,J,BD) = 0;  (not translated in stp_step_bounds!)
+    timesed_on(tm) && push!(out, ("solve.stp L211, L276", "elastic demand (VAR_ELAST) in a stepped run"))
+    # L212: $IF DEFINED %VAR%_DAM ... %VAR%_DAM.FX(R,T(BACKWARD),C,BD,J%SOW%)$(..) = VAR_DAM.L(R,T,C,BD,J);  (not translated)
+    damage_on(tm) && push!(out, ("solve.stp L212", "damage costs (VAR_DAM) in a stepped run"))
     return out
 end
 

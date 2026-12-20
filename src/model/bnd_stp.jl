@@ -1,8 +1,9 @@
 # M1.5 change 3: the variable bounds of a stepped (myopic) run and the model of one step.
 #
-# GAMS (v4.9.7): solve.stp L193 (bnd_ucw.mod), L199-233 (the fixed periods and
-# the cumulative variables), L267-281 (the pending periods), L319 (bndmain.mod
-# with its second argument 1); maindrv.mod L92 (bndmain.mod with 0).
+# GAMS (v4.9.8; solve.stp is the same file as in v4.9.7): solve.stp L193
+# (bnd_ucw.mod), L199-233 (the fixed periods and the cumulative variables),
+# L266-282 (the pending periods), L319 (bndmain.mod with its second argument
+# 1); maindrv.mod L92 (bndmain.mod with 0).
 #
 # In GAMS the bounds are attributes of the variables and live through the
 # whole run: a statement of one step stays in force in the next unless a
@@ -26,7 +27,7 @@
 #
 #   stp_bounds_init!   maindrv.mod L92: the table of an ordinary run (SUBT is
 #                      every period then, ppmain.mod L253)
-#   stp_step_bounds!   solve.stp L193-233 and L267-281, before the SOLVE of a step
+#   stp_step_bounds!   solve.stp L193-233 and L266-282, before the SOLVE of a step
 #   stp_bndmain!       solve.stp L319, after it
 #
 # `stp_model` gives the model of one step: a new JuMP model on the run's data,
@@ -36,9 +37,10 @@
 # solve.stp L115 (`V(FORWARD) = NO`) takes the pending periods out of it, so
 # those statements do not reach a vintage that is a pending period.
 #
-# Not translated (the features are refused): VAR_ELAST (L211, L276; elastic
-# demand) and VAR_DAM (L212; damage); the REG_FIXT loops (L199, L234, L266,
-# L282; FIXBOH); L236-264 (MY_FYEAR, FIXBOH). The %SOW% of L200-233 is read
+# Not translated, and refused for a stepped run by `stp_unported` (M1.3 change
+# 77): VAR_ELAST (L211, L276; elastic demand, `timesed_on`) and VAR_DAM (L212;
+# damage, `damage_on`). Not translated either: the REG_FIXT loops (L199, L234,
+# L266, L282; FIXBOH, refused); L236-264 (MY_FYEAR, FIXBOH). The %SOW% of L200-233 is read
 # through the SOW tags (`setbound!` with `sw = :sow`; M1.3 change 73); a STAGES
 # run itself stays refused until change 74.
 
@@ -196,7 +198,7 @@ and those of the pending periods on the literal `VAR_X` (L268-281). solve.stp
 runs with STAGES too when the run fixes the beginning of the horizon (L30-36);
 a stepped run with STAGES and no SPINES is stopped at L13.
 
-GAMS: solve.stp L193, L199-233, L267-281; bnd_ucw.mod with bnd_ucv.mod;
+GAMS: solve.stp L193, L199-233, L266-282; bnd_ucw.mod with bnd_ucv.mod;
 bnd_cum.mod L23-24, L39-40, L44-48, v4.9.7.
 """
 function stp_step_bounds!(tm::TimesModel)
