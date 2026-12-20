@@ -1,7 +1,7 @@
 {
  "format": "timesjl-dump",
  "format_version": 1,
- "source": "/home/james/git/esma/timesjl-wt-c/reference/dd/demo12_damed/com_bprice.gdx",
+ "source": "../dd/demo12_damed/com_bprice.gdx",
  "uels": "uels.arrow",
  "symbols": [
   {
