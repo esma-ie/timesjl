@@ -213,7 +213,7 @@ On 18 Dec 2026 James answered plan-q7 in the chat (below, Decisions in the chat)
 
 ## Log by pull request
 
-### #224 Daily PR, 18-19 Dec 2026: M1.6 change 1 (lane A), M1.3 change 69b (lane C), the triage fixes (harness), the probe's step lists (lane D) (opened 20 Dec 2026)
+### #224 Daily PR, 18-19 Dec 2026: M1.6 change 1 (lane A), M1.3 change 69b (lane C), the triage fixes (harness), the probe's step lists (lane D), M1.3 change 77 step 1 (lane E) (opened 20 Dec 2026)
 
 | # | Question | Decided | How |
 | --- | --- | --- | --- |
@@ -223,7 +223,7 @@ On 18 Dec 2026 James answered plan-q7 in the chat (below, Decisions in the chat)
 | 4 | The nightly's M1.3 probe: add the open crafted POWERFLO and dynamic-timeslice cases (demo12_gg, gg2, pf, ptdf and the demo12_tsoff family), whose probe failures went unseen because no night ran them (lane D). Small jobs; rule K (no new compute rule before 1 Jan 2027) applies. Recommended: yes. Not built here. | Open. | |
 | 5 | U9 (change 69b): GAMS includes eqdamage.mod when DAM_COST is DEFINED, also when it is empty; TIMES.jl reads DEFINED as having records (G35). No crafted case reaches the empty case; demo12_damed (layers 1 to 3 PASS) confirms G35 where DAM_COST has records. Recommended: leave it UNCONFIRMED until a GAMS probe shows what an empty eqdamage emits. | Open. | |
 
-Not asked in this PR (rule J, at most five; on a later day's list): lane A's merged point of a stepped run (recommended: not now, with the stepped reports) and a K entry for the solution files' differences from GAMS's GDX (recommended: no; listed in docs/arrow-v1.md); the queue's `--bisect` of a timing with `--data` onto a commit whose p2_timing.jl lacks it. Lane P's two questions (what "loaded before the timer" means; `--from presolve`) go to the check-in, as `phase2-speed` has no PR.
+Not asked in this PR (rule J, at most five; on a later day's list): lane A's merged point of a stepped run (recommended: not now, with the stepped reports) and a K entry for the solution files' differences from GAMS's GDX (recommended: no; listed in docs/arrow-v1.md); the queue's `--bisect` of a timing with `--data` onto a commit whose p2_timing.jl lacks it; lane E's step 2 of change 77 (recommended: split it in two, 77b for elastic demand with stepped runs with demand aggregates still refused, and 77c for damage costs, which needs no further GAMS check now that G64 is confirmed; each with a new demo12 crafted case and its GAMS reference). Lane P's two questions (what "loaded before the timer" means; `--from presolve`) go to the check-in, as `phase2-speed` has no PR.
 
 ### #223 Daily PR, 16-18 Dec 2026: Phase 1 scope (plan-q11, q18), plan-q7, the M1.5 inventory (lane B), the scheduler's stage list (opened 18 Dec 2026)
 
