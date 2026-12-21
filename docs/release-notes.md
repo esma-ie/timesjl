@@ -20,7 +20,7 @@ product and is not endorsed by IEA-ETSAP or the TIMES maintainers.
 ## What the preview holds
 
 TIMES.jl reads a TIMES model from its own `.run` and DD files, preprocesses it,
-builds the LP and solves it with HiGHS, without GAMS. On the five open models of
+builds the LP and solves it with HiGHS, without GAMS. On the five core models of
 the M1.3 gate (TIMES_Demo demo12, TIMES-NZ-steady, OTCGEN, OTNYC and OTUS9r),
 its preprocessing matches GAMS's at 1e-9: every set and parameter at each
 checkpoint from GAMS's input dump to its ppm dump (the end of preprocessing),

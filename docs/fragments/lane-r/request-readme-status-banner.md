@@ -14,7 +14,7 @@ day of the tag if it is not 1 Jan 2027.
 > preprocesses it, builds it and solves it without GAMS. It runs city,
 > national and multi-regional models: New York City (OTNYC, OTCGEN), New
 > Zealand (TIMES-NZ) and the United States in nine regions (OTUS9r, 2.5
-> million rows). On the five open models of the M1.3 gate (demo12, TIMES-NZ-steady,
+> million rows). On the five core models of the M1.3 gate (demo12, TIMES-NZ-steady,
 > OTCGEN, OTNYC, OTUS9r) its preprocessing matches GAMS's at 1e-9, REDUCE
 > off and as run; demo12's model matches GAMS's matrix and objective in CI, and
 > on OTUS9r GAMS's optimum was cross-evaluated in TIMES.jl's model (layer 3 one
