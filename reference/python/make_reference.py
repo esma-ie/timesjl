@@ -737,17 +737,25 @@ def finish(out: Path, manifest: dict, model_name: str, variant: str) -> str:
     # A crafted case made to stop (expect_abort, reference/crafted.toml; e.g. a FATAL QA error): its runs
     # must abort as stated. An abort that matches counts as a clean end; another abort, or no abort, is CHECK.
     expect = expected_abort(manifest)
+    # A reference solve must be optimal (harness 0.3.11; q1 of 18 Dec 2026, answered no by James on
+    # 21 Dec 2026): a solve run not 1/1 is CHECK. A case made to abort has no solve to judge: its abort
+    # check stands in for the return codes and for this rule alike.
+    not_optimal = []
     if expect is None:
         ended = all(r["returncode"] == 0 for r in runs)
+        not_optimal = solve_status_problems(manifest["runs"])
     else:
         manifest["abort_check"] = abort_check(out, manifest, expect)
         ended = manifest["abort_check"]["as_expected"]
-    status = "OK" if (not missing and ended and all(r.get("steps_match_solve", True) for r in runs)) else "CHECK"
+    status = "OK" if (not missing and ended and not not_optimal
+                      and all(r.get("steps_match_solve", True) for r in runs)) else "CHECK"
     manifest["status"] = status
     (out / "manifest.json").write_text(json.dumps(manifest, indent=1, default=str))
     note = []
     if missing:
         note.append(f"missing: {', '.join(missing)}")
+    if not_optimal:
+        note.append(f"not optimal: {'; '.join(not_optimal)}")
     if expect is not None:
         ac = manifest["abort_check"]
         note.append("aborted as expected" if ac["as_expected"] else
@@ -762,7 +770,8 @@ def finish(out: Path, manifest: dict, model_name: str, variant: str) -> str:
 def raw_status_lines(manifest: dict) -> list[str]:
     """GAMS's raw codes of each solve that did not end with solver status 1 and model status 1 (``solves``
     of a run, else its ``solveinfo``), e.g. CPLEX's "optimal with unscaled infeasibilities", solver status
-    4 with model status 1 or 7. Printed for the record only: they do not change the status."""
+    4 with model status 1 or 7. Printed for the record, under the status line; from harness 0.3.11 such a
+    solve of a solve run also makes the reference CHECK (solve_status_problems)."""
     lines = []
     for tag, r in manifest["runs"].items():
         solves = r.get("solves") or r.get("steps")
@@ -779,6 +788,34 @@ def raw_status_lines(manifest: dict) -> list[str]:
                 lines.append(f"{tag}{'' if k is None or len(codes) == 1 else f' solve {k}'}: GAMS solver status "
                              f"{int(ss) if ss is not None else '?'}, model status {int(ms) if ms is not None else '?'}")
     return lines
+
+
+def solve_status_problems(runs: dict) -> list[str]:
+    """The solve runs (``solve_<solver>``) whose GAMS solve is not optimal, with the raw codes: a reference
+    solve must end with model status 1 (Optimal) and solve status 1 (Normal Completion), or the
+    reference is CHECK, never OK (q1 of 18 Dec 2026, answered no by James on 21 Dec 2026). Checked:
+    TJL_SOLVEINFO's codes (``solveinfo``: modelstat, solvestat; the run's last SOLVE), and every SOLVE
+    of the run's listing (``solves``, else a stepped run's ``steps``: model_status, solver_status of
+    each SOLVE SUMMARY). A solve run with no codes recorded is not shown optimal, so it is listed too.
+    The pre-solve and CONVERT runs solve nothing and are not checked here; neither is a case made to
+    abort (finish, expect_abort)."""
+    code = lambda x: "?" if x is None else (int(x) if float(x).is_integer() else x)  # noqa: E731
+    out = []
+    for tag, r in runs.items():
+        if not tag.startswith("solve_"):
+            continue
+        si = r.get("solveinfo") or {}
+        m, s = si.get("modelstat"), si.get("solvestat")
+        if m is None or s is None:
+            out.append(f"{tag}: no solve status recorded (modelstat {code(m)}, solvestat {code(s)})")
+        elif (m, s) != (1, 1):
+            out.append(f"{tag}: modelstat {code(m)}, solvestat {code(s)}")
+        solves = r.get("solves") or r.get("steps") or []
+        for st in solves:
+            m, s = st.get("model_status"), st.get("solver_status")
+            if (m, s) != (1, 1):
+                out.append(f"{tag} solve {st.get('step', '?')}: model status {code(m)}, solver status {code(s)}")
+    return out
 
 
 def check_roots(suite: dict, models: list[str]) -> None:

@@ -251,9 +251,8 @@ changed (see "Run limits"); the source is never touched.
 
 A reference solve must be optimal (model and solve status 1 and 1) as well as
 match at layer 2 (q1 of 18 Dec 2026, answered no by James on 21 Dec 2026: a
-solve short of optimal is a CHECK, never a pass; `make_reference.py`'s own
-OK or CHECK does not read the solve status yet, so look at `solveinfo` in the
-manifest). Where the model's own option
+solve short of optimal is a CHECK, never a pass; `make_reference.py` ends
+such a reference with CHECK and prints the raw codes, see "Running it"). Where the model's own option
 file does not get there, the fix is a corrected option file for the reference,
 and the model's file stays as its authors set it (James, 21 Dec 2026: "use
 reference override files in the harness"). From harness 0.3.11 a suite entry
@@ -599,9 +598,18 @@ python reference/python/make_reference.py \
 ```
 
 Each model/variant ends with `OK` or `CHECK`; `CHECK` means a GAMS run returned
-an error, an expected dump is missing, or the steps of a stepped run have
-another size in the CONVERT run than in the solve run; `raw/` holds the
-listings. A
+an error, an expected dump is missing, the steps of a stepped run have
+another size in the CONVERT run than in the solve run, or a solve run is not
+optimal (harness 0.3.11; q1 of 18 Dec 2026, answered no on 21 Dec 2026):
+every `solve_<solver>` run, the second solver's too, must end with model
+status 1 and solve status 1 (`solveinfo`: `modelstat`, `solvestat`, from the
+run's last SOLVE), and so must every SOLVE of its listing (`solves`, or a
+stepped run's `steps`). A solve run with no codes recorded is CHECK as
+well. The line names the run and its raw codes, e.g. `CHECK (not optimal:
+solve_cplex: modelstat 7, solvestat 3)`; the codes of each such SOLVE are also
+printed under it. The pre-solve and CONVERT runs solve nothing and are not
+checked this way, and neither is a crafted case made to abort
+(`expect_abort`), whose abort check stands in for it. `raw/` holds the listings. A
 model whose `--root` is missing stops the run before any GAMS call.
 
 ## Without a licensed GAMS

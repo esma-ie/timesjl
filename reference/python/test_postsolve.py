@@ -89,7 +89,7 @@ class KeepPostsolve(unittest.TestCase):
             with tempfile.TemporaryDirectory() as d:
                 d = Path(d)
                 (d / "tjl_postsolve_skip.txt").write_text(reason + "\n")
-                manifest = {"runs": {"solve_cplex": {"returncode": 0}}, "dumps": {"final": {}}}
+                manifest = {"runs": {"solve_cplex": {"returncode": 0, "solveinfo": {"modelstat": 1.0, "solvestat": 1.0}}}, "dumps": {"final": {}}}
                 self.assertEqual(keep_postsolve(d, d / "out", manifest, None), reason)
                 self.assertEqual(manifest["postsolve_skipped"], {"reason": reason, "why": POSTSOLVE_SKIPS[reason]})
                 self.assertNotIn("postsolve", manifest["dumps"])
@@ -100,7 +100,7 @@ class KeepPostsolve(unittest.TestCase):
     def test_a_run_with_neither_dump_nor_note_needs_a_check(self):
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
-            manifest = {"runs": {"solve_cplex": {"returncode": 0}}, "dumps": {"final": {}}}
+            manifest = {"runs": {"solve_cplex": {"returncode": 0, "solveinfo": {"modelstat": 1.0, "solvestat": 1.0}}}, "dumps": {"final": {}}}
             self.assertIsNone(keep_postsolve(d, d / "out", manifest, None))
             self.assertIn("postsolve", manifest["dumps"])
             self.assertIsNone(manifest["dumps"]["postsolve"])
@@ -117,7 +117,7 @@ class KeepVd(unittest.TestCase):
             p.mkdir(parents=True)
         self.vdd = d / "times2veda.vdd"
         self.vdd.write_text("[DataBaseName]\n TIMES\n")
-        self.manifest = {"runs": {"solve_cplex": {"returncode": 0}}, "dumps": {"final": {}}}
+        self.manifest = {"runs": {"solve_cplex": {"returncode": 0, "solveinfo": {"modelstat": 1.0, "solvestat": 1.0}}}, "dumps": {"final": {}}}
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -163,14 +163,14 @@ class KeepVd(unittest.TestCase):
         fake_gdx2veda(self.sysdir)
         (self.work / "tjl_final.gdx").write_text("")
         for reason in VD_SKIPS:
-            self.manifest = {"runs": {"solve_cplex": {"returncode": 0}}, "dumps": {"final": {}},
+            self.manifest = {"runs": {"solve_cplex": {"returncode": 0, "solveinfo": {"modelstat": 1.0, "solvestat": 1.0}}}, "dumps": {"final": {}},
                              "postsolve_skipped": {"reason": reason}}
             self.assertIsNone(self.keep())
             self.assertEqual(self.manifest["vd_skipped"]["reason"], reason)
             self.assertNotIn("vd", self.manifest)
             self.assertEqual(finish(self.out, self.manifest, "m", "v"), "OK")
         # a stepped run has no postsolve/ but its end-of-run GDX gives the Veda files as usual
-        self.manifest = {"runs": {"solve_cplex": {"returncode": 0}}, "dumps": {"final": {}},
+        self.manifest = {"runs": {"solve_cplex": {"returncode": 0, "solveinfo": {"modelstat": 1.0, "solvestat": 1.0}}}, "dumps": {"final": {}},
                          "postsolve_skipped": {"reason": "stepped"}}
         self.assertEqual(self.keep()["returncode"], 0)
         self.assertNotIn("vd_skipped", self.manifest)
