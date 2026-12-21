@@ -14,8 +14,10 @@ day of the tag if it is not 1 Jan 2027.
 > preprocesses it, builds it and solves it without GAMS. It runs city,
 > national and multi-regional models: New York City (OTNYC, OTCGEN), New
 > Zealand (TIMES-NZ) and the United States in nine regions (OTUS9r, 2.5
-> million rows). On every open test model it builds the same matrix as GAMS,
-> and its optimum agrees with GAMS's
+> million rows). On the open models of the M1.3 gate it builds the same matrix
+> as GAMS, and its optimum agrees with GAMS's (layer 3 one way on OTUS9r, #61),
+> against TIMES v4.9.7 references; against v4.9.8 the changed GAMS files were
+> checked on crafted demo12 cases
 > ([Probes against GAMS](#probes-against-gams)). It does not write TIMES's
 > report parameters or VEDA files yet (M1.6), a few TIMES features are not
 > translated yet ([the list](docs/release-notes.md#what-timesjl-refuses)), and its

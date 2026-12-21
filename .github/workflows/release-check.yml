@@ -15,6 +15,9 @@ name: Release check
 # to a refusal in another file does not fail a pull request; regenerate the list before tagging:
 #   julia scripts/release_refusals.jl --write docs/release-notes.md
 
+permissions:
+  contents: read
+
 on:
   push:
     tags: ['v*']
