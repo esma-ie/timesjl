@@ -247,4 +247,7 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "The order check: one LP fingerprint per public fixture (scripts/order_fingerprints.jl)" begin
         include("unit/test_order_fingerprints.jl")
     end
+    @testset "The release notes: the refusal list generated from the code (scripts/release_refusals.jl)" begin
+        include("unit/test_release_refusals.jl")
+    end
 end
