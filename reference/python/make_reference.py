@@ -818,6 +818,25 @@ def solve_status_problems(runs: dict) -> list[str]:
     return out
 
 
+def check_override_roots(suite: dict, models: list[str], repo: Path = REPO) -> None:
+    """Stop before any GAMS run if a public model's reference override option file
+    (``solver_opt_override_dir``, harness 0.3.11) would be read from outside this repository, e.g.
+    because ``--root solver_opts=<elsewhere>`` replaced the suite's own root: anyone must be able to
+    make a public model's reference again from the repository (test_suite.py, override_problems)."""
+    problems = []
+    for m in models:
+        raw = suite["models"].get(m, {})
+        value = raw.get("solver_opt_override_dir")
+        if value is None or raw.get("redistribute") != "public":
+            continue
+        folder = Path(suite["fill"](value)).resolve()
+        if not folder.is_relative_to(Path(repo).resolve()):
+            problems.append(f"{m}: its override option folder {value} resolves to {folder}, outside the "
+                            f"repository; a public model's override must be the repository's own (drop the --root)")
+    if problems:
+        raise SystemExit("cannot start:\n  " + "\n  ".join(problems))
+
+
 def check_roots(suite: dict, models: list[str]) -> None:
     """Fail before any GAMS run if a requested model is unknown or needs a --root
     that was not given, so a long batch never stops halfway through."""
@@ -881,6 +900,7 @@ def main(argv=None):
     models = a.model or [n for n, m in suite["models"].items() if a.tier is None or m.get("tier", "core") == a.tier]
     variants = a.variant or list(VARIANTS)
     check_roots(suite, models)
+    check_override_roots(suite, models)
     check_expect_abort(suite, models)
     results = {}
     for m in models:

@@ -56,4 +56,26 @@ import JSON
         @test RefOptfile.reference_optfile(mktempdir(), entry, "as_run", "cplex"; resolve).file == joinpath(over, "cplex.opt")
         @test RefOptfile.reference_optfile(d, entry, "as_run", "cplex") === nothing      # no sources to look in
     end
+
+    @testset "a root the resolver does not know: not looked in, and said" begin
+        # as scripts/m14_models.jl's resolve_root: error() on a root it does not know
+        strict(p) = (m = match(r"^\{(\w+)\}(.*)$", p); haskey(roots, m[1]) ? normpath(roots[m[1]] * m[2]) : error("unknown root {$(m[1])}"))
+        local_over = Dict("name" => "loc", "solver_opt_dir" => "{src}/case", "solver_opt_override_dir" => "{local_opts}/loc")
+        d = ref(Dict("solve_cplex" => Dict("returncode" => 0)))                     # no record: the suite
+        r = RefOptfile.reference_optfile(d, local_over, "as_run", "cplex"; resolve=strict)
+        @test r.file == joinpath(src, "cplex.opt") && !r.override && r.from == "suite"
+        @test r.note == "root not known here, not looked in: {local_opts}/loc"
+        # no other file: file = nothing, with the note
+        only_local = Dict("name" => "loc", "solver_opt_override_dir" => "{local_opts}/loc")
+        r = RefOptfile.reference_optfile(d, only_local, "as_run", "cplex"; resolve=strict)
+        @test r.file === nothing && r.note == "root not known here, not looked in: {local_opts}/loc"
+        # a known root found nothing: no note, nothing
+        @test RefOptfile.reference_optfile(d, Dict("name" => "x", "solver_opt_dir" => "{src}/nothing"), "as_run", "cplex";
+                                           resolve=strict) === nothing
+        # the manifest's record needs no resolver: no note
+        d = ref(Dict("solve_cplex" => Dict("solver_options" => Dict("cplex.opt" => "lpmethod 4\n"))))
+        @test RefOptfile.reference_optfile(d, local_over, "as_run", "cplex"; resolve=strict).note == ""
+        # any other error still stops
+        @test_throws ArgumentError RefOptfile.suite_optfile(local_over, "as_run", "cplex", p -> throw(ArgumentError("x")))
+    end
 end

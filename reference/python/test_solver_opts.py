@@ -13,7 +13,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from make_reference import find_solver_opts, load_suite, prepare_workdir, solver_options_source  # noqa: E402
+from make_reference import (check_override_roots, find_solver_opts, load_suite, prepare_workdir,  # noqa: E402
+                            solver_options_source)
 
 RUN = """\
 $TITLE toy
@@ -103,6 +104,53 @@ class SolverOptTests(unittest.TestCase):
         self.assertEqual(report["solver_option_changes"], {"cplex.opt": ["threads 0 -> threads 6"]})
         # the override itself is never changed
         self.assertIn("threads 0", (self.over / "cplex.opt").read_text())
+
+
+class OverrideRootTests(unittest.TestCase):
+    """check_override_roots: --root may not move a public model's override out of the repository."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        t = Path(self.tmp.name)
+        self.repo = t / "repo"
+        (self.repo / "reference" / "solver_opts" / "toy").mkdir(parents=True)
+        (t / "elsewhere" / "toy").mkdir(parents=True)
+        self.elsewhere = t / "elsewhere"
+        self.toml = self.repo / "reference" / "suite.toml"
+        self.toml.write_text(
+            '[roots]\nsolver_opts = "solver_opts"\n\n'
+            '[[model]]\nname = "pub"\nredistribute = "public"\nsolver_opt_override_dir = "{solver_opts}/toy"\n\n'
+            '[[model]]\nname = "priv"\nredistribute = "private"\nsolver_opt_override_dir = "{solver_opts}/toy"\n\n'
+            '[[model]]\nname = "plain"\nredistribute = "public"\nsolver_opt_dir = "{solver_opts}/toy"\n')
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_the_suites_own_root_passes(self):
+        check_override_roots(load_suite(self.toml, {}), ["pub", "priv", "plain"], self.repo)
+
+    def test_a_root_given_on_the_command_line_is_refused_for_a_public_model(self):
+        suite = load_suite(self.toml, {"solver_opts": str(self.elsewhere)})
+        with self.assertRaises(SystemExit) as cm:
+            check_override_roots(suite, ["pub", "priv", "plain"], self.repo)
+        self.assertIn("pub: its override option folder {solver_opts}/toy resolves to", str(cm.exception))
+        self.assertIn("outside the repository", str(cm.exception))
+        self.assertNotIn("priv", str(cm.exception))      # not public: a local root is allowed
+        self.assertNotIn("plain", str(cm.exception))     # no override key
+        check_override_roots(suite, ["priv", "plain"], self.repo)
+
+    def test_a_root_inside_the_repository_passes(self):
+        suite = load_suite(self.toml, {"solver_opts": str(self.repo / "reference" / "solver_opts")})
+        check_override_roots(suite, ["pub"], self.repo)
+
+    def test_the_real_suite_passes(self):
+        # no model uses the key yet; this keeps the check in step with suite.toml when one does
+        real = HERE.parent / "suite.toml"
+        import re
+        roots = {r: f"/roots/{r}" for r in set(re.findall(r"\{([a-z_]+)\}", real.read_text()))
+                 if r != "solver_opts"}
+        suite = load_suite(real, roots)
+        check_override_roots(suite, list(suite["models"]))
 
 
 if __name__ == "__main__":

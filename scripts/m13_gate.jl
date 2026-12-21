@@ -146,6 +146,9 @@ The CPLEX option file the GAMS/CPLEX reference solve in `dir` read (scripts/ref_
 text its manifest records, or, for a reference without that record, the suite's file in
 make_reference.py's order (the reference override `solver_opt_override_dir`, its `<variant>/` first,
 then the model's own `solver_opt_dir`; harness 0.3.11), found in `sources`. `nothing`: no option file.
+A folder whose root `resolve_root` does not know (a local root not in SOURCE_DIRS) is not looked in,
+and the CPLEX line says so (`note`), rather than stopping the gate; `resolve_root` itself still
+stops on it for its other callers.
 """
 function cplex_optfile(dir, model, variant, sources)
     resolve = sources === nothing ? nothing : (p -> resolve_root(p, sources))
@@ -199,6 +202,7 @@ function model_check(tm, dir, model, variant; solve=false, solver="highs", sourc
                 opt === nothing ? "no cplex.opt, CPLEX's defaults" :
                     string("cplex.opt (", ref_opt.path, ref_opt.override ? ", the reference override" : "", ", from the ",
                            ref_opt.from, ") ", join(("$k $v" for (k, v) in r.options), ", ")),
+                ref_opt === nothing || isempty(ref_opt.note) ? "" : string(" (", ref_opt.note, ")"),
                 "; threads ", threads)
     else
         JuMP.set_optimizer(tm.model, HiGHS.Optimizer)

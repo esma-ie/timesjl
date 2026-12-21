@@ -282,16 +282,23 @@ machine that made the reference.
 TIMES.jl's own CPLEX solve of the same model (`scripts/m13_gate.jl --solver
 cplex`) takes the option file the reference solve read: the text its manifest
 records, or, for a reference without that record, the suite's file in the order
-above (`scripts/ref_optfile.jl`).
+above (`scripts/ref_optfile.jl`). In that suite lookup a folder whose root the
+gate does not know (a local root outside `scripts/m14_models.jl`'s list) is
+not looked in, and the CPLEX line names it.
 
 Where the file lives (`reference/python/test_suite.py`, `override_problems`):
 the value starts with a `{root}` placeholder. For a model with
 `redistribute = "public"` that root is one of the toml's own `[roots]` and
 the folder is inside this repository, `reference/solver_opts/<model>/`, so
-anyone can make the same reference again. That root, `solver_opts`, is
-declared in `suite.toml`'s own `[roots]` table (resolved against
-`reference/`, as `crafted` is in `crafted.toml`) and needs no `--root`. A model that is not public may use a
-local root passed with `--root`. An override file should start with a comment
+anyone can make the same reference again. `suite.toml` has no `[roots]`
+table yet: the root `solver_opts = "solver_opts"` is added to it (resolved
+against `reference/`, as `crafted` is in `crafted.toml`, so it needs no
+`--root`) when the first override file is written, as the fragment
+`docs/fragments/harness-optover/request-suite-solver-opts-root.md` asks.
+`make_reference.py` stops before any GAMS run if a `--root` would move a
+public model's override folder outside the repository
+(`check_override_roots`). A model that is not public may use a local root
+passed with `--root`. An override file should start with a comment
 that says what it changes from the model's own file and why.
 
 ## Run limits
