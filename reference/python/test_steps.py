@@ -121,7 +121,7 @@ class StepTests(unittest.TestCase):
 
     def test_steps_of_another_size_than_the_solve_run_need_a_check(self):
         with tempfile.TemporaryDirectory() as d:
-            runs = {"solve_cplex": {"returncode": 0}, "convert": {"returncode": 0, "steps_match_solve": True}}
+            runs = {"solve_cplex": {"returncode": 0, "solveinfo": {"modelstat": 1.0, "solvestat": 1.0}}, "convert": {"returncode": 0, "steps_match_solve": True}}
             self.assertEqual(finish(Path(d), {"runs": runs, "dumps": {"final": {}}}, "m", "v"), "OK")
             runs["convert"]["steps_match_solve"] = False
             self.assertEqual(finish(Path(d), {"runs": runs, "dumps": {"final": {}}}, "m", "v"), "CHECK")
