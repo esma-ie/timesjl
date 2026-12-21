@@ -4,6 +4,7 @@ James, 21 Dec 2026): find_solver_opts, prepare_workdir, the manifest's solver_op
 No GAMS needed; runs in CI with the other harness tests.
 """
 
+import json
 import sys
 import tempfile
 import unittest
@@ -12,7 +13,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from make_reference import find_solver_opts, load_suite, prepare_workdir  # noqa: E402
+from make_reference import find_solver_opts, load_suite, prepare_workdir, solver_options_source  # noqa: E402
 
 RUN = """\
 $TITLE toy
@@ -84,6 +85,14 @@ class SolverOptTests(unittest.TestCase):
         self.assertEqual(self.opts("toy", "CPLEX", "as_run")["cplex.opt"]["path"], "{solver_opts}/toy/cplex.opt")
         # without the raw entry, only the file name
         self.assertEqual(self.opts("toy", "CPLEX", "as_run", raw=False)["cplex.opt"]["path"], "cplex.opt")
+
+    def test_manifest_record(self):
+        rec = solver_options_source(self.opts("toy", "CPLEX", "reduce_off"))
+        self.assertEqual(json.loads(json.dumps(rec)),
+                         {"cplex.opt": {"override": True, "path": "{solver_opts}/toy/reduce_off/cplex.opt"}})
+        self.assertEqual(solver_options_source(self.opts("plain", "CPLEX", "as_run")),
+                         {"cplex.opt": {"override": False, "path": "{src}/dd/case/cplex.opt"}})
+        self.assertEqual(solver_options_source({}), {})
 
     def test_thread_limit_applies_to_the_override(self):
         model = self.suite["fill"](self.suite["models"]["toy"])

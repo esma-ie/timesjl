@@ -359,6 +359,12 @@ def find_solver_opts(model: dict, solver: str, variant: str | None = None, raw: 
     return {}
 
 
+def solver_options_source(opts: dict) -> dict:
+    """The manifest's record of where each option file of a solve run came from (find_solver_opts):
+    ``{name: {"override": bool, "path": "{root}/..."}}``, no machine path."""
+    return {n: {"override": o["override"], "path": o["path"]} for n, o in opts.items()}
+
+
 def convert(gdx: Path, out: Path, sysdir: str | None) -> dict | None:
     if not gdx.exists():
         return None
@@ -464,7 +470,7 @@ def make_one(args, suite, model_name: str, variant: str, source_info: dict):
         res["solves"] = parse_solves(work / f"tjl_{tag}.lst")
         res["solveinfo"] = read_solveinfo(work / "tjl_solveinfo.gdx", args.sysdir)
         res["solver_options"] = {n: (work / n).read_text() for n in opts}
-        res["solver_options_source"] = {n: {"override": o["override"], "path": o["path"]} for n, o in opts.items()}
+        res["solver_options_source"] = solver_options_source(opts)
         manifest["runs"][tag] = res
         if k == 0:
             manifest["dumps"]["ppm"] = convert(work / "tjl_ppm.gdx", out / "ppm", args.sysdir)

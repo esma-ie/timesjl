@@ -284,7 +284,9 @@ Where the file lives (`reference/python/test_suite.py`, `override_problems`):
 the value starts with a `{root}` placeholder. For a model with
 `redistribute = "public"` that root is one of the toml's own `[roots]` and
 the folder is inside this repository, `reference/solver_opts/<model>/`, so
-anyone can make the same reference again. A model that is not public may use a
+anyone can make the same reference again. That root, `solver_opts`, is
+declared in `suite.toml`'s own `[roots]` table (resolved against
+`reference/`, as `crafted` is in `crafted.toml`) and needs no `--root`. A model that is not public may use a
 local root passed with `--root`. An override file should start with a comment
 that says what it changes from the model's own file and why.
 

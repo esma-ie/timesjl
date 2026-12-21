@@ -6,9 +6,10 @@ Harness 0.3.11 (lane harness-optover, 21 Dec 2026) reads a new optional key,
 reference override"). Nothing in the suite uses it yet; no line is needed
 until the first override file is written. When it is:
 
-1. Once, near the top of the file (after the header comments, before the
-   first `[[model]]`), add a table of in-repository roots, resolved against
-   `reference/`:
+1. Once, just above the first `[[model]]` table header (line 134 on
+   21 Dec 2026; the header comments also contain the text `[[model]]`, so
+   not there), add a table of in-repository roots, resolved against
+   `reference/` (tried on a copy of suite.toml, 21 Dec 2026):
 
        [roots]
        solver_opts = "solver_opts"
