@@ -279,6 +279,11 @@ before) and where it came from: `solver_options_source`, for example
 The path is written with its `{root}` placeholder, never as a path on the
 machine that made the reference.
 
+TIMES.jl's own CPLEX solve of the same model (`scripts/m13_gate.jl --solver
+cplex`) takes the option file the reference solve read: the text its manifest
+records, or, for a reference without that record, the suite's file in the order
+above (`scripts/ref_optfile.jl`).
+
 Where the file lives (`reference/python/test_suite.py`, `override_problems`):
 the value starts with a `{root}` placeholder. For a model with
 `redistribute = "public"` that root is one of the toml's own `[roots]` and
