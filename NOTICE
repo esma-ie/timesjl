@@ -5,7 +5,9 @@ Copyright (C) 2000-2025 IEA Energy Technology Systems Analysis Programme
 Copyright (C) 2026 ESMA Ltd and TIMES.jl contributors, for the translation.
 
 TIMES.jl is a derivative work of "The Integrated MARKAL-EFOM System - TIMES"
-(https://github.com/etsap-TIMES/TIMES_model), translated from TIMES v4.9.7.
+(https://github.com/etsap-TIMES/TIMES_model), translated from TIMES v4.9.8
+(etsap-TIMES/TIMES_model at commit 7064680; from TIMES v4.9.7, commit d9a6a25,
+until 26 Nov 2026).
 
 This program is free software: you can redistribute it and/or modify it under
 the terms of the GNU General Public License as published by the Free Software
@@ -22,17 +24,32 @@ this program (see the file LICENSE). If not, see
 
 Test data
 ---------
-The fixtures test/fixtures/demo12_off_* and test/fixtures/*_unit_gams are
-derived from the TIMES_Demo dataset (model demo12),
-https://github.com/etsap-TIMES/TIMES_Demo at commit 962db86:
+Except tiny_dump (below), the test fixtures in test/fixtures are derived from
+the TIMES_Demo dataset (model demo12),
+https://github.com/etsap-TIMES/TIMES_Demo at commit 962db86, and from crafted
+variants of it whose added data are in reference/dd/. Among them are the
+whole-model fixtures listed in test/fixtures/public_fixtures.toml and
+test/fixtures/variant_fixtures.toml, and the *_unit_gams fixtures:
 
   Copyright (C) 2000-2023 IEA Energy Technology Systems Analysis Programme
   (ETSAP). Licensed under the Creative Commons Attribution 4.0 International
   Public License (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/.
   The dataset is provided without warranty.
 
-Changes: TIMES v4.9.7 was run on the dataset with GAMS, and the run's data,
-coefficient, pre-solve, matrix and solution states were exported to Arrow and
-JSON files (reference/python/make_reference.py, scripts/make_m11_fixture.jl,
-scripts/make_m12_fixture.jl). The *_unit_gams fixtures run TIMES GAMS files on
-demo12 states to which test/unit/*_case.jl adds records.
+Changes: TIMES was run on the dataset and on its crafted variants with GAMS,
+and the run's data, coefficient, pre-solve, matrix and solution states were
+exported to Arrow and JSON files (reference/python/make_reference.py,
+scripts/make_m11_fixture.jl, scripts/make_m12_fixture.jl,
+scripts/make_variant_fixture.jl). The *_unit_gams fixtures run TIMES GAMS files
+on demo12 states to which test/unit/*_case.jl adds records. The fixtures were
+made with TIMES v4.9.7 (commit d9a6a25), except these, made or remade with
+TIMES v4.9.8 (commit 7064680) on 28 Nov 2026: demo12_v498_presolve,
+demo12_v498_matrix, demo12_v498_solution.json and demo12_v498q_input; the QA
+logs demo12_off_qa_check.log, demo12_qa_qa_check.log, demo12_qa99_qa_check.log
+and demo12_v498q_qa_check.log, which hold GAMS v4.9.8's log ("TIMES --
+VERSION 4.9.8"); and, of the unit fixtures, coefobj_unit_gams (OBJ_RFR),
+ppmain_flo_unit_gams (chp, chpnrg, flo), ppm_ext_end_unit_gams/chp and
+ppmainhead_unit_gams/pasty. test/fixtures/demo12_off_identity.json and
+test/fixtures/order_fingerprints.json are computed by TIMES.jl from these
+fixtures. The fixture test/fixtures/tiny_dump is a small synthetic dump written
+by reference/python/make_test_fixture.py, not derived from any model.
