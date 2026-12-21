@@ -20,11 +20,15 @@ product and is not endorsed by IEA-ETSAP or the TIMES maintainers.
 ## What the preview holds
 
 TIMES.jl reads a TIMES model from its own `.run` and DD files, preprocesses it,
-builds the LP and solves it with HiGHS, without GAMS. On the open models of the
-M1.3 gate it builds the same matrix as GAMS, and its optimum agrees with GAMS's
-(layer 3 one way on OTUS9r: GAMS's CPLEX optimum cross-evaluated in TIMES.jl's
-model, #61; see "Validation" below). Those checks were made against TIMES v4.9.7
-references. Against v4.9.8, the five GAMS files that changed
+builds the LP and solves it with HiGHS, without GAMS. On the five open models of
+the M1.3 gate (TIMES_Demo demo12, TIMES-NZ-steady, OTCGEN, OTNYC and OTUS9r),
+its preprocessing matches GAMS's at 1e-9: every set and parameter at each
+checkpoint from GAMS's input dump to its ppm dump (the end of preprocessing),
+REDUCE off and as run. In CI, demo12's model
+matches GAMS's matrix and objective (layers 2 and 3), and on OTUS9r GAMS's CPLEX
+optimum was cross-evaluated in TIMES.jl's model (layer 3 one way, #61); see
+"Validation" below and `docs/m13-plan.md`, "Gate close-out". Those checks were
+made against TIMES v4.9.7 references. Against v4.9.8, the five GAMS files that changed
 were checked on crafted demo12 cases, and GAMS v4.9.8 gives the same data, matrix
 and objective as v4.9.7 on demo12 and the earlier crafted cases (`docs/m13-plan.md`,
 "The move to v4.9.8"). The larger models' checks against their v4.9.8 references
