@@ -129,6 +129,13 @@
 # TIMES_Demo model-ge (demo12 with MACRO MLF) is used as crafted cases, not
 # as a suite model (James, 15 Dec 2026; plan-q11c).
 
+# Roots this file declares itself (harness 0.3.11), resolved against reference/: the reference
+# override option files of public models (solver_opt_override_dir; reference/README.md,
+# "Solver option files and the reference override"; James, 21 Dec 2026). Local-only models'
+# overrides use the root solver_opts_local, given with --root on the machine that runs them.
+[roots]
+solver_opts = "solver_opts"
+
 # IEA-ETSAP training model. Its own run file (REDUCE YES, VDA, DSCAUTO, OBJ MOD,
 # SOLVEDA) with milestone years trimmed to fit the GAMS community licence.
 [[model]]
@@ -176,6 +183,7 @@ kind = "run"
 run_file = "{times_nz_dd}/dd/shift-v308/shift-v308.run"
 idirs = ["{times_nz_dd}/dd/shift-v308"]
 solver_opt_dir = "{times_nz_dd}/dd/shift-v308"
+solver_opt_override_dir = "{solver_opts}/TIMES-NZ-shift-v308"   # reduce_off: scaind 0 (q1, 21 Dec 2026)
 
 # OTCGEN (ESMA; CC-BY-SA-4.0 in esma-ie/OTCGEN, from the US EPA's Generative COMET
 # v0.0.0, US public domain; the EPA release is populated for New York City). Its
@@ -282,6 +290,7 @@ kind = "run"
 run_file = "{tim}/dd/bau/bau.run"
 idirs = ["{tim}/dd/bau"]
 solver_opt_dir = "{tim}/dd/bau"
+solver_opt_override_dir = "{solver_opts_local}/TIM-bau"
 
 [[model]]
 name = "TIM-mitigation_cb2024-300mt"
@@ -296,6 +305,7 @@ kind = "run"
 run_file = "{tim}/dd/mitigation_cb2024-300mt/mitigation_cb2024-300mt.run"
 idirs = ["{tim}/dd/mitigation_cb2024-300mt"]
 solver_opt_dir = "{tim}/dd/mitigation_cb2024-300mt"
+solver_opt_override_dir = "{solver_opts_local}/TIM-mitigation_cb2024-300mt"
 
 [[model]]
 name = "TIM-mitigation_cb2024-300mt-myopic"
@@ -310,6 +320,7 @@ kind = "run"
 run_file = "{tim}/dd/mitigation_cb2024-300mt-myopic/mitigation_cb2024-300mt-myopic.run"
 idirs = ["{tim}/dd/mitigation_cb2024-300mt-myopic"]
 solver_opt_dir = "{tim}/dd/mitigation_cb2024-300mt-myopic"
+solver_opt_override_dir = "{solver_opts_local}/TIM-mitigation_cb2024-300mt-myopic"
 
 # OTAI (ESMA; esma-ie/otai, CC-BY-SA-4.0): DD scenarios James exports, which stay off
 # GitHub until the paper and the model are published (James, 26 Nov 2026). Until then
@@ -329,6 +340,7 @@ kind = "run"
 run_file = "{otai}/dd/s3/s3.run"
 idirs = ["{otai}/dd/s3"]
 solver_opt_dir = "{otai}/dd/s3"
+solver_opt_override_dir = "{solver_opts_local}/OTAI-s3"
 solvers = ["CPLEX"]
 
 # The OTAI set from 2 Dec 2026 (James): one scenario per time resolution and method, re-imported on
@@ -349,6 +361,7 @@ kind = "run"
 run_file = "{otai}/dd/s1/s1.run"
 idirs = ["{otai}/dd/s1"]
 solver_opt_dir = "{otai}/dd/s1"
+solver_opt_override_dir = "{solver_opts_local}/OTAI-s1"
 solvers = ["CPLEX"]
 
 [[model]]
@@ -363,6 +376,7 @@ kind = "run"
 run_file = "{otai}/dd/s6/s6.run"
 idirs = ["{otai}/dd/s6"]
 solver_opt_dir = "{otai}/dd/s6"
+solver_opt_override_dir = "{solver_opts_local}/OTAI-s6"
 solvers = ["CPLEX"]
 
 [[model]]
@@ -377,6 +391,7 @@ kind = "run"
 run_file = "{otai}/dd/s8/s8.run"
 idirs = ["{otai}/dd/s8"]
 solver_opt_dir = "{otai}/dd/s8"
+solver_opt_override_dir = "{solver_opts_local}/OTAI-s8"
 solvers = ["CPLEX"]
 
 [[model]]
@@ -391,6 +406,7 @@ kind = "run"
 run_file = "{otai}/dd/s9/s9.run"
 idirs = ["{otai}/dd/s9"]
 solver_opt_dir = "{otai}/dd/s9"
+solver_opt_override_dir = "{solver_opts_local}/OTAI-s9"
 solvers = ["CPLEX"]
 
 [[model]]
@@ -405,6 +421,7 @@ kind = "run"
 run_file = "{otai}/dd/s10/s10.run"
 idirs = ["{otai}/dd/s10", "{otai}/dd/s1"]
 solver_opt_dir = "{otai}/dd/s10"
+solver_opt_override_dir = "{solver_opts_local}/OTAI-s10"
 solvers = ["CPLEX"]
 
 # JRC-EU-TIMES, PSI WIMBY version (James, 29 Oct 2026: one scenario for now).
@@ -428,6 +445,7 @@ kind = "run"
 run_file = "{jrc_eu_times}/dd/cli_ll/cli_ll.run"
 idirs = ["{jrc_eu_times}/dd/cli_ll"]
 solver_opt_dir = "{jrc_eu_times}/dd/cli_ll"
+solver_opt_override_dir = "{solver_opts_local}/JRC-EU-TIMES-cli_ll"
 
 # The other eight WIMBY scenarios (cli_hh, hl, hm, lh, lm, mh, ml, mm; in the suite from 11 Nov 2026)
 # left the suite on 30 Nov 2026 (James): the same 47 of 48 DD files as cli_ll, only
