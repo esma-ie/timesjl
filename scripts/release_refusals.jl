@@ -113,7 +113,8 @@ Base.@kwdef mutable struct Found
     families::Vector{NTuple{3,String}} = NTuple{3,String}[]   # untranslated_families: (family, GAMS, trigger)
     stepped::Vector{NTuple{2,String}} = NTuple{2,String}[]    # stp_unported: (GAMS lines, what)
     sites::Vector{NTuple{3,String}} = NTuple{3,String}[]      # (file, function, message)
-    dynamic::Vector{NTuple{2,String}} = NTuple{2,String}[]    # UnportedError(x) with x not a message: (file, function)
+    dynamic::Vector{NTuple{2,String}} = NTuple{2,String}[]    # a message this script cannot render: (file, function)
+    error_calls::Base.IdSet{Expr} = Base.IdSet{Expr}()        # every `UnportedError(...)` call of the source
     unported_functions::Vector{Tuple{String,String,Bool}} = Tuple{String,String,Bool}[]  # (file, function, calls another `*unported*` function)
 end
 
@@ -122,12 +123,13 @@ struct Ctx
     func::String
     env::Dict{Symbol,Any}
     each::String          # inside `foreach(x -> ..., coll)`: the code of `coll`
+    collectors::Set{Symbol}  # the vectors of messages the function throws (`UnportedError(join(u, ...))`)
 end
+Ctx(c::Ctx; env=c.env, each=c.each) = Ctx(c.file, c.func, env, each, c.collectors)
 
-# What a constant whose name holds REFUSED lists (the only text of the list typed here, one line each).
-const REFUSED_CONSTS = Dict(
-    "G_REFUSED_INCLUDES" => "files the DD reader does not include",
-    "DD_REFUSED_KEYWORDS" => "statements of a DD or run file outside the syntax the DD reader reads (`DDSyntaxError`)")
+# Constants that list what is refused with an UnportedError, and what they list (the only text of the
+# list typed here). Other constants whose name holds REFUSED are not read.
+const REFUSED_CONSTS = Dict("G_REFUSED_INCLUDES" => "files the DD reader does not include")
 
 fname(ex) = ex isa Symbol ? String(ex) :
             ex isa Expr && ex.head === :call ? fname(ex.args[1]) :
@@ -145,23 +147,23 @@ function walk!(f::Found, ex, c::Ctx)
     if isdef(ex)
         name = fname(ex.args[1])
         # a helper defined inside a function (`yes(n) = ...`) belongs to that function
-        inner = c.func == "" ? Ctx(c.file, name, c.env, c.each) : c
+        inner = c.func == "" ? Ctx(c.file, name, c.env, c.each, _collectors(ex.args[2:end], name)) : c
         c.func == "" && unported(name) && push!(f.unported_functions, (c.file, name, _calls_unported(ex.args[2:end], name)))
         foreach(a -> walk!(f, a, inner), ex.args[2:end])
         return
     elseif h === :const && ex.args[1] isa Expr && ex.args[1].head === :(=)
         name = string(ex.args[1].args[1])
-        if occursin("REFUSED", name)
+        if haskey(REFUSED_CONSTS, name)
             v = evalx(something(_setarg(ex.args[1].args[2]), :nothing), c.env)
             if v isa Union{Tuple,AbstractVector} && !isempty(v) && all(x -> x isa AbstractString, v)
-                what = get(REFUSED_CONSTS, name, "refused")
+                what = REFUSED_CONSTS[name]
                 push!(f.sites, (c.file, "`$name`", what * ": " * join(sort!(uppercase.(String.(v))), ", ")))
             end
         end
     elseif h === :return && length(ex.args) == 1 && unported(c.func) && ex.args[1] isa Expr && ex.args[1].head === :vect
         for a in ex.args[1].args                # `return ["message", ...]`
             m = render(a, c.env)
-            m === nothing || isempty(m) || push!(f.sites, (c.file, c.func, cell(m)))
+            m === nothing ? push!(f.dynamic, (c.file, c.func)) : isempty(m) || push!(f.sites, (c.file, c.func, cell(m)))
         end
     elseif h === :for
         spec, body = ex.args[1], ex.args[2]
@@ -171,7 +173,7 @@ function walk!(f::Found, ex, c::Ctx)
                 for v in vals
                     env = copy(c.env)
                     bind!(env, spec.args[1], v) || (env = c.env)
-                    walk!(f, body, Ctx(c.file, c.func, env, c.each))
+                    walk!(f, body, Ctx(c; env))
                 end
                 return
             end
@@ -190,28 +192,47 @@ function walk!(f::Found, ex, c::Ctx)
             row = ntuple(i -> something(render(ex.args[i+1], c.env),
                                         c.each == "" ? "`$(ex.args[i+1])`" : "see `$(c.each)`"), 3)
             push!(f.families, cell.(row))
-        elseif callee === :push! && length(ex.args) == 3 && unported(c.func)
+        elseif callee === :push! && length(ex.args) == 3 && ex.args[2] isa Symbol && ex.args[2] in c.collectors
             a = ex.args[3]
             if c.func == "stp_unported" && a isa Expr && a.head === :tuple && length(a.args) == 2
                 r = (render(a.args[1], c.env), render(a.args[2], c.env))
-                all(!isnothing, r) && push!(f.stepped, cell.(r))
+                all(!isnothing, r) ? push!(f.stepped, cell.(r)) : push!(f.dynamic, (c.file, c.func))
             else
                 m = a isa Expr && a.head === :tuple ? join(filter(!isnothing, [render(x, c.env) for x in a.args]), ": ") :
                     render(a, c.env)
-                m === nothing || isempty(m) || push!(f.sites, (c.file, c.func, cell(m)))
+                if m === nothing || isempty(m)
+                    # `foreach(w -> push!(out, w), other_unported(tm))` passes on the messages of a check
+                    # read on its own; anything else is a message this script cannot render
+                    c.each == "" && push!(f.dynamic, (c.file, c.func))
+                else
+                    push!(f.sites, (c.file, c.func, cell(m)))
+                end
             end
         elseif callee === :UnportedError && length(ex.args) == 2
+            push!(f.error_calls, ex)
             a = ex.args[2]
             if !(a isa Expr && a.head === :call && a.args[1] === :join)   # a `join` of collected messages
                 m = render(a, c.env)
                 m === nothing ? push!(f.dynamic, (c.file, c.func)) : push!(f.sites, (c.file, c.func, cell(m)))
             end
         elseif callee === :foreach && length(ex.args) == 3 && ex.args[2] isa Expr && ex.args[2].head === :->
-            walk!(f, ex.args[2].args[2], Ctx(c.file, c.func, c.env, string(ex.args[3])))
+            walk!(f, ex.args[2].args[2], Ctx(c; each=string(ex.args[3])))
             return
         end
     end
     foreach(a -> walk!(f, a, c), ex.args)
+end
+
+# The vectors whose messages a function throws: `X` of every `UnportedError(join(X, ...))` in it, and in a
+# function named `*unported*` (which returns its messages) the vector it returns, `out` or `u` by custom.
+function _collectors(body, name)
+    out = Set{Symbol}()
+    unported(name) && push!(out, :out, :u)
+    scan(ex) = ex isa Expr && (ex.head === :call && ex.args[1] === :UnportedError && length(ex.args) == 2 &&
+                               ex.args[2] isa Expr && ex.args[2].head === :call && ex.args[2].args[1] === :join &&
+                               ex.args[2].args[2] isa Symbol ? push!(out, ex.args[2].args[2]) : foreach(scan, ex.args))
+    foreach(scan, body)
+    return out
 end
 
 # does the body call another function whose name holds `unported`?
@@ -273,7 +294,7 @@ function collect_refusals(repo::AbstractString=REPO)
     nlines = nfiles = ngams = 0
     for rel in srcfiles(repo)
         text = read(joinpath(repo, rel), String)
-        walk!(f, Meta.parseall(text; filename=rel), Ctx(replace(rel, '\\' => '/'), "", Dict{Symbol,Any}(), ""))
+        walk!(f, Meta.parseall(text; filename=rel), Ctx(replace(rel, '\\' => '/'), "", Dict{Symbol,Any}(), "", Set{Symbol}()))
         hits = filter(l -> occursin("v4.9.7", l), split(text, '\n'))
         nlines += length(hits)
         nfiles += !isempty(hits)
@@ -281,7 +302,7 @@ function collect_refusals(repo::AbstractString=REPO)
     end
     options, options_open = run_options(repo)
     return (families=sort!(unique(f.families)), stepped=sort!(unique(f.stepped)), sites=sort!(unique(f.sites)),
-            dynamic=sort!(unique(f.dynamic)), unported_functions=sort!(unique(f.unported_functions)),
+            dynamic=sort!(unique(f.dynamic)), error_calls=length(f.error_calls), unported_functions=sort!(unique(f.unported_functions)),
             options, options_open, v497_lines=nlines, v497_files=nfiles, v497_gams_lines=ngams)
 end
 
@@ -341,10 +362,11 @@ function render_markdown(r)
           join(("`$(x[2])` (`$(x[1])`)" for x in r.dynamic), ", "), ".")
     end
     p()
-    p("### Run options refused, or outside Phase 1")
+    p("### Run options refused")
     p()
     p("From the M1.5 inventory of TIMES's control variables (`scripts/m15_controls.toml`), classes ",
-      "`refused` and `outside`. Its entries say what TIMES.jl does with each.")
+      "`refused` and `outside` (outside the M1.5 gate: some of these are in Phase 1 and come before M1.7). ",
+      "Its entries say what TIMES.jl does with each.")
     p()
     p("| Option | Class | GAMS |")
     p("| --- | --- | --- |")
