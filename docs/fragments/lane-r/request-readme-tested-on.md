@@ -9,4 +9,4 @@ tested. Replace the row with:
 
 Also in "Quick start", step 3: the sample output and the timings in the paragraph after
 it were made on a Windows workstation (18 Nov 2026). Keep them as dated, or remake them
-on Linux; GAMS/HiGHS-free figures only (no CPLEX timing).
+on Linux, as TIMES.jl with HiGHS gives them (no CPLEX timing).
