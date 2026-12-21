@@ -1,0 +1,88 @@
+name: Release check
+
+# The release check (docs/release-notes.md). TIMES.jl is installed the way a user installs it: in
+# a clean Julia environment and depot, from its GitHub address and a tag, with no checkout of the
+# repository. Then the README's Quick start runs: TIMES_Demo demo12 (CC BY 4.0) from its own run
+# file and DD files to the optimum, checked against the public fixture's size and GAMS's objective.
+#
+# When it runs: on every tag v* (the tag itself is installed), and by hand ("Run workflow" on the
+# Actions page), with a tag, branch or commit to install, or the ref the run is started on. Not on
+# pull requests: the install and the first run take some minutes, and ci.yml already runs the same
+# model from the checkout (test/unit/test_run_model.jl).
+#
+# A second job checks that the generated refusal list in docs/release-notes.md is current
+# (scripts/release_refusals.jl --check). It runs only here, not in the unit tests, so that a change
+# to a refusal in another file does not fail a pull request; regenerate the list before tagging:
+#   julia scripts/release_refusals.jl --write docs/release-notes.md
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      rev:
+        description: 'Tag, branch or commit to install (empty: the ref the run is started on)'
+        required: false
+        default: ''
+
+jobs:
+  install:
+    name: Install by tag and run the Quick start (Julia ${{ matrix.version }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['lts', '1']
+    steps:
+      # no actions/checkout and no package cache: nothing of the repository is on the runner
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: ${{ matrix.version }}
+      - name: Install TIMES.jl by URL and rev in a clean environment, then run demo12
+        working-directory: ${{ runner.temp }}
+        env:
+          # passed through the environment, never pasted into the script
+          REV: ${{ inputs.rev || github.ref_name }}
+          JULIA_DEPOT_PATH: ${{ runner.temp }}/depot
+        run: |
+          julia -e '
+            using Pkg
+            Pkg.activate(temp=true)
+            rev = ENV["REV"]
+            println("Installing TIMES.jl from https://github.com/esma-ie/timesjl at ", rev)
+            Pkg.add(url="https://github.com/esma-ie/timesjl", rev=rev)
+            using TIMES
+            # a tag vX.Y.Z installs version X.Y.Z (Project.toml)
+            m = match(r"^v(\d+\.\d+\.\d+)$", rev)
+            m === nothing || pkgversion(TIMES) == VersionNumber(m[1]) ||
+                error("tag $rev installs TIMES $(pkgversion(TIMES)), not $(m[1])")
+            println("TIMES ", pkgversion(TIMES), ", translated from TIMES v", TIMES.TIMES_GAMS_VERSION,
+                    " @ ", TIMES.TIMES_GAMS_COMMIT)
+            # the README Quick start, step 3
+            r = run_model(joinpath(TIMES.times_demo_dir(), "demo12.run"); out="demo12_out")
+            JuMP = TIMES.JuMP
+            rows = JuMP.num_constraints(r.model.model; count_variable_in_set_constraints=false)
+            cols = JuMP.num_variables(r.model.model)
+            println("demo12: ", r.status, ", ", rows, " rows, ", cols, " columns, objective ", r.objective)
+            # the public fixture demo12_red (test/fixtures/public_fixtures.toml) and the objective of the
+            # GAMS reference run (test/fixtures/demo12_off_solution.json), at the layer-3 tolerance 1e-6
+            r.ok && r.status == :solved || error("demo12 did not solve: ", r.status)
+            rows == 3233 && cols == 4485 || error("demo12: $rows rows, $cols columns; expected 3233 and 4485")
+            isapprox(r.objective, 2.3960685737007827e7; rtol=1e-6) || error("demo12: objective $(r.objective)")
+            isfile(joinpath("demo12_out", "QA_CHECK.LOG")) && isdir(joinpath("demo12_out", "solution")) ||
+                error("demo12_out lacks QA_CHECK.LOG or solution/")
+            println("Release check: PASS")'
+
+  notes:
+    name: The refusal list in docs/release-notes.md is current
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.rev || github.ref }}
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1'
+      - run: julia scripts/release_refusals.jl --check docs/release-notes.md
