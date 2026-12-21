@@ -22,7 +22,12 @@ product and is not endorsed by IEA-ETSAP or the TIMES maintainers.
 TIMES.jl reads a TIMES model from its own `.run` and DD files, preprocesses it,
 builds the LP and solves it with HiGHS, without GAMS. On every open test model of
 its suite it builds the same matrix as GAMS, and its optimum agrees with GAMS's
-(see "Validation" below). It does not write TIMES's report parameters or VEDA
+(see "Validation" below). Those checks on the larger open models were made
+against TIMES v4.9.7 references. Against v4.9.8, the five GAMS files that changed
+were checked on crafted demo12 cases, and GAMS v4.9.8 gives the same data, matrix
+and objective as v4.9.7 on demo12 and the earlier crafted cases (`docs/m13-plan.md`,
+"The move to v4.9.8"). The larger models' checks against their v4.9.8 references
+are part of the release pass. It does not write TIMES's report parameters or VEDA
 `.vd` files yet (M1.6), and the features in "What TIMES.jl refuses" stop a run
 with a message that names the GAMS file.
 
@@ -90,7 +95,9 @@ written as Arrow folders, not GDX files. Any other difference is a parity failur
 A run that needs a GAMS code path TIMES.jl has not translated yet stops with
 `not yet translated:` and names the GAMS file and lines, rather than build a
 partial model. The known exceptions are the run options of the last table below,
-which a run may set without a message today. The lists below are generated from the code by
+which a run may set without a message today. "Refused" here means refused by this
+release: several of these features are in Phase 1 and will be translated before
+M1.7 (see "What the preview holds"). The lists below are generated from the code by
 `julia scripts/release_refusals.jl --write docs/release-notes.md`, not typed by
 hand, and checked by the release workflow
 (`julia scripts/release_refusals.jl --check docs/release-notes.md`).
@@ -160,7 +167,6 @@ Every `UnportedError` with a message written in the source, and every message of
 | `src/dd/compile.jl` | `gdomain_filter!` | … …: a label outside its domain set in a one-dimensional symbol: GAMS keeps the record, because TIMES's GDX filter loads no one-dimensional symbol again (gdxfilter.gms L11) |
 | `src/dd/compile.jl` | `gdomain_filter!` | … …: a label outside its domain set where the record is given, and in the set by the end of the data: GAMS keeps the record (gdxfilter.gms L12-16) |
 | `src/dd/compile.jl` | `run_exec!` | executable statement at … L…: … |
-| `src/dd/ddparse.jl` | `DD_REFUSED_KEYWORDS` | statements of a DD or run file outside the syntax the DD reader reads (`DDSyntaxError`): ABORT, ACRONYM, ACRONYMS, ALIAS, BINARY, DISPLAY, EQUATION, EQUATIONS, EXECUTE, EXECUTE_LOAD, EXECUTE_UNLOAD, FILE, FILES, FOR, FREE, FUNCTION, IF, INTEGER, LOOP, MODEL, MODELS, NEGATIVE, POSITIVE, PUT, PUTCLOSE, REPEAT, SCALAR, SCALARS, SINGLETON, SOLVE, TABLE, VARIABLE, VARIABLES, WHILE |
 | `src/ext/dsc/init_ext.jl` | `init_ext_dsc_unported` | init_ext.dsc L12-20 (… has data: discrete/semi-continuous capacity, DSC extension) |
 | `src/ext/dsc/prepret.jl` | `eq_ret!` | EQ_DSCRET: retirements in blocks (RCAP_BLK, prepret.dsc L92-95) |
 | `src/ext/dsc/prepret.jl` | `prepret_unported` | prepret.dsc L16-18 (RETIRE …: only YES is translated) |
@@ -174,6 +180,7 @@ Every `UnportedError` with a message written in the source, and every message of
 | `src/ext/vda/init_ext.jl` | `init_ext_vda_unported` | maindrv.mod L33-36 (SPINES YES: the stochastic extension) |
 | `src/ext/vda/powerflo.jl` | `powerflo_main_unported` | powerflo.vda L165-170, L177 (GR_PTDF with %DSC% and %SOLMIP% YES: discrete candidate lines) |
 | `src/ext/vda/powerflo.jl` | `powerflo_model_unported` | powerflo.vda L227, L230-246, L281-286 (GR_PTDF with %DSC% and %SOLMIP% YES: discrete candidate lines) |
+| `src/ext/vda/ppm_ext.jl` | `ppm_ext!` | ppm_ext.vda L76-83 (RP_FFSGG: stochastic extension) |
 | `src/ext/vda/prep_ext.jl` | `prep_ext_unported` | main_ext.mod prep_ext (ABS YES: the ABS extension) |
 | `src/ext/vda/prep_ext.jl` | `prep_ext_unported` | main_ext.mod prep_ext (CLI YES: the CLI extension) |
 | `src/ext/vda/prep_ext.jl` | `prep_ext_unported` | main_ext.mod prep_ext (ECB YES: the ECB extension) |
@@ -231,9 +238,9 @@ Every `UnportedError` with a message written in the source, and every message of
 | `src/prep/preppm.jl` | `preppm_unported` | preppm.mod L10 (INTEXT_ONLY YES: prepxtra.mod) |
 | `src/prep/preppm.jl` | `preppm_unported` | preppm.mod L12-13 (PREP_ANS YES) |
 
-### Run options refused, or outside Phase 1
+### Run options refused
 
-From the M1.5 inventory of TIMES's control variables (`scripts/m15_controls.toml`), classes `refused` and `outside`. Its entries say what TIMES.jl does with each.
+From the M1.5 inventory of TIMES's control variables (`scripts/m15_controls.toml`), classes `refused` and `outside` (outside the M1.5 gate: some of these are in Phase 1 and come before M1.7). Its entries say what TIMES.jl does with each.
 
 | Option | Class | GAMS |
 | --- | --- | --- |
@@ -290,8 +297,8 @@ The baseline is TIMES v4.9.8, but 377 lines in 99 files of `src/` still name v4.
 
 - **Linux.** CI runs the unit and parity tests on GitHub's `ubuntu-latest` with
   Julia LTS and the current Julia release, and the order check on the Julia
-  version the fingerprints record. The reference runs and the checks on the larger
-  open models are made on the maintainer's workstation, which runs Linux.
+  version the fingerprints record. The checks on the larger open models run on the
+  maintainer's workstation, which runs Linux.
 - **Windows** is not tested in CI. **macOS** is not tested either; every
   dependency, HiGHS included, has macOS builds.
 
