@@ -37,6 +37,10 @@
 #                                                            SHA-256 of dd/manifest.json:
 #                                                            3ccfc10e1b8df9b6b428988107930d45
 #                                                            b2e8790d74abccd547c66fc1dd3f93ef
+# solver_opts  reference/solver_opts (this repository;       the reference override option
+#              declared in [roots] below, no --root)          files of public models (harness 0.3.11)
+# solver_opts_local  a local folder, given with --root        the same for local-only models; never
+#              on the machine that runs those models          committed
 #
 # Test-model rule (CLAUDE.md "Test-model licences", docs/test-models.md):
 # the translation is developed and tested only on models released under a

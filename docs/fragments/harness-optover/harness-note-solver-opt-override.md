@@ -1,3 +1,0 @@
-kind: harness-note
----
-- Harness 0.3.11 (21 Dec 2026; James, 21 Dec 2026: "use reference override files in the harness"): `solver_opt_override_dir` in `suite.toml` names a corrected solver option file for the reference solve, used instead of the model's own (`<variant>/<s>.opt`, then `<s>.opt`, then `solver_opt_dir`); the model's file stays as its authors set it. Each solve run records `solver_options_source` (`override`, and the path with its `{root}` placeholder). A public model's override lives in `reference/solver_opts/<model>/` (`test_suite.py`). reference/README.md, "Solver option files and the reference override".
