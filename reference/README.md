@@ -241,6 +241,53 @@ without an open licence unless its entry names an exception (TIM is the only
 one). The DemoS models were removed on 27 Oct 2026 (no stated licence);
 TIMES-GEO and PROTO on 22 Oct 2026; ETSAP-TIAM is never used.
 
+## Solver option files and the reference override
+
+A solve run reads `<solver>.opt` (for example `cplex.opt`) from the model's
+own folder, `solver_opt_dir` in `suite.toml`: the option file the model's
+authors ship with it. `make_reference.py` copies it into the run's work folder
+(`find_solver_opts`, `prepare_workdir`), where only its `threads` line is
+changed (see "Run limits"); the source is never touched.
+
+A reference solve must be optimal (model and solve status 1 and 1) as well as
+match at layer 2 (q1 of 18 Dec 2026, answered no by James on 21 Dec 2026: a
+solve short of optimal is a CHECK, never a pass; `make_reference.py`'s own
+OK or CHECK does not read the solve status yet, so look at `solveinfo` in the
+manifest). Where the model's own option
+file does not get there, the fix is a corrected option file for the reference,
+and the model's file stays as its authors set it (James, 21 Dec 2026: "use
+reference override files in the harness"). From harness 0.3.11 a suite entry
+may name one:
+
+```toml
+solver_opt_override_dir = "{solver_opts}/<model>"
+```
+
+A solve run with solver `S` takes the first of these that exists:
+
+1. `<solver_opt_override_dir>/<variant>/<s>.opt` (`<variant>` is `as_run` or
+   `reduce_off`), for an option that only one variant needs;
+2. `<solver_opt_override_dir>/<s>.opt`;
+3. `<solver_opt_dir>/<s>.opt`, the model's own;
+
+and none if none does. An override file for one solver leaves the other
+solvers on the model's own files. The `threads` line of an override is
+rewritten like any other (`limit_threads`).
+
+Each solve run of the manifest records the text used (`solver_options`, as
+before) and where it came from: `solver_options_source`, for example
+`{"cplex.opt": {"override": true, "path": "{solver_opts}/<model>/cplex.opt"}}`.
+The path is written with its `{root}` placeholder, never as a path on the
+machine that made the reference.
+
+Where the file lives (`reference/python/test_suite.py`, `override_problems`):
+the value starts with a `{root}` placeholder. For a model with
+`redistribute = "public"` that root is one of the toml's own `[roots]` and
+the folder is inside this repository, `reference/solver_opts/<model>/`, so
+anyone can make the same reference again. A model that is not public may use a
+local root passed with `--root`. An override file should start with a comment
+that says what it changes from the model's own file and why.
+
 ## Run limits
 
 On James's workstation runs share a pool of threads (James, 26 Nov 2026;

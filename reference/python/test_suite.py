@@ -5,6 +5,8 @@ No GAMS needed; runs in CI with the other harness tests.
 
 import re
 import sys
+import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -27,6 +29,42 @@ OPEN_LICENCES = {
 BLOCKED_SOURCES = ("esma-cgep", "esma-cu/", "tim-gams", "demos-dd", "demos-xlsx", "Model_Demo_Adv_Veda",
                    "times-geo")
 ROOTS = sorted(set(re.findall(r"\{([a-z_]+)\}", SUITE.read_text())))
+REPO = HERE.parent.parent
+
+
+def override_problems(toml_path: Path, repo: Path = REPO) -> list[str]:
+    """The rule for `solver_opt_override_dir` (the reference override option file, harness 0.3.11;
+    James, 21 Dec 2026), on the toml as written, before any placeholder is filled.
+
+    The value starts with a `{root}` placeholder (so a manifest never holds a home path). For a model
+    with `redistribute = "public"` that root is one of the file's own `[roots]` and the folder lies
+    inside this repository and holds at least one `<solver>.opt`, so that anyone can make the
+    reference again. Other models may use a local root (`--root`)."""
+    data = tomllib.loads(toml_path.read_text())
+    own = {k: (toml_path.parent / v).resolve() for k, v in data.get("roots", {}).items()}
+    problems = []
+    for m in data.get("model", []):
+        value = m.get("solver_opt_override_dir")
+        if value is None:
+            continue
+        name = m.get("name", "?")
+        match = re.fullmatch(r"\{([a-z_]+)\}(/.*)?", value)
+        if not match:
+            problems.append(f"{name}: solver_opt_override_dir '{value}' does not start with a {{root}} placeholder")
+            continue
+        if m.get("redistribute") != "public":
+            continue
+        root = match.group(1)
+        if root not in own:
+            problems.append(f"{name}: a public model's override must be in the repository, under a root of "
+                            f"the file's own [roots]; '{root}' is not one")
+            continue
+        folder = (own[root] / (match.group(2) or "/").lstrip("/")).resolve()
+        if not folder.is_relative_to(repo.resolve()):
+            problems.append(f"{name}: override folder {value} is outside the repository")
+        elif not any(folder.rglob("*.opt")):
+            problems.append(f"{name}: override folder {value} holds no <solver>.opt")
+    return problems
 
 
 class SuiteTests(unittest.TestCase):
@@ -146,6 +184,10 @@ class SuiteTests(unittest.TestCase):
             self.assertNotIn(removed, names)
         self.assertNotIn("demos_dd", SUITE.read_text().split("[[model]]", 1)[1])
 
+    def test_solver_opt_overrides(self):
+        # A public model's override option file is in the repository (override_problems).
+        self.assertEqual(override_problems(SUITE), [])
+
     def test_unknown_model(self):
         suite = load_suite(SUITE, {r: f"/roots/{r}" for r in ROOTS})
         with self.assertRaises(SystemExit) as cm:
@@ -178,6 +220,48 @@ class CraftedTests(unittest.TestCase):
                 self.assertTrue(Path(filled["run_file"]).is_file(), filled["run_file"])
                 for blocked in BLOCKED_SOURCES:
                     self.assertNotIn(blocked.lower(), str(model).lower())
+
+    def test_solver_opt_overrides(self):
+        self.assertEqual(override_problems(CRAFTED), [])
+
+
+class OverrideRuleTests(unittest.TestCase):
+    """override_problems on toy tomls: where a model's reference override option file may live."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.repo = Path(self.tmp.name) / "repo"
+        (self.repo / "reference" / "solver_opts" / "M").mkdir(parents=True)
+        (self.repo / "reference" / "solver_opts" / "M" / "cplex.opt").write_text("lpmethod 4\n")
+        (self.repo / "reference" / "solver_opts" / "Empty").mkdir()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def problems(self, redistribute: str, value: str, roots: str = 'solver_opts = "solver_opts"') -> list[str]:
+        toml = self.repo / "reference" / "toy.toml"
+        toml.write_text(f'[roots]\n{roots}\n\n[[model]]\nname = "M"\nredistribute = "{redistribute}"\n'
+                        f'solver_opt_override_dir = "{value}"\n')
+        return override_problems(toml, self.repo)
+
+    def test_public_model_in_the_repository(self):
+        self.assertEqual(self.problems("public", "{solver_opts}/M"), [])
+
+    def test_public_model_with_a_local_root(self):
+        self.assertIn("not one", self.problems("public", "{otus}/dd/reference")[0])
+
+    def test_public_model_outside_the_repository(self):
+        p = self.problems("public", "{outside}/M", roots='outside = "../.."')
+        self.assertIn("outside the repository", p[0])
+
+    def test_public_model_folder_without_option_file(self):
+        self.assertIn("no <solver>.opt", self.problems("public", "{solver_opts}/Empty")[0])
+
+    def test_private_model_may_use_a_local_root(self):
+        self.assertEqual(self.problems("private", "{tim}/opts"), [])
+
+    def test_value_without_placeholder(self):
+        self.assertIn("placeholder", self.problems("private", "/home/someone/opts")[0])
 
 
 if __name__ == "__main__":

@@ -84,7 +84,7 @@ from runlimits import (DEFAULT_RAM_GB, GamsWatch, PoolRun, default_max_parallel,
                        default_slot_dir, limit_threads, model_threads, runfile_solves_once, threads_override)
 from gdx2arrow import convert_gdx, gams_system_directory  # noqa: E402
 
-HARNESS_VERSION = "0.3.10"  # 0.3.10 (27 Nov 2026): M1.6, postsolve/ (the solution before the reports, www_out.cgi) and vd/ (gdx2veda's files); 0.3.9 (26 Nov 2026): the run pool (runlimits.py: thread classes, phases, peak RAM); 0.3.8 (26 Nov 2026): TIMES v4.9.8; a --only pass refuses a reference made with another TIMES commit; 0.3.7 (20 Nov 2026): $ONIMPLICITASSIGN in the pre-solve run of a SENSIS run (runfile.py); 0.3.6 (19 Nov 2026): work_files, files copied into the work folder (the base prices of elastic demand); 0.3.5 (15 Nov 2026): parse_solves reads MODEL STATISTICS with "N projected"; 0.3.4 (14 Nov 2026): steps/<k>/ of stepped runs (www_in.cgi, www_out.cgi); 0.3.3 (14 Nov 2026): equ/, the checkpoint of stepped runs (equ_ext.tjlref); 0.3.2 (9 Nov 2026): raw/tjl_presolve_qa_check.log; 0.3.1 (5 Nov 2026): --only convert; 0.3.0 (31 Oct 2026): M1.3 checkpoints, --only presolve; 0.2.4 (29 Oct 2026): run limits (threads, parallel runs); 0.2.3: model overrides; 0.2.2: raw/tjl_<run>.run; 0.2.1: extra_dd_dirs; 0.2.0: pre-solve run
+HARNESS_VERSION = "0.3.11"  # 0.3.11 (21 Dec 2026): solver_opt_override_dir, the reference override option file, and solver_options_source in each solve run; 0.3.10 (27 Nov 2026): M1.6, postsolve/ (the solution before the reports, www_out.cgi) and vd/ (gdx2veda's files); 0.3.9 (26 Nov 2026): the run pool (runlimits.py: thread classes, phases, peak RAM); 0.3.8 (26 Nov 2026): TIMES v4.9.8; a --only pass refuses a reference made with another TIMES commit; 0.3.7 (20 Nov 2026): $ONIMPLICITASSIGN in the pre-solve run of a SENSIS run (runfile.py); 0.3.6 (19 Nov 2026): work_files, files copied into the work folder (the base prices of elastic demand); 0.3.5 (15 Nov 2026): parse_solves reads MODEL STATISTICS with "N projected"; 0.3.4 (14 Nov 2026): steps/<k>/ of stepped runs (www_in.cgi, www_out.cgi); 0.3.3 (14 Nov 2026): equ/, the checkpoint of stepped runs (equ_ext.tjlref); 0.3.2 (9 Nov 2026): raw/tjl_presolve_qa_check.log; 0.3.1 (5 Nov 2026): --only convert; 0.3.0 (31 Oct 2026): M1.3 checkpoints, --only presolve; 0.2.4 (29 Oct 2026): run limits (threads, parallel runs); 0.2.3: model overrides; 0.2.2: raw/tjl_<run>.run; 0.2.1: extra_dd_dirs; 0.2.0: pre-solve run
 EXPECTED_TIMES_VERSION = "4.9.8"  # v4.9.7 @ d9a6a25 until 26 Nov 2026 (CLAUDE.md, Baseline)
 EXPECTED_TIMES_COMMIT = "7064680"
 VARIANTS = {"reduce_off": {"REDUCE": "NO"}, "as_run": {}}
@@ -330,12 +330,32 @@ def prepare_workdir(work: Path, model: dict, overrides: dict, solver_opts: dict,
     return "tjl_reference.run", report
 
 
-def find_solver_opts(model: dict, solver: str) -> dict:
-    opt_dir = model.get("solver_opt_dir")
-    if opt_dir:
-        p = Path(opt_dir) / f"{solver.lower()}.opt"
-        if p.exists():
-            return {p.name: p}
+def find_solver_opts(model: dict, solver: str, variant: str | None = None, raw: dict | None = None) -> dict:
+    """The solver option file of a solve run: ``{name: {"file": Path, "override": bool, "path": str}}``,
+    or ``{}`` when there is none.
+
+    The reference override (harness 0.3.11; James, 21 Dec 2026): a reference solve must be optimal, so
+    where the model's own option file does not get there, the suite names a corrected one in
+    ``solver_opt_override_dir`` and the model's file stays as its authors set it. Looked up in order:
+    ``<solver_opt_override_dir>/<variant>/<solver>.opt``, ``<solver_opt_override_dir>/<solver>.opt``,
+    then the model's own ``<solver_opt_dir>/<solver>.opt``.
+
+    ``path`` is where the file was found, written from ``raw`` (the suite entry before its ``{root}``
+    placeholders are filled), so a manifest never holds an absolute path; without ``raw``, the name.
+    """
+    name = f"{solver.lower()}.opt"
+    places = []
+    if model.get("solver_opt_override_dir"):
+        if variant:
+            places.append(("solver_opt_override_dir", f"{variant}/{name}", True))
+        places.append(("solver_opt_override_dir", name, True))
+    if model.get("solver_opt_dir"):
+        places.append(("solver_opt_dir", name, False))
+    for key, rel, override in places:
+        p = Path(model[key]) / rel
+        if p.is_file():
+            where = f"{raw[key].rstrip('/')}/{rel}" if raw and raw.get(key) else name
+            return {name: {"file": p, "override": override, "path": where}}
     return {}
 
 
@@ -429,7 +449,8 @@ def make_one(args, suite, model_name: str, variant: str, source_info: dict):
     for k, solver in enumerate([] if only else args.solvers):
         tag = f"solve_{solver.lower()}"
         work = work_root / tag
-        runfile, report = prepare_workdir(work, model, overrides, find_solver_opts(model, solver),
+        opts = find_solver_opts(model, solver, variant, suite["models"][model_name])
+        runfile, report = prepare_workdir(work, model, overrides, {n: o["file"] for n, o in opts.items()},
                                           args.limits["threads"])
         shutil.copy(work / runfile, out / "raw" / f"tjl_{tag}.run")
         manifest["patch"] = report
@@ -442,7 +463,8 @@ def make_one(args, suite, model_name: str, variant: str, source_info: dict):
         # holds the last SOLVE's): a solve that is not 1/1 is recorded as GAMS gave it, not judged here
         res["solves"] = parse_solves(work / f"tjl_{tag}.lst")
         res["solveinfo"] = read_solveinfo(work / "tjl_solveinfo.gdx", args.sysdir)
-        res["solver_options"] = {n: (work / n).read_text() for n in find_solver_opts(model, solver)}
+        res["solver_options"] = {n: (work / n).read_text() for n in opts}
+        res["solver_options_source"] = {n: {"override": o["override"], "path": o["path"]} for n, o in opts.items()}
         manifest["runs"][tag] = res
         if k == 0:
             manifest["dumps"]["ppm"] = convert(work / "tjl_ppm.gdx", out / "ppm", args.sysdir)
