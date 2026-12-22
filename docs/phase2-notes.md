@@ -371,7 +371,8 @@ that dictionary as given, and later loops over it (the float sums of
 
 **At `a787b3b` on the open models.** The managing session's identity
 checks (input and pre-solve dumps of TIMES-NZ steady, OTCGEN, OTNYC and
-OTUS9r against main's fingerprints at ae93679): all 8 identical. The
+OTUS9r against main's fingerprints at ae93679): all 8 identical, so
+changes 7 and 8 are proved on the open models. The
 profiles again (under the profiler, with other jobs on the machine, so
 indicative only), prep / coef seconds before and after: OTUS9r 87.6 / 59.1
 -> 74.7 / 43.9; OTCGEN 49.9 / 36.4 -> 42.1 / 31.1; TIMES-NZ 6.6 / 7.9 ->
@@ -379,16 +380,18 @@ indicative only), prep / coef seconds before and after: OTUS9r 87.6 / 59.1
 slowest line `gput!` fell from 968 samples to 181; building the filtered
 set that `gput!` is given became the larger part (843 samples).
 
-**L3-3: `pp_prelv!`, FLO_EMIS by key** (`src/ext/vda/pp_prelv.jl`,
-claimed 22 Dec; provisional label). L80 and L89 of pp_prelv.vda looked
+**Speed change 9: `pp_prelv!`, FLO_EMIS by key** (`src/ext/vda/pp_prelv.jl`,
+claimed 22 Dec; `31c47e2`, committed as L3-3; numbered by the managing
+session on 22 Dec). L80 and L89 of pp_prelv.vda looked
 FLO_EMIS up with a 6-label key for every S of ALL_TS, almost all absent.
 FLO_EMIS does not change after L78, so it is indexed once by its first
 five indexes and each key's S are looked up among its own records. Loops,
 order, every write and delete of FLO_SUM and every division (with the
 error for a zero PRC_ACTFLO) are unchanged.
 
-**L3-4 and L3-5: `gput_filter!`** (`src/coef/state.jl`, then its first
-callers in `src/model/qack_prep.jl`, claimed 22 Dec; provisional labels).
+**Speed changes 10 and 11: `gput_filter!`** (`src/coef/state.jl`, then
+its first callers in `src/model/qack_prep.jl`, claimed 22 Dec; 10 is
+`26c46e9`, committed as L3-4, and 11 is `829a971`, committed as L3-5).
 `gput!(tm, name, filter(pred, gmembers(...)))` builds a filtered set only
 for `gput!` to collect and sort it. `gput_filter!` collects the members
 that pass and sorts them; the result is the same in any input order,
