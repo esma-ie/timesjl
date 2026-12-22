@@ -658,7 +658,68 @@ def report(results: list[dict], noise: float = 0.10, min_s: float = 2.0, top: in
                 "commit": r.get("commit")} for k, r in latest.items()
                if r.get("state") == FAILED or (r.get("verdicts") or {}).get("FAIL", 0)]
     return {"hot": sorted(hot, key=lambda x: -x["s"])[:top], "slower": sorted(slower, key=lambda x: -x["change"]),
-            "faster": sorted(faster, key=lambda x: x["change"]), "failing": failing}
+            "faster": sorted(faster, key=lambda x: x["change"]), "failing": failing, "modes": data_modes_table(results)}
+
+
+# ---------------------------------------------------------------- the data modes of a timing (p2-q10, p2-q11)
+
+DATA_MODES = ("all", "used", "lazy")          # all first: the headline (James, 22 Dec 2026; p2-q10)
+_DATA_SUFFIX = re.compile(r"^(?P<base>.+)-data-(?P<mode>all|used)$")
+
+
+def key_data_mode(key: str) -> tuple[str, str]:
+    """A timing key without its data mode, and the mode: ``-data-all`` and ``-data-used`` end the key of those
+    modes; ``lazy`` keeps the key it had before 18 Dec 2026, with no suffix (tq_jobs.py)."""
+    m = _DATA_SUFFIX.match(key)
+    return (m["base"], m["mode"]) if m else (key, "lazy")
+
+
+def data_modes_table(results: list[dict]) -> list[dict]:
+    """The timings (``kind`` timing, not a bisect run, not a noise measurement) with the modes of one model,
+    variant and start together: the last finished run of each mode, ``all`` first. Only timings that have a
+    mode besides ``lazy``: one with ``lazy`` alone (every timing before 18 Dec 2026) is in the lists above."""
+    last: dict[str, dict[str, dict]] = {}
+    for r in sorted(results, key=lambda r: r.get("ended") or 0):
+        key = r.get("key") or ""
+        if r.get("kind") != "timing" or r.get("bisect") or key.startswith(("bisect:", "noise-")) or r.get("state") not in (DONE, FAILED):
+            continue
+        base, mode = key_data_mode(key)
+        last.setdefault(base, {})[mode] = r
+    out = []
+    for base, modes in sorted(last.items()):
+        if set(modes) == {"lazy"}:
+            continue
+        rows = []
+        for mode in DATA_MODES:
+            r = modes.get(mode)
+            if r is not None:
+                rows.append({"data": mode, "headline": mode == "all", "commit": r.get("commit"), "state": r.get("state"),
+                             "times": {w.split(" | ", 1)[-1]: float(v) for w, v in (r.get("times") or {}).items()
+                                       if " | " in w and v is not None},
+                             "ratios": r.get("ratios") or {}})
+        out.append({"timing": base, "rows": rows})
+    return out
+
+
+def record_data_mode(path: Path) -> str:
+    """The data mode of a record of scripts/p2_timing.jl (``meta.data``); ``lazy`` for a record that has none
+    (every record before 18 Dec 2026, and main's script, measure lazy)."""
+    rec = read_json(path)
+    mode = ((rec.get("meta") or {}).get("data") if isinstance(rec, dict) else None)
+    return mode if mode in DATA_MODES else "lazy"
+
+
+def gap_entry(old: dict | None, new: dict) -> dict:
+    """The entry of ``gaps.json`` for a model after the timing record ``new`` (its ``ratios``, ``commit``, ``date``,
+    ``job``, ``data``). The entry's own fields are those of the last ``all`` record, the headline (p2-q10): a
+    ``used`` or ``lazy`` record sets them only while the model has no ``all`` record (an entry written before
+    22 Dec 2026 has no ``data``: it was lazy). ``by_data`` keeps the last record of each mode beside them."""
+    old = dict(old or {})
+    by_data = dict(old.get("by_data") or {})
+    by_data[new.get("data") or "lazy"] = {k: v for k, v in new.items() if k != "by_data"}
+    if new.get("data") == "all" or old.get("data") != "all":
+        return {**{k: v for k, v in new.items() if k != "by_data"}, "by_data": by_data}
+    return {**old, "by_data": by_data}
 
 
 # ---------------------------------------------------------------- what a job's processes use
@@ -856,11 +917,80 @@ def commits_between(repo: Path, a: str, b: str, most: int = 8) -> tuple[list[str
     if p.returncode != 0:
         return [], []
     line = [c for c in p.stdout.split() if c]
-    inner = line[:-1]
-    if len(inner) > most > 0:
-        inner = [inner[round(k * (len(inner) - 1) / (most - 1))] for k in range(most)] if most > 1 else [inner[len(inner) // 2]]
-        inner = list(dict.fromkeys(inner))
-    return line, inner
+    return line, spread_evenly(line[:-1], most)
+
+
+def spread_evenly(commits: list[str], most: int) -> list[str]:
+    """``commits``, or ``most`` of them spread evenly (the first and the last always among them) if there are
+    more; all of them when ``most`` is 0."""
+    if len(commits) > most > 0:
+        commits = ([commits[round(k * (len(commits) - 1) / (most - 1))] for k in range(most)] if most > 1
+                   else [commits[len(commits) // 2]])
+        commits = list(dict.fromkeys(commits))
+    return list(commits)
+
+
+# A script that takes an option only from some commit on (tq_jobs.py, 18 Dec 2026): scripts/p2_timing.jl takes
+# --data from phase2-speed's c2709b0 on and stops on it before. A job run on another commit (a bisect) is built
+# for that commit's own script (``cmd_at``): never a command the commit cannot take, and never another data mode.
+P2_TIMING = "scripts/p2_timing.jl"
+DATA_OPTION = "--data"
+DATA_DEFAULT_BEFORE = "lazy"      # what a p2_timing.jl with no --data measures (and what its key without a suffix means)
+
+
+def takes_data_text(text: str) -> bool:
+    """Whether the text of a scripts/p2_timing.jl takes ``--data``: it names the option, quoted, among those it
+    reads (phase2-speed's ``for o in (..., "--data")``)."""
+    return f'"{DATA_OPTION}"' in text
+
+
+def file_at(repo: Path | str, commit: str, rel: str) -> str | None:
+    """The text of the file ``rel`` (a path inside the repository, with ``/``) at ``commit``, read with ``git
+    show``; None if git cannot give it (no such commit, no such file at it, no git)."""
+    try:
+        p = subprocess.run(["git", "-C", str(repo), "show", f"{commit}:{rel}"], capture_output=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return p.stdout.decode("utf-8", "replace") if p.returncode == 0 else None
+
+
+def takes_data_at(repo: Path | str, commit: str) -> bool | None:
+    """Whether scripts/p2_timing.jl at ``commit`` takes ``--data``; None if git cannot give that file."""
+    text = file_at(repo, commit, P2_TIMING)
+    return None if text is None else takes_data_text(text)
+
+
+def runs_p2_timing(cmd: list[str]) -> bool:
+    """Whether the command runs scripts/p2_timing.jl (of any checkout)."""
+    return any(str(x).replace("\\", "/").endswith("/" + P2_TIMING) or str(x).replace("\\", "/") == P2_TIMING for x in cmd)
+
+
+def option_value(cmd: list[str], opt: str) -> str | None:
+    """The value given to ``opt`` in the command (the argument after it), None if it is not there."""
+    for k, x in enumerate(cmd[:-1]):
+        if x == opt:
+            return cmd[k + 1]
+    return None
+
+
+def cmd_at(cmd: list[str], repo: Path | str, commit: str) -> tuple[list[str] | None, str]:
+    """The command of a job, to run on ``commit``; None, with the reason, where that commit cannot run it as
+    the job ran. Only a command of scripts/p2_timing.jl is looked at (any other is returned as it is):
+    with ``--data`` it runs only on a commit whose script takes ``--data``; without it, on a commit whose
+    script takes ``--data`` it gets ``--data lazy`` (that script's default is ``all``: without it, the run would
+    measure another mode under the job's key); and not on a commit where the script is not there at all."""
+    if not runs_p2_timing(cmd):
+        return list(cmd), ""
+    takes = takes_data_at(repo, commit)
+    if takes is None:
+        return None, f"{P2_TIMING} is not in {str(commit)[:7]}"
+    mode = option_value(cmd, DATA_OPTION)
+    if mode is not None and not takes:
+        return None, f"the {P2_TIMING} of {str(commit)[:7]} has no {DATA_OPTION} (the job measures {DATA_OPTION} {mode})"
+    if mode is None and takes:
+        k = cmd.index("--out") if "--out" in cmd else len(cmd)
+        return [*cmd[:k], DATA_OPTION, DATA_DEFAULT_BEFORE, *cmd[k:]], ""
+    return list(cmd), ""
 
 
 def repoint(arg: str, repo: str, there: str) -> str:
@@ -891,10 +1021,13 @@ def bisect_table(results: list[dict], noise: float = 0.10, min_s: float = 2.0) -
     for r in results:
         b = r.get("bisect")
         if isinstance(b, dict):
-            asked.setdefault((b["key"], b["from"], b["to"]), {"order": b.get("order") or [], "whats": []})["whats"].append(b["what"])
+            asked.setdefault((b["key"], b["from"], b["to"]), {"order": b.get("order") or [], "whats": [], "bound": b.get("bound"),
+                                                             "left_out": b.get("left_out") or 0,
+                                                             "need": b.get("need")})["whats"].append(b["what"])
     out = []
     for (key, a, z), b in asked.items():
-        order = list(dict.fromkeys([a] + list(b["order"]) + [z]))
+        bound = b.get("bound")         # the first commit that can run the job; the commits before it were not run
+        order = list(dict.fromkeys(([] if bound else [a]) + list(b["order"]) + [z]))
         seen: dict[str, dict] = {}
         for r in sorted(results, key=lambda r: r.get("ended") or 0):
             mine = r["key"] == key or (isinstance(r.get("bisect"), dict) and r["bisect"].get("key") == key)
@@ -908,5 +1041,19 @@ def bisect_table(results: list[dict], noise: float = 0.10, min_s: float = 2.0) -
             base = rows[0]["s"]
             slower = next((x["commit"] for x in rows[1:] if base and x["s"] is not None and x["s"] > base * (1 + noise)), None)
             out.append({"job": key, "what": what, "rows": rows, "first_slower": slower,
-                        "open": sum(1 for x in rows if x["s"] is None)})
+                        "open": sum(1 for x in rows if x["s"] is None), "bound": bound, "left_out": b["left_out"],
+                        "need": b["need"]})
     return out
+
+
+def bound_note(bound: str | None, left_out: int, need: str | None = None, first_slower: str | None = None) -> str:
+    """What the report says of the commits a bisect could not run (``bisect_specs``, ``cmd_at``): the first commit
+    of the line that can (``bound``), and that the change may be older than it. ``need``: what those commits lack
+    (``--data in scripts/p2_timing.jl``)."""
+    if not left_out:
+        return ""
+    need = need or "what the job needs"
+    if not bound:
+        return f"{left_out} commits between have no {need} and were not run"
+    older = "; the change may be older" if not first_slower else "; a change older than it does not show here"
+    return f"the first commit with {need} is {bound[:7]} (the {left_out} commits before it in the line were not run){older}"

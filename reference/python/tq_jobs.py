@@ -20,14 +20,26 @@ in the queue's folder (``records/``).
 ``--data all|used|lazy`` (18 Dec 2026): how p2_timing.jl holds the model's data before the timed steps
 (Phase 2 lever 2). The option exists only in the p2_timing.jl of the branch ``phase2-speed``; main's
 has none and measures as ``lazy`` (each set or parameter read in the first step that uses it), and
-stops on an option it does not know. So the job is built for the checkout it times (``--repo``, whose
-scripts/p2_timing.jl the job runs): where that script takes ``--data``, the mode is passed (default
-``all``, the script's own default); where it does not, the mode is ``lazy`` and nothing is passed,
-and asking for ``all`` or ``used`` there is refused. The modes ``all`` and ``used`` are part of the
-job's key (``timing-<model>-<variant>[-from-input]-data-<mode>``); ``lazy``, the measure of every
-record before 18 Dec 2026 and the only one of main's script, keeps the key it always had (no suffix),
-so it stays one history and records of different modes never share one. A bisect (``tq report --bisect``) runs the same command on older commits; on a commit
-whose p2_timing.jl has no ``--data`` such a run stops.
+stops on an option it does not know. So the job is built for the commit it times: the scripts/p2_timing.jl
+of that commit (``git show <commit>:scripts/p2_timing.jl``; the ``--repo`` checkout's HEAD, 22 Dec 2026),
+not whatever file the checkout holds when the job is queued. Where that script takes ``--data``, the mode
+is passed (default ``all``, the script's own default); where it does not, the mode is ``lazy`` and nothing
+is passed, and asking for ``all`` or ``used`` there is refused. A checkout whose file and commit disagree
+on ``--data`` (an uncommitted change) is refused too: the job runs the file and is kept under the commit.
+Where git cannot give the commit's file (no git, no such commit), the checkout's file is read.
+The modes ``all`` and ``used`` are part of the job's key (``timing-<model>-<variant>[-from-input]-data-<mode>``);
+``lazy``, the measure of every record before 18 Dec 2026 and the only one of main's script, keeps the key
+it always had (no suffix), so it stays one history and records of different modes never share one.
+
+``--data all,used,lazy`` (22 Dec 2026; p2-q10, p2-q11): a comma list queues one job per mode, each with its
+own key and history, ``all`` first. ``all`` is the headline figure: ``tq report`` shows the modes of one
+timing together, ``all`` first and marked, and only an ``all`` record sets the model's ratio to GAMS in
+``gaps.json`` (the order of later jobs) once there is one.
+
+A bisect (``tq bisect``, ``tq report --bisect``) runs the job on older commits, each built for that commit's
+own p2_timing.jl (sched.cmd_at, 22 Dec 2026): a job with ``--data`` is never run on a commit whose script
+lacks it (the mode is never swapped: a lazy time does not compare with an ``all`` one), the line starts at
+the first commit with ``--data``, and the report says that the change may be older than it.
 
 Standard library only.
 """
@@ -46,15 +58,53 @@ import sched  # noqa: E402
 import tq  # noqa: E402
 
 STAGES = {"presolve": ["model"], "input": ["prep", "coef", "model"]}
-DATA_MODES = ("all", "used", "lazy")
+DATA_MODES = sched.DATA_MODES             # ("all", "used", "lazy"): all first, the headline
 
 
-def script_takes_data(repo: Path) -> bool:
-    """Whether the checkout's scripts/p2_timing.jl takes ``--data`` (phase2-speed's does, main's not yet)."""
+def script_takes_data(repo: Path, commit: str | None = None) -> bool:
+    """Whether scripts/p2_timing.jl takes ``--data`` (phase2-speed's does, main's not yet): that of ``commit`` when
+    one is given and git can give its file (sched.takes_data_at), else the checkout's file."""
+    if commit:
+        at = sched.takes_data_at(repo, commit)
+        if at is not None:
+            return at
     try:
-        return '"--data"' in (Path(repo) / "scripts" / "p2_timing.jl").read_text(encoding="utf-8", errors="replace")
+        return sched.takes_data_text((Path(repo) / sched.P2_TIMING).read_text(encoding="utf-8", errors="replace"))
     except OSError:
         return False
+
+
+def takes_data_for(repo: Path, commit: str | None) -> bool:
+    """Whether the timing of ``commit`` takes ``--data``, from that commit's own scripts/p2_timing.jl (the queue-time
+    check of 22 Dec 2026); the checkout's file where git cannot give it. Raises ValueError where ``commit`` is the
+    checkout's HEAD and the checkout's file says otherwise (an uncommitted change): the job would run the file and
+    be kept under the commit."""
+    at = sched.takes_data_at(repo, commit) if commit else None
+    if at is None:
+        return script_takes_data(repo)
+    if not sched.same_commit(head_commit(repo), commit):
+        return at
+    try:
+        here = sched.takes_data_text((Path(repo) / sched.P2_TIMING).read_text(encoding="utf-8", errors="replace"))
+    except OSError:
+        here = at
+    if here != at:
+        raise ValueError(f"{sched.P2_TIMING} in {repo} {'takes' if here else 'has no'} --data, but at its commit "
+                         f"{commit[:7]} it {'takes' if at else 'has none'}: an uncommitted change. Commit it or set it aside, "
+                         "then queue the timing")
+    return at
+
+
+def data_modes(text: str | None) -> list[str | None]:
+    """The modes of ``--data``: one, or a comma list (``all,used,lazy``), in the order all, used, lazy, each once;
+    ``[None]`` when the option is not given (the default of the script)."""
+    if text is None:
+        return [None]
+    asked = [x.strip() for x in str(text).split(",") if x.strip()]
+    bad = [x for x in asked if x not in DATA_MODES]
+    if bad or not asked:
+        raise ValueError(f"--data {text}: one of {', '.join(DATA_MODES)}, or a comma list of them")
+    return [m for m in DATA_MODES if m in asked]
 
 
 def data_mode(data: str | None, takes_data: bool) -> str:
@@ -83,14 +133,15 @@ def timing_specs(records: Path, ref: str, model: str, *, repo: Path = sched.REPO
                  quiet: bool = False, not_before: str | None = "02:00", prefix: str = "timing", priority: int = 60,
                  always: bool = False, julia: str = "julia", commit: str | None = None, extra: list[str] | None = None,
                  data: str | None = None, takes_data: bool | None = None) -> list[dict]:
-    """The job specs of ``count`` runs of scripts/p2_timing.jl on one model. ``data``: the data mode (see the
-    module's text); ``takes_data``: whether the script takes ``--data`` (None: read from ``repo``)."""
+    """The job specs of ``count`` runs of scripts/p2_timing.jl on one model. ``data``: the data mode, one (see the
+    module's text; ``data_modes`` splits a comma list); ``takes_data``: whether the script takes ``--data`` (None:
+    read from ``commit``'s scripts/p2_timing.jl in ``repo``, else the checkout's file)."""
     if start not in STAGES:
         raise ValueError(f"--from {start}: presolve or input")
-    takes_data = script_takes_data(repo) if takes_data is None else takes_data
+    commit = commit or head_commit(repo)
+    takes_data = takes_data_for(repo, commit) if takes_data is None else takes_data
     mode = data_mode(data, takes_data)
     key = f"{prefix}-{model}-{variant}" + ("" if start == "presolve" else f"-from-{start}") + ("" if mode == "lazy" else f"-data-{mode}")
-    commit = commit or head_commit(repo)
     specs = []
     for k in range(1, count + 1):
         name = key if count == 1 else f"{key}-{k}"
@@ -130,9 +181,10 @@ def main(argv=None) -> int:
     p.add_argument("--from", dest="start", default="presolve", choices=tuple(STAGES),
                    help="presolve: generation only; input: preprocessing, coefficients and generation")
     p.add_argument("--root", action="append", default=[], metavar="NAME=PATH", help="as scripts/p2_timing.jl (may repeat)")
-    p.add_argument("--data", choices=DATA_MODES, default=None,
-                   help="how p2_timing.jl holds the data before the timed steps; default all where the --repo "
-                        "checkout's p2_timing.jl takes --data (phase2-speed), else lazy, the only mode it has")
+    p.add_argument("--data", default=None, metavar="all|used|lazy[,...]",
+                   help="how p2_timing.jl holds the data before the timed steps; default all where the timed commit's "
+                        "p2_timing.jl takes --data (phase2-speed), else lazy, the only mode it has. A comma list "
+                        "(all,used,lazy) queues one job per mode; all is the headline")
     p.add_argument("--repeats", type=int, default=3, help="warm repeats inside one run (default 3)")
     p.add_argument("-n", "--count", type=int, default=None, help="runs: 1 for timing, 5 each for noise")
     p.add_argument("--quiet", action="store_true", help="timing: the machine to itself, in the quiet window")
@@ -147,20 +199,25 @@ def main(argv=None) -> int:
     p.add_argument("--julia", default="julia")
     p.add_argument("--plan", action="store_true", help="print the jobs, queue nothing")
     a = p.parse_args(argv)
+    commit = head_commit(a.repo)              # the commit timed: its own p2_timing.jl says whether --data is taken
     try:
-        data_mode(a.data, script_takes_data(a.repo))
+        modes = data_modes(a.data)
+        takes = takes_data_for(a.repo, commit)
+        for m in modes:                       # every mode checked before any job is queued
+            data_mode(m, takes)
     except ValueError as e:
         p.error(str(e))
     q = sched.Queue(a.queue).init()
     records = q.dir / "records"
     specs = []
     for model in a.model:
-        kw = dict(repo=a.repo, variant=a.variant, start=a.start, roots=a.root, repeats=a.repeats, not_before=a.not_before or None,
-                  priority=a.priority, julia=a.julia, data=a.data)
-        if a.what == "noise":
-            specs += noise_specs(records, a.ref, model, n=a.count or 5, **kw)
-        else:
-            specs += timing_specs(records, a.ref, model, count=a.count or 1, quiet=a.quiet, always=a.always, **kw)
+        for mode in modes:                    # all first: the headline (p2-q10)
+            kw = dict(repo=a.repo, variant=a.variant, start=a.start, roots=a.root, repeats=a.repeats, not_before=a.not_before or None,
+                      priority=a.priority, julia=a.julia, data=mode, commit=commit, takes_data=takes)
+            if a.what == "noise":
+                specs += noise_specs(records, a.ref, model, n=a.count or 5, **kw)
+            else:
+                specs += timing_specs(records, a.ref, model, count=a.count or 1, quiet=a.quiet, always=a.always, **kw)
     if a.plan:
         for s in specs:
             print(s["name"], "|", " ".join(s["cmd"]))
