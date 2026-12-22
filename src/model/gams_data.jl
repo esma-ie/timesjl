@@ -419,9 +419,39 @@ function gams_sort!(keys::Vector{NTuple{N,String}}, d::DumpData) where {N}
     # (sort! never compared, so a label outside the list passed).
     length(keys) <= 1 && return keys
     gams_rank_check!(d)
-    rk = [ntuple(i -> gams_rank(d, k[i]), Val(N)) for k in keys]
-    return permute!(keys, sortperm(rk))
+    # Phase 2, lever 3: when every rank fits in `b` bits and the key's N ranks in 64 (or 128) bits,
+    # each key is ranked as one integer, its ranks side by side (the first in the highest bits):
+    # integers compare as the rank tuples compare, so the order and the ties are the same, and
+    # sortperm is stable either way (equal keys keep their order). A rank too large for `b` bits (a
+    # label given a position past the dump's) falls back to the tuples.
+    b = gams_rank_bits(d)
+    if N * b <= 128
+        rk = N * b <= 64 ? gams_rank_codes(UInt64, keys, d, b) : gams_rank_codes(UInt128, keys, d, b)
+        rk === nothing || return permute!(keys, sortperm(rk))
+    end
+    rt = [ntuple(i -> gams_rank(d, k[i]), Val(N)) for k in keys]
+    return permute!(keys, sortperm(rt))
 end
+
+"Each key's ranks side by side in one integer of type `T`, `b` bits each (`gams_sort!`); `nothing` if a rank needs more."
+function gams_rank_codes(::Type{T}, keys::Vector{NTuple{N,String}}, d::DumpData, b::Int) where {T<:Unsigned,N}
+    rk = Vector{T}(undef, length(keys))
+    lim = T(1) << b
+    @inbounds for j in eachindex(keys)
+        k = keys[j]
+        x = zero(T)
+        for i in 1:N
+            r = T(gams_rank(d, k[i]))
+            r < lim || return nothing
+            x = (x << b) | r
+        end
+        rk[j] = x
+    end
+    return rk
+end
+
+"The bits that hold the rank of every label read with the dump (`gams_sort!`; a larger rank is checked for)."
+gams_rank_bits(d::DumpData) = max(1, 64 - leading_zeros(UInt64(max(length(d.uelorder), length(d.dump.uels)))))
 
 """
     gams_rank(data, label) -> Int
