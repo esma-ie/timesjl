@@ -1199,3 +1199,76 @@ those checks, their figures and their crafted cases are not published
   pending. 35 of them are gaps, where GAMS reads something that TIMES.jl
   neither translates nor refuses today, and 2 are still to confirm
   (docs/m15-plan.md, "The inventory (criterion 1): second pass").
+- 18 Dec 2026: harness, `make_reference.py`: a crafted case made to abort
+  says so in `reference/crafted.toml` (`expect_abort`, return code and
+  message); a matching abort ends OK, another end CHECK. demo12_v498q is
+  marked. Its v4.9.8 reference: CHECK before, OK after (finish on a copy).
+- 18 Dec 2026: harness, `scripts/m13_probe.jl`: a stepped (myopic) run's
+  coef -> presolve steps are compared at the pre-solve dump less the symbols
+  the loop of solve.stp assigns, as the gate does (`STEPPED_LOOP_SYMBOLS`,
+  now in `scripts/stepped_loop.jl`, shared by both). The probe on
+  demo12_step, step2, step3 and steplin (v4.9.8, both variants): 28 FAIL
+  lines before, none after.
+- 18 Dec 2026: harness, `qa_compare` (`src/prep/qalog.jl`): "\r\n" and "\n"
+  end a line alike, so the QA log of a reference made on Linux compares.
+  `scripts/m13_gate.jl` on the Linux-made reference of demo12_dambase: QA
+  log PASS (identical) at ppm and presolve, both variants. Order
+  fingerprints unchanged (67 fixtures IDENTICAL).
+- 18 Dec 2026: harness: GAMS's raw solver and model status of every SOLVE
+  in the reference manifest (`runs.<run>.solves`), and on the gate's solve
+  lines (the CPLEX solve through GAMS.jl and the reference's). Printed
+  only: no pass or fail changes.
+- 18 Dec 2026: harness, `tq_jobs.py`: `--data all|used|lazy`; `all` and
+  `used` in the timing key (`...-data-<mode>`), lazy under the key it always
+  had; passed to `p2_timing.jl` only where the timed checkout's script takes
+  it (phase2-speed); elsewhere lazy only.
+- 18 Dec 2026: M1.3 change 69b: damage costs as elastic supply curves
+  from a base run (DAM_ELAST 'N'; wrtbprice.mod L21-25, readbprice.mod
+  L24-25 and L37-45, v4.9.8), carried in the base-price Arrow folder; the
+  two refusals removed. Crafted cases demo12_dambase and demo12_damed;
+  unit tests and the chain of the two runs from their DD files with
+  TIMES.jl alone pass (`test/unit/test_elastic_dam.jl`). The GAMS
+  references of both cases, and layers 1 to 3 on demo12_damed, follow.
+- 18 Dec 2026: M1.6 change 1: the Arrow v1 solution written by every solve,
+  stepped runs included (one folder per step, `<out>/steps/<k>/solution/`),
+  its layout documented in `docs/arrow-v1.md`. Round trip exact on demo12
+  (REDUCE off and on) and on every step of the four stepped crafted cases.
+- 19 Dec 2026: lane D: the probe's preppm_shape step no longer compares the
+  scratch scalar DFUNC at prelv when %POWERFLO% is YES (`preppm_shape_symbols`,
+  src/prep/preppm.jl). powerflo.vda, included at pp_prelv.vda L114, assigns
+  DFUNC again (L45 `DFUNC=CARD(RP_PRC)`, L181, gasgrids.vda L68-76), as it
+  does MY_F, which was already left out; the pp_prelv step compares both.
+  The translation itself was right. TIMES_Demo-demo12_gg: preppm_shape FAIL
+  before, PASS after, both variants; pp_prelv PASS. LP order fingerprints
+  identical (67 fixtures).
+- 19 Dec 2026: lane D: under dynamic timeslices (%RTS% not S, NORTS with
+  records) the m13 probe compares what dynslite.vda changes later in the
+  prelv -> ppm segment only from the step that settles it: the REDUCE block
+  (L80-89, pp_reduce.red L188) from ppmain_reduce on, the POSTLEV and CLEAR
+  blocks (L92-107, L40-77, ppm_ext.vda L169) from ppm_ext on
+  (`dynslite_deferred_symbols`, src/ext/vda/dynslite.jl; scripts/m13_probe.jl).
+  The translation was right: the M1.3 gate passes TIMES_Demo-demo12_tsoff_gg2
+  at every checkpoint, and layers 2 and 3 pass, both variants. The 14 tsoff
+  crafted cases: 204 FAIL step lines before, 8 after; the 8 are POWERFLO
+  prep -> prelv lines, not dynslite. LP order fingerprints identical.
+- 19 Dec 2026: harness, `scripts/m13_gate.jl` on stepped runs: every line
+  of the gate and the probe is flushed as printed; each step's HiGHS solve
+  has a time limit (`TIMESJL_GATE_TIME_LIMIT`, default 24 hours, as #173) and no
+  infeasibility certificate; a reference step GAMS/CPLEX did not solve to
+  optimality ends the run on GAMS's levels with a CHECK line, not a pass.
+- 19 Dec 2026: lane D: the probe's ppmain_flofs step compares IRE_FLOSUM at
+  ppm only when ppmain.mod L852 and L926-928 (v4.9.8) cannot change it: no
+  record at the %PGPRIM% label, and every record at a PRC_TS timeslice of its
+  process (pp_lvlfc.mod L29 marks the others). Else the ppmain_ire step
+  compares it (`ppmain_flofs_symbols`, src/prep/ppmain_flofs.jl, whose
+  citations now follow v4.9.8). The translation was right: the M1.3 gate
+  passes TIMES_Demo-demo12_gg at every checkpoint, and layers 2 and 3 pass,
+  both variants. demo12_gg: ppmain_flofs FAIL before, PASS after, both
+  variants; ppmain_ire PASS. LP order fingerprints identical (67 fixtures).
+- 19 Dec 2026: M1.3 change 77, step 1: a stepped run with elastic demand
+  (%TIMESED% YES) or damage costs (DAM_COST data) is refused (`stp_unported`,
+  solve.stp L211, L276 and L212 not translated), where it used to run and
+  differ from GAMS silently. Step 2 (translating those lines) is not started:
+  it is larger than the three lines (bndmain.mod L20-21 again after each
+  step, the point store); G64 confirms that L212 is live with DAM_COST
+  data and %DAMAGE% not NO.

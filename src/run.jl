@@ -41,7 +41,7 @@ const PRESOLVE_STEPS = Tuple{String,String,Function}[
     ("prelv", "ppmain_dflt", ppmain_dflt!),         # ppmain.mod L619-682
     ("prelv", "ppmain_tsattr", ppmain_tsattr!),     # ppmain.mod L683-797
     ("prelv", "ppmain_flo", ppmain_flo!),           # ppmain.mod L800-821
-    ("prelv", "ppmain_flofs", ppmain_flofs!),       # ppmain.mod L823-843
+    ("prelv", "ppmain_flofs", ppmain_flofs!),       # ppmain.mod L825-845 (v4.9.8)
     ("prelv", "ppmain_ire", ppmain_ire!),           # ppmain.mod L846-933
     ("prelv", "ppmain_bnd", ppmain_bnd!),           # ppmain.mod L936-1001
     ("prelv", "ppmain_cum", ppmain_cum!),           # ppmain.mod L1003-1056
@@ -102,14 +102,15 @@ Run a TIMES model from its run file and DD files, without GAMS:
 4. with `solve=true`, solve it (HiGHS by default, with `threads` threads; another JuMP optimizer
    takes its own options, e.g. `JuMP.optimizer_with_attributes`) and, with
    `write_solution=true`, write the level and marginal of every variable and equation to
-   `out/solution/` (Arrow files);
+   `out/solution/` (Arrow files; layout in docs/arrow-v1.md);
 5. after an optimal solve with %TIMESED% neither 0 nor YES (an elastic demand base run, maindrv.mod
    L121-122), write the base prices to `out/com_bprice` and `out/%GDXPATH%%RUN_NAME%_DP`, Arrow
    folders that a later run with %TIMESED% YES reads in place of GAMS's GDX files (`write_bprice`;
    docs/known-differences.md K4).
 
 A stepped (myopic) run (`TIMESTEP`) has no single model: with `solve=true` it is solved step by step
-(`solve_stepped!`), and its solution is not written yet (M1.6).
+(`solve_stepped!`); with `write_solution=true` the solution of each step, as that step's SOLVE leaves
+it, goes to `out/steps/<k>/solution/` (`write_step_solution`), and there is no `out/solution/`.
 
 - `dd`: the folders holding the DD files, searched in order; by default the run file's folder.
 - `out`: where the output goes; a new temporary folder by default.
@@ -249,10 +250,16 @@ function run_model(runfile::AbstractString; dd=String[], out=nothing, solve::Boo
                 "): one model per step, generated as each step is solved; run with --solve")
             return result(true, :stepped; tm=tm)
         end
-        hook = (tm, st, info) -> say("== $name: step ", info.step, " (periods ", join(info.periods, ", "), "): ", info.rows, " rows, ",
-                                     info.columns, " columns; ", label, " ", info.status, ", objective ", info.objective,
-                                     "; prepared, generated, solved in ", round(info.prepare_s; digits=1), ", ",
-                                     round(info.generate_s; digits=1), ", ", round(info.solve_s; digits=1), " s")
+        function hook(tm, st, info)
+            say("== $name: step ", info.step, " (periods ", join(info.periods, ", "), "): ", info.rows, " rows, ",
+                info.columns, " columns; ", label, " ", info.status, ", objective ", info.objective,
+                "; prepared, generated, solved in ", round(info.prepare_s; digits=1), ", ",
+                round(info.generate_s; digits=1), ", ", round(info.solve_s; digits=1), " s")
+            write_solution || return
+            tw = @elapsed sdir = write_step_solution(st, out, info; source="$name: step $(info.step) of the stepped run, solved by TIMES.jl from its DD files",
+                                                     solver=highs ? "HiGHS.jl $(pkgversion(HiGHS))" : JuMP.solver_name(st.model))
+            say("== $name: solution of step ", info.step, " written to $sdir in ", round(tw; digits=1), " s")
+        end
         gate!()
         reset_highs()
         steps = try
@@ -268,7 +275,7 @@ function run_model(runfile::AbstractString; dd=String[], out=nothing, solve::Boo
         pool_release()
         pool_markers && pool_phase("reporting")       # the last step is solved
         say("== $name: stepped run solved in ", length(steps), " steps; objective of the last step ", steps[end].objective,
-            "; the solution of a stepped run is not written yet (M1.6)")
+            write_solution ? "; the solution of each step in " * joinpath(out, "steps", "<k>", "solution") : "")
         return result(true, :solved; tm=tm, obj=steps[end].objective, steps=steps)
     end
 

@@ -432,12 +432,18 @@ prelv segment changes (for the layer-1 check at the prelv checkpoint): the
 twelve preshape parameters, PRC_MARK, DATAYEAR and the preshape.gms scratch
 but Z and F (ppmain.mod L335 assigns them). UNCD7 and RXX are left out:
 pp_lvlfc.mod (pp_prelv.vda L101) and ppmain.mod L335 clear them again.
-MY_F is left out with %POWERFLO% YES: powerflo.vda L80 (pp_prelv.vda L114)
-assigns it again.
+MY_F and DFUNC are left out with %POWERFLO% YES: powerflo.vda, included at
+pp_prelv.vda L114, assigns them again. It sets DFUNC at L45 whatever the
+data (`DFUNC=CARD(RP_PRC)`), at L181 with PTDF data, and at gasgrids.vda L68
+and L76 (powerflo.vda L187) with a gas grid; MY_F at powerflo.vda L80 and at
+gasgrids.vda L73 and L76. The pp_prelv step compares both at prelv.
+
+GAMS: preppm.mod L218-252, pp_prelv.vda L114, powerflo.vda L45, L80, L181,
+L187, gasgrids.vda L68-76, v4.9.8.
 """
 function preppm_shape_symbols(tm)
-    out = vcat(PRESHAPE_PARAMS, ["PRC_MARK", "DATAYEAR", "MY_ARRAY", "DFUNC", "LAST_VAL", "FIRST_VAL", "MY_FYEAR"])
-    uppercase(gswitch(tm, "POWERFLO", "")) == "YES" || push!(out, "MY_F")
+    out = vcat(PRESHAPE_PARAMS, ["PRC_MARK", "DATAYEAR", "MY_ARRAY", "LAST_VAL", "FIRST_VAL", "MY_FYEAR"])
+    uppercase(gswitch(tm, "POWERFLO", "")) == "YES" || append!(out, ["DFUNC", "MY_F"])
     return out
 end
 

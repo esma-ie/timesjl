@@ -97,7 +97,9 @@ It holds:
 - the model's input data as compiled from its DD files (Arrow files);
 - `QA_CHECK.LOG`, the QA log TIMES writes;
 - `solution/`: the level and marginal of every variable and equation, as
-  Arrow files (readable from Julia, Python with `pyarrow`, R with `arrow`).
+  Arrow files (readable from Julia, Python with `pyarrow`, R with `arrow`;
+  layout, names and units: [docs/arrow-v1.md](docs/arrow-v1.md)); a stepped
+  run writes one folder per step, `steps/<k>/solution/`, in its place.
 
 In Julia, `r.objective` is the objective and `r.model.model` the JuMP model,
 for example to inspect it or solve it again with another solver.
