@@ -389,6 +389,20 @@ five indexes and each key's S are looked up among its own records. Loops,
 order, every write and delete of FLO_SUM and every division (with the
 error for a zero PRC_ACTFLO) are unchanged.
 
+**Speed change 12, follow-up to 9** (`9a8a4fa`, `src/ext/vda/pp_prelv.jl`;
+numbered by the managing session on 22 Dec). Change 9 is proved on the open
+models (identity at `829a971`: 8 of 8 identical) but regressed in speed: on
+OTUS9r `pp_prelv!` took 25.2 s under the profiler at `829a971`, against
+17.6 s at `a787b3b`. The cause: change 9 built one dictionary per key over
+every FLO_EMIS record; building them, and the garbage collections the many
+small dictionaries caused afterwards (in the FLO_EMIS loop of L90, which
+did not change), cost more than the lookups saved. Change 12 indexes only
+the records each loop can read (L80: CG = %PGPRIM%; L89: CG_GRP(R,P,C,COM),
+indexed once CG_GRP is set), each key's as a short list scanned for S, the
+value read as `gv` reads it. Loops, order, writes, deletes and divisions
+are as before. Proof: unit suite, order check (67 identical), demo12
+identity; the open models' identity and profiles at `9a8a4fa` are queued.
+
 **Speed changes 10 and 11: `gput_filter!`** (`src/coef/state.jl`, then
 its first callers in `src/model/qack_prep.jl`, claimed 22 Dec; 10 is
 `26c46e9`, committed as L3-4, and 11 is `829a971`, committed as L3-5).
