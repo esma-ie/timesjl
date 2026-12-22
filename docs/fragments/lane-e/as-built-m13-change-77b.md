@@ -63,3 +63,11 @@ accepted. The bnd_elas.mod citations of `src/model/eqobjels.jl` are
 corrected to v4.9.8 (L13-19, L21-26, L29-40). The unit suite; the 67 order fingerprints identical. The GAMS
 reference of demo12_steped and the per-step gate (layers 1 and 2 at 1e-9,
 layer 3 at 1e-6) are the managing session's.
+
+The gate on demo12_steped's reference found one more thing: FORWARD was not in
+`STEPPED_LOOP_SYMBOLS` (`scripts/stepped_loop.jl`), the symbols that the
+pre-solve checkpoint of a stepped run leaves out. Under %TIMESED% YES,
+readbprice.mod L32 and pp_qack.mod L97-98 fill FORWARD before the loop, and
+solve.stp L54-55 and L112 leave it empty after the last step. In the stepped
+cases without elastic demand it was empty at both points. It is now on the
+list; it is still compared after each step.
