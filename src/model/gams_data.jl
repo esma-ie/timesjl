@@ -329,7 +329,13 @@ struct DumpData
     sets::Dict{String,Any}
     params::Dict{String,Any}
     uelorder::Dict{String,Int}
+    # Phase 2, lever 3: the rank `gams_sort!` gives each label, keyed by the label as written (so no
+    # lower case is built for a label seen before), filled as labels are ranked; valid while
+    # `uelorder` has `ranklen[]` entries (see `gams_rank`).
+    rank::Dict{String,Int}
+    ranklen::Base.RefValue{Int}
 end
+DumpData(dump, sets, params, uelorder) = DumpData(dump, sets, params, uelorder, Dict{String,Int}(), Ref(length(uelorder)))
 
 function DumpData(dir::AbstractString)
     dump = Reference.load_dump(dir)
@@ -408,18 +414,43 @@ iterated in, which is entry order, not alphabetical). Used for sets that
 TIMES.jl computes itself, so that rows are generated in GAMS order.
 """
 function gams_sort!(keys::Vector{NTuple{N,String}}, d::DumpData) where {N}
-    # Each label is ranked once (labels repeat across keys), and each key once, before sorting:
-    # ranking inside `by` would redo it at every comparison. As before, a vector of 0 or 1 keys is
-    # left as it is, unranked (sort! never compared, so a label outside the list passed).
+    # Each key is ranked once before sorting (ranking inside `by` would redo it at every comparison),
+    # each label through `gams_rank`. As before, a vector of 0 or 1 keys is left as it is, unranked
+    # (sort! never compared, so a label outside the list passed).
     length(keys) <= 1 && return keys
-    cache = Dict{String,Int}()
-    rank(l) = get!(cache, l) do
-        get(d.uelorder, lowercase(l)) do
-            throw(ArgumentError("label '$l' is not in the dump's unique-element list"))
-        end
-    end
-    rk = [ntuple(i -> rank(k[i]), Val(N)) for k in keys]
+    gams_rank_check!(d)
+    rk = [ntuple(i -> gams_rank(d, k[i]), Val(N)) for k in keys]
     return permute!(keys, sortperm(rk))
+end
+
+"""
+    gams_rank(data, label) -> Int
+
+A label's position in the GAMS unique-element list (`uelorder`, case-insensitive), an error for a
+label outside it. Phase 2, lever 3: remembered in `data.rank` under the label as written, so a label
+ranked before costs one lookup and no lower case. The rank is `uelorder`'s, so the order and the ties
+are those of the lookup it replaces. `uelorder` only grows (`register_uel!`, and tests and crafted
+cases that add a label it does not have; no code changes a label's position), and a label's rank is
+remembered only once found; still, `gams_rank_check!` (run by `gams_sort!` before it ranks) forgets
+every rank whenever `uelorder`'s size has changed since the ranks were taken.
+"""
+function gams_rank(d::DumpData, l::String)
+    r = get(d.rank, l, 0)
+    r == 0 || return r
+    r = get(d.uelorder, lowercase(l)) do
+        throw(ArgumentError("label '$l' is not in the dump's unique-element list"))
+    end
+    d.rank[l] = r
+    return r
+end
+
+"Forget the remembered ranks when `uelorder` has changed size since they were taken (see `gams_rank`)."
+function gams_rank_check!(d::DumpData)
+    n = length(d.uelorder)
+    n == d.ranklen[] && return d
+    empty!(d.rank)
+    d.ranklen[] = n
+    return d
 end
 
 """
