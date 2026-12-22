@@ -1,3 +1,0 @@
-kind: crafted-case
----
-+ | `demo12_steped/` | TIMES_Demo demo12 (`etsap-TIMES/TIMES_Demo` @ `962db86`, CC BY 4.0), `demo12_edbase/` and `demo12_ed/` | `demo12_steped.run`: `demo12_ed.run` with `$SET TIMESTEP 20` after `$SET OBJ MOD`. No DD file of its own: `ed.dd` and the base prices (`com_bprice.gdx` as a work file, `com_bprice/` for TIMES.jl) are demo12_ed's | M1.3 change 77b, 22 Dec 2026: elastic demand in a stepped run, three steps (2005-2020, 2020-2030, 2050): solve.stp L211 (VAR_ELAST of the periods already solved fixed at their levels), L276 (of the pending periods at zero) and bndmain.mod L20-21 again after each step (L319). Reference and per-step gate to come |
