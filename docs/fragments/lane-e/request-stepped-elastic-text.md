@@ -3,7 +3,7 @@ target: docs/m15-plan.md
 ---
 Three texts still say that VAR_ELAST is not translated in a stepped run; since
 M1.3 change 77b (22 Dec 2026) L211 and L276 are, with bndmain.mod L20-21 after
-each step, and only a demand aggregate (MI_DMAS, RD_AGG) is refused.
+each step, and only a demand aggregate (MI_DMAS) is refused.
 (1) docs/m15-plan.md, the paragraph after the table of change 7 ("Not
 translated: VAR_ELAST (L211, L276; elastic demand is refused) and VAR_DAM"):
 take VAR_ELAST out of it, or add "(VAR_ELAST: translated by M1.3 change 77b)".
