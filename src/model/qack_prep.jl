@@ -232,11 +232,13 @@ function pp_qack_data!(tm::TimesModel)
         (r, p, c) in noflo && push!(conly, (r, t, p, c))
     end
     gput!(tm, "RPC_CONLY", conly)
-    gput!(tm, "RTPCS_VARF", filter(k -> !((k[1], k[2], k[3], k[4]) in conly), gmembers(tm, "RTPCS_VARF", 5)))
+    # Phase 2 lever 3: gput_filter! stores the members that pass, as gput! of the filtered copy did,
+    # without building the filtered set (src/coef/state.jl)
+    gput_filter!(tm, "RTPCS_VARF", S("RTPCS_VARF", 5).members, k -> !((k[1], k[2], k[3], k[4]) in conly))
     # L49
     rhs_combal = S("RHS_COMBAL", 4)
-    gput!(tm, "RCS_COMBAL", filter(k -> !(k[5] in ("LO", "UP") && (k[1], k[2], k[3], k[4]) in rhs_combal),
-                                   gmembers(tm, "RCS_COMBAL", 5)))
+    gput_filter!(tm, "RCS_COMBAL", S("RCS_COMBAL", 5).members,
+                 k -> !(k[5] in ("LO", "UP") && (k[1], k[2], k[3], k[4]) in rhs_combal))
     # L51-52
     trackpc = gmembers(tm, "TRACKPC", 3)
     union!(trackpc, S("RPC_ACT", 3), S("RPC_FFUNC", 3), S("RPC_EMIS", 3))
