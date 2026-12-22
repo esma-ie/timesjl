@@ -16,8 +16,8 @@
 # TIM and JRC-EU-TIMES need --local (James's workstation only, logs kept there).
 #
 # --solver cplex (James, 22 Nov 2026; #182 d5 option (b)): the same LP is solved with CPLEX inside GAMS,
-# through GAMS.jl (scripts/gams_cplex.jl), with the model's own cplex.opt as the GAMS/CPLEX reference run
-# has it, instead of HiGHS; its line reads "CPLEX solve vs GAMS/CPLEX". It needs a licensed GAMS with
+# through GAMS.jl (scripts/gams_cplex.jl), with the cplex.opt the GAMS/CPLEX reference run read (its
+# manifest's record, scripts/ref_optfile.jl; a reference override if it had one), instead of HiGHS; its line reads "CPLEX solve vs GAMS/CPLEX". It needs a licensed GAMS with
 # CPLEX (James's workstation), so it is never run in CI. A stepped run is not solved with CPLEX.
 # Its timings are a Restricted Solver's: local board only (scripts/run_timing.jl, #182 d6, #184).
 #
@@ -63,6 +63,7 @@ include(joinpath(@__DIR__, "m13_probe.jl"))      # M13_STEPS, M13_SEGMENTS, run_
 include(joinpath(@__DIR__, "m14_models.jl"))     # REFGAMS, dd_model_dirs, take_local!
 include(joinpath(@__DIR__, "gams_status.jl"))    # gams_status_notes: GAMS's raw status codes next to a verdict
 include(joinpath(@__DIR__, "gate_highs.jl"))     # stepped_highs_attributes: time limit, no infeasibility certificate
+include(joinpath(@__DIR__, "ref_optfile.jl"))    # reference_optfile: the option file the reference solve read
 import HiGHS, JuMP
 using TIMES: compile_run, write_dump, generate!
 using TIMES.Reference: load_dump, compare_dumps, canonical_from_jump, canonical_from_dump, compare_lp
@@ -141,14 +142,17 @@ const HIGHS_TIME_LIMIT = 86400.0
 const GATE_SOLVERS = Dict("highs" => "HiGHS", "cplex" => "CPLEX")
 
 """
-The model's own CPLEX option file (`solver_opt_dir` of reference/suite.toml), as the GAMS/CPLEX
-reference run reads it (make_reference.py, find_solver_opts), or nothing.
+The CPLEX option file the GAMS/CPLEX reference solve in `dir` read (scripts/ref_optfile.jl): the
+text its manifest records, or, for a reference without that record, the suite's file in
+make_reference.py's order (the reference override `solver_opt_override_dir`, its `<variant>/` first,
+then the model's own `solver_opt_dir`; harness 0.3.11), found in `sources`. `nothing`: no option file.
+A folder whose root `resolve_root` does not know (a local root not in SOURCE_DIRS) is not looked in,
+and the CPLEX line says so (`note`), rather than stopping the gate; `resolve_root` itself still
+stops on it for its other callers.
 """
-function cplex_optfile(model, sources)
-    d = get(suite_model(model), "solver_opt_dir", nothing)
-    (d === nothing || sources === nothing) && return nothing
-    f = joinpath(resolve_root(d, sources), "cplex.opt")
-    return isfile(f) ? f : nothing
+function cplex_optfile(dir, model, variant, sources)
+    resolve = sources === nothing ? nothing : (p -> resolve_root(p, sources))
+    return reference_optfile(dir, suite_model(model), variant, "cplex"; resolve)
 end
 
 """
@@ -157,7 +161,7 @@ end
 Layer 2: the model generated from TIMES.jl's state against GAMS's CONVERT matrix (1e-9). Layer 3
 with `solve`: HiGHS (TIMESJL_THREADS threads, 24 hours at most, HIGHS_TIME_LIMIT) against
 GAMS/CPLEX's objective (1e-6). With `solver="cplex"` the same LP is solved by CPLEX inside GAMS
-(scripts/gams_cplex.jl), with the model's cplex.opt from `sources` (timesjl-sources), the same
+(scripts/gams_cplex.jl), with the cplex.opt the reference solve read (`cplex_optfile`), the same
 threads and time limit; "solved in" is then CPLEX's own time (GAMS's etSolver), and the line adds
 the handover through GAMS.jl.
 
@@ -188,13 +192,17 @@ function model_check(tm, dir, model, variant; solve=false, solver="highs", sourc
     via = ""                                  # the handover through GAMS.jl (CPLEX only)
     r = nothing                               # the solve through GAMS.jl, for its raw status codes
     if solver == "cplex"
-        opt = cplex_optfile(model, sources)
+        ref_opt = cplex_optfile(dir, model, variant, sources)
+        opt = ref_opt === nothing ? nothing : ref_opt.file
         r = solve_cplex_in_gams!(tm.model; optfile=opt, threads, time_limit=HIGHS_TIME_LIMIT)
         st = r.status
         ts = something(r.solver, r.wall)
         r.handover === nothing || (via = string("; GAMS.jl handover ", round(r.handover; digits=1), " s"))
         say("== ", model, "/", variant, " CPLEX in GAMS (GAMS.jl ", pkgversion(GAMS), "): ",
-                opt === nothing ? "no cplex.opt, CPLEX's defaults" : string("cplex.opt ", join(("$k $v" for (k, v) in r.options), ", ")),
+                opt === nothing ? "no cplex.opt, CPLEX's defaults" :
+                    string("cplex.opt (", ref_opt.path, ref_opt.override ? ", the reference override" : "", ", from the ",
+                           ref_opt.from, ") ", join(("$k $v" for (k, v) in r.options), ", ")),
+                ref_opt === nothing || isempty(ref_opt.note) ? "" : string(" (", ref_opt.note, ")"),
                 "; threads ", threads)
     else
         JuMP.set_optimizer(tm.model, HiGHS.Optimizer)

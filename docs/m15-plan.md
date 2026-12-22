@@ -344,9 +344,10 @@ wait for the feature's own stepped case):
 | the resets of the slacks VAR_UC, VAR_UCR, VAR_UCT, VAR_UCTS (bnd_ucv.mod L24-25; a unit test on a made-up table only) | 193 |
 | EQE_UCRS, and the period test of the equation families demo12_step has no row of: storage (EQ_STGAUX, EQ_STGFLO, EQ_STGIPS, EQ_STGTSS), EQ(l)_FLOBND, EQ(l)_FLOFR, EQ(l)_FLOMRK, EQ(l)_BLND, EQ(l)_BNDNET/BNDPRD, EQ(l)_CAPVAC, EQ(l)_IREBND, EQ(l)_XBND, the VDA families (EQ(l)_ASHAR, EQ(l)_CAFLAC, EQ_ACTUPS and the unit commitment, EQ_SLSIFT, the grid) and early retirement | maindrv.mod L38-40 |
 
-Not translated: VAR_ELAST (L211, L276; elastic demand is refused) and VAR_DAM
-(L212; damage is refused); the REG_FIXT loops (L199, L234, L266, L282) and
-L236-264 (FIXBOH refused); the %SOW% forms (STAGES refused).
+Not translated: VAR_DAM (L212; damage is refused; change 77c). VAR_ELAST
+(L211, L276) is translated since M1.3 change 77b (22 Dec 2026), with bndmain.mod
+L20-21 after each step; only a demand aggregate (MI_DMAS) is still refused. Also not translated:
+the REG_FIXT loops (L199, L234, L266, L282) and L236-264 (FIXBOH refused); the %SOW% forms (STAGES refused).
 
 One statement to flag: **L281 fixes the blending variables of the pending
 periods at zero, and no statement in v4.9.7 lifts that fix** (the only
@@ -846,8 +847,8 @@ Flagged:
   for a later release: a case for L178-179 and for EQE_UCRS.
 - **One value each**: one blending level and one VAR_UPS level are fixed
   at a value that is not zero; two of VAR_SOUT and eight of VAR_SCAP.
-- Not translated, as before: VAR_ELAST (L211, L276) and VAR_DAM (L212)
-  with their refused features, FIXBOH and REG_FIXT, the %SOW% forms.
+- Not translated, as before: VAR_DAM (L212) with its refused feature
+  (VAR_ELAST, L211 and L276: translated by M1.3 change 77b, 22 Dec 2026), FIXBOH and REG_FIXT, the %SOW% forms.
 
 ## What demo12_step reaches, and what it does not
 

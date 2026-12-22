@@ -3,8 +3,10 @@
 # "How to cite" section in step.
 cff-version: 1.2.0
 message: >-
-  If you use TIMES.jl, please cite it as below, with the commit you used,
-  and cite the IEA-ETSAP TIMES model generator it is translated from.
+  If you use TIMES.jl, please cite it as below, with the version you used
+  (27.0.0 is the first release, a preview; for a commit between releases,
+  give the commit and the date you accessed it), and cite the IEA-ETSAP TIMES
+  model generator it is translated from.
 type: software
 title: "TIMES.jl: a Julia/JuMP translation of the IEA-ETSAP TIMES model generator"
 abstract: >-
@@ -16,10 +18,13 @@ authors:
     given-names: James
     affiliation: "ESMA Ltd, Ireland"
   - name: "TIMES.jl contributors"
-version: 0.0.1
+version: 27.0.0
+# TODO (tag day): the date the tag v27.0.0 is made, if it is not 1 Jan 2027. CFF needs a real
+# YYYY-MM-DD here; it is the planned date of the first release, a preview (docs/release-notes.md).
+date-released: 2027-01-01
 license: GPL-3.0-or-later
-repository-code: "https://github.com/esma-ie/TIMESjl"
-url: "https://github.com/esma-ie/TIMESjl"
+repository-code: "https://github.com/esma-ie/timesjl"
+url: "https://github.com/esma-ie/timesjl"
 keywords:
   - TIMES
   - energy system model
@@ -34,12 +39,12 @@ preferred-citation:
       given-names: James
       affiliation: "ESMA Ltd, Ireland"
     - name: "TIMES.jl contributors"
-  year: 2026
-  version: 0.0.1
+  year: 2027
+  version: 27.0.0
   publisher:
     name: "ESMA Ltd"
   license: GPL-3.0-or-later
-  url: "https://github.com/esma-ie/TIMESjl"
+  url: "https://github.com/esma-ie/timesjl"
 references:
   - type: software
     title: "The Integrated MARKAL-EFOM System - TIMES"

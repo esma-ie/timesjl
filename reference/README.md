@@ -241,6 +241,66 @@ without an open licence unless its entry names an exception (TIM is the only
 one). The DemoS models were removed on 27 Oct 2026 (no stated licence);
 TIMES-GEO and PROTO on 22 Oct 2026; ETSAP-TIAM is never used.
 
+## Solver option files and the reference override
+
+A solve run reads `<solver>.opt` (for example `cplex.opt`) from the model's
+own folder, `solver_opt_dir` in `suite.toml`: the option file the model's
+authors ship with it. `make_reference.py` copies it into the run's work folder
+(`find_solver_opts`, `prepare_workdir`), where only its `threads` line is
+changed (see "Run limits"); the source is never touched.
+
+A reference solve must be optimal (model and solve status 1 and 1) as well as
+match at layer 2 (q1 of 18 Dec 2026, answered no by James on 21 Dec 2026: a
+solve short of optimal is a CHECK, never a pass; `make_reference.py` ends
+such a reference with CHECK and prints the raw codes, see "Running it"). Where the model's own option
+file does not get there, the fix is a corrected option file for the reference,
+and the model's file stays as its authors set it (James, 21 Dec 2026: "use
+reference override files in the harness"). From harness 0.3.11 a suite entry
+may name one:
+
+```toml
+solver_opt_override_dir = "{solver_opts}/<model>"
+```
+
+A solve run with solver `S` takes the first of these that exists:
+
+1. `<solver_opt_override_dir>/<variant>/<s>.opt` (`<variant>` is `as_run` or
+   `reduce_off`), for an option that only one variant needs;
+2. `<solver_opt_override_dir>/<s>.opt`;
+3. `<solver_opt_dir>/<s>.opt`, the model's own;
+
+and none if none does. An override file for one solver leaves the other
+solvers on the model's own files. The `threads` line of an override is
+rewritten like any other (`limit_threads`).
+
+Each solve run of the manifest records the text used (`solver_options`, as
+before) and where it came from: `solver_options_source`, for example
+`{"cplex.opt": {"override": true, "path": "{solver_opts}/<model>/cplex.opt"}}`.
+The path is written with its `{root}` placeholder, never as a path on the
+machine that made the reference.
+
+TIMES.jl's own CPLEX solve of the same model (`scripts/m13_gate.jl --solver
+cplex`) takes the option file the reference solve read: the text its manifest
+records, or, for a reference without that record, the suite's file in the order
+above (`scripts/ref_optfile.jl`). In that suite lookup a folder whose root the
+gate does not know (a local root outside `scripts/m14_models.jl`'s list) is
+not looked in, and the CPLEX line names it.
+
+Where the file lives (`reference/python/test_suite.py`, `override_problems`):
+the value starts with a `{root}` placeholder. For a model with
+`redistribute = "public"` that root is one of the toml's own `[roots]` and
+the folder is inside this repository, `reference/solver_opts/<model>/`, so
+anyone can make the same reference again. `suite.toml` has no `[roots]`
+table yet: the root `solver_opts = "solver_opts"` is added to it (resolved
+against `reference/`, as `crafted` is in `crafted.toml`, so it needs no
+`--root`) when the first override file is written, as the fragment
+`docs/fragments/harness-optover/request-suite-solver-opts-root.md` asks.
+`make_reference.py` stops before any GAMS run if a `--root` would move a
+public model's override folder outside the repository
+(`check_override_roots`). A model that is not public may use a local root
+passed with `--root`. An override file should start with a comment
+that says what it changes from the model's own file and why.
+
 ## Run limits
 
 On James's workstation runs share a pool of threads (James, 26 Nov 2026;
@@ -350,6 +410,7 @@ Then, in another terminal:
 & $py $tq spread "noise-*"         # how much each time varies over repeated runs on one commit
 & $py reference\python\tq_jobs.py timing --ref ..\timesjl-reference --model TIMES-NZ-steady-v308 --quiet
 & $py reference\python\tq_jobs.py noise --ref ..\timesjl-reference --model TIMES_Demo-demo12 -n 5
+& $py reference\python\tq_jobs.py timing --ref ..\timesjl-reference --model TIMES_Demo-demo12 --data all,used,lazy --quiet   # one job per data mode; all is the headline
 ```
 
 - **Charged per phase.** A job that asks at the solve gate (`--gate`: the
@@ -468,13 +529,22 @@ Then, in another terminal:
 - **The ratio to GAMS.** A job with `--record <file>` (the `--out` of
   `scripts/p2_timing.jl`) has its record read when it ends: TIMES.jl's seconds
   per stage go to the results, and the ratios to GAMS per stage (prep, coef,
-  model) to `gaps.json`. A later job on that model takes the largest ratio
+  model) to `gaps.json`. A model with an `--data all` record takes its ratios
+  from the last of those (the headline, p2-q10); a `used` or `lazy` record sets
+  them only while there is none, and the last record of each mode is kept
+  beside them (`by_data`). A later job on that model takes the largest ratio
   among its stages as its `gap`, so the work furthest from the target (5 or
-  less) comes first; `tq report` lists the ratios.
+  less) comes first; `tq report` lists the ratios. It also shows the data
+  modes of each timing together (`all` first, marked as the headline; `used`
+  and `lazy` beside it).
 - **Which commit made it slower.** `tq report --bisect` queues, for each time
   that got slower than on the commit before by a quarter or more
   (`--bisect-over`; a smaller one may be noise), the same job on the commits of
-  the first-parent line between the two (8 at most, `--most`), each in a
+  the first-parent line between the two (8 at most, `--most`), each built for
+  that commit's own `scripts/p2_timing.jl`: a timing with `--data` is not run
+  on a commit whose script lacks the option (the mode is never swapped), and
+  the line then starts at the first commit with it; the report names that
+  commit and says the change may be older (tq-q1, 22 Dec 2026). Each runs in a
   worktree of its own under the queue's `wt/`, removed at the end. The report
   then shows the time on each commit and names the first on which it is
   slower. Only a job added with `--bisectable` and `--repo` is run again so:
@@ -550,9 +620,18 @@ python reference/python/make_reference.py \
 ```
 
 Each model/variant ends with `OK` or `CHECK`; `CHECK` means a GAMS run returned
-an error, an expected dump is missing, or the steps of a stepped run have
-another size in the CONVERT run than in the solve run; `raw/` holds the
-listings. A
+an error, an expected dump is missing, the steps of a stepped run have
+another size in the CONVERT run than in the solve run, or a solve run is not
+optimal (harness 0.3.11; q1 of 18 Dec 2026, answered no on 21 Dec 2026):
+every `solve_<solver>` run, the second solver's too, must end with model
+status 1 and solve status 1 (`solveinfo`: `modelstat`, `solvestat`, from the
+run's last SOLVE), and so must every SOLVE of its listing (`solves`, or a
+stepped run's `steps`). A solve run with no codes recorded is CHECK as
+well. The line names the run and its raw codes, e.g. `CHECK (not optimal:
+solve_cplex: modelstat 7, solvestat 3)`; the codes of each such SOLVE are also
+printed under it. The pre-solve and CONVERT runs solve nothing and are not
+checked this way, and neither is a crafted case made to abort
+(`expect_abort`), whose abort check stands in for it. `raw/` holds the listings. A
 model whose `--root` is missing stops the run before any GAMS call.
 
 ## Without a licensed GAMS

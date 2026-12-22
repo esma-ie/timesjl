@@ -2,8 +2,8 @@
 # (EQ_OBJELS), the CES demand aggregation rows (EQL_COMCES), and the step bounds with their data
 # statements (bnd_elas.mod).
 #
-# GAMS: eqobjels.mod L12-49 (eqobj.mod L49), mod_equa.mod L30, L80; bnd_elas.mod L10-35 (bndmain.mod
-# L21), v4.9.7. Macro expansions: %EQ% -> EQ, %VAR%/%VART% -> VAR, %SOW%/%SWS%/%SWT% -> ''
+# GAMS: eqobjels.mod L12-49 (eqobj.mod L49), mod_equa.mod L30, L80; bnd_elas.mod L13-40 (bndmain.mod
+# L21), v4.9.8 (these files are the same in v4.9.7). Macro expansions: %EQ% -> EQ, %VAR%/%VART% -> VAR, %SOW%/%SWS%/%SWT% -> ''
 # (setglobs.gms L348); %R_T% -> R,T; COM_FR%MX% -> COM_FR (%MX% is empty outside stochastic runs).
 # Not translated: TIMES-Micro's nonlinear terms (L10, L33-41, %MICRO% YES; refused by
 # `ppmain_tsattr_unported`).
@@ -20,7 +20,7 @@ elasticities (MI_DOPE), lower step limits (COM_VOC) and integral prices (MI_RHO,
 periods where the components have no elasticity drop them (FIL, COM_ELAST, RCS_COMPRD); the
 CES components take the flat shape (COM_ELASTX 1, RTC_SHED cleared).
 
-GAMS: bnd_elas.mod L10-17, L26-35, v4.9.7 (the bound of L19-24 is `bnd_elas!`).
+GAMS: bnd_elas.mod L13-19, L29-40, v4.9.8 (the bound of L21-26 is `bnd_elas!`).
 """
 function bnd_elas_data!(tm)
     d = tm.data
@@ -146,7 +146,7 @@ The SOW tags (sow_tags.jl): under STAGES the statement runs inside
 the SOWs of period T (`setbound!` with `sw = t`). COM_FR%MX% (L24) is change
 71.
 
-GAMS: bndmain.mod L19, bnd_elas.mod L19-24, v4.9.7.
+GAMS: bndmain.mod L21, bnd_elas.mod L21-26, v4.9.8.
 """
 function bnd_elas!(bt, tm::TimesModel)
     d = tm.data

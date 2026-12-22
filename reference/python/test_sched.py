@@ -1021,8 +1021,10 @@ class DaemonTests(unittest.TestCase):
                                       capture_output=True, text=True, check=True).stdout.strip()
             git("init", "-q")
             cs = []
+            (Path(d) / "scripts").mkdir()
             for k in range(3):
                 (Path(d) / "f").write_text(str(k))
+                (Path(d) / "scripts" / "p2_timing.jl").write_text("# the timing script, with no --data\n")   # each commit has it
                 git("add", "."), git("commit", "-q", "-m", f"c{k}")
                 cs.append(git("rev-parse", "HEAD"))
             specs, why = tq.bisect_specs(self.q, done("dash", repo=d), "whole job", cs[0], cs[2])

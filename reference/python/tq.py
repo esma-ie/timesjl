@@ -264,7 +264,9 @@ class Daemon:
             if ratios and model:
                 job["ratios"] = ratios
                 gaps = sched.read_json(self.q.dir / "gaps.json") or {}
-                gaps[model] = {"ratios": ratios, "commit": job.get("commit"), "date": stamp(now), "job": job["name"]}
+                entry = {"ratios": ratios, "commit": job.get("commit"), "date": stamp(now), "job": job["name"],
+                         "data": sched.record_data_mode(Path(job["record"]))}
+                gaps[model] = sched.gap_entry(gaps.get(model), entry)
                 sched.write_json(self.q.dir / "gaps.json", gaps)
         sched.record_history(self.hist, job)
         self.q.save_history(self.hist)
@@ -718,9 +720,21 @@ def cmd_report(a) -> int:
     print("\nnot passing:" + ("" if r["failing"] else " none"))
     for x in r["failing"]:
         print(f"  {x['job']}: {x['state']}, exit {x['exit']}, {x['fail']} FAIL lines  ({(x['commit'] or '?')[:7]})")
-    print("\nTIMES.jl / GAMS per stage (the last timing record of each model; the target is 5 or less):" + ("" if r["gams"] else " none yet"))
+    print("\nTIMES.jl / GAMS per stage (the last timing record of each model, --data all where there is one; "
+          "the target is 5 or less):" + ("" if r["gams"] else " none yet"))
     for model, g in sorted(r["gams"].items(), key=lambda kv: -max(kv[1]["ratios"].values(), default=0)):
-        print(f"  {model}: " + ", ".join(f"{s} {v}" for s, v in g["ratios"].items()) + f"  ({(g.get('commit') or '?')[:7]}, {g.get('date', '')[:10]})")
+        print(f"  {model}: " + ", ".join(f"{s} {v}" for s, v in g["ratios"].items())
+              + f"  ({(g.get('commit') or '?')[:7]}, {g.get('date', '')[:10]}" + (f", data {g['data']}" if g.get("data") else "") + ")")
+    if r["modes"]:
+        print("\nthe data modes of each timing (all: the headline, every set and parameter held before the timer; "
+              "used and lazy beside it; the last run of each):")
+    for t in r["modes"]:
+        print(f"  {t['timing']}")
+        for x in t["rows"]:
+            times = ", ".join(f"{w} {v:.1f} s" for w, v in x["times"].items()) or "no times"
+            ratios = (" | to GAMS: " + ", ".join(f"{k} {v}" for k, v in x["ratios"].items())) if x["ratios"] else ""
+            print(f"    {x['data']:<5}{' (headline)' if x['data'] == 'all' else '           '}  {times}{ratios}  "
+                  f"({(x['commit'] or '?')[:7]}{'' if x['state'] == DONE else ', ' + str(x['state'])})")
     if r["bisect"]:
         print("\nwhich commit made it slower:")
     for b in r["bisect"]:
@@ -728,6 +742,9 @@ def cmd_report(a) -> int:
         verdict = (f"first slower on {b['first_slower'][:7]}" if b["first_slower"] else "not slower on any commit run") + \
                   (f"; {b['open']} runs still to come" if b["open"] else "")
         print(f"  {b['job']}: {b['what']}\n      {line}\n      {verdict}")
+        note = sched.bound_note(b.get("bound"), b.get("left_out") or 0, b.get("need"), b.get("first_slower"))
+        if note:
+            print(f"      {note}")
     for line in r.get("queued", []):
         print(line)
     return 0
@@ -740,37 +757,60 @@ def find_job(q: Queue, key: str) -> dict | None:
 
 
 def bisect_specs(q: Queue, job: dict, what: str, a: str, z: str, most: int = 8) -> tuple[list[dict], str]:
-    """The jobs that run ``job`` again on the commits between ``a`` and ``z``; and why there are none."""
+    """The jobs that run ``job`` again on the commits between ``a`` and ``z``; and why there are none, or what was
+    left out. Each commit is asked whether it can run the job's command as the job ran (``sched.cmd_at``: a timing
+    with ``--data`` runs only where that commit's scripts/p2_timing.jl takes ``--data``); the commits that cannot
+    are left out before the ``most`` are chosen, and the line then starts at the first that can (``bound``)."""
     repo = job.get("repo")
     if not job.get("bisectable") or job.get("self_pooled"):
         # a job run again on an older commit must write nothing but its log (and its timing record): asked for per job
         return [], f"{job['key']}: not marked as safe to run on another commit (tq add --bisectable)"
     if not repo:
         return [], f"{job['key']}: its checkout is not recorded (tq add --repo), so it cannot be run on another commit"
-    line, inner = sched.commits_between(Path(repo), a, z, most)
+    a, z = full_commit(a, repo), full_commit(z, repo)        # a short id or a name (tq bisect): the ids of the line
+    line, _ = sched.commits_between(Path(repo), a, z, 0)
     if not line:
         return [], f"{job['key']}: git does not give the commits between {a[:7]} and {z[:7]} in {repo}"
+    runs, left = {}, []
+    for c in [a, *line]:
+        cmd, why = sched.cmd_at(job["cmd"], repo, c)
+        if cmd is None:
+            left.append((c, why))
+        else:
+            runs[c] = cmd
+    if z not in runs:
+        return [], f"{job['key']}: " + next((w for c, w in left if c == z), f"{z[:7]} is not in the line") + \
+                   ": the job cannot run there as it ran"
+    order = [c for c in line if c in runs]
+    bound = None if a in runs else order[0]
+    need = (f"{sched.DATA_OPTION} in {sched.P2_TIMING}" if sched.option_value(job["cmd"], sched.DATA_OPTION) is not None
+            else sched.P2_TIMING)
+    note = sched.bound_note(bound, len(left), need)
+    inner = sched.spread_evenly([c for c in order if c != z], most)     # the first that can run it is always among them
     if not inner:
-        return [], f"{job['key']}: {z[:7]} is the only commit after {a[:7]}: it is the one"
+        return [], f"{job['key']}: " + (note if left else f"{z[:7]} is the only commit after {a[:7]}: it is the one")
     have = {(j.get("bisect") or {}).get("key") + "@" + (j.get("commit") or "") for j in q.load() + q.load(done=True) if j.get("bisect")}
+    bis = {"key": job["key"], "what": what, "from": a, "to": z, "order": order}
+    if left:                                     # old records have none of these: bisect_table reads them as nothing left out
+        bis.update(bound=bound, left_out=len(left), need=need)
     specs = []
     for c in inner:
         if f"{job['key']}@{c}" in have:
             continue
         spec = {k: job[k] for k in ("threads", "gate", "fixed", "full_grant", "self_pooled", "ram_gb", "ram_guess_gb", "model",
                                     "stages", "rung", "kind", "env", "repo") if job.get(k) not in (None, [], {}, False)}
-        cmd = list(job["cmd"])
+        cmd = runs[c]
         if job.get("record"):                    # its own timing record: the original's is not written over
             rec = str(q.dir / "records" / f"bisect-{job['key']}-{c[:12]}.json")
             cmd = [rec if x == job["record"] else x for x in cmd]
             spec["record"] = rec
         # behind the day's work, and it stays there (no head of the queue for its size)
         spec.update(name=f"bisect-{job['key']}-{c[:7]}", key=f"bisect:{job['key']}", commit=c, always=True, priority=80,
-                    no_promote=True, group=f"bisect-{job['key']}",
-                    bisect={"key": job["key"], "what": what, "from": a, "to": z, "order": line},
+                    no_promote=True, group=f"bisect-{job['key']}", bisect=dict(bis),
                     cmd=[sys.executable, str(HERE / "tq.py"), "--queue", str(q.dir), "_at", repo, c, "--", *cmd])
         specs.append(spec)
-    return specs, "" if specs else f"{job['key']}: the commits between {a[:7]} and {z[:7]} are queued or run already"
+    why = "" if specs else f"{job['key']}: the commits between {a[:7]} and {z[:7]} are queued or run already"
+    return specs, "; ".join(x for x in (why, f"{job['key']}: {note}" if note else "") if x)
 
 
 def queue_bisects(q: Queue, slower: list[dict], results: list[dict], most: int = 8) -> list[str]:

@@ -177,7 +177,9 @@ VAR_UPS, VAR_UPT, VAR_UDP, VAR_SCAP, VAR_RCAP, VAR_RLD, VAR_DAM and the UC slack
 in a step's model at all is not confirmed from the source: the rows are over the step's periods
 (SUBT, maindrv.mod L38-40), but solve.stp alone does not show that no row of a step reaches such a
 column. GAMS fixes VAR_ELAST (L211, L276) and VAR_DAM (L212, only under `\$IF DEFINED %VAR%_DAM`);
-TIMES.jl's step bounds do not translate these lines yet (src/model/bnd_stp.jl L39-40). Not in it:
+TIMES.jl's step bounds translate L211 and L276 since M1.3 change 77b, with bndmain.mod L20-21 after
+each step; L212 is not translated until change 77c, and a stepped run with damage costs is refused
+(src/model/bnd_stp.jl L42-46). Not in it:
 what solve.stp does after the SOLVE (L299-301, a zero marginal of VAR_UC, VAR_UCR or VAR_CUMFLO
 given the value saved before the solve; L325-330 after the loop, L330 only under MY_FYEAR), and the
 run's merged point (SOLVEOPT=MERGE, L286), which `solve_stepped!` keeps in its point store.
