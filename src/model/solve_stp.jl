@@ -139,10 +139,11 @@ What a stepped run asks for that is not translated, as (GAMS lines, what):
 STAGES, SPINES or SENSIS (solve.stp L10-13 and the stochastic branches),
 FIXBOH (L28-39, L45; it needs a restart point), CLI (L149, clearsol.stp
 L26), UC_CLI data (L91), TM_HSX (L154: other tolerances), elastic demand
-with a demand aggregate (MI_DMAS or RD_AGG not empty under %TIMESED% YES:
+with a demand aggregate (MI_DMAS not empty under %TIMESED% YES:
 bnd_elas.mod's data statements, which solve.stp L319 runs again after each
 step through bndmain.mod L21, then take RD_SHAR from a COM_AGG their first
-run set to zero, L14-19 and L37-38; not translated for a stepped run) and
+run set to zero, L14-19, L30 and L37-38, each over MI_DMAS; not translated
+for a stepped run) and
 damage costs (VAR_DAM: the fix of L212 is not translated; `damage_on`, the
 test of eq_damage! and bnd_dam!). Empty when the run can be solved step by
 step. `stp_init!` refuses with it, and `untranslated_families` lists it for
@@ -150,14 +151,17 @@ a stepped run.
 
 Elastic demand without a demand aggregate is translated (M1.3 change 77b):
 the fixes of L211 and L276 in `stp_step_bounds!`, bndmain.mod L20-21 in
-`stp_bndmain!`. Without MI_DMAS and RD_AGG the data statements of
-bnd_elas.mod (L13-19, L29-40) assign nothing when they run again (their
-loops and conditions are over MI_DMAS, RD_AGG and MI_DOPE, which L13 clears
-and only L19 fills), so the rerun (`bnd_data!` with `cum = false`, which
-calls `bnd_elas_data!`) leaves the data as it is.
+`stp_bndmain!`. Without MI_DMAS the data statements of bnd_elas.mod
+(L13-19, L29-40) do the same in every run (`bnd_data!` with `cum = false`,
+which calls `bnd_elas_data!`, runs them again): L14-19, L30 and the
+COM_ELAST of L38 run over MI_DMAS, L29, L31-34 and L39-40 over MI_DOPE,
+which L13 clears and only L19 fills, and with RD_AGG L37-38 set FIL to
+every period and take the aggregate's RCS_COMPRD out, as the first run did.
+(pp_micro.mod L37 makes RD_AGG the projection of MI_DMAS, so RD_AGG without
+MI_DMAS is not reached from data.)
 
 GAMS: solve.stp L10-13, L28-39, L45, L91, L149, L154, L212, L319;
-bndmain.mod L21; bnd_elas.mod L13-19, L37-38; clearsol.stp L26, v4.9.8.
+bndmain.mod L21; bnd_elas.mod L13-19, L29-40; clearsol.stp L26, v4.9.8.
 """
 function stp_unported(tm::TimesModel)
     out = Tuple{String,String}[]
@@ -172,11 +176,13 @@ function stp_unported(tm::TimesModel)
     isempty(gparam_opt(d, "UC_CLI", 5)) || push!(out, ("solve.stp L91", "UC_CLI in a stepped run"))
     Reference.has_symbol(d.dump, "TM_HSX") && push!(out, ("solve.stp L154", "the tolerances under TM_HSX"))
     # L319 -> bndmain.mod L21 -> bnd_elas.mod L14-19: LOOP((ANNUAL(S),MI_DMAS(RD_AGG(R,C),COM)),
-    #   RD_SHAR(R,T,COM,C)=COM_AGG(R,T,COM,C)*DDF_PREF(R,T,C); COM_AGG(R,T,COM,C)$(COM_ELAST(R,T,C,S,'N')>0)=0; ...)
-    # and L37-38 (LOOP(RD_AGG(R,COM), ...)): run again after each step, not idempotent (M1.3 change 77b keeps this refused)
-    timesed_on(tm) && !(isempty(gset_opt(d, "MI_DMAS", 3)) && isempty(gset_opt(d, "RD_AGG", 2))) &&
-        push!(out, ("solve.stp L319 (bnd_elas.mod L14-19, L37-38)",
-                    "elastic demand with a demand aggregate (MI_DMAS, RD_AGG) in a stepped run"))
+    #   RD_SHAR(R,T,COM,C)=COM_AGG(R,T,COM,C)*DDF_PREF(R,T,C); COM_AGG(R,T,COM,C)$(COM_ELAST(R,T,C,S,'N')>0)=0; ...),
+    # L30 (MI_AGC ...$MI_DMAS(R,COM,C)) and L37-38 (COM_ELAST(...)$MI_DMAS(R,COM,C)=0): run again after each step,
+    # not idempotent, and each needs MI_DMAS (M1.3 change 77b keeps this refused). RD_AGG without MI_DMAS: L37-38 then
+    # set FIL to every period and take RCS_COMPRD(R,T,COM,S,BD) out, the same again in every run (idempotent).
+    timesed_on(tm) && !isempty(gset_opt(d, "MI_DMAS", 3)) &&
+        push!(out, ("solve.stp L319 (bnd_elas.mod L14-19, L30, L37-38)",
+                    "elastic demand with a demand aggregate (MI_DMAS) in a stepped run"))
     # L212: $IF DEFINED %VAR%_DAM ... %VAR%_DAM.FX(R,T(BACKWARD),C,BD,J%SOW%)$(..) = VAR_DAM.L(R,T,C,BD,J);  (not translated)
     damage_on(tm) && push!(out, ("solve.stp L212", "damage costs (VAR_DAM) in a stepped run"))
     return out

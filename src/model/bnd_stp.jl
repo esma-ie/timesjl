@@ -40,7 +40,7 @@
 # those statements do not reach a vintage that is a pending period.
 #
 # VAR_ELAST (L211, L276, and bndmain.mod L20-21 after each step) is translated
-# (M1.3 change 77b); a stepped run with a demand aggregate (MI_DMAS, RD_AGG) is
+# (M1.3 change 77b); a stepped run with a demand aggregate (MI_DMAS) is
 # refused by `stp_unported`. Not translated, and refused for a stepped run by
 # `stp_unported` (M1.3 change 77): VAR_DAM (L212; damage, `damage_on`; change
 # 77c). Not translated either: the REG_FIXT loops (L199, L234,
@@ -337,9 +337,13 @@ bounds of the data are taken again, the three statements written with
 back and keeps its lower bound: L20 resets UP only (not under `\$IF %2==0`),
 so the zero of a fix of solve.stp L276 is lifted and the level of a fix of
 L211 stays the lower bound until L211 fixes the record again (M1.3 change
-77b). bnd_elas.mod's data statements (L13-19, L29-40) run again in
-`bnd_data!` (`stp_next!`); without a demand aggregate they assign nothing
-(`stp_unported` refuses a stepped run with one). The two parts of bndmain.mod's
+77b). L21's bounds (bnd_elas.mod L23) overwrite the UP of RTCS_VARC x RCJ
+for LO and UP only; L20 is what frees the others: the records with BD FX
+in RCJ (ppmain.mod L755-756 make them from COM_ELAST and COM_STEP 'FX'),
+which L211 and L276 fix, and those L211 fixes outside RTCS_VARC.
+bnd_elas.mod's data statements (L13-19, L29-40) run again in `bnd_data!`
+(`stp_next!`); without MI_DMAS they do what the first run did
+(`stp_unported` refuses a stepped run with MI_DMAS). The two parts of bndmain.mod's
 first call only (`\$IF %2==0`) are not repeated: the clearing of VAR_IRE,
 VAR_UPS, VAR_UDP, VAR_UPT and VAR_SCAP (L15) and bnd_cum.mod (L64). Nor are
 the bounds the declarations set (mod_vars.mod L94-95).
