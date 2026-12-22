@@ -341,7 +341,9 @@ function ppmain_reduce!(tm)
     varf = gmembers(tm, "RTPCS_VARF", 5)
     rpcs_s = Dict{NTuple{3,String},Vector{String}}()
     foreach(k -> pushat!(rpcs_s, k[1:3], k[4]), gset(tm, "RPCS_VAR").keys)
-    for k in gset(tm, "RTPC").keys
+    # Phase 2, speed change 13: RTPC's records typed (gset's result is an abstract GamsSet, so this loop
+    # ran untyped, by dynamic dispatch, on every record); the same records in the same order
+    for k in gset(tm, "RTPC").keys::Vector{NTuple{4,String}}
         k[1:3] in vara || continue
         foreach(s -> (k..., s) in rtpcs_out || push!(varf, (k..., s)), get(rpcs_s, (k[1], k[3], k[4]), String[]))
     end
