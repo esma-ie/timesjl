@@ -1426,6 +1426,25 @@ run_file = "{crafted}/demo12_edagg/demo12_edagg.run"
 idirs = ["{times_demo}/model", "{crafted}/demo12_edagg", "{crafted}/demo12_ed"]
 work_files = ["{crafted}/demo12_ed/com_bprice.gdx"]
 
+# TIMES_Demo demo12 + demo12_ed/ed.dd with %TIMESED% YES and TIMESTEP 20 (22 Dec 2026): elastic demand in a stepped
+# (myopic) run, three steps (2005-2020, 2020-2030, 2050), with the base prices of demo12_edbase, as for demo12_ed
+# (TIMES.jl finds their Arrow form, demo12_ed/com_bprice, on the include path). solve.stp L211 and L276 (VAR_ELAST of
+# the periods already solved fixed at their levels, of the pending ones at zero) and bndmain.mod L20-21 again after
+# each step (L319). M1.3 change 77b.
+[[model]]
+name = "TIMES_Demo-demo12_steped"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_steped/demo12_steped.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_steped", "{crafted}/demo12_ed"]
+work_files = ["{crafted}/demo12_ed/com_bprice.gdx"]
+
 # TIMES_Demo demo12 + demo12_stc/stc.dd with %STAGES% YES (20 Nov 2026): the stochastic extension, a two-stage
 # event tree (three SOWs from 2020) with uncertain demand, investment cost, a CO2 tax, a capacity bound and a
 # user-constraint limit (initmty.stc, stages.stc, fillsow.stc). M1.3 changes 70-74.

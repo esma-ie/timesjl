@@ -71,12 +71,14 @@ stp_marginal(tm::TimesModel, name::AbstractString, N::Int) =
 """
 The variables whose levels or marginals solve.stp reads: its data statements
 (L97-98, L137, L160-171, L186-190, L288-301) the first two lines, the fixes
-of the periods already solved (L200-220, L233; `stp_step_bounds!`) the rest.
+of the periods already solved (L200-211, L214-220, L233; `stp_step_bounds!`)
+the rest. VAR_ELAST is L211's (M1.3 change 77b). VAR_DAM (L212) is not in
+it: a stepped run with damage costs is refused (`stp_unported`).
 """
 const STP_POINT_VARS = ("VAR_NCAP", "VAR_CAP", "VAR_UC", "VAR_UCR", "VAR_UCT", "VAR_UCTS", "VAR_UCRT", "VAR_UCRTS",
                         "VAR_CUMFLO", "VAR_CUMCOM",
                         "VAR_ACT", "VAR_FLO", "VAR_IRE", "VAR_SIN", "VAR_SOUT", "VAR_UPS", "VAR_UPT", "VAR_UDP",
-                        "VAR_COMNET", "VAR_COMPRD", "VAR_SCAP", "VAR_BLND")
+                        "VAR_COMNET", "VAR_COMPRD", "VAR_ELAST", "VAR_SCAP", "VAR_BLND")
 
 # One field of a variable's records as point-store values: a record is kept where the field is nonzero or EPS.
 function _stp_field(r::Reference.SymbolRecords{N}, col::String) where {N}
@@ -137,15 +139,29 @@ What a stepped run asks for that is not translated, as (GAMS lines, what):
 STAGES, SPINES or SENSIS (solve.stp L10-13 and the stochastic branches),
 FIXBOH (L28-39, L45; it needs a restart point), CLI (L149, clearsol.stp
 L26), UC_CLI data (L91), TM_HSX (L154: other tolerances), elastic demand
-(VAR_ELAST: the fixes of L211 and L276 are not translated; the switch test
-`timesed_on` is the one that creates the columns, eqcombal.jl, eqpeak.jl,
-eqobjels.jl, bndmain.jl) and damage costs (VAR_DAM: the fix of L212 is not
-translated; `damage_on`, the test of eq_damage! and bnd_dam!). Empty when
-the run can be solved step by step. `stp_init!` refuses with it, and
-`untranslated_families` lists it for a stepped run.
+with a demand aggregate (MI_DMAS not empty under %TIMESED% YES:
+bnd_elas.mod's data statements, which solve.stp L319 runs again after each
+step through bndmain.mod L21, then take RD_SHAR from a COM_AGG their first
+run set to zero, L14-19, L30 and L37-38, each over MI_DMAS; not translated
+for a stepped run) and
+damage costs (VAR_DAM: the fix of L212 is not translated; `damage_on`, the
+test of eq_damage! and bnd_dam!). Empty when the run can be solved step by
+step. `stp_init!` refuses with it, and `untranslated_families` lists it for
+a stepped run.
 
-GAMS: solve.stp L10-13, L28-39, L45, L91, L149, L154, L211-212, L276;
-clearsol.stp L26, v4.9.8.
+Elastic demand without a demand aggregate is translated (M1.3 change 77b):
+the fixes of L211 and L276 in `stp_step_bounds!`, bndmain.mod L20-21 in
+`stp_bndmain!`. Without MI_DMAS the data statements of bnd_elas.mod
+(L13-19, L29-40) do the same in every run (`bnd_data!` with `cum = false`,
+which calls `bnd_elas_data!`, runs them again): L14-19, L30 and the
+COM_ELAST of L38 run over MI_DMAS, L29, L31-34 and L39-40 over MI_DOPE,
+which L13 clears and only L19 fills, and with RD_AGG L37-38 set FIL to
+every period and take the aggregate's RCS_COMPRD out, as the first run did.
+(pp_micro.mod L37 makes RD_AGG the projection of MI_DMAS, so RD_AGG without
+MI_DMAS is not reached from data.)
+
+GAMS: solve.stp L10-13, L28-39, L45, L91, L149, L154, L212, L319;
+bndmain.mod L21; bnd_elas.mod L13-19, L29-40; clearsol.stp L26, v4.9.8.
 """
 function stp_unported(tm::TimesModel)
     out = Tuple{String,String}[]
@@ -159,9 +175,14 @@ function stp_unported(tm::TimesModel)
     yes("CLI") && push!(out, ("solve.stp L149, clearsol.stp L26", "a stepped run with the climate extension"))
     isempty(gparam_opt(d, "UC_CLI", 5)) || push!(out, ("solve.stp L91", "UC_CLI in a stepped run"))
     Reference.has_symbol(d.dump, "TM_HSX") && push!(out, ("solve.stp L154", "the tolerances under TM_HSX"))
-    # L211, L276: %VAR%_ELAST.FX(RTC(R,BACKWARD(T),C),S,J,BD%SOW%)$(COM_TS(R,C,S)$RCJ(R,C,J,BD)) = VAR_ELAST.L(RTC,S,J,BD);
-    #             VAR_ELAST.FX(RTCS_VARC(R,FORWARD(T),C,S),J,BD)$RCJ(R,C,J,BD) = 0;  (not translated in stp_step_bounds!)
-    timesed_on(tm) && push!(out, ("solve.stp L211, L276", "elastic demand (VAR_ELAST) in a stepped run"))
+    # L319 -> bndmain.mod L21 -> bnd_elas.mod L14-19: LOOP((ANNUAL(S),MI_DMAS(RD_AGG(R,C),COM)),
+    #   RD_SHAR(R,T,COM,C)=COM_AGG(R,T,COM,C)*DDF_PREF(R,T,C); COM_AGG(R,T,COM,C)$(COM_ELAST(R,T,C,S,'N')>0)=0; ...),
+    # L30 (MI_AGC ...$MI_DMAS(R,COM,C)) and L37-38 (COM_ELAST(...)$MI_DMAS(R,COM,C)=0): run again after each step,
+    # not idempotent, and each needs MI_DMAS (M1.3 change 77b keeps this refused). RD_AGG without MI_DMAS: L37-38 then
+    # set FIL to every period and take RCS_COMPRD(R,T,COM,S,BD) out, the same again in every run (idempotent).
+    timesed_on(tm) && !isempty(gset_opt(d, "MI_DMAS", 3)) &&
+        push!(out, ("solve.stp L319 (bnd_elas.mod L14-19, L30, L37-38)",
+                    "elastic demand with a demand aggregate (MI_DMAS) in a stepped run"))
     # L212: $IF DEFINED %VAR%_DAM ... %VAR%_DAM.FX(R,T(BACKWARD),C,BD,J%SOW%)$(..) = VAR_DAM.L(R,T,C,BD,J);  (not translated)
     damage_on(tm) && push!(out, ("solve.stp L212", "damage costs (VAR_DAM) in a stepped run"))
     return out

@@ -1,9 +1,9 @@
 # M1.5 change 3: the variable bounds of a stepped (myopic) run and the model of one step.
 #
-# GAMS (v4.9.8; solve.stp is the same file as in v4.9.7): solve.stp L193
-# (bnd_ucw.mod), L199-233 (the fixed periods and the cumulative variables),
-# L266-282 (the pending periods), L319 (bndmain.mod with its second argument
-# 1); maindrv.mod L92 (bndmain.mod with 0).
+# GAMS (v4.9.8; solve.stp, bndmain.mod and bnd_elas.mod are the same files as
+# in v4.9.7): solve.stp L193 (bnd_ucw.mod), L199-233 (the fixed periods and the
+# cumulative variables), L266-282 (the pending periods), L319 (bndmain.mod with
+# its second argument 1); maindrv.mod L92 (bndmain.mod with 0).
 #
 # In GAMS the bounds are attributes of the variables and live through the
 # whole run: a statement of one step stays in force in the next unless a
@@ -11,7 +11,9 @@
 # of each step) resets some families to their defaults before it takes the
 # bounds from the data again, and leaves the others as they are:
 #
-#   reset and set again        VAR_ACT, VAR_FLO (bnd_act.mod L13-14, bnd_flo.mod
+#   reset and set again        VAR_ELAST (bndmain.mod L20-21: the upper bound
+#                              only, then bnd_elas.mod), VAR_ACT, VAR_FLO
+#                              (bnd_act.mod L13-14, bnd_flo.mod
 #                              L12-13), VAR_SIN and VAR_SOUT of storage
 #                              processes (bnd_stg.mod L12-13), VAR_NCAP, VAR_CAP,
 #                              VAR_COMNET, VAR_COMPRD (bnd_set.mod L20-21), the
@@ -37,9 +39,11 @@
 # solve.stp L115 (`V(FORWARD) = NO`) takes the pending periods out of it, so
 # those statements do not reach a vintage that is a pending period.
 #
-# Not translated, and refused for a stepped run by `stp_unported` (M1.3 change
-# 77): VAR_ELAST (L211, L276; elastic demand, `timesed_on`) and VAR_DAM (L212;
-# damage, `damage_on`). Not translated either: the REG_FIXT loops (L199, L234,
+# VAR_ELAST (L211, L276, and bndmain.mod L20-21 after each step) is translated
+# (M1.3 change 77b); a stepped run with a demand aggregate (MI_DMAS) is
+# refused by `stp_unported`. Not translated, and refused for a stepped run by
+# `stp_unported` (M1.3 change 77): VAR_DAM (L212; damage, `damage_on`; change
+# 77c). Not translated either: the REG_FIXT loops (L199, L234,
 # L266, L282; FIXBOH, refused); L236-264 (MY_FYEAR, FIXBOH). The %SOW% of L200-233 is read
 # through the SOW tags (`setbound!` with `sw = :sow`; M1.3 change 73); a STAGES
 # run itself stays refused until change 74.
@@ -148,6 +152,7 @@ holds the periods solved in earlier steps, FORWARD the pending ones.
     VAR_UDP.FX(RTP_VINTYR(R,V,BACKWARD(T),P),S,BD(L))\$(PRC_TS(R,P,S)\$RP_UPR(R,P,BD)) = VAR_UDP.L(...);   (L207)
     VAR_COMNET.FX(RTC_NET(R,BACKWARD(T),C),S)\$COM_TS(R,C,S) = VAR_COMNET.L(R,T,C,S);                  (L209)
     VAR_COMPRD.FX(RTC_PRD(R,BACKWARD(T),C),S)\$COM_TS(R,C,S) = VAR_COMPRD.L(R,T,C,S);                  (L210)
+    VAR_ELAST.FX(RTC(R,BACKWARD(T),C),S,J,BD)\$(COM_TS(R,C,S)\$RCJ(R,C,J,BD)) = VAR_ELAST.L(RTC,S,J,BD);  (L211)
     VAR_NCAP.FX(R,BACKWARD(T),P)\$RP(R,P) = MAX(EPS,VAR_NCAP.L(R,T,P));                                (L214)
     VAR_CAP.UP(RTP(R,BACKWARD(T),P)) = INF;  VAR_CAP.LO(RTP(R,BACKWARD(T),P)) = 0;                    (L215-216)
     VAR_CAP.UP(NO_RVP(R,T,P))\$CAP_BND(R,T,P,'UP') = CAP_BND(R,T,P,'UP');   (.LO alike)               (L218-219)
@@ -162,6 +167,7 @@ holds the periods solved in earlier steps, FORWARD the pending ones.
     VAR_FLO.FX(RTP_VINTYR(R,V,FORWARD(T),P),C,S)\$(RPCS_VAR(R,P,C,S)*RP_FLO(R,P)) = 0;                 (L269)
     VAR_SIN.FX(RTP_VINTYR(R,V,FORWARD(T),P),C,S)\$(RPCS_VAR(R,P,C,S)*RPC_STG(R,P,C)) = 0;   (VAR_SOUT alike)
     VAR_COMNET.FX(RTCS_VARC(R,FORWARD(T),C,S)) = 0;  VAR_COMPRD.FX(RTCS_VARC(R,FORWARD(T),C,S)) = 0;  (L274-275)
+    VAR_ELAST.FX(RTCS_VARC(R,FORWARD(T),C,S),J,BD)\$RCJ(R,C,J,BD) = 0;                                (L276)
     VAR_CAP.LO(RTP(R,FORWARD(T),P)) = 0;  VAR_CAP.UP(RTP(R,FORWARD(T),P)) \$= CAP_BND(RTP,'UP');       (L278-279)
     VAR_BLND.FX(R,FORWARD(T),BLE,OPR)\$BLE_OPR(R,BLE,OPR) = 0;                                         (L281)
 
@@ -181,6 +187,14 @@ Notes.
 - L215-216 and L278 give VAR_CAP its declared default. L218-219 take the
   bounds of the capacity of a step's period that holds a vintage of a fixed
   period (NO_RVP) from CAP_BND as L186-191 relaxed it.
+- L211 runs over RTC and COM_TS, not RTCS_VARC, and over every BD of RCJ:
+  a record that is no column of the step is fixed in the table and reaches
+  no model. L276 runs over RTCS_VARC. Both only under %TIMESED% YES here:
+  RCJ is empty otherwise (M1.3 change 77b). The fix at zero of L276 is
+  lifted after the step by bndmain.mod L20-21 (`stp_bndmain!`), so a pending
+  period gets its step bounds back when it becomes a period of a step; the
+  lower bound a fix of L211 sets stays (L20 resets UP only), and L211 fixes
+  the same record again in every later step, BACKWARD only growing.
 - L229-230: VAR_CUMFLO and VAR_CUMCOM are positive, so only a record that
   has a lower bound changes.
 - L232 sets the blending levels of the step's own periods to zero (RT_PP
@@ -199,7 +213,7 @@ runs with STAGES too when the run fixes the beginning of the horizon (L30-36);
 a stepped run with STAGES and no SPINES is stopped at L13.
 
 GAMS: solve.stp L193, L199-233, L266-282; bnd_ucw.mod with bnd_ucv.mod;
-bnd_cum.mod L23-24, L39-40, L44-48, v4.9.7.
+bnd_cum.mod L23-24, L39-40, L44-48, v4.9.8 (L211 and L276: M1.3 change 77b).
 """
 function stp_step_bounds!(tm::TimesModel)
     bt = stp_bounds(tm)
@@ -218,6 +232,17 @@ function stp_step_bounds!(tm::TimesModel)
             (t,) in backward || continue
             for (_, _, s) in get(ts_of_rc, (r, c), no3)
                 _stp_fix!(bt, tm, var, (r, t, c, s), lev)
+            end
+        end
+    end
+    rcj_of = indexby(S("RCJ", 4), (1, 2))
+    no4 = NTuple{4,String}[]
+    if !isempty(rcj_of)                                                         # L211 (M1.3 change 77b)
+        elast_l = stp_level(tm, "VAR_ELAST", 6)                                 # %VAR%_ELAST.FX(RTC(R,BACKWARD(T),C),S,J,BD%SOW%)
+        for (r, t, c) in S("RTC", 3).keys                                       #   $(COM_TS(R,C,S)$RCJ(R,C,J,BD)) = VAR_ELAST.L(RTC,S,J,BD)
+            (t,) in backward || continue
+            for (_, _, s) in get(ts_of_rc, (r, c), no3), (_, _, j, b) in get(rcj_of, (r, c), no4)
+                _stp_fix!(bt, tm, "VAR_ELAST", (r, t, c, s, j, b), elast_l)
             end
         end
     end
@@ -272,6 +297,9 @@ function stp_step_bounds!(tm::TimesModel)
         (k[2],) in forward || continue
         _stp_fix!(bt, tm, "VAR_COMNET", k, nothing)
         _stp_fix!(bt, tm, "VAR_COMPRD", k, nothing)
+        for (_, _, j, b) in get(rcj_of, (k[1], k[3]), no4)                      # L276: VAR_ELAST.FX(RTCS_VARC(R,FORWARD(T),C,S),J,BD)
+            _stp_fix!(bt, tm, "VAR_ELAST", (k..., j, b), nothing)               #   $RCJ(R,C,J,BD) = 0 (M1.3 change 77b)
+        end
     end
     for k in rtp.keys                                                           # L278-279
         (k[2],) in forward || continue
@@ -293,6 +321,8 @@ SOLVE of a step (`\$BATINCLUDE bndmain.%1 %1 1`), on the run's table.
 every period again (L311), and the user constraints' period sets are
 restored (L312-314).
 
+    VAR_ELAST.UP(R,T,C,S,J,BD) = INF;                                (bndmain.mod L20)
+    \$ IF %TIMESED%==YES  \$BATINCLUDE bnd_elas.%1                    (L21: the upper bounds of the steps)
     VAR_ACT.LO(R,V,T,P,S) = 0;  VAR_ACT.UP(R,V,T,P,S) = INF;         (bnd_act.mod L13-14, then L20-24)
     VAR_FLO.LO(R,V,T,P,C,S) = 0;  VAR_FLO.UP(R,V,T,P,C,S) = INF;     (bnd_flo.mod L12-13, then L27-39)
     VAR_SIN.LO(R,V,T,P,C,S)\$PRC_MAP(R,'STG',P) = 0;  .UP = INF;      (bnd_stg.mod L12-13, then L14-24; VAR_SOUT alike)
@@ -303,16 +333,39 @@ restored (L312-314).
 
 So the fixes of the step just solved are lifted for these families, and the
 bounds of the data are taken again, the three statements written with
-`%R_T%` for the periods of the next step. The two parts of bndmain.mod's
+`%R_T%` for the periods of the next step. VAR_ELAST gets its upper bound
+back and keeps its lower bound: L20 resets UP only (not under `\$IF %2==0`),
+so the zero of a fix of solve.stp L276 is lifted and the level of a fix of
+L211 stays the lower bound until L211 fixes the record again (M1.3 change
+77b). L21's bounds (bnd_elas.mod L23) overwrite the UP of RTCS_VARC x RCJ
+for LO and UP only; L20 is what frees the others: the records with BD FX
+in RCJ (ppmain.mod L755-756 make them from COM_ELAST and COM_STEP 'FX'),
+which L211 and L276 fix, and those L211 fixes outside RTCS_VARC.
+bnd_elas.mod's data statements (L13-19, L29-40) run again in `bnd_data!`
+(`stp_next!`); without MI_DMAS they do what the first run did
+(`stp_unported` refuses a stepped run with MI_DMAS). The two parts of bndmain.mod's
 first call only (`\$IF %2==0`) are not repeated: the clearing of VAR_IRE,
 VAR_UPS, VAR_UDP, VAR_UPT and VAR_SCAP (L15) and bnd_cum.mod (L64). Nor are
 the bounds the declarations set (mod_vars.mod L94-95).
 
-GAMS: solve.stp L319; bndmain.mod L15-87 with %2 = 1; bnd_act.mod; bnd_flo.mod;
-bnd_stg.mod; bnd_set.mod; bnd_ucw.mod, v4.9.7.
+GAMS: solve.stp L319; bndmain.mod L15-87 with %2 = 1; bnd_elas.mod L21-26;
+bnd_act.mod; bnd_flo.mod; bnd_stg.mod; bnd_set.mod; bnd_ucw.mod, v4.9.8.
 """
 function stp_bndmain!(tm::TimesModel)
     bt = stp_bounds(tm)
+    tag = vartag(tm, "VAR_ELAST")                                               # bndmain.mod L20: %VAR%_ELAST.UP(R,T,C,S,J,BD %SWD%) = INF
+    recs = get(bt.recs, tag, nothing)                                           #   (every record, every SOW; the LO bound stays)
+    if recs !== nothing
+        ef = get(bt.eps, tag, nothing)
+        for (k, (lo, _)) in collect(recs)
+            recs[k] = (lo, Inf)
+            if ef !== nothing && haskey(ef, k)
+                le = ef[k][1]
+                le ? (ef[k] = (le, false)) : delete!(ef, k)
+            end
+        end
+    end
+    timesed_on(tm) && bnd_elas!(bt, tm)                                         # L21: $IF %TIMESED%==YES $BATINCLUDE bnd_elas
     for var in ("VAR_ACT", "VAR_FLO", "VAR_NCAP", "VAR_CAP", "VAR_COMNET", "VAR_COMPRD")
         delete!(bt.recs, vartag(tm, var))                                       # every record at its default: %VAR%_X.LO(.. %SWD%) = 0
     end
