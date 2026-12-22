@@ -311,6 +311,16 @@ function pp_prelv!(tm)
     end
     # L78: RPC_EMIS(R,P,COM)$SUM(FSCK(R,P,CG,COM,C),1) = NO
     setdiff!(rpc_emis, Set((k[1], k[2], k[4]) for k in fsck))
+    # Phase 2 lever 3 (L3-3): FLO_EMIS (not changed from here on) by its first five indexes, so that
+    # L80 and L89 look a key's S up among that key's records (`emv`, the value `gv` gives: absent 0,
+    # 0.0 EPS) instead of hashing the whole key for every S of ALL_TS. The loops, their order, their
+    # writes and their divisions are as before.
+    em5 = Dict{NTuple{5,String},Dict{String,Float64}}()
+    for (k, x) in emis
+        get!(Dict{String,Float64}, em5, (k[1], k[2], k[3], k[4], k[5]))[k[6]] = x
+    end
+    no_s = Dict{String,Float64}()
+    emv(sub, s) = (y = get(sub, s, nothing); y === nothing ? GZERO : y == 0.0 ? GEPS : GNum(y))
     # L80: FLO_SUM(RTP(R,V,P),COM,C,COM,S)$(RPC_PG(R,P,C)$RP_CGC(R,P,%PGPRIM%,COM)) = FLO_EMIS(RTP,%PGPRIM%,COM,S)/PRC_ACTFLO(RTP,C)
     for (r, p, cg, cm) in rp_cgc
         (cg == pg && iscom(cm)) || continue
@@ -318,8 +328,9 @@ function pp_prelv!(tm)
             a = gv(actflo, (r, v, p, c))
             key6 = (r, v, p, cm, c, cm)
             foreach(s -> delete!(fsum, (key6..., s)), all_ts)
+            sub = get(em5, (r, v, p, pg, cm), no_s)
             for s in all_ts
-                x = gv(emis, (r, v, p, pg, cm, s)) / a
+                x = emv(sub, s) / a
                 iszero(x) || gassign!(fsum, (key6..., s), x)
             end
         end
@@ -349,8 +360,9 @@ function pp_prelv!(tm)
         for v in get(rtp_by, (r, p), String[])
             key6 = (r, v, p, c, cm, c)
             foreach(s -> delete!(fsum, (key6..., s)), all_ts)
+            sub = get(em5, (r, v, p, cm, c), no_s)
             for s in all_ts
-                x = gv(emis, (r, v, p, cm, c, s))
+                x = emv(sub, s)
                 iszero(x) || gassign!(fsum, (key6..., s), x)
             end
         end
