@@ -78,8 +78,10 @@ VAR_DAM and the UC slacks. Whether they are in a step's model at all is not
 confirmed from the source: the rows are over the step's periods (SUBT,
 maindrv.mod L38-40), but solve.stp alone does not show that no row of a step
 reaches such a column. GAMS fixes VAR_ELAST (L211, L276) and VAR_DAM (L212,
-only under `$IF DEFINED %VAR%_DAM`); TIMES.jl's step bounds do not translate
-these lines yet (src/model/bnd_stp.jl L39-40). It does not hold what
+only under `$IF DEFINED %VAR%_DAM`); TIMES.jl's step bounds translate L211
+and L276 since M1.3 change 77b, with bndmain.mod L20-21 after each step;
+L212 is not translated until change 77c, and a stepped run with damage costs
+is refused (src/model/bnd_stp.jl L42-46). It does not hold what
 solve.stp does after that SOLVE: the zero marginals of VAR_UC, VAR_UCR and
 VAR_CUMFLO given their saved value (L299-301), and the statements after the
 loop (L325-330; L330 only under MY_FYEAR). The run's merged point
