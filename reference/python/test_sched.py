@@ -9,12 +9,14 @@ import contextlib
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -42,6 +44,166 @@ def machine(**kw):
 
 def names(jobs):
     return [j["name"] for j in jobs]
+
+
+# ---------------------------------------------------------------- the stage table against the source
+# reference/stages.toml says which stages a changed file counts for. The folders of src/ follow the GAMS
+# files, not who calls whom, so a file of one stage's folder can hold a helper that another stage calls.
+# `stage_crossings` reads the Julia source for such calls; the test below fails on any the table misses.
+# It reads names only (no Julia is run): the names a file defines at the start of a line (functions,
+# constants, types), and the files in other folders in which such a name appears in the code (not in
+# comments, descriptions or other text between quotes). So the same word used for something else (a
+# local variable of that name, say) is reported too: list that under SAME_WORD.
+# What it cannot see: a definition that does not start its line (one inside a block such as `if` or
+# `begin`), one made by a macro of the code's own or by `@eval`, and a call through `getfield` or a name
+# built as text. So it helps to keep the table true; it does not prove it.
+
+_N = r"[A-Za-z_][A-Za-z0-9_]*!?"
+_MAC = r"(?:(?:[A-Za-z_][A-Za-z0-9_]*\.)*@[A-Za-z_][A-Za-z0-9_.]*\s+)*"      # @inline, Base.@kwdef, ... before a definition
+_JL_DEF = tuple(re.compile(x, re.M) for x in (
+    rf"^{_MAC}function\s+(?:TIMES\.)?({_N})\s*(?:[({{]|end\b|$)",              # function f(...), function f{T}(...), function f end
+    rf"^{_MAC}(?:mutable\s+)?struct\s+({_N})", rf"^{_MAC}abstract\s+type\s+({_N})", rf"^{_MAC}primitive\s+type\s+({_N})",
+    rf"^macro\s+({_N})",
+    rf"^({_N})\s*(?:::[^=\n]+?)?\s*=(?![=>])"))                                # name = ...: a global without `const`
+_JL_ONE_LINE = re.compile(rf"^{_MAC}(?:TIMES\.)?({_N})(?:\{{[^}}\n]*\}})?\(", re.M)   # f(...) = ...: the brackets are followed below
+_JL_AFTER_ARGS = re.compile(r"\s*(?:::[^=\n]+?)?\s*(?:where\b[^=\n]*)?=(?![=>])")
+_JL_CONST = re.compile(r"^const\s+([^=\n]+)=(?!=)", re.M)                      # const A = ..., const A, B = ..., const A::T = ...
+_JL_ENUM = re.compile(r"^@enum\s+([^\n]+)", re.M)                              # @enum Name A B = 2 C: the type and its values
+_JL_WORD = re.compile(_N)
+_JL_SPECIAL = re.compile(r"""#|"|'""")
+_JL_CHAR = re.compile(r"'(?:\\.[^'\n]{0,9}|[^'\\\n])'")
+# the files that start each stage in turn: what they call says nothing about which stage calls it
+STAGE_DRIVERS = ("src/TIMES.jl", "src/run.jl")
+# (file, name): a file in another folder uses this word, but for something else; the text says why.
+SAME_WORD = {
+    ("src/dd/compile.jl", "gput!"): "the DD reader's own gput!, for its own types; the other stages call the state writer's (src/coef/state.jl)",
+    ("src/coef/coef_shp.jl", "shape"): "a local variable there, the table SHAPE (src/prep/ppmain_dflt.jl, src/model/eqobj.jl, src/model/eqobjels.jl); "
+                                       "the function shape is called in src/coef only",
+    ("src/model/eqobjels.jl", "bdsig"): "a local variable there, the table BDSIG (src/coef/coef_ext.jl, src/coef/coef_obj.jl, src/ext/vda/resloadc.jl); "
+                                        "the function bdsig is called in src/model only",
+}
+
+
+def _close(text: str, i: int) -> int:
+    """The place just after the bracket that closes the round bracket opened before ``i`` (the end of the
+    text if none does). Text between quotes is passed over."""
+    depth, n = 1, len(text)
+    while i < n:
+        c = text[i]
+        if c == "\\":
+            i += 1
+        elif c == '"':
+            q = '"""' if text.startswith('"""', i) else '"'
+            i += len(q)
+            while i < n and not text.startswith(q, i):
+                i += 2 if text[i] == "\\" else 1
+            i += len(q) - 1
+        elif c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+            if depth == 0:
+                return i + 1
+        i += 1
+    return n
+
+
+def julia_code(text: str) -> str:
+    """A Julia file with its comments and its text between quotes taken out (descriptions, messages, the
+    names of GAMS symbols), line for line. What a text takes from the code stays: ``"$name"`` and
+    ``"$(f(x))"`` use ``name`` and ``f``."""
+    out, i, n = [], 0, len(text)
+    while i < n:
+        m = _JL_SPECIAL.search(text, i)
+        if not m:
+            out.append(text[i:])
+            break
+        out.append(text[i:m.start()])
+        i = m.start()
+        if text.startswith("#=", i):                         # a comment over several lines: #= ... =#
+            j = text.find("=#", i + 2)
+            j = n if j < 0 else j + 2
+            out.append("\n" * text.count("\n", i, j))
+            i = j
+        elif text[i] == "#":                                 # a comment: to the end of the line
+            j = text.find("\n", i)
+            i = n if j < 0 else j
+        elif text[i] == "'":                                 # a character ('a'), or the transpose sign (x')
+            c = _JL_CHAR.match(text, i)
+            if c and not (i and (text[i - 1].isalnum() or text[i - 1] in "_)]}'.")):
+                out.append("' '")
+                i = c.end()
+            else:
+                out.append("'")
+                i += 1
+        else:                                                # text between quotes: "..." or """..."""
+            q = '"""' if text.startswith('"""', i) else '"'
+            as_written = bool(i) and (text[i - 1].isalnum() or text[i - 1] == "_")      # r"...", raw"...": no $ inside
+            i += len(q)
+            out.append('"')
+            while i < n and not text.startswith(q, i):
+                c = text[i]
+                if c == "\\":
+                    out.append("\n" if text[i + 1:i + 2] == "\n" else "")
+                    i += 2
+                elif c == "$" and not as_written and text[i + 1:i + 2] == "(":
+                    j = _close(text, i + 2)
+                    out.append(" " + julia_code(text[i + 2:j - 1]) + " ")
+                    i = j
+                elif c == "$" and not as_written and _JL_WORD.match(text, i + 1):
+                    w = _JL_WORD.match(text, i + 1)
+                    out.append(" " + w.group(0).rstrip("!") + " ")
+                    i = w.end() - (1 if w.group(0).endswith("!") else 0)
+                else:
+                    out.append("\n" if c == "\n" else "")
+                    i += 1
+            out.append('"')
+            i += len(q)
+    return "".join(out)
+
+
+def julia_names(text: str) -> tuple[set[str], set[str]]:
+    """The names a Julia file defines at the start of a line, and every name its code uses. Comments and
+    text between quotes are left out (``julia_code``); ``x.name`` (a field) and ``:name`` (a symbol) are
+    not uses."""
+    code = julia_code(text)
+    defined = {m.group(1) for d in _JL_DEF for m in d.finditer(code)}
+    for m in _JL_ONE_LINE.finditer(code):                    # f(x; y=1) = ..., f(x)::T = ..., f(x) where T = ...
+        if _JL_AFTER_ARGS.match(code, _close(code, m.end())):
+            defined.add(m.group(1))
+    for m in _JL_CONST.finditer(code):
+        defined.update(_JL_WORD.findall(re.sub(r"::[^,)=]+", "", m.group(1))))
+    for m in _JL_ENUM.finditer(code):
+        defined.update(w for w in _JL_WORD.findall(re.sub(r"::\s*[A-Za-z_0-9.{}]+", "", m.group(1))) if w != "begin")
+    used = set()
+    for m in _JL_WORD.finditer(code):
+        before = code[max(0, m.start() - 6):m.start()]
+        if (before.endswith(".") and not before.endswith("TIMES.")) or (before.endswith(":") and not before.endswith("::")):
+            continue
+        used.add(m.group(0))
+    return defined, used
+
+
+def stage_crossings(repo: Path, table: dict, same_word: dict | None = None) -> list[str]:
+    """What the stage table misses: one line for each file of src/ that counts for some stages only while a
+    file in another folder, which counts for other stages (or for all: shared code), uses a name it defines."""
+    same_word = SAME_WORD if same_word is None else same_word
+    names = {p.relative_to(repo).as_posix(): julia_names(p.read_text(encoding="utf-8")) for p in sorted((repo / "src").rglob("*.jl"))}
+    said = []
+    for f, (defined, _) in names.items():
+        mine = sched.stages_of([f], table)
+        if "*" in mine or not mine:
+            continue                                         # it counts for every stage already (or is ignored)
+        for g, (_, used) in names.items():
+            if g in STAGE_DRIVERS or g.rsplit("/", 1)[0] == f.rsplit("/", 1)[0]:
+                continue
+            theirs = sched.stages_of([g], table)
+            if "*" not in theirs and theirs <= mine:
+                continue
+            for name in sorted((defined & used) - {n for (ff, n) in same_word if ff == f}):
+                who = "shared code, every stage" if "*" in theirs else "stage " + ", ".join(sorted(theirs))
+                said.append(f"{f} counts for {', '.join(sorted(mine))} only, but {g} ({who}) uses its `{name}`")
+    return said
 
 
 class ChargeTests(unittest.TestCase):
@@ -212,6 +374,27 @@ class PlanTests(unittest.TestCase):
         starts, _, _ = sched.plan([b, c], machine(), NOW + 61, {}, Cfg())           # a is over
         self.assertEqual(names(starts), ["b", "c"])
 
+    def test_the_same_proof_on_the_same_commit_is_seen_while_it_is_open(self):
+        full = "890cfe1" + "a" * 33
+        self.assertTrue(sched.same_commit(full, full))
+        self.assertTrue(sched.same_commit("890cfe1", full) and sched.same_commit(full.upper(), "890cfe1"))   # a short and a full id
+        self.assertFalse(sched.same_commit("890cfe", full))                # too short to tell
+        self.assertFalse(sched.same_commit("890cfe2", full))
+        self.assertFalse(sched.same_commit("feature", "feature-x"))        # names are compared as they are written
+        self.assertTrue(sched.same_commit("main", "main"))
+        self.assertFalse(sched.same_commit(None, None) or sched.same_commit("", full) or sched.same_commit(full, None))
+        new = job("gate-demo12-again", 9, key="gate-demo12", commit=full)
+        other = [job("gate-demo12", 1, key="gate-demo12", commit="1234567" + "b" * 33),            # another commit
+                 job("gate-otus", 2, key="gate-otus", commit=full),                                # another key
+                 job("gate-demo12", 3, key="gate-demo12"),                                         # no commit: cannot be told
+                 job("gate-demo12", 4, key="gate-demo12", commit=full, state="done")]              # over
+        self.assertIsNone(sched.open_twin(new, other))
+        for state in ("waiting", "held", "running"):
+            twin = job("gate-demo12", 5, key="gate-demo12", commit="890cfe1", state=state)
+            self.assertIs(sched.open_twin(new, other + [twin]), twin)
+        self.assertIsNone(sched.open_twin(new, [new]))                                             # not its own twin
+        self.assertIsNone(sched.open_twin(job("x", 6, key="gate-demo12"), [job("y", 7, key="gate-demo12", commit=full)]))
+
     def test_a_failure_cancels_the_higher_rungs_of_its_ladder(self):
         f = job("demo", 1, group="c1", ladder=True, rung=0)
         jobs = [job("otus", 2, group="c1", ladder=True, rung=3), job("jrc", 3, group="c1", ladder=True, rung=4),
@@ -230,11 +413,26 @@ class LearningTests(unittest.TestCase):
         self.assertEqual(sched.stages_of(["src/dd/compile.jl", "src/run.jl"], t), {"*"})        # shared code: every stage
         self.assertEqual(sched.stages_of(["src\\prep\\interp.jl"], t), {"prep"})
 
+    def test_a_file_that_every_stage_uses_counts_for_every_stage(self):
+        t = {**self.TABLE, "every_stage": ["src/model/gams_data.jl", "docs/shared.md"]}
+        self.assertEqual(sched.stages_of(["src/model/gams_data.jl"], t), {"*"})                 # not "model" only
+        self.assertEqual(sched.stages_of(["src/model/eqcombal.jl"], t), {"model"})              # its neighbours as before
+        self.assertEqual(sched.stages_of(["docs/shared.md"], t), {"*"})                         # it wins over `ignore` too
+        self.assertEqual(sched.stages_of(["docs/x.md", "src\\model\\gams_data.jl"], t), {"*"})
+
     def test_the_stage_table_of_the_repository_loads(self):
         t = sched.load_stages()
-        self.assertEqual(sched.stages_of(["src/coef/coef_obj.jl"], t), {"coef"})
+        self.assertEqual(sched.stages_of(["src/coef/coef_ext.jl"], t), {"coef"})
+        self.assertEqual(sched.stages_of(["src/prep/ppmain_flo.jl"], t), {"prep"})
+        self.assertEqual(sched.stages_of(["src/model/eqcombal.jl"], t), {"model"})
         self.assertEqual(sched.stages_of(["scripts/m13_gate.jl"], t), {"*"})
         self.assertEqual(sched.stages_of(["docs/decisions.md"], t), set())
+        # the data layer and the state writer are called by every stage, whatever folder they are in
+        self.assertEqual(sched.stages_of(["src/model/gams_data.jl"], t), {"*"})
+        self.assertEqual(sched.stages_of(["src/coef/state.jl"], t), {"*"})
+        # the reports are the last stage: a change there reaches no other stage
+        self.assertEqual(sched.stages_of(["src/report/report.jl", "src/report/rpt_obj.jl"], t), {"report"})
+        self.assertEqual(sched.stages_of(["src/model/solution.jl"], t), {"model", "solve", "report"})
 
     def test_a_job_whose_stages_did_not_change_is_skipped(self):
         with tempfile.TemporaryDirectory() as d:
@@ -264,6 +462,43 @@ class LearningTests(unittest.TestCase):
             self.assertEqual(why([], c1), "")                              # no stages given: run
             self.assertEqual(sched.unchanged_since(job("q", stages=["prep"], commit=c1), hist, Path(d), self.TABLE), "")   # never passed
             self.assertEqual(why(["prep"], "0" * 40), "")                  # git cannot tell: run
+
+    def test_helpers_of_every_stage_and_the_report_stage_in_the_repository_table(self):
+        """With reference/stages.toml as it is: a change to the state writer (in src/coef/) re-runs a
+        preprocessing job; a change to the reports re-runs report jobs only; a change to an equation file
+        re-runs a model job and a whole run with its reports, not a job of the reports alone."""
+        table = sched.load_stages()
+        with tempfile.TemporaryDirectory() as d:
+            def git(*a):
+                return subprocess.run(["git", "-C", d, "-c", "user.name=t", "-c", "user.email=t@t", *a],
+                                      capture_output=True, text=True, check=True).stdout.strip()
+            def commit(*files):
+                for f in files:
+                    (Path(d) / f).parent.mkdir(parents=True, exist_ok=True)
+                    with open(Path(d) / f, "a") as g:
+                        g.write("1\n")
+                git("add", "."), git("commit", "-q", "-m", "c")
+                return git("rev-parse", "HEAD")
+            git("init", "-q")
+            everything = ("src/coef/state.jl", "src/coef/coef_ext.jl", "src/prep/ppmain_flo.jl", "src/model/eqcombal.jl",
+                          "src/report/report.jl")
+            c0 = commit(*everything)
+            hist = {"p": {"last_pass_commit": c0}}
+            def skipped(stages, c):
+                return bool(sched.unchanged_since(job("p", stages=stages, commit=c), hist, Path(d), table))
+            c = commit("src/coef/coef_ext.jl")                             # a file of the coefficients alone
+            self.assertEqual((skipped(["prep"], c), skipped(["coef"], c)), (True, False))
+            git("reset", "-q", "--hard", c0)
+            c = commit("src/coef/state.jl")                                # the state writer: every stage calls it
+            self.assertEqual([skipped([s], c) for s in ("dd", "prep", "coef", "model", "solve", "report")], [False] * 6)
+            git("reset", "-q", "--hard", c0)
+            c = commit("src/report/report.jl")                             # the reports: no model proof runs again
+            self.assertEqual([skipped(s, c) for s in (["prep"], ["coef"], ["model"], ["prep", "coef", "model", "solve"])], [True] * 4)
+            self.assertEqual((skipped(["report"], c), skipped(["model", "solve", "report"], c)), (False, False))
+            git("reset", "-q", "--hard", c0)
+            c = commit("src/model/eqcombal.jl")                            # an equation file
+            self.assertEqual((skipped(["model"], c), skipped(["dd", "prep", "coef", "model", "solve", "report"], c)), (False, False))
+            self.assertTrue(skipped(["report"], c))                        # the reports on GAMS's own solution build no model
 
     LOG = ("== OTCGEN-gc_ref/reduce_off DD files -> input: PASS (824 sets and parameters, 10441 labels; compiled in 11.6 s, written in 27.1 s, 0 compile warnings)\n"
            "== OTCGEN-gc_ref/reduce_off input -> ppm: PASS (823 symbols, 11652425 GAMS records; prelv -> ppm in 102.9 s)\n"
@@ -440,6 +675,90 @@ for step in sys.argv[1:]:
     elif what == "exit":
         sys.exit(int(arg))
 """
+
+
+class StageTableTests(unittest.TestCase):
+    """reference/stages.toml against the Julia source of this repository."""
+
+    def test_names_of_a_julia_file(self):
+        defined, used = julia_names(
+            'const UC_COST = ("COST",)\n"A description that names other_fn."\nfunction shape(tab, x)\n    y = lead(ax, x)   # not circlead\n'
+            '    return tm.data, :sym, TIMES.write_solution(y), z::YearAxis\nend\nstepped(tm) = gswitch(tm, "TIMESTEP", "") != ""\n'
+            'struct OrdAxis\n    pos::Dict\nend\n"""\nMore text: hidden_fn.\n"""\nfunction Base.show(io::IO, x::OrdAxis)\nend\n')
+        self.assertEqual(defined, {"UC_COST", "shape", "stepped", "OrdAxis"})
+        self.assertTrue({"lead", "gswitch", "write_solution", "YearAxis", "tm"} <= used)
+        self.assertFalse({"other_fn", "hidden_fn", "circlead", "data", "sym"} & used)
+
+    def test_the_ways_a_julia_file_defines_a_name(self):
+        defined, used = julia_names(
+            'timesed_on(tm; strict=false) = gswitch(tm, "TIMESED", "NO") == "YES"\n'      # a default value inside the brackets
+            'ctst(tm)::String = "x"\n'                                                    # a return type
+            'pick(a::T, b = (1, 2);\n     kw = "s") where {T} = a\n'                      # over two lines
+            '@noinline function afs_solve(tm)\nend\nBase.@propagate_inbounds function fast(x)\nend\n'
+            'function TIMES.var_uc(tm) end\nfunction later end\n'
+            'Base.@kwdef struct BoundTable\n    recs::Dict = Dict()\nend\n@kwdef mutable struct Opts\nend\n'
+            '@enum SpecialValue::Int8 SV_NONE = 0 SV_EPS = 1\n'
+            'plain_global = 3\nconst NO4, NO6 = (), ()\nconst GEPS::Float64 = 1e-300\n'
+            'function Base.show(io::IO, x::Opts)\nend\n'                                  # a method of Base's function: not a name of this file
+            'check(x) == 3 || error("no")\npair(x) => 4\n'                                # a comparison and a pair: not definitions
+            'function outer()\n    inner(x) = x\n    local_var = 1\nend\n')               # inside a function: not seen, and not wanted
+        self.assertEqual(defined, {"timesed_on", "ctst", "pick", "afs_solve", "fast", "var_uc", "later", "BoundTable", "Opts", "SpecialValue",
+                                   "SV_NONE", "SV_EPS", "plain_global", "NO4", "NO6", "GEPS", "outer"})
+        self.assertTrue({"gswitch", "check", "pair", "error"} <= used)
+
+    def test_text_between_quotes_is_not_code(self):
+        code = julia_code('x = gput!(tm, "UC_COST # no comment", y)   # a comment with hidden_fn\n'
+                          'msg = "the group $grp has $(count_of(tm, "A)")) rows, not \\$dollar or \\"quoted_fn\\""; after_fn()\n'
+                          'c = \'"\'; d = a\' * b\'; r = r"\\d+$"; w = raw"$(as_written)"\n'
+                          '#= several lines\nblock_fn() =#\n"""\nA description: doc_fn(x) = 1\n"""\nlast_fn()\n')
+        self.assertEqual(code.count("\n"), 9)                                   # line for line
+        words = set(re.findall(r"[A-Za-z_][A-Za-z0-9_]*!?", code))
+        self.assertTrue({"gput!", "tm", "y", "grp", "count_of", "after_fn", "a", "b", "last_fn"} <= words)
+        self.assertFalse({"UC_COST", "hidden_fn", "dollar", "quoted_fn", "rows", "as_written", "block_fn", "doc_fn", "several"} & words)
+        defined, used = julia_names('"""\n    doc_fn(x) = 1\nnot_global = 2\n"""\nreal_fn(x) = "$(inside_fn(x))"\n')
+        self.assertEqual((defined, "inside_fn" in used, "doc_fn" in used), ({"real_fn"}, True, False))
+
+    def test_a_helper_called_from_another_stage_is_found(self):
+        with tempfile.TemporaryDirectory() as d:
+            def write(f, text):
+                (Path(d) / f).parent.mkdir(parents=True, exist_ok=True)
+                (Path(d) / f).write_text(text)
+            write("src/coef/state.jl", "function gput!(tm, name, vals)\nend\n")
+            write("src/coef/coef_ext.jl", "function coef_ext!(tm)\n    gput!(tm, \"A\", 1)\nend\n")
+            write("src/prep/ppmain_flo.jl", "function ppmain_flo!(tm)\n    gput!(tm, \"B\", 2)\nend\n")
+            write("src/model/eqcapact.jl", "afs_solve(tm) = 1\n")
+            write("src/ext/vda/eqcaflac.jl", "function eq_caflac!(tm)\n    afs_solve(tm)\nend\n")
+            write("src/report/rpt.jl", "rpt!(tm) = coef_ext!(tm)\n")
+            write("src/run.jl", "run_model() = (coef_ext!(1); ppmain_flo!(1); rpt!(1))\n")     # the driver: not a use
+            t = {"stage": {"dd": ["src/dd/"], "prep": ["src/prep/"], "coef": ["src/coef/"], "model": ["src/model/"], "report": ["src/report/"]}}
+            self.assertEqual(stage_crossings(Path(d), t, {}), [
+                "src/coef/coef_ext.jl counts for coef only, but src/report/rpt.jl (stage report) uses its `coef_ext!`",
+                "src/coef/state.jl counts for coef only, but src/prep/ppmain_flo.jl (stage prep) uses its `gput!`",
+                "src/model/eqcapact.jl counts for model only, but src/ext/vda/eqcaflac.jl (shared code, every stage) uses its `afs_solve`"])
+            t["every_stage"] = ["src/coef/state.jl", "src/model/eqcapact.jl"]
+            t["stage"]["report"].append("src/coef/coef_ext.jl")            # or: the file counted for the one other stage too
+            self.assertEqual(stage_crossings(Path(d), t, {}), [])
+            # another function of the same name, in another folder: reported, until it is listed as the same word only
+            write("src/dd/compile.jl", "function gput!(g, s, key)\nend\n")
+            self.assertEqual(stage_crossings(Path(d), t, {}), [
+                "src/dd/compile.jl counts for dd only, but src/coef/coef_ext.jl (stage coef, report) uses its `gput!`",
+                "src/dd/compile.jl counts for dd only, but src/coef/state.jl (shared code, every stage) uses its `gput!`",
+                "src/dd/compile.jl counts for dd only, but src/prep/ppmain_flo.jl (stage prep) uses its `gput!`"])
+            self.assertEqual(stage_crossings(Path(d), t, {("src/dd/compile.jl", "gput!"): "the DD reader's own"}), [])
+
+    def test_every_file_under_every_stage_exists(self):
+        gone = [f for f in sched.load_stages().get("every_stage", []) if not (sched.REPO / f).is_file()]
+        self.assertEqual(gone, [], "reference/stages.toml, every_stage: no such file (renamed or removed?). Take the entry "
+                                   "out, and list the file that holds its helpers now.")
+
+    def test_no_file_is_called_from_another_stage_without_counting_for_it(self):
+        found = stage_crossings(sched.REPO, sched.load_stages())
+        self.assertEqual(found, [], "\n\nreference/stages.toml no longer fits the source. A job is skipped in the daytime when no file of "
+                         "its stages changed, so each file below must count for the stages that use it:\n  " + "\n  ".join(found) +
+                         "\n\nFor each file: add its path to `every_stage` in reference/stages.toml (a change to it then re-runs every "
+                         "job), or, if only one more stage uses it, to that stage's list under [stage]. If the name is only the same word "
+                         "(a local variable, or another function of that name), add (file, name) to SAME_WORD in "
+                         "reference/python/test_sched.py with the reason.")
 
 
 class DaemonTests(unittest.TestCase):
@@ -734,12 +1053,32 @@ class CommandTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.qd = str(Path(self.tmp.name) / "q")
+        # The commit ids in these tests are made up: keep `tq add` from looking them up in the checkout the tests
+        # run in (a short one could be found there). test_a_commit_given_by_name_is_kept_as_its_full_id looks up.
+        self.real_full_commit = tq.full_commit
+        patch = mock.patch.object(tq, "full_commit", lambda commit, repo: commit)
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def tq(self, *args):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             rc = tq.main(["--queue", self.qd, *args])
         return rc, out.getvalue()
+
+    def tq2(self, *args, main=None):
+        """As ``tq``, with what the command says on the error stream: (exit code, output, errors)."""
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = (main or tq.main)(["--queue", self.qd, *args])
+        return rc, out.getvalue(), err.getvalue()
+
+    def end_all(self, state="done"):
+        """The open jobs are over: moved to ``done/``, as the scheduler does when a job ends."""
+        q = Queue(Path(self.qd))
+        for j in q.load():
+            j.update(state=state, ended=time.time())
+            q.save(j)
 
     def jobs(self):
         return {j["name"]: j for j in Queue(Path(self.qd)).load()}
@@ -784,6 +1123,133 @@ class CommandTests(unittest.TestCase):
         rc, out = self.tq("wait", "--group", "night", "--poll-s", "0.01")
         self.assertEqual(rc, 1)                                                        # cancelled: not passed
         self.assertEqual(self.tq("add", "--name", "x")[0], 2)
+
+    C1, C2 = "890cfe1" + "a" * 33, "d766fb7" + "b" * 33
+
+    def test_the_same_key_on_the_same_commit_is_refused_while_the_first_is_open(self):
+        add = ("add", "--name", "gate-demo12", "--commit", self.C1, "--stages", "prep")
+        rc, out, err = self.tq2(*add, "--", "julia", "x.jl")
+        self.assertEqual((rc, err), (0, ""))
+        first = out.split()[0]
+        rc, out, err = self.tq2(*add, "--", "julia", "x.jl")                              # by mistake, a second time
+        self.assertEqual((rc, out), (tq.EXIT_REFUSED, ""))
+        self.assertIn(f"refused gate-demo12: the job {first} (waiting) is in the queue already", err)
+        self.assertIn('the key "gate-demo12" on the commit 890cfe1', err)
+        self.assertIn("--again", err)
+        # the key and the commit decide, not the name; a short id of the same commit is the same commit
+        self.assertEqual(self.tq2("add", "--name", "lane-a-gate", "--key", "gate-demo12", "--commit", "890cfe1", "--", "x")[0], 3)
+        self.assertEqual(self.tq2(*add, "--always", "--", "julia", "x.jl")[0], 3)         # --always is about unchanged code only
+        self.tq("hold", "gate-*")
+        self.assertIn("(held)", self.tq2(*add, "--", "julia", "x.jl")[2])                 # a held job is open too
+        self.assertEqual(len(Queue(Path(self.qd)).load()), 1)                             # nothing was added
+        # another commit, another key, or no commit at all: added
+        self.assertEqual(self.tq2("add", "--name", "gate-demo12", "--commit", self.C2, "--", "x")[0], 0)
+        self.assertEqual(self.tq2("add", "--name", "gate-otus", "--commit", self.C1, "--", "x")[0], 0)
+        self.assertEqual([self.tq2("add", "--name", "by-hand", "--", "x")[0] for _ in (1, 2)], [0, 0])
+        self.assertEqual(len(Queue(Path(self.qd)).load()), 5)
+        # --again: on purpose
+        rc, out, err = self.tq2(*add, "--again", "--", "julia", "x.jl")
+        self.assertEqual((rc, err, len(Queue(Path(self.qd)).load())), (0, "", 6))
+        # once the open ones are over (done, failed or cancelled), the job is added as before
+        self.assertEqual(self.tq2(*add, "--", "julia", "x.jl")[0], 3)
+        self.tq("cancel", "*")
+        self.assertEqual(self.tq2(*add, "--", "julia", "x.jl")[0], 0)
+        self.end_all("failed")
+        self.assertEqual(self.tq2(*add, "--", "julia", "x.jl")[0], 0)
+
+    def test_a_commit_given_by_name_is_kept_as_its_full_id(self):
+        """`--commit HEAD` (or a branch, or a short id) is looked up when the job is added: two jobs on HEAD before
+        and after a new commit are on different code, and HEAD and the id of the same commit are the same code."""
+        repo = Path(self.tmp.name) / "repo"
+        repo.mkdir()
+        def git(*a):
+            return subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *a],
+                                  capture_output=True, text=True, check=True).stdout.strip()
+        def commit():
+            with open(repo / "f", "a") as g:
+                g.write("1\n")
+            git("add", "."), git("commit", "-q", "-m", "c")
+            return git("rev-parse", "HEAD")
+        git("init", "-q")
+        c1 = commit()
+        self.assertEqual(self.real_full_commit("HEAD", repo), c1)
+        self.assertEqual(self.real_full_commit(c1[:8], repo), c1)
+        self.assertEqual(self.real_full_commit("no-such-branch", repo), "no-such-branch")              # git cannot tell: as given
+        self.assertEqual(self.real_full_commit("HEAD", Path(self.tmp.name) / "no-such-folder"), "HEAD")
+        add = ("add", "--name", "gate-demo12", "--repo", str(repo), "--commit")
+        with mock.patch.object(tq, "full_commit", self.real_full_commit):
+            self.assertEqual(self.tq2(*add, "HEAD", "--", "x")[0], 0)
+            self.assertEqual(self.jobs()["gate-demo12"]["commit"], c1)                                  # the id, not the name
+            self.assertEqual(self.tq2(*add, c1, "--", "x")[0], tq.EXIT_REFUSED)                         # HEAD and its id: the same code
+            self.assertEqual(self.tq2(*add, "HEAD", "--", "x")[0], tq.EXIT_REFUSED)
+            c2 = commit()
+            self.assertEqual(self.tq2(*add, "HEAD", "--", "x")[0], 0)                                   # HEAD has moved: other code
+            self.assertEqual(sorted(j["commit"] for j in Queue(Path(self.qd)).load()), sorted([c1, c2]))
+            f = Path(self.tmp.name) / "jobs.json"                                                       # a job file: the same
+            f.write_text(json.dumps([{"name": "gate-nz", "cmd": ["x"], "commit": "HEAD", "repo": str(repo)},
+                                     {"name": "gate-otus", "cmd": ["x"], "commit": "made-up"}]))
+            self.assertEqual(self.tq2("add", "--file", str(f))[0], 0)
+            self.assertEqual((self.jobs()["gate-nz"]["commit"], self.jobs()["gate-otus"]["commit"]), (c2, "made-up"))
+
+    def test_a_job_file_adds_the_others_and_names_the_refused(self):
+        self.tq("add", "--name", "gate-demo12", "--commit", self.C1, "--", "x")
+        f = Path(self.tmp.name) / "jobs.json"
+        f.write_text(json.dumps([{"name": "gate-nz", "cmd": ["x"], "commit": self.C1},
+                                 {"name": "gate-demo12", "cmd": ["x"], "commit": self.C1},                 # open already
+                                 {"name": "gate-otus", "cmd": ["x"], "commit": self.C1},
+                                 {"name": "gate-nz-2", "key": "gate-nz", "cmd": ["x"], "commit": self.C1},  # twice in this file
+                                 {"name": "noise-2", "key": "gate-nz", "cmd": ["x"], "commit": self.C1, "again": True}]))
+        rc, out, err = self.tq2("add", "--file", str(f))
+        self.assertEqual(rc, tq.EXIT_REFUSED)
+        self.assertEqual([ln.split("  ")[1] for ln in out.splitlines()], ["waiting"] * 3)                   # gate-nz, gate-otus, noise-2
+        self.assertEqual(sorted(self.jobs()), ["gate-demo12", "gate-nz", "gate-otus", "noise-2"])
+        self.assertIn("refused gate-demo12:", err)
+        self.assertIn("refused gate-nz-2:", err)
+        self.assertIn("2 of 5 jobs refused (named above), 3 added", err)
+        rc, out, err = self.tq2("add", "--file", str(f), "--again")                                         # all of them, on purpose
+        self.assertEqual((rc, err, len(out.splitlines())), (0, "", 5))
+
+    def test_two_nights_on_one_commit(self):
+        """The nightly batch adds its jobs from a file: a group per night, always, one commit for all, the key
+        of each job its name. A night after a night that is over is added whole, also on the same commit."""
+        def night(k):
+            names = ["probe-demo12", "chain-demo12", "gams-nz-1", "gams-nz", "dd-otus"]
+            f = Path(self.tmp.name) / f"night{k}.json"
+            f.write_text(json.dumps([{"name": n, "key": n, "group": f"nightly-{k}", "always": True, "commit": self.C1, "cmd": ["x"],
+                                      "stages": ["prep"], "after": ["gams-nz-1"] if n == "gams-nz" else []} for n in names]))
+            return self.tq2("add", "--file", str(f))
+        rc, out, err = night(1)
+        self.assertEqual((rc, err, len(out.splitlines())), (0, "", 5))            # five names, five keys: none is another's twin
+        rc, out, err = night(2)                                                   # the first night still open: nothing is run twice
+        said = err.splitlines()
+        self.assertEqual((rc, out, len(said)), (tq.EXIT_REFUSED, "", 6))
+        self.assertEqual([ln.startswith("tq add: refused ") for ln in said], [True] * 5 + [False])    # one line a job, then the count
+        self.assertIn("5 of 5 jobs refused (named above), 0 added", said[-1])
+        self.assertEqual(len(Queue(Path(self.qd)).load()), 5)
+        q = Queue(Path(self.qd))
+        hist = q.history()
+        for j in q.load():                                                        # the first night is over, and it passed
+            j.update(state="done", exit=0, ended=time.time())
+            sched.record_history(hist, j)
+            q.save(j)
+        q.save_history(hist)
+        rc, out, err = night(2)
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual([ln.split("  ")[1] for ln in out.splitlines()], ["waiting"] * 5)     # always: not skipped as unchanged either
+        self.assertEqual({j["group"] for j in Queue(Path(self.qd)).load()}, {"nightly-2"})
+
+    def test_repeated_timings_are_one_call_and_a_second_call_is_refused(self):
+        args = ("noise", "--ref", "R", "--model", "TIMES_Demo-demo12", "-n", "2")
+        with mock.patch.object(tq_jobs, "head_commit", lambda repo: self.C1):
+            rc, out, err = self.tq2(*args, main=tq_jobs.main)
+            self.assertEqual((rc, err, len(out.splitlines())), (0, "", 4))        # 2 quiet and 2 busy: the repeats share key and commit
+            self.assertEqual(len({(j["key"], j["commit"]) for j in Queue(Path(self.qd)).load()}), 2)
+            rc, out, err = self.tq2(*args, main=tq_jobs.main)                     # the same measurement again while it is open
+            self.assertEqual((rc, out, [ln.startswith("tq_jobs: refused ") for ln in err.splitlines()]), (tq.EXIT_REFUSED, "", [True] * 4))
+            self.assertEqual(self.tq2(*args, "--again", main=tq_jobs.main)[0], 0)
+            self.assertEqual(len(Queue(Path(self.qd)).load()), 8)
+            self.end_all()
+            self.assertEqual(self.tq2(*args, main=tq_jobs.main)[0], 0)
 
     def test_stop_and_report(self):
         self.assertEqual(self.tq("stop")[0], 0)
