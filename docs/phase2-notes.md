@@ -332,13 +332,14 @@ hot lines of the slowest steps are their `gput!` calls. The slowest steps:
 OTUS9r `pp_prelv!` and `pp_qack_data!`, OTCGEN `ppmain_flofs!`,
 `coef_ptr!` and `ppmain_reduce!`.
 
-**L3-1 and L3-2: `gams_sort!`** (`src/model/gams_data.jl`, claimed for
-lane P on 22 Dec 2026; provisional labels until the managing session
-numbers them). L3-1 keeps each label's rank in `DumpData` (`rank`, keyed by
+**Speed changes 7 and 8: `gams_sort!`** (`src/model/gams_data.jl`,
+claimed for lane P on 22 Dec 2026; numbered by the managing session on 22
+Dec: 7 is `fde48df`, committed as L3-1, and 8 is `a787b3b`, committed as
+L3-2). Change 7 keeps each label's rank in `DumpData` (`rank`, keyed by
 the label as written, so a label ranked before costs one lookup and no
 lower case); the rank is `uelorder`'s, and every rank is forgotten when
 `uelorder` changes size (it only grows: `register_uel!`, tests that add a
-label). L3-2 ranks each key as one integer, its ranks side by side (UInt64
+label). Change 8 ranks each key as one integer, its ranks side by side (UInt64
 when N ranks fit in 64 bits, UInt128 in 128; 11 bits a label on demo12, 12
 to 14 on the open models, so the 7-dimensional writes take UInt128), else
 the tuples as before. Integers compare as the rank tuples, and `sortperm`
@@ -367,6 +368,59 @@ iteration order, which some steps follow), and the order in which a
 parameter's dictionary is filled or copied (`gvalues`): `gput!` stores
 that dictionary as given, and later loops over it (the float sums of
 `pp_lvlfs!` among them) follow its history.
+
+**At `a787b3b` on the open models.** The managing session's identity
+checks (input and pre-solve dumps of TIMES-NZ steady, OTCGEN, OTNYC and
+OTUS9r against main's fingerprints at ae93679): all 8 identical. The
+profiles again (under the profiler, with other jobs on the machine, so
+indicative only), prep / coef seconds before and after: OTUS9r 87.6 / 59.1
+-> 74.7 / 43.9; OTCGEN 49.9 / 36.4 -> 42.1 / 31.1; TIMES-NZ 6.6 / 7.9 ->
+5.7 / 7.1; OTNYC 16.7 / 8.1 -> 15.9 / 8.7. Under `pp_qack_data!`'s
+slowest line `gput!` fell from 968 samples to 181; building the filtered
+set that `gput!` is given became the larger part (843 samples).
+
+**L3-3: `pp_prelv!`, FLO_EMIS by key** (`src/ext/vda/pp_prelv.jl`,
+claimed 22 Dec; provisional label). L80 and L89 of pp_prelv.vda looked
+FLO_EMIS up with a 6-label key for every S of ALL_TS, almost all absent.
+FLO_EMIS does not change after L78, so it is indexed once by its first
+five indexes and each key's S are looked up among its own records. Loops,
+order, every write and delete of FLO_SUM and every division (with the
+error for a zero PRC_ACTFLO) are unchanged.
+
+**L3-4 and L3-5: `gput_filter!`** (`src/coef/state.jl`, then its first
+callers in `src/model/qack_prep.jl`, claimed 22 Dec; provisional labels).
+`gput!(tm, name, filter(pred, gmembers(...)))` builds a filtered set only
+for `gput!` to collect and sort it. `gput_filter!` collects the members
+that pass and sorts them; the result is the same in any input order,
+except among members of equal rank (labels that differ only in case),
+where the stable sort keeps its input order: if two neighbours have equal
+ranks, it builds the filtered set and calls `gput!` as before. A set's
+copy keeps its layout (`Set{T}(s::Set{T})` copies the table), so
+`filter(pred, copy(s))` and `filter(pred, s)` visit the same order and
+the caller may pass the set itself. Proof: an equivalence script on every
+set of demo12's ppm and coef dumps and on sets full of case-variant ties
+(1620 cases, equal), the unit suite, the order check, demo12 identity.
+Twelve more `gput!(…, filter(…, gmembers(…)))` sites in `src/` could use
+it; only those the profiles show are worth the commit.
+
+**Candidate for January 2027 (not built; managing session, 22 Dec 2026):
+sort on first read.** `gput!` sorts a symbol's keys into GAMS order on
+every write, also when the symbol is written again before anyone reads it
+(FLO_SUM three times inside `ppmain_flofs!`) and for every CLEAR. Sorting
+only when `.keys` is first read (a `getproperty` on `GamsParam` and
+`GamsSet` that sorts and remembers) would drop those sorts. The risk, as
+read here: (1) `gput!` stores a parameter's dictionary as given, so the
+keys sorted at first read would be those of the dictionary then, not at
+the write: any caller that changes the dictionary after `gput!` would
+change the stored symbol's records. About 900 call sites would have to be
+shown not to (or `gput!` would copy, which costs what it saves). (2) A
+`getproperty` on the two hottest types of the generators adds a branch to
+every `.keys` read in generation; the speed of generation must be
+measured again. (3) Errors move: a label outside the unique-element list
+would raise at the first read, not at the write, so a refusal could come
+from another step. (4) Ties keep the order of the dictionary at the read.
+Worth it after the release, with an audit of the call sites and the
+identity checks on every open model.
 
 ## Multi-threaded equation generation (P2-3, 31 Oct 2026)
 
