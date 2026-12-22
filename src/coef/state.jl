@@ -70,6 +70,31 @@ function gput!(tm, name::AbstractString, members::AbstractSet{NTuple{N,String}})
 end
 
 """
+    gput_filter!(tm, name, src::AbstractSet{NTuple{N,String}}, pred) -> GamsSet
+
+`gput!(tm, name, filter(pred, src))` without the filtered set (Phase 2, lever 3): the members of
+`src` that pass `pred`, in `src`'s order, are sorted into GAMS order (`gams_sort!`) and stored as
+`gput!` stores them. `gput!` sorts the filtered set's members, so the result is the same whatever
+order they come in, except for members of equal rank (labels that differ only in case), whose order
+the stable sort keeps from its input: if two neighbours after the sort have equal ranks, the filtered
+set is built and `gput!` takes it, exactly as before. `filter(pred, copy(src))` and
+`filter(pred, src)` visit the members in the same order (a `Set`'s copy keeps its layout), so a
+caller may pass the set itself in place of `gmembers`' copy.
+"""
+function gput_filter!(tm, name::AbstractString, src::AbstractSet{NTuple{N,String}}, pred) where {N}
+    keys = NTuple{N,String}[k for k in src if pred(k)]
+    gams_sort!(keys, tm.data)
+    d = tm.data
+    for j in 2:length(keys)
+        a, b = keys[j-1], keys[j]
+        all(i -> gams_rank(d, a[i]) == gams_rank(d, b[i]), 1:N) && return gput!(tm, name, filter(pred, src))
+    end
+    s = GamsSet{N}(uppercase(name), keys, Set(keys))
+    tm.data.sets[uppercase(name)] = s
+    return s
+end
+
+"""
     Layer1Diff
 
 Result of [`layer1`](@ref) for one symbol: counts on each side, entries only
