@@ -79,7 +79,13 @@ order they come in, except for members of equal rank (labels that differ only in
 the stable sort keeps from its input: if two neighbours after the sort have equal ranks, the filtered
 set is built and `gput!` takes it, exactly as before. `filter(pred, copy(src))` and
 `filter(pred, src)` visit the members in the same order (a `Set`'s copy keeps its layout), so a
-caller may pass the set itself in place of `gmembers`' copy.
+caller may pass the set itself in place of `gmembers`' copy. That a copy keeps the layout is how
+`copy(::Set)` works on Julia 1.13.2 (it copies the hash table's arrays as they are); Julia does not
+document it, so a new Julia version must be checked for it before the tie fallback is trusted.
+
+`pred` must be pure (no side effects, the same answer for the same member): the tie fallback
+evaluates it a second time on every member. The ranks compared here are taken right after
+`gams_sort!`, which runs `gams_rank_check!` on the same data, so they are current (see `gams_rank`).
 """
 function gput_filter!(tm, name::AbstractString, src::AbstractSet{NTuple{N,String}}, pred) where {N}
     keys = NTuple{N,String}[k for k in src if pred(k)]
