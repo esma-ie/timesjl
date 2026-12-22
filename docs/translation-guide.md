@@ -1272,3 +1272,19 @@ those checks, their figures and their crafted cases are not published
   it is larger than the three lines (bndmain.mod L20-21 again after each
   step, the point store); G64 confirms that L212 is live with DAM_COST
   data and %DAMAGE% not NO.
+- 21 Dec 2026: the first release prepared (lane R; rel-q1 to rel-q5): 27.0.0, a
+  preview of `main`, tag `v27.0.0` on 1 Jan 2027, no rename, no registration, no
+  DOI. `docs/release-notes.md`, with the list of what TIMES.jl refuses generated
+  from the code (`scripts/release_refusals.jl`; its `--check` runs in the new
+  workflow `release-check.yml`, which also installs the tag in a clean Julia
+  environment and runs demo12); Project.toml and CITATION.cff at 27.0.0; CI runs
+  on tags `v*`.
+- 22 Dec 2026: harness (tq-q1, p2-q10, p2-q11): a bisect of a timing job
+  builds its command for each commit's own `scripts/p2_timing.jl` (`git show`):
+  a job with `--data` is never run on a commit whose script lacks it, the line
+  starts at the first commit with `--data`, and `tq report` says the change
+  may be older. tq_jobs.py reads the timed commit's script, not the
+  checkout's file, and `--data all,used,lazy` queues one job per mode; `tq
+  report` shows the modes of a timing together, `all` first as the headline,
+  and only an `all` record sets a model's ratio in `gaps.json`. Python
+  harness tests: 255, OK.

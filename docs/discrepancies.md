@@ -186,3 +186,23 @@ CAPACT rows check it instead.
   there is refused.
 - Harness 0.3.11 (21 Dec 2026; q1 of 18 Dec 2026, answered no by James on 21 Dec 2026): a solve run whose GAMS solve is not model status 1 and solve status 1 (`solveinfo`, and every SOLVE in `solves` or `steps`), or has no codes recorded, makes the reference CHECK, with the raw codes on the status line (`solve_status_problems`). Until then the codes were only printed (18 Dec 2026). A case made to abort (`expect_abort`) is judged by its abort check alone.
 - Harness 0.3.11 (21 Dec 2026; James, 21 Dec 2026: "use reference override files in the harness"): `solver_opt_override_dir` in `suite.toml` names a corrected solver option file for the reference solve, used instead of the model's own (`<variant>/<s>.opt`, then `<s>.opt`, then `solver_opt_dir`); the model's file stays as its authors set it. Each solve run records `solver_options_source` (`override`, and the path with its `{root}` placeholder). A public model's override lives in `reference/solver_opts/<model>/` (`test_suite.py`). reference/README.md, "Solver option files and the reference override".
+- A bisect of a timing job and the data modes (22 Dec 2026; tq-q1, p2-q10,
+  p2-q11). `tq bisect` and `tq report --bisect` build the job's command for
+  each commit from that commit's own `scripts/p2_timing.jl`
+  (`sched.cmd_at`): a command with `--data` (any mode, `lazy` included) is
+  not run on a commit whose script has no `--data`; a command without it
+  gets `--data lazy` on a commit whose script has it (that script's default
+  is `all`); a commit without the script is not run. The commits that cannot
+  run the job are left out before the `--most` are chosen; where the commit
+  before the slowdown is among them, the line starts at the first commit
+  that can (`bound` in the bisect record) and the report says "the first
+  commit with --data in scripts/p2_timing.jl is <c> ...; the change may be
+  older". tq_jobs.py decides `--data` from the timed commit's script (HEAD
+  of `--repo`), and refuses a checkout whose file and HEAD disagree on it.
+  `--data all,used,lazy` queues one job per mode (own key and history; the
+  whole list is refused where the script has no `--data`). `tq report` has
+  a table "the data modes of each timing": per model, variant and start, the
+  last run of each mode, `all` first, marked "(headline)". `gaps.json`
+  takes its ratios from the last `all` record once a model has one, and
+  keeps the last of each mode under `by_data`. No job field was added: old
+  queue records and results read as before.

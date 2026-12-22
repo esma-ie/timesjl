@@ -410,6 +410,7 @@ Then, in another terminal:
 & $py $tq spread "noise-*"         # how much each time varies over repeated runs on one commit
 & $py reference\python\tq_jobs.py timing --ref ..\timesjl-reference --model TIMES-NZ-steady-v308 --quiet
 & $py reference\python\tq_jobs.py noise --ref ..\timesjl-reference --model TIMES_Demo-demo12 -n 5
+& $py reference\python\tq_jobs.py timing --ref ..\timesjl-reference --model TIMES_Demo-demo12 --data all,used,lazy --quiet   # one job per data mode; all is the headline
 ```
 
 - **Charged per phase.** A job that asks at the solve gate (`--gate`: the
@@ -528,13 +529,22 @@ Then, in another terminal:
 - **The ratio to GAMS.** A job with `--record <file>` (the `--out` of
   `scripts/p2_timing.jl`) has its record read when it ends: TIMES.jl's seconds
   per stage go to the results, and the ratios to GAMS per stage (prep, coef,
-  model) to `gaps.json`. A later job on that model takes the largest ratio
+  model) to `gaps.json`. A model with an `--data all` record takes its ratios
+  from the last of those (the headline, p2-q10); a `used` or `lazy` record sets
+  them only while there is none, and the last record of each mode is kept
+  beside them (`by_data`). A later job on that model takes the largest ratio
   among its stages as its `gap`, so the work furthest from the target (5 or
-  less) comes first; `tq report` lists the ratios.
+  less) comes first; `tq report` lists the ratios. It also shows the data
+  modes of each timing together (`all` first, marked as the headline; `used`
+  and `lazy` beside it).
 - **Which commit made it slower.** `tq report --bisect` queues, for each time
   that got slower than on the commit before by a quarter or more
   (`--bisect-over`; a smaller one may be noise), the same job on the commits of
-  the first-parent line between the two (8 at most, `--most`), each in a
+  the first-parent line between the two (8 at most, `--most`), each built for
+  that commit's own `scripts/p2_timing.jl`: a timing with `--data` is not run
+  on a commit whose script lacks the option (the mode is never swapped), and
+  the line then starts at the first commit with it; the report names that
+  commit and says the change may be older (tq-q1, 22 Dec 2026). Each runs in a
   worktree of its own under the queue's `wt/`, removed at the end. The report
   then shows the time on each commit and names the first on which it is
   slower. Only a job added with `--bisectable` and `--repo` is run again so:
