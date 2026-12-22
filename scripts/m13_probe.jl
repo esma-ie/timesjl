@@ -22,8 +22,22 @@
 # every set and parameter of the dump (`all_symbols`), so a side effect on a
 # symbol it should leave alone shows too. Both variants (reduce_off, as_run)
 # are probed.
+#
+# A stepped (myopic) run (TIMESTEP): its pre-solve dump holds the state after the loop of
+# solve.stp (every step without a solve), so the coef -> presolve steps are compared there less
+# the symbols that loop assigns (STEPPED_LOOP_SYMBOLS, scripts/stepped_loop.jl), as
+# scripts/m13_gate.jl does; the gate compares those after each step.
 
 include(joinpath(@__DIR__, "m11_probe.jl"))      # run_switches, runfile_of, suite_switches, parse_probe_args
+include(joinpath(@__DIR__, "stepped_loop.jl"))   # STEPPED_LOOP_SYMBOLS, stepped_presolve_names
+
+"""
+    say(xs...)
+
+`println(xs...)`, then flush stdout: a job's log written to a file keeps every line printed so far even
+when the job is killed (stdout to a file is block-buffered; 19 Dec 2026). scripts/m13_gate.jl uses it too.
+"""
+say(xs...) = (println(xs...); flush(stdout); nothing)
 using TIMES: DumpData, layer1, init_ext!, ppmain_head!, ppmain_head_symbols, ppmain_years!, ppmain_years_symbols,
              timslice!, timslice_symbols, ppmain_rtp!, ppmain_rtp_symbols, preppm!, preppm_symbols,
              prep_ext!, prep_ext_symbols, preppm_shape!, preppm_shape_symbols, ppmain_topo!, ppmain_topo_symbols,
@@ -94,12 +108,29 @@ const STEP_SYMBOLS = Dict{String,Function}(
 const M13_STEPS = Tuple{String,String,Function,Vector{String},Function}[
     (a, n, f, String[], STEP_SYMBOLS[n]) for (a, n, f) in TIMES.PRESOLVE_STEPS if a != "ppm"]
 
+"""
+    deferred_skip(steps, seg, deferred, name) -> Set{String}
+
+The symbols the step `name` of the segment `seg` leaves out of its layer-1 check: under dynamic
+timeslices, what dynslite.vda changes later in the same segment (`deferred`, from
+TIMES.dynslite_deferred_symbols: REDUCE at pp_reduce.red L188, POSTLEV at ppm_ext.vda L169), for a
+step before the one that settles it. Only a deferring step of this segment counts, so the steps of
+another segment (prep -> prelv, where pp_prelv compares dynslite.vda PRELEV's CLEAR block at prelv)
+skip nothing.
+"""
+function deferred_skip(steps, seg, deferred, name)
+    order = Dict(s[2] => i for (i, s) in enumerate(steps))
+    inseg = Set(s[2] for s in seg)
+    name in inseg || return Set{String}()
+    return Set{String}(n for (from, ns) in deferred if from in inseg && order[name] < order[from] for n in ns)
+end
+
 function probe13(refdir, model; roots=Dict{String,String}(), variant="reduce_off", steps=M13_STEPS)
     dir = joinpath(refdir, model, variant)
-    isfile(joinpath(dir, "manifest.json")) || return println("== ", model, ": no reference")
+    isfile(joinpath(dir, "manifest.json")) || return say("== ", model, ": no reference")
     m = JSON.parsefile(joinpath(dir, "manifest.json"))
     missing_cp = filter(c -> !isdir(joinpath(dir, c)), ["input", "init", "prep", "prelv", "ppm"])
-    isempty(missing_cp) || return println("== ", model, ": no checkpoint dump ", join(missing_cp, ", "),
+    isempty(missing_cp) || return say("== ", model, ": no checkpoint dump ", join(missing_cp, ", "),
                                           " (make_reference.py --only presolve, harness 0.3.0)")
     rf = runfile_of(refdir, model, variant)
     sw = rf === nothing ? suite_switches(model, m, roots) : run_switches(rf)
@@ -107,27 +138,34 @@ function probe13(refdir, model; roots=Dict{String,String}(), variant="reduce_off
     for (a, b) in M13_SEGMENTS
         seg = filter(s -> s[1] == a, steps)
         if isempty(seg)
-            println("== ", model, " ", a, " -> ", b, ": nothing translated yet")
+            say("== ", model, " ", a, " -> ", b, ": nothing translated yet")
             continue
         end
         tm = TimesModel(joinpath(dir, a); switches=sw)
         TIMES.qa_warnings!(tm, TIMES.gams_warnings(joinpath(dir, "raw", "tjl_presolve.lst")))   # ppmain.mod L35
         ref = DumpData(joinpath(dir, b))
+        stp = TIMES.stepped(tm)
+        deferred = TIMES.dynslite_deferred_symbols(tm)
         for (_, name, f, syms, extra) in seg
             try
                 t = @elapsed f(tm)
                 # a symbol of the start dump the next dump lacks (declared in another run, e.g. ADESC under %POWERFLO%) is skipped
-                r = layer1(tm, ref, filter(n -> haskey(ref.dump.symbols, uppercase(n)), vcat(syms, extra(tm))))
+                # a stepped run: less the symbols the loop of solve.stp assigns (stepped_presolve_names);
+                # dynamic timeslices: less those dynslite.vda settles later in this segment (deferred_skip)
+                names = stepped_presolve_names(vcat(syms, extra(tm)), stp, b)
+                skip = deferred_skip(steps, seg, deferred, name)
+                r = layer1(tm, ref, filter(n -> haskey(ref.dump.symbols, uppercase(n)) && !(n in skip), names))
                 bad = filter(!ispass, r)
-                println("== ", model, " ", name, ": ", isempty(bad) ? "PASS" : "FAIL", " (", length(r), " symbols, ",
-                        sum(d -> d.n_ref, r; init=0), " GAMS records at ", b, ", ", round(t; digits=2), " s)")
+                say("== ", model, " ", name, ": ", isempty(bad) ? "PASS" : "FAIL", " (", length(r), " symbols, ",
+                        sum(d -> d.n_ref, r; init=0), " GAMS records at ", b, ", ", round(t; digits=2), " s",
+                        stp && b == "presolve" ? "; stepped run: less the symbols the loop of solve.stp assigns" : "", ")")
                 for d in bad
-                    println("     ", d)
-                    foreach(e -> println("        ", e), d.examples)
+                    say("     ", d)
+                    foreach(e -> say("        ", e), d.examples)
                 end
             catch e
                 e isa TIMES.UnportedError || rethrow()
-                println("== ", model, " ", name, ": not translated: ", sprint(showerror, e))
+                say("== ", model, " ", name, ": not translated: ", sprint(showerror, e))
                 break
             end
         end

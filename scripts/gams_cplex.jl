@@ -72,9 +72,10 @@ Solve the JuMP model `m` with CPLEX inside GAMS (GAMS.jl). `optfile` is the mode
 limit `threads` (as the reference harness's limit_threads does). `time_limit` is GAMS's reslim, in
 seconds.
 
-Returns `(status, wall, solver, handover, options)`: the termination status, the wall time of
-`optimize!`, CPLEX's own time as GAMS reports it (etSolver; `nothing` if GAMS wrote none), the
-handover (`wall - solver`) and the options given to CPLEX. GAMS.jl's work folder is removed after.
+Returns `(status, wall, solver, handover, options, modelstat, solvestat)`: the termination status,
+the wall time of `optimize!`, CPLEX's own time as GAMS reports it (etSolver; `nothing` if GAMS wrote
+none), the handover (`wall - solver`), the options given to CPLEX, and GAMS's raw model status and
+solve status (modelStat, solveStat; `nothing` if GAMS wrote none). GAMS.jl's work folder is removed after.
 """
 function solve_cplex_in_gams!(m::JuMP.Model; optfile=nothing, threads::Integer, time_limit::Real)
     # GAMS.jl makes its own work folder (gams_jl_*) at optimize!. It is not set here: GAMS.jl 0.5.4
@@ -106,8 +107,10 @@ function solve_cplex_in_gams!(m::JuMP.Model; optfile=nothing, threads::Integer, 
         st = gams_model_stats(work)
         es = get(st, "etSolver", NaN)
         solver = isfinite(es) ? es : nothing
+        # GAMS's raw codes (scripts/gams_status.jl): GAMS.jl maps solve status 4 to OTHER_LIMIT
         return (status=JuMP.termination_status(m), wall=wall, solver=solver,
-                handover=solver === nothing ? nothing : max(wall - solver, 0.0), options=given)
+                handover=solver === nothing ? nothing : max(wall - solver, 0.0), options=given,
+                modelstat=get(st, "modelStat", nothing), solvestat=get(st, "solveStat", nothing))
     finally
         # also after a failed solve, so that no large moi.gms stays in the temporary folder
         work === nothing && (work = try JuMP.get_attribute(m, GAMS.WorkDir()) catch; nothing end)

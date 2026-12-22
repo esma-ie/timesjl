@@ -31,6 +31,12 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "The run pool's phase markers (src/pool.jl; reference/python/pool_run.py)" begin
         include("unit/test_pool.jl")
     end
+    @testset "GAMS's raw status codes next to the gate's solve verdict (scripts/gams_status.jl)" begin
+        include("unit/test_gams_status.jl")
+    end
+    @testset "The gate's HiGHS settings for a stepped run's steps: a time limit, no infeasibility certificate (scripts/gate_highs.jl)" begin
+        include("unit/test_gate_highs.jl")
+    end
     @testset "Reference: layer 1 comparison" begin
         include("unit/test_compare.jl")
     end
@@ -60,6 +66,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     end
     @testset "M1.6 (#97): the solution as a TIMES.jl dump" begin
         include("unit/test_solution.jl")
+    end
+    @testset "M1.6 change 1: the Arrow v1 solution read back, single solve and every step of a stepped run" begin
+        include("unit/test_rpt_solution.jl")
     end
     @testset "#221 d4: the equation store after holdfixed! (dynslite.vda L114) lists the rows of the model" begin
         include("unit/test_holdfixed_store.jl")
@@ -231,6 +240,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     end
     @testset "Unit commitment: eqlducs.vda on demo12_uc and demo12_ucv (M1.3)" begin
         include("unit/test_eqlducs.jl")
+    end
+    @testset "Damage costs from a base run: wrtbprice.mod L21-25, readbprice.mod L37-45 on demo12_dambase and demo12_damed (M1.3 change 69b)" begin
+        include("unit/test_elastic_dam.jl")
     end
     @testset "demo12 variants: advanced features (docs/demo12-variants.md)" begin
         include("unit/test_variants.jl")

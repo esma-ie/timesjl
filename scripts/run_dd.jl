@@ -22,8 +22,8 @@
 #      write the solution (levels and marginals of every variable and equation) to <out>/solution/ in the
 #      harness's dump layout (write_solution, issue #97; reference/python/gdx2arrow.py, format version 1).
 # A stepped (myopic) run (TIMESTEP) has no single model: step 3 is skipped, and with --solve the run
-# is solved step by step (`solve_stepped!`, solve.stp; one line per step). Its solution is not written
-# to <out>/solution/ yet (M1.6).
+# is solved step by step (`solve_stepped!`, solve.stp; one line per step), and the solution of each
+# step is written to <out>/steps/<k>/solution/ (docs/arrow-v1.md); there is no <out>/solution/.
 # The QA log TIMES writes (QA_CHECK.LOG) goes to the --out folder. A TIMES feature that TIMES.jl does
 # not translate yet stops the run with "not translated" and the GAMS lines it would need.
 #

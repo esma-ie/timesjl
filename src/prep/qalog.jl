@@ -251,18 +251,23 @@ With `complete` the two must be equal. Otherwise `ref` may go on after
 `ours`, which must then end at a line end, with a new group (a blank line,
 or two after PUTCLOSE, then ` *** `), or `ours` is empty and `ref` starts
 with the log's header (pp_qack.mod's checks write the rest).
+
+A line ends with "\r\n" or "\n", the same in both texts: `qa_text` writes "\r\n", as GAMS does on
+Windows; GAMS on Linux writes "\n" (18 Dec 2026, GAMS 54.6.1 on Ubuntu). Only the comparison treats
+them alike; what `qa_text` writes is unchanged.
 """
 function qa_compare(ours::AbstractString, ref::AbstractString; complete::Bool=false)
+    ours, ref = replace(ours, "\r\n" => "\n"), replace(ref, "\r\n" => "\n")
     ours == ref && return (true, "identical")
     if !complete
         if isempty(ours)
             (isempty(ref) || occursin(r"^ {14}\*{6} ", ref)) && return (true, "GAMS's log goes on")
-        elseif startswith(ref, ours) && endswith(ours, "\r\n")
+        elseif startswith(ref, ours) && endswith(ours, "\n")
             rest = ref[ncodeunits(ours)+1:end]
-            (startswith(rest, "\r\n *** ") || startswith(rest, "\r\n\r\n *** ")) && return (true, "GAMS's log goes on")
+            (startswith(rest, "\n *** ") || startswith(rest, "\n\n *** ")) && return (true, "GAMS's log goes on")
         end
     end
-    a, b = split(ours, "\r\n"), split(ref, "\r\n")
+    a, b = split(ours, "\n"), split(ref, "\n")
     i = something(findfirst(k -> k > length(a) || k > length(b) || a[k] != b[k], 1:max(length(a), length(b))), 1)
     return (false, "line $i: TIMES.jl " * repr(get(a, i, "<end>")) * ", GAMS " * repr(get(b, i, "<end>")))
 end

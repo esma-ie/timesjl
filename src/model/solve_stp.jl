@@ -136,9 +136,16 @@ end
 What a stepped run asks for that is not translated, as (GAMS lines, what):
 STAGES, SPINES or SENSIS (solve.stp L10-13 and the stochastic branches),
 FIXBOH (L28-39, L45; it needs a restart point), CLI (L149, clearsol.stp
-L26), UC_CLI data (L91) and TM_HSX (L154: other tolerances). Empty when
+L26), UC_CLI data (L91), TM_HSX (L154: other tolerances), elastic demand
+(VAR_ELAST: the fixes of L211 and L276 are not translated; the switch test
+`timesed_on` is the one that creates the columns, eqcombal.jl, eqpeak.jl,
+eqobjels.jl, bndmain.jl) and damage costs (VAR_DAM: the fix of L212 is not
+translated; `damage_on`, the test of eq_damage! and bnd_dam!). Empty when
 the run can be solved step by step. `stp_init!` refuses with it, and
 `untranslated_families` lists it for a stepped run.
+
+GAMS: solve.stp L10-13, L28-39, L45, L91, L149, L154, L211-212, L276;
+clearsol.stp L26, v4.9.8.
 """
 function stp_unported(tm::TimesModel)
     out = Tuple{String,String}[]
@@ -152,6 +159,11 @@ function stp_unported(tm::TimesModel)
     yes("CLI") && push!(out, ("solve.stp L149, clearsol.stp L26", "a stepped run with the climate extension"))
     isempty(gparam_opt(d, "UC_CLI", 5)) || push!(out, ("solve.stp L91", "UC_CLI in a stepped run"))
     Reference.has_symbol(d.dump, "TM_HSX") && push!(out, ("solve.stp L154", "the tolerances under TM_HSX"))
+    # L211, L276: %VAR%_ELAST.FX(RTC(R,BACKWARD(T),C),S,J,BD%SOW%)$(COM_TS(R,C,S)$RCJ(R,C,J,BD)) = VAR_ELAST.L(RTC,S,J,BD);
+    #             VAR_ELAST.FX(RTCS_VARC(R,FORWARD(T),C,S),J,BD)$RCJ(R,C,J,BD) = 0;  (not translated in stp_step_bounds!)
+    timesed_on(tm) && push!(out, ("solve.stp L211, L276", "elastic demand (VAR_ELAST) in a stepped run"))
+    # L212: $IF DEFINED %VAR%_DAM ... %VAR%_DAM.FX(R,T(BACKWARD),C,BD,J%SOW%)$(..) = VAR_DAM.L(R,T,C,BD,J);  (not translated)
+    damage_on(tm) && push!(out, ("solve.stp L212", "damage costs (VAR_DAM) in a stepped run"))
     return out
 end
 
@@ -815,7 +827,7 @@ Not reproduced, flagged (docs/m15-plan.md, "Change 4 as built"): GAMS
 returns EPS as the marginal of a nonbasic variable whose reduced cost is
 zero; here such a marginal is zero (no record). No statement of solve.stp
 that prepares a later step reads a marginal, so no step's LP depends on it;
-PAR_CUMFLOM and PAR_UCR (L288-289, L298-300) can differ in such a record.
+PAR_CUMFLOM and PAR_UCR (L288-289, L299-301) can differ in such a record.
 The levels and marginals of the equations are not kept (the reports, M1.6).
 
 GAMS: solve.stp L286; solve.mod L37, v4.9.7.
@@ -862,7 +874,13 @@ end
 
 Solve a stepped (myopic) run, `\$SET TIMESTEP n`: the horizon is solved in
 steps, each step with the periods of the earlier steps fixed at the levels
-found and the periods after it fixed at zero. `tm` is the run in the state
+found, but for VAR_NCAP (MAX(EPS, level), solve.stp L214) and VAR_CAP
+(freed, L215-216), and the periods after it fixed at zero (for VAR_ACT,
+VAR_FLO, VAR_SIN and VAR_SOUT, L268-272, what earlier vintages do there:
+L115 leaves a pending vintage's own records alone; VAR_COMNET, VAR_COMPRD,
+VAR_ELAST and VAR_BLND, L274-276 and L281, have no vintage), but for VAR_IRE
+(L270) and VAR_CAP (L278-279); some columns are not fixed at all
+(examples: [`write_step_solution`](@ref)). `tm` is the run in the state
 before the SOLVE (the state `generate!` takes for a run that is not stepped:
 after `bnd_data!` and `pp_qack_data!`, maindrv.mod L92-108). `optimizer` is
 what `JuMP.set_optimizer` takes (`HiGHS.Optimizer`); `attributes` are pairs
@@ -896,7 +914,7 @@ Not reproduced: L285 (`OPTION BRATIO=1`, no starting basis is passed
 between the steps here), the optimizer file and PRIOROPT (solve.mod
 L14-15), TOLPROJ (L18), ERR_ABORT=NO (err_stat.mod L65).
 
-GAMS: solve.stp L109-329; solve.mod L12-41; err_stat.mod L63-69, v4.9.7.
+GAMS: solve.stp L109-329; solve.mod L12-41; err_stat.mod L63-69, v4.9.8.
 """
 function solve_stepped!(tm::TimesModel, optimizer; silent::Bool=true, attributes=(), step_hook=nothing)
     stp_init!(tm)                                                               # L9-107

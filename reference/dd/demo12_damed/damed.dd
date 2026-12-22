@@ -1,0 +1,36 @@
+* TIMES.jl crafted case demo12_damed (reference/crafted.toml, 18 Dec 2026): damage costs as elastic
+* supply curves from a base run (M1.3 change 69b). With %TIMESED% YES, readbprice.mod loads DAM_COEF and
+* DAM_TVOC from com_bprice (the base run demo12_dambase; com_bprice.gdx of its CPLEX solve, REDUCE NO,
+* copied into GAMS's work folder by the harness, `work_files`) and L37-45 turn each commodity with a
+* DAM_TVOC 'N' record, a DAM_ELAST 'N' record here and neither DAM_BQTY nor DAM_COST into a damage
+* (DAM_COST 1 where its base value is positive, DAM_TQTY the base value), priced by eqdamage.mod.
+* Added to demo12:
+* - REG1 COA and REG2 ELC: DAM_ELAST 'N' with elasticities and steps as REG2 TOTCO2 of demo12_dam/dam.dd
+*   (2 steps each side, elasticity 1, DAM_VOC 'N' 0.2), no DAM_BQTY, no DAM_COST;
+* - REG1 GAS, written by the base run, has no DAM_ELAST 'N' here: not read (L41).
+$ONEMPTY
+$ONEPS
+$ONWARNING
+PARAMETER
+DAM_ELAST ' '/
+REG1.COA.LO 1
+REG1.COA.UP 1
+REG1.COA.N 1
+REG2.ELC.LO 1
+REG2.ELC.UP 1
+REG2.ELC.N 1
+/
+
+PARAMETER
+DAM_STEP ' '/
+REG1.COA.LO 2
+REG1.COA.UP 2
+REG2.ELC.LO 2
+REG2.ELC.UP 2
+/
+
+PARAMETER
+DAM_VOC ' '/
+REG1.COA.N 0.2
+REG2.ELC.N 0.2
+/
