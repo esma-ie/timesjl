@@ -477,10 +477,16 @@ function p2_model(refdir, model; variant="reduce_off", roots=Dict{String,String}
     return TimesModel(joinpath(dir, from); reduce=strip(get(sw, "REDUCE", "")) == "YES", switches=sw)
 end
 
-"The model of an entry of test/fixtures/public_fixtures.toml, on its pre-solve dump, not generated yet."
-function p2_fixture_model(prefix; fixtures=joinpath(P2_REPO, "test", "fixtures"))
+"""
+The model of an entry of test/fixtures/public_fixtures.toml, on its pre-solve dump (or, with
+`from="input"`, its input dump: `p2_chain!` then computes the pre-solve state), not generated yet.
+"""
+function p2_fixture_model(prefix; fixtures=joinpath(P2_REPO, "test", "fixtures"), from="presolve")
+    from in ("presolve", "input") || error("--from is presolve or input, not $from")
     fx = only(filter(f -> f["prefix"] == prefix, TOML.parsefile(joinpath(fixtures, "public_fixtures.toml"))["fixture"]))
-    return TimesModel(joinpath(fixtures, prefix * "_presolve"); reduce=get(fx, "reduce", false),
+    dir = joinpath(fixtures, prefix * "_" * from)
+    isdir(dir) || error("fixture $prefix has no $from dump ($dir)")
+    return TimesModel(dir; reduce=get(fx, "reduce", false),
                       switches=Dict{String,String}(k => string(v) for (k, v) in get(fx, "switches", Dict())))
 end
 

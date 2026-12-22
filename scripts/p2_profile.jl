@@ -2,7 +2,17 @@
 # (docs/phase2-notes.md P2-2, P2-3, P2-6). Measurement only: nothing in src/ changes.
 #
 #   julia -t 1 --project=test scripts/p2_profile.jl <reference dir> [--variant as_run] [--root name=path ...]
-#         [--warm-on <fixture prefix>] [--data all|used|lazy] [--top 40] [--delay 0.01] [--no-identity] --out <folder> <model>
+#         [--from presolve|input] [--warm-on <fixture prefix>] [--data all|used|lazy] [--top 40] [--delay 0.01]
+#         [--no-identity] --out <folder> <model>
+#
+# --from presolve (the default) profiles generate! on GAMS's pre-solve dump. --from input (Phase 2
+# lever 3, 22 Dec 2026) profiles TIMES.jl's own preprocessing and coefficients too: the warm-up and the
+# profiled build run TIMES.PRESOLVE_STEPS on the input dump (scripts/p2_identity.jl p2_chain!, as
+# run_model runs them) and then generate!. Each stage runs inside its own function (p2_stage_prep,
+# p2_stage_coef, p2_stage_generate), so every sample's stack names its stage, and the summary splits
+# the samples by stage as scripts/p2_timing.jl splits prep_s, coef_s and generate_s (prep: the steps
+# after input, init, prep and prelv; coef: after ppm and coef), with each step's seconds and bytes.
+# --warm-on with --from input warms up on the fixture's input dump (<prefix>_input).
 #
 # One process: a warm-up build that is thrown away (the model itself, or with --warm-on a public
 # fixture such as demo12_off, for a model whose build takes minutes: the code only the model reaches
@@ -52,6 +62,30 @@ function p2_samples(data, lidict)
     return out
 end
 
+# The stages of a build, each called through its own function so that a sample's stack names its stage
+# (not inlined: the frame must stay on the stack).
+@noinline p2_stage_prep(@nospecialize(f)) = f()
+@noinline p2_stage_coef(@nospecialize(f)) = f()
+@noinline p2_stage_generate(@nospecialize(f)) = f()
+const P2_STAGES = ("prep", "coef", "generate")
+const P2_STAGE_OF_FUNC = Dict("p2_stage_prep" => "prep", "p2_stage_coef" => "coef", "p2_stage_generate" => "generate")
+"The stage of a step of TIMES.PRESOLVE_STEPS, by the checkpoint it runs after (as scripts/p2_timing.jl's prep_s and coef_s)."
+function p2_step_stage(after)
+    after in ("input", "init", "prep", "prelv") && return "prep"
+    after in ("ppm", "coef") && return "coef"
+    error("p2_profile: a step after checkpoint $after has no stage")
+end
+"The stage a sample was taken in: the outermost stage function on its stack, or \"other\"."
+function p2_sample_stage(fr)
+    st = "other"
+    for f in fr                                            # innermost first: the last match is the outermost
+        f.from_c && continue
+        s = get(P2_STAGE_OF_FUNC, string(f.func), nothing)
+        s === nothing || (st = s)
+    end
+    return st
+end
+
 p2_file(f) = replace(string(f.file), '\\' => '/')
 function p2_shortfile(f)
     p = p2_file(f)
@@ -91,8 +125,10 @@ const P2_SHARES = [
     ("applying bounds (apply_bounds!)", f -> p2_func(f) == "apply_bounds!"),
 ]
 
-function p2_profile_summary(samples; top=40)
+function p2_profile_summary(samples; top=40, stages=false, stage_top=20)
     n = length(samples)
+    # per stage: its samples, and its functions by self and by total time (with stages=true)
+    sn = Dict{String,Int}(); sself = Dict{String,Dict{Tuple{String,String},Int}}(); stot = Dict{String,Dict{Tuple{String,String},Int}}()
     selff, totf = Dict{Tuple{String,String},Int}(), Dict{Tuple{String,String},Int}()
     selfl, totl = Dict{Tuple{String,String,Int},Int}(), Dict{Tuple{String,String,Int},Int}()
     shares = zeros(Int, length(P2_SHARES))
@@ -114,10 +150,40 @@ function p2_profile_summary(samples; top=40)
         for (i, (_, test)) in enumerate(P2_SHARES)
             any(test, fr) && (shares[i] += 1)
         end
+        if stages
+            sg = p2_sample_stage(fr)
+            sn[sg] = get(sn, sg, 0) + 1
+            ds, dt = get!(Dict{Tuple{String,String},Int}, sself, sg), get!(Dict{Tuple{String,String},Int}, stot, sg)
+            for f in fr
+                f.from_c && continue
+                k = (p2_func(f), p2_shortfile(f))
+                ds[k] = get(ds, k, 0) + 1
+                break
+            end
+            empty!(seenf)
+            for f in fr                                    # innermost first, up to the stage function
+                f.from_c && continue
+                haskey(P2_STAGE_OF_FUNC, p2_func(f)) && break
+                k = (p2_func(f), p2_shortfile(f))
+                k in seenf || (push!(seenf, k); dt[k] = get(dt, k, 0) + 1)
+            end
+        end
     end
     pct(c) = n == 0 ? 0.0 : round(100c / n; digits=2)
-    topn(d) = first(sort!(collect(d); by=x -> (-x[2], x[1])), top)
+    topn(d, m=top) = first(sort!(collect(d); by=x -> (-x[2], x[1])), m)
+    stagelist = Any[]
+    if stages
+        for sg in (P2_STAGES..., "other")
+            c = get(sn, sg, 0)
+            c == 0 && continue                             # a stage the build did not run (prep, coef from the pre-solve dump)
+            ds, dt = get(sself, sg, Dict{Tuple{String,String},Int}()), get(stot, sg, Dict{Tuple{String,String},Int}())
+            push!(stagelist, Dict{String,Any}("stage" => sg, "samples" => c, "percent" => pct(c),
+                "by_function_self" => [Dict("function" => k[1], "file" => k[2], "samples" => v, "percent" => pct(v)) for (k, v) in topn(ds, stage_top)],
+                "by_function_total" => [Dict("function" => k[1], "file" => k[2], "samples" => v, "percent" => pct(v)) for (k, v) in topn(dt, stage_top)]))
+        end
+    end
     return Dict{String,Any}(
+        "stages" => stagelist,
         "samples" => n,
         "by_function_self" => [Dict("function" => k[1], "file" => k[2], "samples" => c, "percent" => pct(c), "total_percent" => pct(get(totf, k, 0))) for (k, c) in topn(selff)],
         "by_function_total" => [Dict("function" => k[1], "file" => k[2], "samples" => c, "percent" => pct(c), "self_percent" => pct(get(selff, k, 0))) for (k, c) in topn(totf)],
@@ -128,17 +194,44 @@ end
 
 function p2_profile_text(io, s)
     m, t, p = s["meta"], s["build"], s["profile"]
-    println(io, m["model"], "/", m["variant"], ": warm profile of model generation (generate!, from the ", m["from"], " dump)")
+    inp = m["from"] == "input"
+    println(io, m["model"], "/", m["variant"], ": warm profile of ", inp ? "preprocessing, coefficients and model generation (TIMES.PRESOLVE_STEPS, then generate!)" :
+                "model generation (generate!)", ", from the ", m["from"], " dump")
     println(io, "TIMES.jl ", m["commit"], ", Julia ", m["julia"], ", ", m["threads"], " thread, ", m["date"], "; warm-up: ", m["warm_up"])
-    println(io, "one build, generate! statement by statement, under Profile (one sample every ", m["delay"], " s)")
+    println(io, "one build, ", inp ? "the steps one by one, then " : "", "generate! statement by statement, under Profile (one sample every ", m["delay"], " s)")
     d = get(m, "data", "lazy")
     println(io, "data: ", d == "lazy" ? "read lazily, inside the profiled build (--data lazy)" :
                 "--data $d, $(m["held"]["symbols"]) sets and parameters held before the profiler started")
     println(io)
+    if inp
+        Printf.@printf(io, "preprocessing   %10.2f s   (of which garbage collection %.2f s), %.2f GiB allocated\n", t["prep_s"], t["prep_gc_s"], t["prep_bytes"] / 2^30)
+        Printf.@printf(io, "coefficients    %10.2f s   (of which garbage collection %.2f s), %.2f GiB allocated\n", t["coef_s"], t["coef_gc_s"], t["coef_bytes"] / 2^30)
+    end
     Printf.@printf(io, "generation      %10.2f s   (of which garbage collection %.2f s)\n", t["generate_s"], t["generate_gc_s"])
     Printf.@printf(io, "allocated       %10.2f GiB (%.0f bytes per row)\n", t["generate_bytes"] / 2^30, t["generate_bytes"] / max(t["rows"], 1))
     Printf.@printf(io, "model           %10d rows, %d columns, %d terms\n", t["rows"], t["columns"], get(t, "nonzeros", 0))
     Printf.@printf(io, "samples         %10d\n\n", p["samples"])
+    if !isempty(get(p, "stages", Any[]))
+        println(io, "Samples by stage (share of all samples), with the stage's functions by self time and by total time")
+        for sg in p["stages"]
+            Printf.@printf(io, "  %-9s %6.2f%%  (%d samples)\n", sg["stage"], sg["percent"], sg["samples"])
+            for (key, title) in (("by_function_self", "self"), ("by_function_total", "total"))
+                println(io, "      by ", title, ":")
+                for r in sg[key]
+                    Printf.@printf(io, "        %6.2f%%  %-40s %s\n", r["percent"], r["function"], r["file"])
+                end
+            end
+        end
+        println(io)
+    end
+    if inp
+        ptot = max(t["prep_s"] + t["coef_s"], 1e-9)
+        println(io, "Steps of preprocessing and coefficients, slowest first (seconds, share of prep + coef, GiB allocated, stage, step)")
+        for st in sort(t["steps"]; by=x -> -x["seconds"])
+            Printf.@printf(io, "  %9.2f s %5.1f%% %8.2f GiB  %-5s %s\n", st["seconds"], 100 * st["seconds"] / ptot, st["bytes"] / 2^30, st["stage"], st["step"])
+        end
+        println(io)
+    end
     println(io, "Statements of generate!, slowest first (seconds, share, GiB allocated, rows, columns created)")
     tot = max(t["generate_s"], 1e-9)
     for st in sort(t["statements"]; by=x -> -x["seconds"])
@@ -162,25 +255,49 @@ function p2_profile_text(io, s)
     end
 end
 
-function p2_profile(refdir, model, outdir; variant="reduce_off", roots=Dict{String,String}(), warm_on=nothing, top=40, delay=0.01,
+"""
+    p2_profile_build!(tm, fs, from) -> (steps, statements)
+
+One build as the profile takes it: with `from="input"` the steps of TIMES.PRESOLVE_STEPS one by one,
+each inside its stage's function (`p2_stage_prep`, `p2_stage_coef`) and timed, then the refusals of
+generate! (`untranslated_families`, not in a stage), then generate! statement by statement inside
+`p2_stage_generate`. The warm-up runs this same function, so that the profiled build compiles nothing new.
+"""
+function p2_profile_build!(tm, fs, from)
+    stepped(tm) && error("p2_profile: a stepped run has one model per step")
+    steps = Any[]
+    if from == "input"
+        p2_chain!(tm; each=(a, name, f) -> begin
+            sg = p2_step_stage(a)
+            r = @timed (sg == "prep" ? p2_stage_prep(f) : p2_stage_coef(f))
+            push!(steps, Dict{String,Any}("after" => a, "step" => name, "stage" => sg, "seconds" => r3(r.time), "bytes" => r.bytes,
+                                          "gc_seconds" => r3(r.gctime)))
+        end)
+    end
+    u = untranslated_families(tm)
+    isempty(u) || error("p2_profile: not generated, needs " * join(unique(x.family for x in u), ", "))
+    st = p2_stage_generate(() -> generate_by_statement!(tm, fs))
+    return steps, st
+end
+
+function p2_profile(refdir, model, outdir; variant="reduce_off", roots=Dict{String,String}(), from="presolve", warm_on=nothing, top=40, delay=0.01,
                     threads=1, identity=true, data="all")
     Threads.nthreads() == threads || error("p2_profile: Julia runs on $(Threads.nthreads()) threads; start it with `julia -t $threads`")
     data in P2_DATA || error("--data is one of $(join(P2_DATA, ", ")), not $data")
+    from in ("presolve", "input") || error("--from is presolve or input, not $from")
     data == "used" && warm_on !== nothing && error("--data used takes its list from a build of the model itself; not with --warm-on")
     say(x...) = (println(x...); flush(stdout))
-    make() = p2_model(refdir, model; variant, roots, from="presolve")
+    make() = p2_model(refdir, model; variant, roots, from)
     used = nothing
+    fs = statement_functions()
     t = @elapsed begin
-        if warm_on === nothing
-            tmw, _ = p2_build(make; families=true, data=data == "used" ? "lazy" : data)
-            data == "used" && (used = p2_used(tmw))
-            identity && lp_fingerprint(lp_record(tmw))
-            tmw = nothing
-        else
-            tmw, _ = p2_build(() -> p2_fixture_model(warm_on); families=true, data)
-            lp_fingerprint(lp_record(tmw))
-            tmw = nothing
-        end
+        # the same build as the profiled one (p2_profile_build!), on the model itself or on the fixture
+        tmw = warm_on === nothing ? make() : p2_fixture_model(warm_on; from)
+        p2_hold_as!(tmw, data == "used" ? "lazy" : data)
+        p2_profile_build!(tmw, fs, from)
+        data == "used" && (used = p2_used(tmw))
+        (identity || warm_on !== nothing) && lp_fingerprint(lp_record(tmw))
+        tmw = nothing
     end
     say("== ", model, "/", variant, ": warmed up on ", warm_on === nothing ? "the model itself" : "fixture $warm_on", " in ", round(t; digits=1), " s (thrown away)")
     GC.gc(true)
@@ -189,15 +306,21 @@ function p2_profile(refdir, model, outdir; variant="reduce_off", roots=Dict{Stri
     GC.gc(true)
     Profile.init(n=2^27, delay=delay)
     Profile.clear()
-    u = untranslated_families(tm)
-    isempty(u) || error("p2_profile: not generated, needs " * join(unique(x.family for x in u), ", "))
-    stepped(tm) && error("p2_profile: a stepped run has one model per step")
-    fs = statement_functions()
-    st = Profile.@profile generate_by_statement!(tm, fs)
+    steps, st = Profile.@profile p2_profile_build!(tm, fs, from)
     build = Dict{String,Any}("statements" => st, "generate_s" => r3(sum(s["seconds"] for s in st)),
                              "generate_bytes" => sum(s["bytes"] for s in st), "generate_gc_s" => r3(sum(s["gc_seconds"] for s in st)),
                              "rows" => JuMP.num_constraints(tm.model; count_variable_in_set_constraints=false),
                              "columns" => JuMP.num_variables(tm.model))
+    if from == "input"
+        build["steps"] = steps
+        for sg in ("prep", "coef")
+            ss = [x for x in steps if x["stage"] == sg]
+            build[sg * "_s"] = r3(sum((x["seconds"] for x in ss); init=0.0))
+            build[sg * "_bytes"] = sum((x["bytes"] for x in ss); init=0)
+            build[sg * "_gc_s"] = r3(sum((x["gc_seconds"] for x in ss); init=0.0))
+        end
+        say("== ", model, "/", variant, ": preprocessing ", build["prep_s"], " s, coefficients ", build["coef_s"], " s under the profiler")
+    end
     say("== ", model, "/", variant, ": generated under the profiler in ", build["generate_s"], " s, ", round(build["generate_bytes"] / 2^30; digits=2),
         " GiB allocated, GC ", build["generate_gc_s"], " s; ", build["rows"], " rows, ", build["columns"], " columns")
     mkpath(outdir)
@@ -205,7 +328,7 @@ function p2_profile(refdir, model, outdir; variant="reduce_off", roots=Dict{Stri
     pbuf, lidict = Profile.retrieve()
     Profile.is_buffer_full() && say("== ", model, "/", variant, ": the profile buffer filled up: the last part of the build has no samples")
     samples = p2_samples(pbuf, lidict)
-    prof = p2_profile_summary(samples; top)
+    prof = p2_profile_summary(samples; top, stages=true)
     prof["buffer_full"] = Profile.is_buffer_full()
     n = length(samples)
     open(base * ".flat.txt", "w") do io
@@ -225,11 +348,11 @@ function p2_profile(refdir, model, outdir; variant="reduce_off", roots=Dict{Stri
     end
     red = get(get(Dict(m["name"] => m for m in TOML.parsefile(joinpath(P2_REPO, "reference", "suite.toml"))["model"]), model, Dict()), "redistribute", "?")
     s = Dict{String,Any}(
-        "meta" => Dict{String,Any}("model" => model, "variant" => variant, "from" => "presolve", "commit" => p2_commit(), "julia" => string(VERSION),
+        "meta" => Dict{String,Any}("model" => model, "variant" => variant, "from" => from, "commit" => p2_commit(), "julia" => string(VERSION),
                                    "threads" => threads, "date" => string(Dates.now(Dates.UTC)), "delay" => delay, "redistribute" => red,
                                    "data" => data, "held" => held,
                                    "warm_up" => warm_on === nothing ? "one build of the model itself, thrown away" :
-                                                "fixture $warm_on (code only this model reaches is compiled inside the profiled build)"),
+                                                "fixture $warm_on, from its $from dump (code only this model reaches is compiled inside the profiled build)"),
         "build" => build, "profile" => prof)
     p2_write(base * ".summary.json", s)
     open(io -> p2_profile_text(io, s), base * ".summary.txt", "w")
@@ -240,7 +363,7 @@ end
 function p2_profile_main(args)
     args = collect(args)
     opt = Dict{String,String}()
-    for o in ("--variant", "--warm-on", "--top", "--delay", "--out", "--threads", "--data")
+    for o in ("--variant", "--from", "--warm-on", "--top", "--delay", "--out", "--threads", "--data")
         i = findfirst(==(o), args)
         i === nothing && continue
         opt[o] = args[i+1]
@@ -248,10 +371,10 @@ function p2_profile_main(args)
     end
     identity = !("--no-identity" in args)
     filter!(!=("--no-identity"), args)
-    haskey(opt, "--out") || error("usage: p2_profile.jl <reference dir> [--variant v] [--root n=p ...] [--warm-on <fixture>] [--data all|used|lazy] [--top 40] [--delay 0.01] [--no-identity] --out <folder> <model>")
+    haskey(opt, "--out") || error("usage: p2_profile.jl <reference dir> [--variant v] [--root n=p ...] [--from presolve|input] [--warm-on <fixture>] [--data all|used|lazy] [--top 40] [--delay 0.01] [--no-identity] --out <folder> <model>")
     refdir, roots, models = parse_probe_args(args)
     length(models) == 1 || error("one model per call, got $(length(models))")
-    p2_profile(refdir, models[1], opt["--out"]; variant=get(opt, "--variant", "reduce_off"), roots, warm_on=get(opt, "--warm-on", nothing),
+    p2_profile(refdir, models[1], opt["--out"]; variant=get(opt, "--variant", "reduce_off"), roots, from=get(opt, "--from", "presolve"), warm_on=get(opt, "--warm-on", nothing),
                top=parse(Int, get(opt, "--top", "40")), delay=parse(Float64, get(opt, "--delay", "0.01")),
                threads=parse(Int, get(opt, "--threads", "1")), identity, data=get(opt, "--data", "all"))
 end

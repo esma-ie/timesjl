@@ -76,7 +76,7 @@ Three scripts, none of which changes the LP (James, 27 Nov 2026, p2-q1):
 | --- | --- |
 | `scripts/p2_identity.jl` | The identity gate of every speed change. It writes a fingerprint of the generated LP (rows, columns, their order, the order of the terms, every coefficient, bound and right-hand side, bit for bit; one hash per equation family) and of the pre-solve state, and `--check` compares a new build with a stored one and names the part that differs. `test/unit/test_p2_identity.jl` proves it on demo12: one coefficient moved to the next Float64, 0.0 against -0.0, one bound, two rows swapped, each gives another fingerprint. |
 | `scripts/p2_timing.jl` | Warm generation time, repeated, on a set number of threads, beside GAMS's generation time: `resGen` of the GAMS/HiGHS run where the reference has one, else of the CONVERT run (p2-q3). It opens the CONVERT, pre-solve and GAMS/HiGHS runs only; no run of CPLEX or another Restricted Solver is read. |
-| `scripts/p2_profile.jl` | A warm CPU profile of one build, `generate!` statement by statement. |
+| `scripts/p2_profile.jl` | A warm CPU profile of one build, `generate!` statement by statement; with `--from input` (lever 3, 22 Dec 2026) also TIMES.jl's own preprocessing and coefficients, step by step, with the samples split by stage. |
 
 **First measurement: the generation step only, one thread, provisional.**
 The 5x target covers preprocessing, coefficients and generation together,
@@ -284,6 +284,42 @@ equal those written with `--data lazy` (`p2_identity.jl --check`); and all
 67 public fixtures, generated with their data held, equal
 `test/fixtures/order_fingerprints.json`. The open models' identity and the
 timings themselves are queued by the managing session.
+
+## Lever 3: preprocessing and coefficients (from 22 Dec 2026)
+
+Approved by James on 22 Dec 2026 ("start lane P on lever 3 now"); the plan
+schedules it for 20 to 27 Dec 2026. `all` is the headline data mode, `used`
+and `lazy` beside it, from the input dump and from the pre-solve dump
+(p2-q10, p2-q11). The LP stays identical, bit for bit
+(`p2_identity.jl --check` and the order fingerprints).
+
+**Step 1: the profile of the stages before generation.**
+`scripts/p2_profile.jl --from input` (scripts only, nothing in `src/`):
+the warm-up and the profiled build are the same function
+(`p2_profile_build!`): the steps of `TIMES.PRESOLVE_STEPS` on the input
+dump, one by one as `run_model` runs them (`p2_chain!`), then `generate!`
+statement by statement. Each stage runs inside its own function
+(`p2_stage_prep`, `p2_stage_coef`, `p2_stage_generate`, not inlined), so
+every sample's stack names its stage; the stages are those of
+`scripts/p2_timing.jl` (prep: the steps after the input, init, prep and
+prelv checkpoints; coef: after ppm and coef). The summary adds the samples
+by stage with each stage's functions by self and by total time (frames
+inside the stage only), and each step's seconds, bytes and collection
+time. `--warm-on <fixture>` with `--from input` warms up on the fixture's
+input dump. A first version warmed up through `p2_build` and compiled the
+profiled build's own closures inside the profile: half of the samples were
+compilation outside any stage. With one shared build function, a demo12
+profile (input dump, `--data all`, `--delay 0.001`) puts 99.7% of its
+samples in a stage.
+
+What demo12 shows (too small to choose from: the open models' profiles
+decide the order of the work): prep and coef are 0.23 s and 0.17 s against
+0.12 s for generation (one build under the profiler, not a timing). Of
+all 351 samples, prep holds 38.5% and coef 35.3%; `gput!` with
+`gams_sort!` (src/coef/state.jl, the shared writer, which collects and
+sorts the keys on every write) is on the stack in 8.8% (inside prep) and
+6.8% (inside coef), about a fifth of the two stages; `eqobjinv_prep!` in
+15.7% (inside coef).
 
 ## Multi-threaded equation generation (P2-3, 31 Oct 2026)
 
