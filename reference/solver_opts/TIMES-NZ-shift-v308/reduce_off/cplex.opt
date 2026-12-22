@@ -1,0 +1,15 @@
+* Reference override for TIMES-NZ-shift-v308, reduce_off (TIMES.jl harness, 21 Dec 2026).
+* The model's own cplex.opt (dd/shift-v308) with one change: scaind 1 -> 0. Under scaind 1 the
+* reduce_off solve ended optimal with unscaled infeasibilities (model 1, solve 4); a reference
+* solve must end 1/1 (q1 of 18 Dec, answered 21 Dec 2026).
+scaind 0
+rerun yes
+iis 1
+lpmethod 4
+baralg 1
+barcrossalg 0
+barorder 0
+THREADS=7
+aggind 3
+Names no
+advind=0

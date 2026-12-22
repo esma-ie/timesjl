@@ -11,7 +11,8 @@
 # carry GAMS.jl's own names (x1, eq1, ...), so CPLEX may take another path than on GAMS's LP.
 #
 # Options as in the GAMS/CPLEX reference run (reference/python/make_reference.py, find_solver_opts and
-# prepare_workdir): the model's own cplex.opt (suite.toml `solver_opt_dir`), every `threads` line set
+# prepare_workdir): the cplex.opt the reference solve read (scripts/ref_optfile.jl: its manifest's
+# record, else the suite's `solver_opt_override_dir` then `solver_opt_dir`), every `threads` line set
 # to the run limit (runlimits.py, limit_threads), and GAMS's own threads= at the same limit.
 #
 # Times: GAMS reports the solver's own time as the model attribute etSolver, the measure of the
@@ -67,7 +68,7 @@ end
 """
     solve_cplex_in_gams!(m; optfile, threads, time_limit) -> NamedTuple
 
-Solve the JuMP model `m` with CPLEX inside GAMS (GAMS.jl). `optfile` is the model's cplex.opt or
+Solve the JuMP model `m` with CPLEX inside GAMS (GAMS.jl). `optfile` is the reference's cplex.opt or
 `nothing`; each of its options goes to CPLEX as written, but a `threads` line, which takes the run
 limit `threads` (as the reference harness's limit_threads does). `time_limit` is GAMS's reslim, in
 seconds.

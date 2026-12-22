@@ -1,7 +1,7 @@
 name = "TIMES"
 uuid = "2625f1fd-8477-4c68-a6fe-e00cc6f61c53"
 authors = ["ESMA Ltd and TIMES.jl contributors", "IEA-ETSAP (original TIMES GAMS code)"]
-version = "0.0.1"
+version = "27.0.0"
 
 [deps]
 Arrow = "69666777-d1a9-59fb-9406-91d4454c9d45"

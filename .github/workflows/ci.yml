@@ -3,6 +3,9 @@ name: CI
 on:
   push:
     branches: [main]
+    # a release tag runs every job on the tagged commit; .github/workflows/release-check.yml
+    # installs the tag as a user would
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
