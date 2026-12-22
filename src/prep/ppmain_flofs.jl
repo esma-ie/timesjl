@@ -204,27 +204,30 @@ above them.
 GAMS: pp_lvlfs.mod L13-42, v4.9.8.
 """
 function pp_lvlfs!(tm, tr::TsTree, modl, vs_of, Z)
-    fs = gvalues(tm, "FLO_SUM", 7)
-    com = Set(k[1] for k in gset(tm, "COM").keys)
-    rpcsv = gset(tm, "RPCS_VAR").members
+    # Phase 2, speed change 15: the sets and parameters read here are typed (gset, gvalues and gmembers
+    # return abstract types, so every loop below ran by dynamic dispatch); type assertions only: the same
+    # records, containers and order
+    fs = gvalues(tm, "FLO_SUM", 7)::Dict{NTuple{7,String},Float64}
+    com = Set(k[1] for k in gset(tm, "COM").keys::Vector{NTuple{1,String}})
+    rpcsv = gset(tm, "RPCS_VAR").members::Set{NTuple{4,String}}
     rpcs_of = Dict{NTuple{3,String},Vector{String}}()
-    foreach(k -> pushat!(rpcs_of, (k[1], k[2], k[3]), k[4]), gset(tm, "RPCS_VAR").keys)
+    foreach(k -> pushat!(rpcs_of, (k[1], k[2], k[3]), k[4]), gset(tm, "RPCS_VAR").keys::Vector{NTuple{4,String}})
     # L16: COEF_PTRAN(R,LL,P,CG,C,COM_GRP,S) $= FLO_SUM(R,LL,P,CG,C,COM_GRP,S)$(NOT RPCS_VAR(R,P,C,S))
-    cp = gvalues(tm, "COEF_PTRAN", 7)
+    cp = gvalues(tm, "COEF_PTRAN", 7)::Dict{NTuple{7,String},Float64}
     for (k, x) in fs
         (k[1] in tr.reg && k[5] in com && !((k[1], k[3], k[5], k[7]) in rpcsv)) && (cp[k] = x)
     end
     # L17: OPTION FSCKS <= COEF_PTRAN
     fscks = project(keys(cp), (1, 3, 4, 5, 6, 7))
     # L18: FSCK(R,P,CG,C,COM_GRP) $= SUM(FSCKS(R,P,CG,C,COM_GRP,S)$(NOT RPS_PRCTS(R,P,S)),1)
-    fsck = gmembers(tm, "FSCK", 5)
-    rps_prcts = gset(tm, "RPS_PRCTS").members
+    fsck = gmembers(tm, "FSCK", 5)::Set{NTuple{5,String}}
+    rps_prcts = gset(tm, "RPS_PRCTS").members::Set{NTuple{3,String}}
     foreach(k -> (k[1] in tr.reg && k[4] in com && !((k[1], k[2], k[6]) in rps_prcts)) && push!(fsck, k[1:5]), fscks)
     # L19: LOOP(ANNUAL(TS(TSLVL)),FSTSL(TSLVL+STOAL(R,S),FSCKS(R,P,CG,C,COM_GRP,S)) = YES)   (once, TSLVL 'ANNUAL', G44)
-    tslvl = [k[1] for k in gset(tm, "TSLVL").keys]
+    tslvl = [k[1] for k in gset(tm, "TSLVL").keys::Vector{NTuple{1,String}}]
     lax = OrdAxis(tslvl)
-    stoal = gvalues(tm, "STOAL", 2)
-    fstsl = gmembers(tm, "FSTSL", 7)
+    stoal = gvalues(tm, "STOAL", 2)::Dict{NTuple{2,String},Float64}
+    fstsl = gmembers(tm, "FSTSL", 7)::Set{NTuple{7,String}}
     if "ANNUAL" in tslvl && "ANNUAL" in tr.annual
         for k in fscks
             (k[1] in tr.reg && k[4] in com) || continue
@@ -244,7 +247,7 @@ function pp_lvlfs!(tm, tr::TsTree, modl, vs_of, Z)
     # L33: FLO_SUM(R,LL,P,CG,C,COM_GRP,S)$COEF_PTRAN(R,LL,P,CG,C,COM_GRP,S) = 0
     foreach(k -> (k[1] in tr.reg && k[5] in com) && delete!(fs, k), keys(cp))
     # L34: FLO_SUM(R,LL,P,CG,C,COM_GRP,S)$(NOT RTP(R,LL,P)) = 0
-    rtp = gset(tm, "RTP").members
+    rtp = gset(tm, "RTP").members::Set{NTuple{3,String}}
     filter!(((k, _),) -> !(k[1] in tr.reg && k[5] in com && !((k[1], k[2], k[3]) in rtp)), fs)
     # L35-39: FOR(Z=CARD(TSLVL)-2 DOWNTO 0, LOOP(SAMEAS(TSLVL-Z,'ANNUAL'),
     #   FLO_SUM(RTP(R,V,P),CG,C,COM_GRP,TS)$((NOT FLO_SUM(R,V,P,CG,C,COM_GRP,TS))$RPCS_VAR(R,P,C,TS)) $=
