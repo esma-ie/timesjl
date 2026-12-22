@@ -321,6 +321,53 @@ sorts the keys on every write) is on the stack in 8.8% (inside prep) and
 6.8% (inside coef), about a fifth of the two stages; `eqobjinv_prep!` in
 15.7% (inside coef).
 
+**What the open models show** (profiles at `45b0477`, `--from input --data
+all`, one thread; seconds under the profiler, not timings; prep / coef /
+generate): TIMES-NZ steady 6.6 / 7.9 / 23.9, OTNYC 16.7 / 8.1 / 15.7,
+OTCGEN 49.9 / 36.4 / 49.1, OTUS9r 87.6 / 59.1 / 85.3. The shared writer
+`gput!` is on the stack in 19.7% (OTCGEN) and 21.0% (OTUS9r) of all
+samples, about a third of prep and coef, and `gams_sort!` inside it in
+17.5% and 18.7%; its hot form is 7-dimensional (FLO_SUM, COEF_PTRAN). Most
+hot lines of the slowest steps are their `gput!` calls. The slowest steps:
+OTUS9r `pp_prelv!` and `pp_qack_data!`, OTCGEN `ppmain_flofs!`,
+`coef_ptr!` and `ppmain_reduce!`.
+
+**L3-1 and L3-2: `gams_sort!`** (`src/model/gams_data.jl`, claimed for
+lane P on 22 Dec 2026; provisional labels until the managing session
+numbers them). L3-1 keeps each label's rank in `DumpData` (`rank`, keyed by
+the label as written, so a label ranked before costs one lookup and no
+lower case); the rank is `uelorder`'s, and every rank is forgotten when
+`uelorder` changes size (it only grows: `register_uel!`, tests that add a
+label). L3-2 ranks each key as one integer, its ranks side by side (UInt64
+when N ranks fit in 64 bits, UInt128 in 128; 11 bits a label on demo12, 12
+to 14 on the open models, so the 7-dimensional writes take UInt128), else
+the tuples as before. Integers compare as the rank tuples, and `sortperm`
+is stable, so the order and the ties (labels that differ only in case) are
+those of before. `gams_sort!` now writes to `DumpData` (the rank cache), so
+it must not run from concurrent tasks on one model; `gset` and `gparam`
+already could not (P2-3).
+
+Proof: an equivalence script, the old `gams_sort!` against the new, on
+demo12's and OTCGEN's label lists, N = 1 to 12 (all three paths), with
+dense ties (2 or 3 labels and their case variants) on each path, a forced
+fallback and the error for an unknown label: 494 cases, 0 differences
+(local, `~/git/esma/local/p2-lever3/`); the unit suite; the order check
+(67 identical); `p2_identity.jl --check` on demo12 (reduce_off from input,
+lazy and `--data all`, and from presolve; as_run from input) against
+fingerprints written at `45b0477`: identical. The open models' identity
+checks are the managing session's to queue.
+
+demo12, `p2_timing.jl --from input --data all`, 7 warm repeats, minimum,
+`45b0477` then `a787b3b` one after the other: prep 0.125 -> 0.110 s, coef
+0.114 -> 0.104 s, generation unchanged (0.077 -> 0.078 s). The open
+models, where the sort weighs more, are not measured yet.
+
+Left alone on purpose: `Set(keys)` in `gput!` for sets (the members'
+iteration order, which some steps follow), and the order in which a
+parameter's dictionary is filled or copied (`gvalues`): `gput!` stores
+that dictionary as given, and later loops over it (the float sums of
+`pp_lvlfs!` among them) follow its history.
+
 ## Multi-threaded equation generation (P2-3, 31 Oct 2026)
 
 What can run in parallel:
