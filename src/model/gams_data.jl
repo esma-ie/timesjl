@@ -461,8 +461,14 @@ label outside it. Phase 2, lever 3: remembered in `data.rank` under the label as
 ranked before costs one lookup and no lower case. The rank is `uelorder`'s, so the order and the ties
 are those of the lookup it replaces. `uelorder` only grows (`register_uel!`, and tests and crafted
 cases that add a label it does not have; no code changes a label's position), and a label's rank is
-remembered only once found; still, `gams_rank_check!` (run by `gams_sort!` before it ranks) forgets
-every rank whenever `uelorder`'s size has changed since the ranks were taken.
+remembered only once found; still, `gams_rank_check!` forgets every rank whenever `uelorder`'s size
+has changed since the ranks were taken. The cache assumes that `uelorder` only grows: a label whose
+position were rewritten in place, with no change of size, would keep its old rank here. No code or
+test does that today; one that does must empty `data.rank` itself.
+
+A caller runs `gams_rank_check!(data)` before it ranks: `gams_sort!` does, and `gput_filter!`
+(src/coef/state.jl) ranks only right after its own `gams_sort!` on the same data, with no label
+added in between.
 """
 function gams_rank(d::DumpData, l::String)
     r = get(d.rank, l, 0)
