@@ -157,6 +157,17 @@ class TheCommitsOwnScript(Base):
             self.assertEqual(j["cmd"][j["cmd"].index("_at") + 2], j["commit"])
             self.assertEqual(j["cmd"][j["cmd"].index("--data") + 1], "all")
 
+    def test_tq_bisect_takes_a_short_id_and_a_branch(self):
+        self.timing_job("all", self.c[4])
+        branch = self.repo.git("rev-parse", "--abbrev-ref", "HEAD")
+        rc, out, _ = run(tq.main, "--queue", str(self.q.dir), "bisect", "timing-M-reduce_off-data-all",
+                         "--from", self.c[0][:7], "--to", branch, "--what", "M | model")
+        self.assertEqual(rc, 0)
+        queued = [j for j in self.q.load() if j.get("bisect")]
+        self.assertEqual(sorted(j["commit"] for j in queued), sorted(self.c[2:4]))     # not c4 itself, nor c0, c1
+        self.assertEqual({j["bisect"]["to"] for j in queued}, {self.c[4]})
+        self.assertIn("the change may be older", out)
+
     def test_the_report_says_where_the_line_starts(self):
         job = self.timing_job("all", self.c[4])
         specs, _ = tq.bisect_specs(self.q, job, "M | model", self.c[0], self.c[4])

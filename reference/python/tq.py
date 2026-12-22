@@ -767,6 +767,7 @@ def bisect_specs(q: Queue, job: dict, what: str, a: str, z: str, most: int = 8) 
         return [], f"{job['key']}: not marked as safe to run on another commit (tq add --bisectable)"
     if not repo:
         return [], f"{job['key']}: its checkout is not recorded (tq add --repo), so it cannot be run on another commit"
+    a, z = full_commit(a, repo), full_commit(z, repo)        # a short id or a name (tq bisect): the ids of the line
     line, _ = sched.commits_between(Path(repo), a, z, 0)
     if not line:
         return [], f"{job['key']}: git does not give the commits between {a[:7]} and {z[:7]} in {repo}"
@@ -778,7 +779,8 @@ def bisect_specs(q: Queue, job: dict, what: str, a: str, z: str, most: int = 8) 
         else:
             runs[c] = cmd
     if z not in runs:
-        return [], f"{job['key']}: {next(w for c, w in left if c == z)}: the job cannot run there as it ran"
+        return [], f"{job['key']}: " + next((w for c, w in left if c == z), f"{z[:7]} is not in the line") + \
+                   ": the job cannot run there as it ran"
     order = [c for c in line if c in runs]
     bound = None if a in runs else order[0]
     need = (f"{sched.DATA_OPTION} in {sched.P2_TIMING}" if sched.option_value(job["cmd"], sched.DATA_OPTION) is not None

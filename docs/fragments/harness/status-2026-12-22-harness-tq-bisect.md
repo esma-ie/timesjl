@@ -8,4 +8,4 @@ kind: status
   checkout's file, and `--data all,used,lazy` queues one job per mode; `tq
   report` shows the modes of a timing together, `all` first as the headline,
   and only an `all` record sets a model's ratio in `gaps.json`. Python
-  harness tests: 254, OK.
+  harness tests: 255, OK.
