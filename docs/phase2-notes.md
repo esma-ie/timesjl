@@ -420,6 +420,64 @@ set of demo12's ppm and coef dumps and on sets full of case-variant ties
 Twelve more `gput!(…, filter(…, gmembers(…)))` sites in `src/` could use
 it; only those the profiles show are worth the commit.
 
+**Change 12's result, and what is undecided** (managing session, 22 Dec).
+At `9a8a4fa` the open models' identity is 8 of 8 identical, but
+`pp_prelv!` did not come back down: OTUS9r 27.6 s under the profiler
+(17.6 s at `a787b3b`), OTCGEN 11.0 s (6.9 s), and the time outside garbage
+collection rose too. In the same profiles `coef_ptr!`'s collection time on
+OTUS9r rose from 0.6 s to 7.6 s with its code and allocations unchanged:
+collections move between steps, so one step's time in one profile is not
+evidence. Timings of `a787b3b` against `9a8a4fa` (OTUS9r and OTCGEN, from
+input, `--data all`, 3 warm repeats) are queued for the quiet window. If
+they confirm no gain, 9 and 12 are reverted as new commits, which restores
+`a787b3b`'s `pp_prelv.jl` (already proved identical). Until then nothing
+builds on `pp_prelv.jl`. Changes 13 and 15 are judged the same way: by the
+whole preprocessing or coefficient time and by allocations, not by one
+step's time in one profile.
+
+**Speed change 13: `ppmain_reduce!`, RTPC's records typed**
+(`src/prep/ppmain_reduce.jl`, `82c90d6`). `gset` returns the abstract
+`GamsSet` (`Base.return_types(gset, (DumpData, String))`), so a loop over
+`gset(...).keys` iterates with no known element type and every operation
+in it is dispatched at run time. The VARA loop over RTPC's records was
+OTUS9r's hottest line of `ppmain_reduce!` at `829a971` (the loop line
+itself 641 samples). The loop now asserts `Vector{NTuple{4,String}}`: the
+same records in the same order. Proof: unit suite, order check (67
+identical), demo12 identity; the open models' identity and profiles are to
+be queued.
+
+**Speed change 14 (number unused): `coef_ptr!` on OTUS9r.** Its two hot
+lines at `829a971` are allocations: L189, the copy of PRC_CG made by
+`gmembers` (638 samples, all inside the allocation of the copy, that is a
+garbage collection set off there), and L133, the growth of COEF_PTRAN's
+dictionary (rehash). The first is a collection that would happen
+elsewhere if this copy went (the step's collection time moves between
+profiles, above); the second can only be cut by sizing the dictionary
+first, which changes its layout and so the order of every later loop over
+it (not allowed, Q2). No safe clear gain: skipped.
+
+**Speed change 15: `pp_lvlfs!`, its reads typed**
+(`src/prep/ppmain_flofs.jl`, `fdd5b1b`). As in 13: `gvalues`, `gmembers`
+and `gset` return abstract types (`Dict`, `Set{E} where E`, `GamsSet`), so
+every loop of `pp_lvlfs!` ran by run-time dispatch (OTCGEN at `829a971`:
+the COEF_PTRAN loop, L215, 117 samples in the line itself). Each read now
+asserts its concrete type (FLO_SUM, COEF_PTRAN and STOAL as dictionaries,
+RPCS_VAR, RPS_PRCTS and RTP members and FSCK and FSTSL as sets, the keys of
+COM, TSLVL and RPCS_VAR as vectors of tuples). Assertions only: Julia
+dispatches on the run-time types either way, so every container is built
+by the same method, in the same order. The larger cost of the step, the
+growth of the levelling sum `acc` (L266, rehash) and the writes of
+FLO_SUM, is left alone: sizing them first changes their layout and the
+order of later loops. Proof as for 13.
+
+**Second readers' notes, written into the docstrings** (`8d2cbd0`
+and `e3b9652`; comments only, no number). `gams_rank`: the
+cache assumes `uelorder` only grows, and the caller runs
+`gams_rank_check!` (`gams_sort!` does; `gput_filter!` ranks only right
+after its own `gams_sort!`). `gput_filter!`: `pred` must be pure (the tie
+fallback evaluates it again); a Set's copy keeping its layout is how Julia
+1.13.2 works, undocumented, to be checked on a new Julia version.
+
 **Candidate for January 2027 (not built; managing session, 22 Dec 2026):
 sort on first read.** `gput!` sorts a symbol's keys into GAMS order on
 every write, also when the symbol is written again before anyone reads it
