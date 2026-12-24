@@ -205,7 +205,8 @@ Claude session that runs the lanes; it is also called the integrator.
   and is asked at each check-in; after two days without an answer (James,
   15 Dec 2026: days, not check-ins, now that there are two check-ins a
   day), the lane that depends on it stops. Silence never decides a question.
-- Rule K, not before 1 Jan 2027 (James, 14 Dec 2026): no new suite model
+- Rule K, until the M1.7 release (James, 14 Dec 2026; until the release,
+  not 1 Jan 2027: James, 24 Dec 2026, plan-q13 b): no new suite model
   beyond the OTAI ladder already decided; no redesign of the dashboard; no
   new compute rule beyond what the first measured night decides; no rename;
   no splitting of large source files; no change to how tests or fixture
