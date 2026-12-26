@@ -31,7 +31,8 @@
 function prep_ext_unported(tm)
     out = String[]
     yes(n) = uppercase(strip(gswitch(tm, n, ""), ['\'', '"'])) == "YES"
-    yes("STAGES") && push!(out, "preppm.mod L214 (STAGES YES: prep_ext.stc)")
+    # preppm.mod L216 (v4.9.8), STAGES YES: prep_ext.stc is translated (M1.3 change 71, src/ext/stc/prep_ext.jl);
+    # a STAGES run is still refused at init_ext.vda L133 and in the model until change 74
     for n in ("ECB", "ETL", "CLI", "ABS", "MCA")
         yes(n) && push!(out, "main_ext.mod prep_ext ($n YES: the $n extension)")
     end
@@ -67,6 +68,8 @@ function prep_ext!(tm)
     u = prep_ext_unported(tm)
     isempty(u) || throw(UnportedError(join(u, "; ")))
     st = InterpState(tm)
+    # preppm.mod L216 (v4.9.8): $IFI %STAGES% == YES $BATINCLUDE prep_ext.stc (M1.3 change 71), before main_ext.mod (L217)
+    stages_on_stc(tm) && prep_ext_stc!(st)
     # prep_ext.dsc L12: $IFI NOT %DSC%==YES $EXIT   (%DSC% is NO here: init_ext.dsc, init_ext.jl)
     prep_ext_vda!(st)
     put_interp_scratch!(st)
