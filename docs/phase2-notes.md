@@ -540,6 +540,37 @@ identity (reduce_off from input and presolve, as_run from input, against
 fingerprints written at `fdcf818`); the open models' identity and the
 OTUS9r profile are to be queued (expected: coef_alt about 0.36 GiB less).
 
+**Speed change 17: FLO_SUM handed from pp_lvlfs.mod to ppmain.mod
+L837-838 without storing it in between** (`src/prep/ppmain_flofs.jl`,
+`2fb0e3a`; claim granted 26 Dec). `pp_lvlfs!` stored FLO_SUM with `gput!`
+(a sort of its 7-dimensional keys) and `ppmain_flofs!` copied it straight
+back with `gvalues` for L837-838; at `8b7ea56` on OTCGEN the sort was 117
+samples (L275) and the copy 19 (L105). Now `pp_lvlfs!` returns its
+dictionary (its own copy made by `gvalues` at its start, never the dump's
+object) and `ppmain_flofs!` assigns L837-838 into it and stores it once.
+Nothing between pp_lvlfs.mod and L837 reads FLO_SUM (L834-836 read
+PRC_ACTFLO, RPC_ACT, COM, RPC_PG, RPCS_VAR, IRE_FLOSUM, RP_IRE, RPC_IRE and
+TOP), `copy` of a `Dict` copies its slots as they are (Julia 1.13.2,
+base/dict.jl L82-84, L110), and L837-838 only add or overwrite records, so
+the keys the skipped sort would have ranked are among those of the sort
+after L838 (an unknown label still raises, there). FLO_SUM before the ppm
+checkpoint: OTCGEN 0.78 M records at prelv, 2.8 M at ppm; OTUS9r 1.0 M and
+1.9 M; demo12 none at prelv, 696 at ppm (so demo12 covers L837-838 adding
+records to an empty FLO_SUM). Proof: unit suite (36,997 / 36,997), order
+check (67 identical), demo12 identity (reduce_off from input and presolve,
+as_run from input, against fingerprints written at `fdcf818`); the open
+models' identity and the OTCGEN profile are to be queued.
+
+Not changed, with the claims of 26 Dec: `pp_lvlfs!`'s own copy of FLO_SUM
+(L210; it is changed and stored, and may be the dump's object: left for
+"sort on first read", Q2 of 26 Dec), its growth and that of the levelling
+sum (layout); `ppmain_reduce!` L348 (RTPCS_VARF: mostly a collection on the
+growth of the set, 577 of 752 samples on OTUS9r) and the L364 `gput!` loop
+(sorts); `pp_qack_data!` (`src/model/qack_prep.jl`): its hot line is the
+RTPCS_VARF sort inside `gput_filter!` (L237, change 11), and its other
+work is GAMS assignments into new dictionaries or sets (COEF_VNT, RTP),
+whose layout a cheaper construction would change.
+
 **Candidate for January 2027 (not built; managing session, 22 Dec 2026):
 sort on first read.** `gput!` sorts a symbol's keys into GAMS order on
 every write, also when the symbol is written again before anyone reads it
