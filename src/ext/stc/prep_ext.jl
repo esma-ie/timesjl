@@ -111,6 +111,20 @@ function prep_ext_stc!(st::InterpState)
 end
 
 """
+    prep_ext_stc_writes() -> Vector{String}
+
+The symbols prep_ext.stc L10-56 assigns, for the layer-1 lists of the steps before it in the init -> prep
+segment (`preppm_symbols`): the uncertain attributes, S_COM_CUM and its sources, UC_COM (L31), RP_FFSGG
+(L34), RTP_VARP (L37), RC_CUMCOM (L30), the UC flags and limits of L43-56, and SW_PARM.
+
+GAMS: prep_ext.stc L10-56, v4.9.8.
+"""
+prep_ext_stc_writes() = ["S_COM_PROJ", "S_COM_TAX", "S_NCAP_COST", "S_CAP_BND", "S_UC_RHSRT", "S_UC_RHSRTS", "S_UC_RHST",
+                         "S_UC_RHSTS", "S_DAM_COST", "S_FLO_FUNC", "S_NCAP_AFS", "S_COM_FR", "S_COM_CUM", "S_COM_CUMNET",
+                         "S_COM_CUMPRD", "RC_CUMCOM", "UC_COM", "RP_FFSGG", "RTP_VARP", "UC_R_SUM", "UC_R_EACH", "UC_T_SUM",
+                         "UC_RHS", "SW_PARM", "UC_RHSR", "UC_RHST", "UC_RHSRT", "UC_RHSTS", "UC_RHSRTS", "UC_DYNBND"]
+
+"""
     cum_stc!(tm) -> tm
 
 prep_ext.stc L25-30: the uncertain cumulative commodity limits S_COM_CUMNET and S_COM_CUMPRD moved
