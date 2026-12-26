@@ -107,8 +107,9 @@ end
     end
     mine = instance_records(store, "VAR_ACT")
     @test mine.keys == ref.keys
-    # mine carries no value columns, so this compares the key sets alone.
-    r = compare_symbol(mine, ref)
+    # mine carries no value columns, so this compares the key sets alone: `columns=()`, since a
+    # column one side lacks is a difference otherwise (src/reference/compare.jl, _compare_columns!).
+    r = compare_symbol(mine, ref; columns=())
     @test ispass(r)
     withvals = instance_records(store, "VAR_ACT"; values=true)
     @test withvals.values["lower"] == zeros(length(ref.keys))

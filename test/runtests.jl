@@ -43,6 +43,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "Reference: layer 1 comparison" begin
         include("unit/test_compare.jl")
     end
+    @testset "Reference: a value column that cannot be compared is a difference" begin
+        include("unit/test_compare_columns.jl")
+    end
     @testset "Reference: layer 2-3 canonical LP" begin
         include("unit/test_lp.jl")
     end
