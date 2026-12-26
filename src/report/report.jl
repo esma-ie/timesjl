@@ -55,3 +55,4 @@
 # --- the report files, in the order they must load ---------------------------------------------
 include("rpt_state.jl")   # M1.6 change 2: ReportState, the state the reports read and write; RPT_STEPS, run_reports!
 include("layer4.jl")      # M1.6 change 2: layer 4, the state after the reports against GAMS's final/
+include("vdfiles.jl")     # M1.6 change 2: the .vd, .vde, .vds files parsed and compared
