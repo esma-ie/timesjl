@@ -19,9 +19,11 @@ The layer 4 tool. It translates no GAMS code.
   (`raw/tjl_<run>.run`). The report code reads the state with `rpt_set`,
   `rpt_text`, `rpt_param` and `rpt_attr` (`.L`, `.M`, `.LO`, `.UP`,
   `.SCALE`), with GAMS semantics (`GamsSet`, `GamsParam`), and writes it with
-  `rpt_put!`, `rpt_put_attr!` and `rpt_clear!`, which keep GAMS's storage
-  order and mark the symbol written. That order is derived from the records
-  (`gams_label_rank`, G68): the dump's label list is not GAMS's label order. A
+  `rpt_put!`, `rpt_put_attr!` and `rpt_clear!`, which sort the records and
+  mark the symbol written. The dump does not hold GAMS's label order (its
+  label list is not it), so the sort uses an order derived from the records
+  of `postsolve/` (`gams_label_rank`, G68): GAMS's wherever those records link
+  two labels (`label_relation`), a guess elsewhere. A
   symbol keeps its dimension and domain, so a SOW index (rptmain.stc) is one
   more key column. `RPT_STEPS` lists the translated report code in GAMS's
   order and `run_reports!` runs it; it is empty until change 3.
@@ -35,8 +37,14 @@ The layer 4 tool. It translates no GAMS code.
   (|x - y| <= rtol * max(|x|, |y|), as layer 1 and the gate scripts; `rtol`
   and `atol` are keywords); an absent parameter entry equal to 0, not to EPS;
   a variable or equation record missing on one side equal to one at its
-  type's defaults (G70); one-dimensional sets in the same order; set element
-  text equal; an alias aliasing the same set.
+  type's defaults (G70); the same value columns on both sides (a column one
+  side lacks is a difference); set element text equal; an alias aliasing the
+  same set. Records are matched by key. Their order is checked apart, for
+  every symbol: a failure (`:order`) only where it can be trusted, that is a
+  written symbol not sorted in the state's order, or two records next to
+  each other in `final/` that the state has the other way round where the
+  records of `postsolve/` fix the order of their labels; every other order
+  difference is listed as `order_free`, not a failure (G68).
 - **The Veda files** (`src/report/vdfiles.jl`). `read_veda(dir)` parses the
   `.vd`, `.vde` and `.vds` files `gdx2veda` writes (separator and delimiter
   from the `.vd` header; text as UTF-8, else Latin-1: demo12's `.vde` holds
@@ -51,9 +59,11 @@ The layer 4 tool. It translates no GAMS code.
   prints the work list and the mismatches (also with an exact comparison),
   reads `vd/`, and with `--worklist FILE` writes the work list; `--veda
   <dir>` compares TIMES.jl's Veda files with `vd/` (from change 17), and
-  `--veda-compare A B` two folders. Exit status 1 on a mismatch, a load that
-  is not lossless or Veda files that differ; with `--gate` also on a work list
-  that is not empty.
+  `--veda-compare A B` two folders; `--order-proof` measures the derived
+  order against `final/`'s (`order_proof`). Exit status 1 on a mismatch, a
+  load that is not lossless, Veda files that differ, `--veda` on a run
+  without `vd/`, or (`--order-proof`) a pair of `final/` against an order
+  `postsolve/` fixes; with `--gate` also on a work list that is not empty.
 
 The work list on demo12 with no report translated: 70 symbols in
 `reduce_off`, 72 in `as_run` (also `PAR_FLOM` and `VAR_ACT`), the same at
@@ -66,8 +76,9 @@ The work list on demo12 with no report translated: 70 symbols in
 `FIL`, `FIL2`, `MY_ARRAY`, `MY_TS`, `R_DF`, `OBJVAL_1`, `OBJVAL_2`, ...),
 which criterion 1 counts too (m16-g3). The two points flagged above are
 settled: `final/` does not show a symbol the reports fill and clear again
-(G69: 38 of the 58 symbols the report files clear with `OPTION CLEAR` are
-empty in both `postsolve/` and `final/` on demo12), so those are checked
+(G69: 39 of the 58 symbols the report files on demo12's path clear with
+`OPTION CLEAR`, 38 in `as_run`, are empty in both `postsolve/` and `final/`;
+the other 19, 20 in `as_run`, are on the work list), so those are checked
 only through what they feed; and the model status is the one statement that
 reads a model attribute (rptmisc.rpt L168), taken from the manifest.
 
@@ -80,4 +91,8 @@ value); a copy of `final/` with one value changed by 1e-5 is reported (on
 the work list for a symbol not written, a mismatch for one written), by
 1e-7 it is not; the same for a copy of a `.vd` file; GAMS's Veda files
 compared with themselves have no difference, and their records equal
-`reference/python/vdparse.py`'s.
+`reference/python/vdparse.py`'s. The order derived from `postsolve/`
+contradicts no pair of records of `final/` on demo12, OTCGEN gc_ref and
+OTNYC s1_nyc_ref (v4.9.8, both variants: three label universes); it has
+OTHCOM's first pair the other way round on OTCGEN and OTNYC, a pair
+`postsolve/` does not fix, which layer 4 lists without failing.
