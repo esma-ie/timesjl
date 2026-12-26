@@ -443,10 +443,11 @@ function coef_alt!(tm; stp::Bool=false)
             gassign!(coef_cpt, (r, v, t, p), x)
         end
         # L79: COEF_CPT(R,T,TT,P)$((COEF_CPT LT 1/512)$COEF_CPT) = 0 - both year indices are
-        # MILESTONYR aliases, so a past vintage's record (which can be negative) is left alone
-        for (k, x) in collect(coef_cpt)
-            (k[1] == r && haskey(tpos, k[2]) && haskey(tpos, k[3]) && x < 1 / 512) && delete!(coef_cpt, k)
-        end
+        # MILESTONYR aliases, so a past vintage's record (which can be negative) is left alone.
+        # (Phase 2, speed change 16: filter! in place of a loop over collect(coef_cpt) with delete!;
+        # both visit the filled slots in ascending order and delete the same ones in the same order,
+        # so the Dict's layout is unchanged; the copy of every record per G_RCUR record is gone.)
+        filter!(kv -> !(kv[1][1] == r && haskey(tpos, kv[1][2]) && haskey(tpos, kv[1][3]) && kv[2] < 1 / 512), coef_cpt)
     end
     gput!(tm, "RB", rb)
     gput!(tm, "FIL2", fil2)
