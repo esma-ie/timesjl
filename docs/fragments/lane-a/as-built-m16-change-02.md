@@ -40,11 +40,12 @@ The layer 4 tool. It translates no GAMS code.
   type's defaults (G70); the same value columns on both sides (a column one
   side lacks is a difference); set element text equal; an alias aliasing the
   same set. Records are matched by key. Their order is checked apart, for
-  every symbol: a failure (`:order`) only where it can be trusted, that is a
-  written symbol not sorted in the state's order, or two records next to
-  each other in `final/` that the state has the other way round where the
-  records of `postsolve/` fix the order of their labels; every other order
-  difference is listed as `order_free`, not a failure (G68).
+  every symbol whose records are not in the same order on both sides: a
+  failure (`:order`) only where it can be trusted, that is a written symbol
+  not sorted in the state's order, or two records next to each other in
+  `final/`, both in the state, that the state has the other way round where
+  the records of `postsolve/` fix the order of their labels; every other
+  order difference is listed as `order_free`, not a failure (G68).
 - **The Veda files** (`src/report/vdfiles.jl`). `read_veda(dir)` parses the
   `.vd`, `.vde` and `.vds` files `gdx2veda` writes (separator and delimiter
   from the `.vd` header; text as UTF-8, else Latin-1: demo12's `.vde` holds
