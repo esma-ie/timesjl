@@ -128,10 +128,12 @@ GAMS's label order (m16-q13 (b), James, 26 Dec 2026; G71), as label => rank (`la
 4. then any label of `uels` (the dump's label list) not yet ranked, in its order (also returned in
    `from_records`).
 
-Why (G71; the ten core runs, 26 Dec 2026). The pre-solve run and the solve run compile the same
-files up to the SOLVE, so the pre-solve table has the solve run's labels in the solve run's order:
-no two records in a row of `postsolve/` or `final/` put two of them the other way round. The solve
-run then compiles the report files, which add 84 labels (`var_act`, ..., `none`, `+`, `-`, the
+Why (G71; the ten core runs, 26 Dec 2026). The pre-solve run is the solve run's run file with
+`\$SET SOLVE_NOW NO`: both compile the same files through solve.mod (maindrv.mod L113), where L114
+`\$IF %SOLVE_NOW% == NO \$GOTO SKIPTOEND` skips the reports (L119-130) at compile time. So the
+pre-solve table has the solve run's labels in the solve run's order: no two records in a row of
+`postsolve/` or `final/` put two of them the other way round. The solve run then compiles the
+report files (rptmain.mod, maindrv.mod L120), which add 84 labels (`var_act`, ..., `none`, `+`, `-`, the
 byte 0xA4), and after them the harness's block after maindrv.mod, whose 11 labels the pre-solve
 run, which compiles no report file, enters right after the model's. So GAMS's order has the 84
 labels after every label of the table but the harness's, and the harness's last. Among the 84, the
