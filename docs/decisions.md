@@ -31,6 +31,7 @@ Ordered by priority (James, 27 Nov 2026): first the questions that hold work bac
 
 | Asked | Where | Question | Recommended | Status |
 | --- | --- | --- | --- | --- |
+| 26 Dec 2026 | chat (plan session) | plan-q26: `docs/m15-plan.md` ("Not in this gate") says M1.5 cannot close before three parts of M1.6 are in: GDX_IREBND / PAR_IRE (M1.6 change 5), GDX_IPRIC / PAR_IPRIC (change 10) and the base prices under ANNCOST LEV / REG_ACOST (change 11). Close M1.5 on Mon 28 Dec 2026 with those three moved into the M1.6 gate criteria? Rule-level (gate criteria). | Yes, if the managing session's close-out shows M1.5 criteria 1 to 10 otherwise met and the two open public failures have a disposition (TIMES-NZ shift with CPLEX: solve status 4; the 12 fail lines of the crafted probe at ppmain_tslvl / life). | Open; asked by the plan session on 26 Dec 2026. Blocks the M1.5 close-out only. |
 
 On 29 Nov 2026 James answered #210 d1 to d5 (the log of #210) and the list was empty until 14 Dec 2026. #132 (a) was answered on 15 Dec 2026; (b) stays below. With plan-q11 and plan-q18 answered on 15 Dec 2026, the list is empty again. #223 d1 joined it on 18 Dec 2026 and left it on 19 Dec 2026 ("d1 yes"); the list is empty again.
 
