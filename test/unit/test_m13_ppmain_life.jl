@@ -22,6 +22,21 @@ import TOML
     @test gparam(tm, "G_ILEDNO").values[()] == -1.0 && isempty(gset(tm, "RVP").keys)
 end
 
+@testset "ppmain_life_symbols: NCAP_BND is settled at prelv only without %POWERFLO% YES and GR_PTDF data" begin
+    # powerflo.vda L180 (pp_prelv.vda L114) sets NCAP_BND(GR_CANDID,'UP') inside IF(DFUNC (L172), DFUNC = CARD(RP_PRC)
+    # from GR_PTDF (L44-45): under POWERFLO with PTDF data the pp_prelv step compares it at prelv
+    fx = only(filter(f -> f["prefix"] == "demo12_off", TOML.parsefile(joinpath(FIXTURES, "public_fixtures.toml"))["fixture"]))
+    plain = ppmain_life_symbols(TimesModel(joinpath(FIXTURES, "demo12_off_prep"); switches=fx["switches"]))
+    tm = TimesModel(joinpath(FIXTURES, "demo12_off_prep"); switches=merge(fx["switches"], Dict("POWERFLO" => "YES")))
+    pf = ppmain_life_symbols(tm)
+    @test "NCAP_BND" in plain && "RXX" in plain && length(plain) == 30
+    @test "NCAP_BND" in pf && setdiff(plain, pf) == ["RXX"]                    # no GR_PTDF: L172-180 do not run
+    TIMES.gput!(tm, "GR_PTDF", Dict{NTuple{6,String},Float64}(("REG1", "2005", "ELCTECOA00", "ELC", "REG2", "ELC") => 0.5))
+    ptdf = ppmain_life_symbols(tm)
+    @test setdiff(plain, ptdf) == ["RXX", "NCAP_BND"] && ptdf == filter(!=("NCAP_BND"), pf)
+    @test "NCAP_BND" in TIMES.pp_prelv_symbols(tm)
+end
+
 include("preppm_case.jl")
 include("prep_ext_case.jl")
 include("ppmain_topo_case.jl")
