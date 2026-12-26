@@ -611,6 +611,7 @@ if haskey(ENV, "TIMESJL_LAYER4_REFERENCE")
             @test wl == Set(x.name for x in worklist(layer4(st, joinpath(ref, "final"); rtol=0.0)))
             @test [x.name for x in r.symbols if x.status == :harness] == ["TJL_SOLVEINFO"]
             @test r.rank_against == 0 && isempty(order_failures(r))
+            fin = TIMES.Reference.load_dump(joinpath(ref, "final"))
             # OTHCOM (rptmisc.rpt; m16-q13 (b)) written as a translated report would write it, from
             # final/'s members: in GAMS's order it passes; against a copy of final/ with its records
             # in reverse order it fails, every pair of records as :order and as a pair against the

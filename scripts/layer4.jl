@@ -103,6 +103,7 @@ function layer4_run(dir, o, wl_io)
                 " symbols, ", p.against, " against it, ", p.unranked, " with a label it lacks; ", p.late_pairs,
                 " pairs with a label ranked from postsolve/ (", p.late_against, " against); rpt_sort! leaves ", p.sorted,
                 " of ", p.symbols, " symbols in final/'s order (", round(t; digits=1), " s)")
+        println("      labels ranked from postsolve/'s records, in order: ", join(repr.(st.from_records), " "))
         isempty(p.unsorted) || println("      not in final/'s order after rpt_sort!: ", join(first(p.unsorted, 20), ", "))
         foreach(e -> println("      ", e), p.examples)
         ok &= p.against == 0 && isempty(p.unsorted)

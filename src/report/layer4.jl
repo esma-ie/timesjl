@@ -43,8 +43,10 @@
 # - the order of the records (m16-q13 (b), James, 26 Dec 2026; docs/m16-plan.md, gate criterion 1):
 #   the records both sides have come in the same order. Every pair of records next to each other
 #   in `final/` that the state has the other way round is a difference, `:order`, with the pair as
-#   its example; and a symbol the report code wrote whose records are not in the state's label
-#   order (`st.rank`, which `rpt_sort!` sorts by) is one more. There is no exception: a symbol
+#   its example; and when the records are not in `final/`'s order, a symbol the report code wrote
+#   whose records are not in the state's label order (`st.rank`, which `rpt_sort!` sorts by) has
+#   one more. (Records in `final/`'s order but not in the label order are caught by the label
+#   order check below, since `final/` is then against it.) There is no exception: a symbol
 #   whose records come in another order fails (`:mismatch`) or is on the work list
 #   (`:not_translated`).
 #

@@ -45,7 +45,8 @@ The layer 4 tool. It translates no GAMS code.
   text equal; an alias aliasing the same set; the records in the same
   order (m16-q13 (b)): each pair of records next to each other in `final/`
   that the state has the other way round is a difference (`:order`), and so
-  is a written symbol not sorted in the state's label order. Apart from the
+  is a written symbol in another order than `final/`'s that is not sorted in
+  the state's label order. Apart from the
   symbols, every pair of records next to each other in `final/` is checked
   against the label order; a pair against it fails the run (`rank_against`).
   `TJL_SOLVEINFO` alone is the harness's.
