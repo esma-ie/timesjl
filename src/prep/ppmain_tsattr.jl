@@ -529,7 +529,9 @@ function ppmain_tsattr!(tm)
     gput!(tm, "RS_FR", rsfr)
     # L740-741: RTCS_FR(RTC(R,T,C),S,TS)$(RS_BELOW(R,TS,S)$COM_FR(RTC,TS)) =
     #   ((COM_FR(RTC,S)/COM_FR(RTC,TS))$(COM_FR(RTC,TS)>0))/RS_FR(R,S,TS)-1      (%MX% is empty)
-    rtcsfr = gvalues(tm, "RTCS_FR", 5)
+    # ppmain.mod L742 (v4.9.8) assigns RTCS_FR%MX%: RTCS_FRMX when S_COM_FR makes it a parameter (recurrin.stc L47; M1.3 change 71)
+    rtcs_name = rtcs_fr_target_stc(tm.data)
+    rtcsfr = gvalues(tm, rtcs_name, 5)
     by_rtc = Dict{NTuple{3,String},Vector{String}}()
     foreach(k -> pushat!(by_rtc, (k[1], k[2], k[3]), k[4]), keys(cfr))
     for (r, t, c) in rtcT, ts in get(by_rtc, (r, t, c), String[])
@@ -539,7 +541,7 @@ function ppmain_tsattr!(tm)
             gassign!(rtcsfr, (r, t, c, s, ts), q / gv(rsfr, (r, s, ts)) - GNum(1.0))
         end
     end
-    gput!(tm, "RTCS_FR", rtcsfr)
+    gput!(tm, rtcs_name, rtcsfr)
     # L742: COM_FR(RTC(R,T,C),RTS(S))$((NOT COM_FR(RTC,S))$RCS_COMTS(R,C,S)) = G_YRFR(R,S): RTS(S) is S, or
     #   S+NORTS(R,T,S) with dynamic timeslices (timslice.mod L33), no element where NORTS is -INF (M1.3 change 63)
     rcs_comts = Dict{NTuple{2,String},Vector{String}}()
