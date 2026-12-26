@@ -25,8 +25,8 @@
 # `--veda-compare A B` compares the Veda files of two folders (one `.vd`, `.vde`, `.vds` each).
 #
 # Exit status: 1 when a state is not loaded without loss, a symbol the reports write differs from
-# `final/`, or Veda files differ; with `--gate` also when a work list is not empty (gate
-# criterion 1: it is empty at the gate). Only open models: the reference folders of
+# `final/`, Veda files differ or `--veda` is given for a run without `vd/`; with `--gate` also when
+# a work list is not empty (gate criterion 1: it is empty at the gate). Only open models: the reference folders of
 # reference/suite.toml with an open licence (CLAUDE.md, "Test-model licences"); nothing of a run is
 # written but symbol names and counts.
 
@@ -113,6 +113,9 @@ function layer4_run(dir, o, wl_io)
             print(join(("   " * l for l in split(chomp(veda_table(c)), '\n')), "\n"), "\n")
             ok &= ispass(c)
         end
+    elseif o["veda"] !== nothing
+        println("   --veda: no vd/ in this reference to compare with: FAIL")
+        ok = false
     else
         println("   no vd/ in this reference")
     end
