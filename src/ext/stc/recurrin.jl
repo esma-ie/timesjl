@@ -11,7 +11,7 @@
 # (eqcapact.mod through eqmain.mod L64-65 `%MX%`, eqcombal.mod L110, eqpeak.mod L82, cal_*.mod and
 # the other `RTCS_FR(...)` readers, equcrtp.vda L75): M1.3 change 74. Their multipliers RTP_SAFS
 # and RCS_SSFR are filled by stages.stc (change 72). Before the ppm checkpoint only ppmain.mod
-# L739-742 reads a macro of this file: `RTCS_FR%MX%` names the parameter L742 assigns
+# L739-743 (v4.9.8) reads a macro of this file: `RTCS_FR%MX%` names the parameter L742-743 assign
 # (`rtcs_fr_target_stc`).
 
 """
@@ -87,13 +87,13 @@ end
 """
     rtcs_fr_target_stc(data) -> String
 
-The parameter ppmain.mod L742 assigns, `RTCS_FR%MX%(RTC(R,T,C),S,TS)`: RTCS_FRMX when the run
+The parameter ppmain.mod L742-743 (v4.9.8; L740-741 in v4.9.7) assign, `RTCS_FR%MX%(RTC(R,T,C),S,TS)`: RTCS_FRMX when the run
 declares it as a parameter (recurrin.stc L47, S_COM_FR DEFINED under STAGES; ppmain.mod L739
 `\$IF NOT PARTYPE RTCS_FRMX PARAMETER RTCS_FR(R,T,C,S,S) //;` then declares no RTCS_FR), else
 RTCS_FR (%MX% empty, or the macro of recurrin.stc L42 mapping RTCS_FRMX to RTCS_FR). Read from the
 dump's symbol table, which holds GAMS's compile-time declarations (G2).
 
-GAMS: ppmain.mod L739-742, recurrin.stc L42, L47, v4.9.8.
+GAMS: ppmain.mod L739-743, recurrin.stc L42, L47, v4.9.8.
 """
 function rtcs_fr_target_stc(data)
     s = get(data.dump.symbols, "RTCS_FRMX", nothing)

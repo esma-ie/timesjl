@@ -45,7 +45,7 @@ end
 The symbols ppmain.mod L683-797 settles that nothing later in the prelv ->
 ppm segment changes (for the layer-1 check at the ppm checkpoint): the
 commodity attributes, RS_FR, RTCS_FR (and RTCS_FRMX when the dump declares it
-a parameter: recurrin.stc L47, ppmain.mod L742), the elastic demand steps,
+a parameter: recurrin.stc L47, ppmain.mod L742-743 of v4.9.8), the elastic demand steps,
 RP_PGFLO and RPCS_VAR; NCAP_AF and PRC_TS when RP_STS is empty (ppmain.mod L1085-1090);
 NCAP_PKCNT when CHP is empty (pp_chp.mod L64); RPC_PKC when %REDUCE% is NO
 (otherwise pp_reduce.red L184 drops the processes without capacity) and
@@ -57,7 +57,7 @@ label, so in every run) and the scratch, which the replay checks at L797
 function ppmain_tsattr_symbols(tm)
     out = ["COM_IE", "COM_FR", "COM_PKFLX", "OBJ_COMNT", "OBJ_COMPD", "COM_ELAST", "COM_BPRICE", "COM_BQTY", "RP_PGFLO",
            "RS_FR", "RTCS_FR", "COM_STEP", "RCJ", "RPCS_VAR"]
-    # ppmain.mod L742 (v4.9.8) assigns RTCS_FR%MX%: RTCS_FRMX too when S_COM_FR makes it a parameter (recurrin.stc L47)
+    # ppmain.mod L742-743 (v4.9.8; L740-741 in v4.9.7) assign RTCS_FR%MX%: RTCS_FRMX too when S_COM_FR makes it a parameter (recurrin.stc L47)
     rtcs = rtcs_fr_target_stc(tm.data)
     rtcs == "RTCS_FR" || push!(out, rtcs)
     isempty(gset_opt(tm.data, "RP_STS", 2).keys) && append!(out, ["NCAP_AF", "PRC_TS"])
@@ -521,8 +521,8 @@ function ppmain_tsattr!(tm)
     gput!(tm, "RP_PGFLO", rp_pgflo)
     # L732: OPTION CLEAR=RCS, CLEAR=TRACKC
 
-    # --- L737-742: RS_FR, RTCS_FR, COM_FR at the commodity levels ----------------------------------
-    # L739: RS_FR(RS_TREE(R,S,TS)) = 1$TS_MAP(R,S,TS) + (G_YRFR(R,S)/G_YRFR(R,TS))$RS_BELOW(R,TS,S)
+    # --- ppmain.mod L737-742 (v4.9.7 numbers; L739-744 in v4.9.8): RS_FR, RTCS_FR, COM_FR at the commodity levels
+    # L739 (v4.9.7; L741 in v4.9.8): RS_FR(RS_TREE(R,S,TS)) = 1$TS_MAP(R,S,TS) + (G_YRFR(R,S)/G_YRFR(R,TS))$RS_BELOW(R,TS,S)
     rsfr = gvalues(tm, "RS_FR", 3)
     for (r, s, ts) in gset(tm, "RS_TREE").keys
         r in reg || continue
@@ -531,9 +531,11 @@ function ppmain_tsattr!(tm)
         gassign!(rsfr, (r, s, ts), v)
     end
     gput!(tm, "RS_FR", rsfr)
-    # L740-741: RTCS_FR(RTC(R,T,C),S,TS)$(RS_BELOW(R,TS,S)$COM_FR(RTC,TS)) =
-    #   ((COM_FR(RTC,S)/COM_FR(RTC,TS))$(COM_FR(RTC,TS)>0))/RS_FR(R,S,TS)-1      (%MX% is empty)
-    # ppmain.mod L742 (v4.9.8) assigns RTCS_FR%MX%: RTCS_FRMX when S_COM_FR makes it a parameter (recurrin.stc L47; M1.3 change 71)
+    # L740-741 (v4.9.7; L742-743 in v4.9.8): RTCS_FR%MX%(RTC(R,T,C),S,TS)$(RS_BELOW(R,TS,S)$COM_FR(RTC,TS)) =
+    #   ((COM_FR(RTC,S)/COM_FR(RTC,TS))$(COM_FR(RTC,TS)>0))/RS_FR(R,S,TS)-1
+    # %MX% is empty, so the parameter is RTCS_FR, except under STAGES with S_COM_FR, where it is MX and the
+    # parameter RTCS_FRMX (recurrin.stc L47, v4.9.8; the RTCS_FR declaration's guard is L737 in v4.9.7, L739 in
+    # v4.9.8; M1.3 change 71)
     rtcs_name = rtcs_fr_target_stc(tm.data)
     rtcsfr = gvalues(tm, rtcs_name, 5)
     by_rtc = Dict{NTuple{3,String},Vector{String}}()
@@ -546,7 +548,7 @@ function ppmain_tsattr!(tm)
         end
     end
     gput!(tm, rtcs_name, rtcsfr)
-    # L742: COM_FR(RTC(R,T,C),RTS(S))$((NOT COM_FR(RTC,S))$RCS_COMTS(R,C,S)) = G_YRFR(R,S): RTS(S) is S, or
+    # L742 (v4.9.7; L744 in v4.9.8): COM_FR(RTC(R,T,C),RTS(S))$((NOT COM_FR(RTC,S))$RCS_COMTS(R,C,S)) = G_YRFR(R,S): RTS(S) is S, or
     #   S+NORTS(R,T,S) with dynamic timeslices (timslice.mod L33), no element where NORTS is -INF (M1.3 change 63)
     rcs_comts = Dict{NTuple{2,String},Vector{String}}()
     foreach(k -> pushat!(rcs_comts, (k[1], k[2]), k[3]), gset(tm, "RCS_COMTS").keys)
