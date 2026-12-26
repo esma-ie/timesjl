@@ -48,7 +48,8 @@ The result for one symbol: `status` (see `layer4`), the number of records in `po
 (`n_post`), in the state after the reports (`n_state`) and in `final/` (`n_final`), the number of
 differences by kind (`counts`, named as TIMES.Reference names them, left being the state and right
 `final/`: `:missing_left` a record only `final/` has, `:missing_right` a record only the state has;
-`:value`, `:special`, `:order`, `:text`, `:info`, `:alias`) and a few examples.
+`:value`, `:special`, `:order`, `:text`, `:info`, `:alias`, `:columns`: a value column one
+side lacks) and a few examples.
 """
 struct Layer4Symbol
     name::String
@@ -123,7 +124,20 @@ function _l4_sets!(c::_L4, name, a::Reference.SymbolRecords{N}, b::Reference.Sym
     return nothing
 end
 
+# A value column one side has and the other lacks is a difference (`:columns`), never skipped:
+# TIMES.Reference compares only the columns both sides have (src/reference/compare.jl
+# `_compare_numeric!`, `intersect`), so without this a missing `value` or `level` column would pass.
+# The other columns are then compared as usual.
+function _l4_columns!(c::_L4, name, kind, a::Reference.SymbolRecords, b::Reference.SymbolRecords)
+    for col in Reference.VALUE_COLUMNS[kind]
+        ha, hb = haskey(a.values, col), haskey(b.values, col)
+        ha == hb || _l4add!(c, :columns, "$name [$col]: " * (ha ? "only in the state" : "only in final"))
+    end
+    return nothing
+end
+
 function _l4_params!(c::_L4, a::Reference.SymbolRecords{N}, b::Reference.SymbolRecords{N}, rtol, atol) where {N}
+    _l4_columns!(c, a.info.name, :parameter, a, b)
     sc = Reference.compare_symbol(a, b; rtol, atol, max_examples=c.max)
     for (k, n) in sc.counts
         c.counts[k] = get(c.counts, k, 0) + n
@@ -136,12 +150,12 @@ end
 
 function _l4_attrs!(c::_L4, name, info, a::Reference.SymbolRecords{N}, b::Reference.SymbolRecords{N}, rtol,
                     atol) where {N}
+    _l4_columns!(c, name, info.kind, a, b)
     dflt = rpt_default(info)
     ia = Dict{NTuple{N,String},Int}(k => i for (i, k) in enumerate(a.keys))
     ib = Dict{NTuple{N,String},Int}(k => i for (i, k) in enumerate(b.keys))
     allkeys = vcat(a.keys, [k for k in b.keys if !haskey(ia, k)])
-    getv(r, i, col, j) = i == 0 ? (dflt[j], Reference.SV_NONE) :
-                         haskey(r.values, col) ? (r.values[col][i], r.special[col][i]) : (dflt === nothing ? NaN : dflt[j], Reference.SV_NONE)
+    getv(r, i, col, j) = i == 0 ? (dflt[j], Reference.SV_NONE) : (r.values[col][i], r.special[col][i])
     for k in allkeys
         i, j0 = get(ia, k, 0), get(ib, k, 0)
         if (i == 0 || j0 == 0) && dflt === nothing
@@ -150,6 +164,9 @@ function _l4_attrs!(c::_L4, name, info, a::Reference.SymbolRecords{N}, b::Refere
             continue
         end
         for (j, col) in enumerate(RPT_ATTRS)
+            # a column one side lacks is counted once by _l4_columns!; a record the side lacks is
+            # at the defaults and needs no column
+            ((i == 0 || haskey(a.values, col)) && (j0 == 0 || haskey(b.values, col))) || continue
             va, sa = getv(a, i, col, j)
             vb, sb = getv(b, j0, col, j)
             if sa != sb

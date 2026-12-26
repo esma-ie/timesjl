@@ -77,13 +77,14 @@ function write_dump(dir, syms; uels=nothing)
     return dir
 end
 
-"Change the Arrow file `path` with `f(columns)` (a Dict of column vectors)."
+"Change the Arrow file `path` with `f(columns)` (a Dict of column vectors; a column deleted from it is dropped)."
 function change_arrow!(f, path)
     t = Arrow.Table(read(path))
     names = collect(Tables.columnnames(t))
     cols = Dict{Symbol,Any}(n => collect(Tables.getcolumn(t, n)) for n in names)
     f(cols)
-    Arrow.write(path, NamedTuple{Tuple(names)}(Tuple(cols[n] for n in names)))
+    keep = [n for n in names if haskey(cols, n)]
+    Arrow.write(path, NamedTuple{Tuple(keep)}(Tuple(cols[n] for n in keep)))
 end
 
 "A copy of a folder whose files can be written."
@@ -239,6 +240,23 @@ end
     L4H.write_dump(fdir * "t", [("S", :set, "", ["*"], [(("B",), "bee!"), (("A",), "ay"), (("C",), "")])])
     rt = layer4(ReportState(pdir), fdir * "t")
     @test only(x for x in rt.symbols if x.name == "S").counts == Dict(:text => 1)
+    # a value column one side lacks is a difference, not skipped (TIMES.Reference compares only the
+    # columns both sides have): R without its `value` column, V without `marginal`
+    f5 = L4H.writable_copy(fdir)
+    L4H.change_arrow!(c -> (delete!(c, :value); delete!(c, :value__sv)), joinpath(f5, "R.arrow"))
+    L4H.change_arrow!(c -> (delete!(c, :marginal); delete!(c, :marginal__sv)), joinpath(f5, "V.arrow"))
+    r5 = layer4(l4_report!(ReportState(pdir)), f5)
+    @test statuses(r5)["R"] == :mismatch && statuses(r5)["V"] == :mismatch
+    s5 = Dict(x.name => x for x in r5.symbols)
+    @test s5["R"].counts == Dict(:columns => 1) && occursin("[value]: only in the state", only(s5["R"].examples))
+    @test s5["V"].counts == Dict(:columns => 1) && occursin("[marginal]: only in the state", only(s5["V"].examples))
+    # the same the other way round: the state lacks the column
+    p5 = L4H.writable_copy(pdir)
+    L4H.change_arrow!(c -> (delete!(c, :value); delete!(c, :value__sv)), joinpath(p5, "P.arrow"))
+    r6 = layer4(ReportState(p5), l4_postsolve(mktempdir()))
+    @test isempty(mismatches(r6))
+    @test only(x for x in r6.symbols if x.name == "P").counts == Dict(:columns => 1)
+    @test statuses(r6)["P"] == :not_translated
 end
 
 @testset "postsolve_state: model status and switches of the run that wrote postsolve/" begin
