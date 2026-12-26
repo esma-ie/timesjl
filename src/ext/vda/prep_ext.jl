@@ -1,11 +1,13 @@
-# M1.3 (6b): the end of the init -> prep segment, preppm.mod L213-217: the
-# extensions' prep_ext files (main_ext.mod prep_ext %EXTEND%), the VDA
+# M1.3 (6b): the end of the init -> prep segment, preppm.mod L213-217: with
+# %STAGES% YES prep_ext.stc (L216; src/ext/stc/prep_ext.jl, M1.3 change 71),
+# then the extensions' prep_ext files (main_ext.mod prep_ext %EXTEND%, L217), the VDA
 # extension's interpolation (prep_ext.vda) with equcrtp.vda PREP_EXT
 # (equcrtp.jl). The prep checkpoint follows (the harness's prep_ext.tjlref,
 # last in %EXTEND%).
 #
 # GAMS: preppm.mod L213-217, main_ext.mod, prep_ext.dsc L12, prep_ext.vda
-# L1-83, v4.9.7.
+# L1-83, v4.9.8 (main_ext.mod, prep_ext.dsc, prep_ext.vda and these preppm.mod
+# lines are the same in v4.9.7).
 #
 # Index sets: R is REG, P is PRC, C is COM, CG is COM_GRP, S and TS are
 # ALL_TS, BD is BND_TYPE, LL is ALLYEAR, T is MILESTONYR, V is MODLYEAR, PYR is
@@ -19,8 +21,8 @@
 # %EXTEND% holds VDA always, DSC with %DSC% YES (initmty.mod L453-468), and the
 # harness's TJLREF. prep_ext.dsc exits unless %DSC% is YES (L12), which
 # init_ext.dsc leaves YES only with discrete-capacity data (refused there,
-# init_ext.jl). The other extensions (ECB, MACRO, ETL, CLI, ABS, MCA, and
-# STAGES at preppm.mod L214) are refused, as are gas grids under %POWERFLO%
+# init_ext.jl). The other extensions (ECB, MACRO, ETL, CLI, ABS, MCA) are
+# refused, as are gas grids under %POWERFLO%
 # YES (L37, powerflo.vda PREP: `powerflo_prep!`, M1.3 change 27a), %VINTOPT% 1 (L42-43,
 # fillvint.gms with arguments) and %WAVER% YES (L63). L63 is compiled only
 # with %WAVER% YES (`$IFI` takes the rest of the line), so without it the line
@@ -58,11 +60,12 @@ prep_ext_symbols(tm) = sort([i.name for i in values(tm.data.dump.symbols) if i.k
 """
     prep_ext!(tm) -> tm
 
-preppm.mod L213-217 on the state after `preppm!`: the extensions' prep_ext
-files, in %EXTEND% order (DSC, which exits, then VDA). Ends at the prep
+preppm.mod L213-217 on the state after `preppm!`: with %STAGES% YES,
+prep_ext.stc first (L216, `prep_ext_stc!`), then the extensions' prep_ext
+files, in %EXTEND% order (L217: DSC, which exits, then VDA). Ends at the prep
 checkpoint, with the macros' scratch as GAMS leaves it.
 
-GAMS: preppm.mod L213-217, main_ext.mod, v4.9.7.
+GAMS: preppm.mod L213-217, main_ext.mod, prep_ext.stc, v4.9.8.
 """
 function prep_ext!(tm)
     u = prep_ext_unported(tm)
