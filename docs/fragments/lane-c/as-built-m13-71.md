@@ -31,16 +31,23 @@ STAGES run is still refused at init_ext.vda L133 and in the model.
   change 74, and `rtcs_fr_target_stc` which parameter ppmain.mod L742
   assigns (RTCS_FRMX when S_COM_FR makes it one, L47).
 
+Three fixes outside the two new files came with it. `equcrtp_prep_ext!`
+and `ppm_ext!` loop over UC_DYNBND only where its second label is in BD, as
+`LOOP(UC_DYNBND(UCN,BD))` does at equcrtp.vda L61 and L66-69 (G65), so the
+('OBJ1','N') record of L56 adds no UC_T_SUCC, UC_ON or UC_R_SUM record.
+`ppmain_tsattr!` assigns RTCS_FRMX, not RTCS_FR, when S_COM_FR makes it a
+parameter (ppmain.mod L739 and L742 with recurrin.stc L47). `preppm_symbols`
+leaves out, under %STAGES% YES, the symbols prep_ext.stc assigns again later
+in the segment (`prep_ext_stc_writes`).
+
 Check. Layer 1 at the prep checkpoint, every set and parameter, from GAMS's
 init dump, on the v4.9.8 references of all eight stochastic crafted cases,
-both variants: PASS but UC_T_SUCC, where `equcrtp_prep_ext!` adds
-('OBJ1','0') and GAMS does not (G65). With that fixed, the same filter in
-`ppm_ext!` (UC_ON, UC_R_SUM) and RTCS_FRMX in `ppmain_tsattr!` (three lines
-outside this change, claimed; shown on scratch patches), the prelv -> ppm
-segment passes on every symbol for seven cases, both variants. demo12_stcmx
-stops at ppm_ext.vda L76-83 (RP_FFSGG), still refused; with that refusal
-stepped round, every other symbol passes at ppm, and L76-83 leaves its
-symbols as GAMS has them on this case. Unit tests
+both variants: PASS. The prelv -> ppm segment passes on every symbol for
+seven cases, both variants. demo12_stcmx stops at ppm_ext.vda L76-83
+(RP_FFSGG with the MX macros): that part is change 71b, after change 72,
+with its own crafted state, and stcmx stays refused at ppm until then. With
+the refusal stepped round on a scratch copy, every other symbol of stcmx
+passes at ppm. Unit tests
 (`test/unit/test_stc_prep_ext.jl`, CI): GAMS's prep values on demo12_stc,
 stc3 and stcmx from their input fixtures, and the branches no crafted case
 reaches on states set by hand (L18, L27, L29, L45 with a limit set, and the
