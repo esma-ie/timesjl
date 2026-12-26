@@ -190,6 +190,15 @@ l4_state(dir; labels=String[]) = ReportState(dir; labels)
     rk, from = gams_label_rank(["c", "A"], ["A", "B", "C", "Z"],
                                [TIMES.Reference.SymbolRecords("X", :set, [("B",), ("a",), ("D",)])])
     @test rk == Dict("c" => 1, "a" => 2, "b" => 3, "d" => 4, "z" => 5) && from == ["B", "D", "Z"]
+    # the harness's labels, when they end the table, go after the labels the table lacks (the
+    # solve run compiles the report files before the harness's block)
+    hl = collect(TIMES.HARNESS_LABELS)
+    rk, from = gams_label_rank(vcat(["b"], uppercase.(hl)), String[],
+                               [TIMES.Reference.SymbolRecords("X", :set, [("b",), ("x",)]),
+                                TIMES.Reference.SymbolRecords("T", :set, [(h,) for h in hl])])
+    @test rk["b"] == 1 && rk["x"] == 2 && [rk[h] for h in hl] == 3:13 && from == ["x"]
+    rk, from = gams_label_rank(vcat(hl, ["b"]), String[], [TIMES.Reference.SymbolRecords("X", :set, [("x",)])])
+    @test rk["modelstat"] == 1 && rk["b"] == 12 && rk["x"] == 13             # not at the end: kept in place
     @test label_key("ELC") == "elc" && label_key("\xa4") == "\xa4"   # a label that is not UTF-8 is kept as it is
     @test_throws UndefKeywordError ReportState(dir)         # GAMS's label table must be given (or String[])
     @test rpt_set(st, "S").keys == [("B",), ("A",), ("C",)] && ("A",) in rpt_set(st, "sa")   # an alias reads its target

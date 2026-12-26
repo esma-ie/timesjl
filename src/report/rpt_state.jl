@@ -37,7 +37,7 @@ labels)` with a label table of your own.
   first time.
 - `rank`: GAMS's label order (`label_key` => rank; m16-q13 (b), G71): the order of the label table
   `labels` (a reference's pre-solve GDX file, `postsolve_state`), then the labels the table lacks
-  in the order the records first use them (`gams_label_rank`). The report code sorts the records
+  in the order the records first use them, then the harness's labels (`gams_label_rank`). The report code sorts the records
   it writes in this order (`rpt_sort!`), and layer 4 fails a symbol whose records come in another
   order than `final/`'s (`:order`). A label the report code uses that `rank` lacks is placed last
   (`rpt_label!`).
@@ -107,39 +107,57 @@ label `'¤'`) is kept as it is.
 label_key(l::AbstractString) = isvalid(l) ? lowercase(l) : String(l)
 
 """
+The labels of the reference harness's block after maindrv.mod (`TJL_SOLVEINFO`'s,
+reference/python/runfile.py L59-69, SOLVEINFO_BLOCK), in the order it compiles them.
+"""
+const HARNESS_LABELS = ("modelstat", "solvestat", "objval", "numequ", "numvar", "numnz", "resgen", "resusd",
+                        "etsolve", "etsolver", "iterusd")
+
+"""
     gams_label_rank(table, uels, records) -> (rank, from_records)
 
 GAMS's label order (m16-q13 (b), James, 26 Dec 2026; G71), as label => rank (`label_key`):
 
 1. the labels of `table`, the label table of the reference's pre-solve GDX file
-   (`raw/tjl_presolve.gdx`, read with `gdx_label_table`), in its order;
-2. then every other label of the records, in the order the records first use it: each
+   (`raw/tjl_presolve.gdx`, read with `gdx_label_table`), in its order, but for the harness's
+   labels (`HARNESS_LABELS`) when they end the table;
+2. then every other label of the records, in the order the records first use them: each
    `SymbolRecords` of `records` in the dump's order, its records in order, each key's labels first
    index first; these labels are returned, in that order, as `from_records`;
-3. then any label of `uels` (the dump's label list) not yet ranked, in its order.
+3. then the harness's labels set aside in 1, in their order;
+4. then any label of `uels` (the dump's label list) not yet ranked, in its order (also returned in
+   `from_records`).
 
-Why (G71, 26 Dec 2026, the ten core runs): the pre-solve table is another GAMS run's, but its
-labels come in the order the solve run has them: no two records in a row of `postsolve/` or
-`final/` put two of its labels the other way round. The solve run compiles the report files, which
-the pre-solve run does not, and so has 84 labels more (`var_act`, `-`, `+`, `none`, ...). In the
-records they always come after every label of the table, and among themselves in the order of their
-first use in `postsolve/` (G71 gives the evidence and its limits). A label of neither (one the
-report code makes) is placed last when the report code first uses it (`rpt_label!`).
+Why (G71; the ten core runs, 26 Dec 2026). The pre-solve run and the solve run compile the same
+files up to the SOLVE, so the pre-solve table has the solve run's labels in the solve run's order:
+no two records in a row of `postsolve/` or `final/` put two of them the other way round. The solve
+run then compiles the report files, which add 84 labels (`var_act`, ..., `none`, `+`, `-`, the
+byte 0xA4), and after them the harness's block after maindrv.mod, whose 11 labels the pre-solve
+run, which compiles no report file, enters right after the model's. So GAMS's order has the 84
+labels after every label of the table but the harness's, and the harness's last. Among the 84, the
+order of first use in `postsolve/`'s records is the same on every core run and is GAMS's on the
+runs where the solve run's own table was seen (G71). A label of none of these (one the report code
+makes) is placed last when the report code first uses it (`rpt_label!`).
 """
 function gams_label_rank(table, uels, records)
+    keys_t = [label_key(u) for u in table]
+    nh = length(HARNESS_LABELS)
+    tail = length(keys_t) >= nh && Tuple(keys_t[end-nh+1:end]) == HARNESS_LABELS
     rank = Dict{String,Int}()
-    for u in table
-        get!(rank, label_key(u), length(rank) + 1)
+    for x in (tail ? keys_t[1:end-nh] : keys_t)
+        get!(rank, x, length(rank) + 1)
     end
     from = String[]
     seen = Dict{String,Bool}()      # the labels' own spelling, to skip `label_key` on a repeat
+    harness = tail ? Set(HARNESS_LABELS) : Set{String}()
     for r in records, k in r.keys, l in k
         get!(seen, l) do
             x = label_key(l)
-            haskey(rank, x) || (rank[x] = length(rank) + 1; push!(from, String(l)))
+            (haskey(rank, x) || x in harness) || (rank[x] = length(rank) + 1; push!(from, String(l)))
             true
         end
     end
+    tail && foreach(x -> get!(rank, x, length(rank) + 1), HARNESS_LABELS)
     for u in uels
         x = label_key(u)
         haskey(rank, x) || (rank[x] = length(rank) + 1; push!(from, String(u)))
