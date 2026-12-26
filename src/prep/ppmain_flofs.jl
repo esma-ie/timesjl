@@ -68,8 +68,8 @@ function ppmain_flofs!(tm)
     # L831: $BATINCLUDE pp_lvlff.mod
     a = pp_lvlff!(tm, tr, modl, vs_of)
     a === nothing || (ts_array = a)
-    # L832: $BATINCLUDE pp_lvlfs.mod
-    a, Z = pp_lvlfs!(tm, tr, modl, vs_of, Z)
+    # L832: $BATINCLUDE pp_lvlfs.mod (FLO_SUM comes back unstored: L837-838 below go on with it, see pp_lvlfs!)
+    a, Z, fsum = pp_lvlfs!(tm, tr, modl, vs_of, Z)
     a === nothing || (ts_array = a)
 
     # --- L834-839: FLO_SUM and IRE_FLOSUM from PRC_ACTFLO --------------------------------------------
@@ -102,7 +102,7 @@ function ppmain_flofs!(tm)
     gput!(tm, "IRE_FLOSUM", ifs)
     # L837-838: FLO_SUM(RTP(R,V,P),CG,C,COM,S)$(RP_PG(R,P,CG)*RPC_PG(R,P,C)*PRC_TS(R,P,S)) $=
     #   SUM(RPC_ACT(RP_FLO(R,P),COM),PRC_ACTFLO(R,V,P,COM)*(1/PRC_ACTFLO(R,V,P,C)))
-    fsum = gvalues(tm, "FLO_SUM", 7)
+    # (fsum is pp_lvlfs!'s FLO_SUM: Phase 2, speed change 17, in place of a copy of it stored there and read here)
     rp_flo = gset(tm, "RP_FLO").members
     rpg_of = by(gset(tm, "RP_PG").keys, k -> (k[1], k[2]), k -> k[3])
     pts_of = by(gset(tm, "PRC_TS").keys, k -> (k[1], k[2]), k -> k[3])
@@ -192,7 +192,7 @@ function pp_lvlff!(tm, tr::TsTree, modl, vs_of)
 end
 
 """
-    pp_lvlfs!(tm, tr, modl, vs_of, Z) -> (TS_ARRAY or nothing, Z)
+    pp_lvlfs!(tm, tr, modl, vs_of, Z) -> (TS_ARRAY or nothing, Z, FLO_SUM)
 
 pp_lvlfs.mod: FLO_SUM given at timeslices outside RPCS_VAR levelled to the
 RPCS_VAR timeslices of the commodity for every model year (when some of
@@ -200,6 +200,13 @@ them lie outside RPS_PRCTS), the values outside RPCS_VAR and the records of
 years outside RTP removed, then the RPCS_VAR timeslices still without a
 value take the original values at the levels from WEEKLY up to ANNUAL
 above them.
+
+FLO_SUM is returned, not stored: the caller, `ppmain_flofs!`, assigns
+ppmain.mod L837-838 into the same dictionary and stores it after them
+(Phase 2, speed change 17). Nothing between pp_lvlfs.mod and L837 reads
+FLO_SUM, so the state after L838 is the same as when FLO_SUM was stored
+here and copied there (`copy` of a `Dict` keeps its layout), with one copy
+and one sort of FLO_SUM fewer.
 
 GAMS: pp_lvlfs.mod L13-42, v4.9.8.
 """
@@ -272,13 +279,13 @@ function pp_lvlfs!(tm, tr::TsTree, modl, vs_of, Z)
         end
         foreach(((k, x),) -> iszero(x) || gassign!(fs, k, x), acc)
     end
-    gput!(tm, "FLO_SUM", fs)
+    # FLO_SUM is stored by the caller after ppmain.mod L837-838 (speed change 17)
     # L41: OPTION CLEAR=COEF_PTRAN, CLEAR = FSCK, CLEAR = FSCKS, CLEAR=FSTSL; L42 then finds FSCKS empty
     gput!(tm, "COEF_PTRAN", Dict{NTuple{7,String},Float64}())
     gput!(tm, "FSCK", Set{NTuple{5,String}}())
     gput!(tm, "FSCKS", Set{NTuple{6,String}}())
     gput!(tm, "FSTSL", Set{NTuple{7,String}}())
-    return arr, Z
+    return arr, Z, fs
 end
 
 """
