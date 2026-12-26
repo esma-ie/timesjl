@@ -102,6 +102,9 @@ function writable_copy(src)
     end
     return dst
 end
+"A key as layer 4's examples write it: `(a,b)`."
+keystr(k) = "(" * join(k, ",") * ")"
+
 "A copy of a dump folder whose files are links to `src`'s, but `files`, which are copied and can be written."
 function linked_copy(src, files)
     dst = mktempdir()
@@ -609,27 +612,29 @@ if haskey(ENV, "TIMESJL_LAYER4_REFERENCE")
             @test [x.name for x in r.symbols if x.status == :harness] == ["TJL_SOLVEINFO"]
             @test r.rank_against == 0 && isempty(order_failures(r))
             # OTHCOM (rptmisc.rpt; m16-q13 (b)) written as a translated report would write it, from
-            # final/'s members: in GAMS's order it passes; against a copy of final/ with its first
-            # two records swapped it fails, as :order and as a pair against the label order
-            fin = TIMES.Reference.load_dump(joinpath(ref, "final"))
+            # final/'s members: in GAMS's order it passes; against a copy of final/ with its records
+            # in reverse order it fails, every pair of records as :order and as a pair against the
+            # label order (OTCGEN: CUR before CELC; OTNYC: CUR before ELC; OTUS9r: ELC, USD05, RNWELC,
+            # RNWELC2, the pair USD05, RNWELC one no record of postsolve/ fixes)
             if haskey(fin.symbols, "OTHCOM") && fin.symbols["OTHCOM"].records >= 2
                 oth = TIMES.Reference.read_symbol(fin, "OTHCOM")
+                n = length(oth.keys)
                 sto = st                                            # written here; proof 2 checks two other symbols
                 rpt_put!(sto, "OTHCOM", GamsSet{length(first(oth.keys))}("OTHCOM", copy(oth.keys), Set(oth.keys)))
                 @test rpt_records(sto, "OTHCOM").keys == oth.keys
                 ro = layer4(sto, joinpath(ref, "final"))
                 @test statuses(ro)["OTHCOM"] == :pass && ro.rank_against == 0
                 fm = L4H.linked_copy(joinpath(ref, "final"), [fin.symbols["OTHCOM"].file])
-                L4H.change_arrow!(joinpath(fm, fin.symbols["OTHCOM"].file)) do cols
-                    for c in keys(cols)
-                        cols[c][1], cols[c][2] = cols[c][2], cols[c][1]
-                    end
-                end
-                rmo = layer4(sto, fm)
+                L4H.change_arrow!(c -> foreach(reverse!, values(c)), joinpath(fm, fin.symbols["OTHCOM"].file))
+                rmo = layer4(sto, fm; max_examples=n)
                 om = only(x for x in rmo.symbols if x.name == "OTHCOM")
-                @test om.status == :mismatch && om.counts == Dict(:order => 1) && rmo.rank_against == 1
+                @test om.status == :mismatch && om.counts == Dict(:order => n - 1) && rmo.rank_against == n - 1
                 @test !ispass(rmo) && [x.name for x in order_failures(rmo)] == ["OTHCOM"]
-                @info "OTHCOM $ref" first(oth.keys, 2) om.examples rmo.rank_examples
+                for i in 1:n-1                                      # each pair of final/, reversed, is named
+                    @test any(occursin("final/ has $(L4H.keystr(oth.keys[i+1])) before $(L4H.keystr(oth.keys[i]))", e)
+                              for e in om.examples)
+                end
+                @info "OTHCOM $ref" oth.keys om.examples rmo.rank_examples
             end
             # proof 2: a copy of final/ with one value changed. An unchanged parameter (a value of
             # magnitude above 2) joins the work list at 1e-5, not at 1e-7; a report parameter written
