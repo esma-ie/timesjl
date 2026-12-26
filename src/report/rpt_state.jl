@@ -92,8 +92,16 @@ GAMS's label order as far as a dump shows it: a rank for every label of `uels` (
 compares labels) such that the records of every symbol in `records` (each a `SymbolRecords`, keys
 in the dump's order) come in increasing order of their labels, first index first, which is how GAMS
 stores records. Two records in a row give one constraint: at the first index where they differ, the
-first record's label ranks before the second's. Labels the records leave free keep the order of
-`uels`. Throws if the records allow no such order (they would not be in GAMS's storage order).
+first record's label ranks before the second's. The labels are then placed in the order of `uels`,
+each one just after the labels the constraints put before it, which are placed first (in the order
+of `uels` too): a depth-first order. Throws if the records allow no single order (they would not be
+in GAMS's storage order).
+
+Why this order (G68): the dump's label list is not GAMS's order, and the records leave some pairs
+of labels free. Of two ways to place the free labels, this one gave GAMS's order of every symbol of
+`final/` (which the order is not derived from) on all 156 demo12 reference runs of 26 Dec 2026 (the
+v4.9.8 demo12 runs and the crafted cases, both variants); taking at each step the free label first
+in `uels` (Kahn's algorithm) put the report set OTHCOM in another order than GAMS on all of them.
 """
 function gams_label_rank(uels::Vector{String}, records)
     pos = Dict{String,Int}()
@@ -101,9 +109,7 @@ function gams_label_rank(uels::Vector{String}, records)
         get!(pos, lowercase(u), length(pos) + 1)
     end
     n = length(pos)
-    succ = [Int[] for _ in 1:n]
-    indeg = zeros(Int, n)
-    seen = Set{Tuple{Int,Int}}()
+    pred = [Int[] for _ in 1:n]
     for r in records
         ks = r.keys
         for i in 2:length(ks)
@@ -111,48 +117,35 @@ function gams_label_rank(uels::Vector{String}, records)
             for p in eachindex(a)
                 x, y = pos[lowercase(a[p])], pos[lowercase(b[p])]
                 x == y && continue
-                if !((x, y) in seen)
-                    push!(seen, (x, y))
-                    push!(succ[x], y)
-                    indeg[y] += 1
-                end
+                push!(pred[y], x)
                 break
             end
         end
     end
-    # Kahn's algorithm, always taking the free label that comes first in `uels` (a binary heap).
-    heap = Int[]
-    push_heap!(v) = (push!(heap, v); i = length(heap);
-                     while i > 1 && heap[i>>1] > heap[i]; heap[i>>1], heap[i] = heap[i], heap[i>>1]; i >>= 1; end)
-    function pop_heap!()
-        top = heap[1]
-        last = pop!(heap)
-        if !isempty(heap)
-            heap[1] = last
-            i = 1
-            while true
-                l, r = 2i, 2i + 1
-                m = i
-                l <= length(heap) && heap[l] < heap[m] && (m = l)
-                r <= length(heap) && heap[r] < heap[m] && (m = r)
-                m == i && break
-                heap[i], heap[m] = heap[m], heap[i]
-                i = m
-            end
-        end
-        return top
-    end
-    foreach(v -> indeg[v] == 0 && push_heap!(v), 1:n)
+    foreach(v -> unique!(sort!(v)), pred)
+    # depth first, without recursion: a label is ranked once every label before it is
+    state = zeros(Int8, n)          # 0 not seen, 1 on the stack, 2 ranked
     rank = zeros(Int, n)
     k = 0
-    while !isempty(heap)
-        v = pop_heap!()
-        rank[v] = (k += 1)
-        for w in succ[v]
-            (indeg[w] -= 1) == 0 && push_heap!(w)
+    stack = Tuple{Int,Int}[]        # (label, index of the next predecessor to visit)
+    for root in 1:n
+        state[root] == 2 && continue
+        push!(stack, (root, 1))
+        state[root] = 1
+        while !isempty(stack)
+            v, j = stack[end]
+            if j <= length(pred[v])
+                stack[end] = (v, j + 1)
+                w = pred[v][j]
+                state[w] == 1 && throw(ArgumentError("the records of the dump are in no single label order (a cycle through '$(uels[findfirst(u -> pos[lowercase(u)] == w, uels)])')"))
+                state[w] == 0 && (push!(stack, (w, 1)); state[w] = 1)
+            else
+                pop!(stack)
+                state[v] = 2
+                rank[v] = (k += 1)
+            end
         end
     end
-    k == n || throw(ArgumentError("the records of the dump are in no single label order ($(n - k) labels in a cycle)"))
     return Dict{String,Int}(l => rank[i] for (l, i) in pos)
 end
 

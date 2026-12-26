@@ -346,6 +346,13 @@ if haskey(ENV, "TIMESJL_LAYER4_REFERENCE")
             bad, zeros0, n = state_roundtrip_detail(st, joinpath(ref, "postsolve"))
             @test isempty(bad)                                       # proof 1: postsolve/ without loss, exact
             @test n.symbols == length(st.order) && st.modelstat == 1.0
+            # the label order derived from postsolve/ (G68) is the order of every symbol of final/ too
+            fin0 = TIMES.Reference.load_dump(joinpath(ref, "final"))
+            rk = copy(st.rank)
+            foreach(u -> get!(rk, lowercase(u), length(rk) + 1), fin0.uels)
+            @test all(n -> fin0.symbols[n].kind == :alias ||
+                           issorted([map(l -> rk[lowercase(l)], k) for k in TIMES.Reference.read_symbol(fin0, n).keys]),
+                      collect(keys(fin0.symbols)))
             run_reports!(st)
             r = layer4(st, joinpath(ref, "final"))
             wl = Set(x.name for x in worklist(r))
