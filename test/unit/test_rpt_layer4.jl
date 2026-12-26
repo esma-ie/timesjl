@@ -666,8 +666,9 @@ if haskey(ENV, "TIMESJL_LAYER4_REFERENCE")
             @test length(g.vd) > 0 && ispass(compare_veda(g, g))
             # the same records as reference/python/vdparse.py reads (the harness's parser; Python's
             # float and Julia's parse give the same Float64). Python reads the files as UTF-8 with
-            # errors replaced, Julia as UTF-8, else Latin-1 (demo12's .vde has the byte 0xA4), so
-            # .vde and .vds rows are compared where Python's has no replacement character
+            # errors replaced, Julia as UTF-8, else Latin-1: the one byte that is not UTF-8 in these
+            # files, 0xA4 (the report label of rptlite.rpt L53; demo12's .vde, OTUS9r's .vd), is
+            # U+FFFD in Python's text and '¤' in Julia's, so Python's U+FFFD is read as '¤'
             py = something(Sys.which("python3"), Sys.which("python"), "")
             if isempty(py)
                 @info "no Python: the cross-check with vdparse.py is skipped"
@@ -685,11 +686,12 @@ if haskey(ENV, "TIMESJL_LAYER4_REFERENCE")
                 """
                 pyout = JSON.parse(read(`$py -c $code $(joinpath(pkgdir(TIMES), "reference", "python")) $stem`, String))
                 @test length(pyout["vd"]) == length(g.vd.values)
-                @test all(i -> pyout["vd"][i][1] == g.vd.attrs[i] && pyout["vd"][i][2] == g.vd.index[i] &&
+                a4(x) = replace(x, '\ufffd' => '¤')
+                @test all(i -> a4(pyout["vd"][i][1]) == g.vd.attrs[i] && a4.(pyout["vd"][i][2]) == g.vd.index[i] &&
                                parse(Float64, pyout["vd"][i][3]) === g.vd.values[i], eachindex(g.vd.values))
                 for (k, rows) in (("vde", g.vde), ("vds", g.vds))
                     @test length(pyout[k]) == length(rows)
-                    @test all(i -> any(x -> occursin('\ufffd', x), pyout[k][i]) || pyout[k][i] == rows[i], eachindex(rows))
+                    @test all(i -> a4.(pyout[k][i]) == rows[i], eachindex(rows))
                 end
             end
             vd2 = L4H.writable_copy(joinpath(ref, "vd"))
