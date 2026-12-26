@@ -198,7 +198,9 @@ several optima cannot fail the check for that reason.
 1. **Report parameters, 1e-6.** From `postsolve/`, TIMES.jl's report code
    gives every symbol that `final/` has and `postsolve/` has not, and every
    symbol the reports change or clear: the same records, values within
-   1e-6. On every core-tier run with a `postsolve/`, REDUCE off and as run,
+   1e-6, in GAMS's order (the label order of the pre-solve GDX's label
+   table, with the post-solve records for labels it lacks; a symbol in
+   another order fails: m16-q13, 26 Dec 2026). On every core-tier run with a `postsolve/`, REDUCE off and as run,
    and on every crafted case with one.
 2. **Veda files, 1e-6.** TIMES.jl writes `.vd`, `.vde` and `.vds` from its
    report parameters as `times2veda.vdd` defines them. Parsed and compared
