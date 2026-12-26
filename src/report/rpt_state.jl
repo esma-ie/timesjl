@@ -22,27 +22,11 @@
 # domain of its manifest entry, so a SOW index is one more column of a key.
 
 """
-    LabelOrder
-
-What the records of a dump say about GAMS's label order. GAMS stores every symbol's records in
-its label order, first index first; so two records in a row show that, at the first index where
-they differ, the first record's label comes before the second's in GAMS's order. Those pairs, and
-the pairs that follow from them (x before y before z), are known; the other pairs of labels are
-not. `pos`: lower-case label => node; `succ[x]`: the nodes two records in a row put right after
-`x`; `rank[x]`: the node's place in the order `gams_label_rank` derives (it agrees with every
-known pair).
-"""
-struct LabelOrder
-    pos::Dict{String,Int}
-    succ::Vector{Vector{Int}}
-    rank::Vector{Int}
-end
-
-"""
     ReportState
 
 Every symbol of a GAMS dump, held without loss, for the report code to read and write (M1.6
-change 2). Load one with [`ReportState`](@ref)`(dir)` or [`postsolve_state`](@ref)`(refdir)`.
+change 2). Load one with [`postsolve_state`](@ref)`(refdir)`, or [`ReportState`](@ref)`(dir;
+labels)` with a label table of your own.
 
 - `records[NAME]`: the records of each set, parameter, variable and equation as the dump has them
   (`TIMES.Reference.SymbolRecords`: keys in GAMS order, every value column with its special-value
@@ -51,18 +35,15 @@ change 2). Load one with [`ReportState`](@ref)`(dir)` or [`postsolve_state`](@re
   the dump's order. Names are upper case; lookups are case-insensitive, as in GAMS.
 - `uels`: the dump's label list (`uels.arrow`), and after it any label the reports use for the
   first time.
-- `rank`: a label order (lower-case label => rank) that agrees with every symbol's records: the
-  order the report code sorts the records it writes in (`rpt_sort!`). GAMS stores a symbol's
-  records in its own label order, but the dump does not hold that order: its label list is not it
-  (`reference/python/gdx2arrow.py` lists the labels as gams.transfer meets them, symbol by symbol)
-  and the records leave many pairs of labels free. `rank` is one order the records allow
-  (`gams_label_rank`, a derivation); where the records leave a pair free it may differ from
-  GAMS's (G68). A label the dump does not have is placed last when the report code first uses it
-  (`rpt_label!`); where GAMS has it is not known either.
-- `known`: what the records do say about GAMS's label order (`LabelOrder`): a pair of labels is in
-  a known order when the records of `postsolve/` link them (`label_relation`). Layer 4 fails a
-  record order only where it contradicts a known pair (`layer4`, `:order`); the other order
-  differences are listed apart (`:order_free`).
+- `rank`: GAMS's label order (`label_key` => rank; m16-q13 (b), G71): the order of the label table
+  `labels` (a reference's pre-solve GDX file, `postsolve_state`), then the labels the table lacks
+  in the order the records first use them (`gams_label_rank`). The report code sorts the records
+  it writes in this order (`rpt_sort!`), and layer 4 fails a symbol whose records come in another
+  order than `final/`'s (`:order`). A label the report code uses that `rank` lacks is placed last
+  (`rpt_label!`).
+- `table`: the number of labels ranked from the label table; `from_records`: the labels ranked
+  after them, from the records (on the ten core runs of 26 Dec 2026, the 84 labels of the report
+  files, G71); `label_source`: where the table came from (a GDX file's path, or a note).
 - `written`: the symbols the report code has written or cleared. Layer 4 tells a symbol the reports
   have not translated yet (not written, different in `final/`) from a translated one that differs.
 - `modelstat`, `solvestat`: the solve's attributes, which a GDX file does not hold (NaN if unknown).
@@ -72,7 +53,9 @@ mutable struct ReportState
     source::String
     uels::Vector{String}
     rank::Dict{String,Int}
-    known::LabelOrder
+    table::Int
+    from_records::Vector{String}
+    label_source::String
     infos::Dict{String,Reference.SymbolInfo}
     order::Vector{String}
     records::Dict{String,Any}
@@ -87,13 +70,18 @@ Base.show(io::IO, st::ReportState) =
     print(io, "ReportState(", repr(st.source), ", ", length(st.order), " symbols, ", length(st.written), " written)")
 
 """
-    ReportState(dir; switches=Dict(), modelstat=NaN, solvestat=NaN) -> ReportState
+    ReportState(dir; labels, label_source="", switches=Dict(), modelstat=NaN, solvestat=NaN) -> ReportState
 
 Read every symbol of the dump folder `dir` (Arrow format v1, `reference/python/gdx2arrow.py`;
-docs/arrow-v1.md) into a [`ReportState`](@ref).
+docs/arrow-v1.md) into a [`ReportState`](@ref). `labels` is GAMS's label table for the run
+(`gdx_label_table` of its pre-solve GDX file; `postsolve_state` reads it), which the dump does not
+hold: the state's label order starts with it (`gams_label_rank`). It has no default: a state
+without GAMS's table orders every label by its first use in the records, which is GAMS's order only
+where the records happen to agree with it, so `labels=String[]` must be asked for (synthetic dumps,
+tests).
 """
-function ReportState(dir::AbstractString; switches::AbstractDict=Dict{String,String}(), modelstat::Real=NaN,
-                     solvestat::Real=NaN)
+function ReportState(dir::AbstractString; labels::AbstractVector{<:AbstractString}, label_source::AbstractString="",
+                     switches::AbstractDict=Dict{String,String}(), modelstat::Real=NaN, solvestat::Real=NaN)
     d = Reference.load_dump(dir)
     order = String[uppercase(string(e["name"])) for e in d.manifest["symbols"]]
     infos = Dict{String,Reference.SymbolInfo}(k => d.symbols[k] for k in order)
@@ -103,131 +91,60 @@ function ReportState(dir::AbstractString; switches::AbstractDict=Dict{String,Str
         records[k] = Reference.read_symbol(d, k)
     end
     uels = copy(d.uels)
-    lo = label_order(uels, (records[k] for k in order if haskey(records, k)))
-    ord = Dict{String,Int}(l => lo.rank[i] for (l, i) in lo.pos)
+    rank, from = gams_label_rank(labels, uels, (records[k] for k in order if haskey(records, k)))
     sw = Dict{String,String}(uppercase(String(k)) => String(v) for (k, v) in switches)
-    return ReportState(String(dir), uels, ord, lo, infos, order, records, Set{String}(), Dict{String,Any}(), sw,
-                       Float64(modelstat), Float64(solvestat))
+    return ReportState(String(dir), uels, rank, length(rank) - length(from), from, String(label_source), infos,
+                       order, records, Set{String}(), Dict{String,Any}(), sw, Float64(modelstat), Float64(solvestat))
 end
 
 """
-    label_order(uels, records) -> LabelOrder
+    label_key(label) -> String
 
-The known pairs of the records (see [`LabelOrder`](@ref)), each `SymbolRecords` of `records` in
-the dump's order, and one order of all the labels of `uels` that agrees with them: the labels are
-placed in the order of `uels`, each one just after the labels the records put before it, which are
-placed first (in the order of `uels` too): a depth-first order. Throws if the records allow no
-single order (they would not be in GAMS's storage order).
+A label as the state's label order (`ReportState.rank`) keys it: lower case, since GAMS ignores
+case in labels; a label that is not valid UTF-8 (rptlite.rpt L53 compiles the byte 0xA4 into the
+label `'¤'`) is kept as it is.
 """
-function label_order(uels::Vector{String}, records)
-    pos = Dict{String,Int}()
+label_key(l::AbstractString) = isvalid(l) ? lowercase(l) : String(l)
+
+"""
+    gams_label_rank(table, uels, records) -> (rank, from_records)
+
+GAMS's label order (m16-q13 (b), James, 26 Dec 2026; G71), as label => rank (`label_key`):
+
+1. the labels of `table`, the label table of the reference's pre-solve GDX file
+   (`raw/tjl_presolve.gdx`, read with `gdx_label_table`), in its order;
+2. then every other label of the records, in the order the records first use it: each
+   `SymbolRecords` of `records` in the dump's order, its records in order, each key's labels first
+   index first; these labels are returned, in that order, as `from_records`;
+3. then any label of `uels` (the dump's label list) not yet ranked, in its order.
+
+Why (G71, 26 Dec 2026, the ten core runs): the pre-solve table is another GAMS run's, but its
+labels come in the order the solve run has them: no two records in a row of `postsolve/` or
+`final/` put two of its labels the other way round. The solve run compiles the report files, which
+the pre-solve run does not, and so has 84 labels more (`var_act`, `-`, `+`, `none`, ...). In the
+records they always come after every label of the table, and among themselves in the order of their
+first use in `postsolve/` (G71 gives the evidence and its limits). A label of neither (one the
+report code makes) is placed last when the report code first uses it (`rpt_label!`).
+"""
+function gams_label_rank(table, uels, records)
+    rank = Dict{String,Int}()
+    for u in table
+        get!(rank, label_key(u), length(rank) + 1)
+    end
+    from = String[]
+    seen = Dict{String,Bool}()      # the labels' own spelling, to skip `label_key` on a repeat
+    for r in records, k in r.keys, l in k
+        get!(seen, l) do
+            x = label_key(l)
+            haskey(rank, x) || (rank[x] = length(rank) + 1; push!(from, String(l)))
+            true
+        end
+    end
     for u in uels
-        get!(pos, lowercase(u), length(pos) + 1)
+        x = label_key(u)
+        haskey(rank, x) || (rank[x] = length(rank) + 1; push!(from, String(u)))
     end
-    n = length(pos)
-    pred = [Int[] for _ in 1:n]
-    for r in records
-        ks = r.keys
-        for i in 2:length(ks)
-            a, b = ks[i-1], ks[i]
-            for p in eachindex(a)
-                x, y = pos[lowercase(a[p])], pos[lowercase(b[p])]
-                x == y && continue
-                push!(pred[y], x)
-                break
-            end
-        end
-    end
-    foreach(v -> unique!(sort!(v)), pred)
-    # depth first, without recursion: a label is ranked once every label before it is
-    state = zeros(Int8, n)          # 0 not seen, 1 on the stack, 2 ranked
-    rank = zeros(Int, n)
-    k = 0
-    stack = Tuple{Int,Int}[]        # (label, index of the next predecessor to visit)
-    for root in 1:n
-        state[root] == 2 && continue
-        push!(stack, (root, 1))
-        state[root] = 1
-        while !isempty(stack)
-            v, j = stack[end]
-            if j <= length(pred[v])
-                stack[end] = (v, j + 1)
-                w = pred[v][j]
-                state[w] == 1 && throw(ArgumentError("the records of the dump are in no single label order (a cycle through '$(uels[findfirst(u -> pos[lowercase(u)] == w, uels)])')"))
-                state[w] == 0 && (push!(stack, (w, 1)); state[w] = 1)
-            else
-                pop!(stack)
-                state[v] = 2
-                rank[v] = (k += 1)
-            end
-        end
-    end
-    succ = [Int[] for _ in 1:n]
-    for (y, ps) in enumerate(pred), x in ps
-        push!(succ[x], y)
-    end
-    return LabelOrder(pos, succ, rank)
-end
-
-"""
-    gams_label_rank(uels, records) -> Dict{String,Int}
-
-The order [`label_order`](@ref) derives, as lower-case label => rank: one order of the labels in
-which the records of every symbol in `records` come in increasing order, first index first, which
-is how GAMS stores records. It is a derivation, not GAMS's rule: GAMS's own order is the label
-table of the GDX file the dump was made from, which the dump does not hold (G68). Where the records
-link two labels, the derived order is GAMS's; where they leave a pair free, it may not be.
-
-What the references show (G68): on the TIMES_Demo demo12 runs (one label universe, both variants
-and the crafted cases: 156 runs on 26 Dec 2026) this order gave every symbol of `final/` in GAMS's
-order, and taking the free label first in `uels` at each step (Kahn's algorithm) did not (the
-report set OTHCOM). On OTCGEN gc_ref and OTNYC s1_nyc_ref (v4.9.8, both variants) it does not:
-OTHCOM in `final/` starts with CUR, a label `postsolve/` already has, which no chain of records
-of `postsolve/` puts before or after CELC (OTCGEN) or ELC (OTNYC), and this order puts it after
-them. GAMS's own order, read from the label table of the GDX file `postsolve/` was dumped from, has
-CUR before them, and every record of `postsolve/` and `final/` of the three models in its order.
-Layer 4 therefore fails a record order only where the records of `postsolve/`
-fix it (`label_relation`) and lists the other order differences apart.
-"""
-gams_label_rank(uels::Vector{String}, records) =
-    (lo = label_order(uels, records); Dict{String,Int}(l => lo.rank[i] for (l, i) in lo.pos))
-
-"""
-    label_relation(st, x, y) -> Symbol
-
-What the records of the dump `st` was loaded from say about labels `x` and `y` in GAMS's order:
-`:before` (x comes before y), `:after`, `:same` (one label; case is ignored, as in GAMS) or
-`:undetermined` (no chain of records links them, or a label is not in the dump).
-"""
-function label_relation(st::ReportState, x::AbstractString, y::AbstractString)
-    lx, ly = lowercase(x), lowercase(y)
-    lx == ly && return :same
-    o = st.known
-    (haskey(o.pos, lx) && haskey(o.pos, ly)) || return :undetermined
-    a, b = o.pos[lx], o.pos[ly]
-    _reaches(o, a, b) && return :before
-    _reaches(o, b, a) && return :after
-    return :undetermined
-end
-
-# a path from node s to node t; the derived rank agrees with every edge, so the path's nodes rank
-# between s and t
-function _reaches(o::LabelOrder, s::Int, t::Int)
-    rt = o.rank[t]
-    o.rank[s] < rt || return false
-    seen = Set{Int}(s)
-    todo = [s]
-    while !isempty(todo)
-        v = pop!(todo)
-        for w in o.succ[v]
-            w == t && return true
-            if o.rank[w] < rt && !(w in seen)
-                push!(seen, w)
-                push!(todo, w)
-            end
-        end
-    end
-    return false
+    return rank, from
 end
 
 """
@@ -235,7 +152,7 @@ end
 
 The run of a reference folder (`<model>/<variant>`, reference/python/make_reference.py) that wrote
 `postsolve/`: the run of the manifest whose command has `--TJL_POSTSOLVE=1` (harness 0.3.10;
-reference/README.md, "The solution before the reports").
+reference/README.md, "The solution before the reports, and the Veda files (M1.6)").
 """
 function postsolve_run(refdir::AbstractString)
     man = JSON.parsefile(joinpath(refdir, "manifest.json"); dicttype=Dict{String,Any})
@@ -246,26 +163,37 @@ function postsolve_run(refdir::AbstractString)
 end
 
 """
-    postsolve_state(refdir) -> ReportState
+    postsolve_state(refdir; labels=nothing) -> ReportState
 
 The state the reports start from in a GAMS reference run: `<refdir>/postsolve/`, with the model
-status and solve status of the run that wrote it (its `solveinfo` in the manifest) and the `\$SET`
-values of that run's run file (`raw/tjl_<run>.run`, when the reference kept it). A reference with no
+status and solve status of the run that wrote it (its `solveinfo` in the manifest), the `\$SET`
+values of that run's run file (`raw/tjl_<run>.run`, when the reference kept it), and GAMS's label
+order: the label table of `raw/tjl_presolve.gdx` (`gdx_label_table`, which needs GAMS's GDX
+library; m16-q13 (b), G71), unless `labels` gives a table. A reference without that GDX file, or a
+machine without GAMS, is refused: the record order could not be checked. A reference with no
 `postsolve/` (a stepped, staged, MACRO or BENCOST run; the manifest's `postsolve_skipped`) is
 refused with the reason.
 """
-function postsolve_state(refdir::AbstractString)
+function postsolve_state(refdir::AbstractString; labels=nothing)
     dir = joinpath(refdir, "postsolve")
     if !isdir(dir)
         man = isfile(joinpath(refdir, "manifest.json")) ? JSON.parsefile(joinpath(refdir, "manifest.json")) : Dict()
         why = get(man, "postsolve_skipped", nothing)
         throw(ArgumentError("$refdir has no postsolve/" * (why === nothing ? "" : " (postsolve_skipped: $why)")))
     end
+    src = "labels given"
+    if labels === nothing
+        gdx = joinpath(refdir, "raw", "tjl_presolve.gdx")
+        isfile(gdx) || throw(ArgumentError("$refdir has no raw/tjl_presolve.gdx: GAMS's label order (its label " *
+                                           "table) is not known, so layer 4 cannot check the record order"))
+        labels = gdx_label_table(gdx)
+        src = gdx
+    end
     run = postsolve_run(refdir)
     info = run === nothing ? Dict{String,Any}() : get(run[2], "solveinfo", Dict{String,Any}())
     runfile = run === nothing ? "" : joinpath(refdir, "raw", "tjl_" * run[1] * ".run")
     sw = isfile(runfile) ? run_switches(runfile) : Dict{String,String}()
-    return ReportState(dir; switches=sw, modelstat=Float64(get(info, "modelstat", NaN)),
+    return ReportState(dir; labels, label_source=src, switches=sw, modelstat=Float64(get(info, "modelstat", NaN)),
                        solvestat=Float64(get(info, "solvestat", NaN)))
 end
 
@@ -379,13 +307,13 @@ rpt_marginal(st::ReportState, name::AbstractString) = rpt_attr(st, name, "margin
 """
     rpt_label!(st, label) -> Int
 
-The rank of a label in the state's label order (`st.rank`); a label the dump does not have is
-added at the end. GAMS's own place for it is not known from the dump (on demo12, OTCGEN and OTNYC
-the label table of the GDX file `postsolve/` was made from already holds every label of `final/`),
-so layer 4 counts no order difference that involves such a label as a failure.
+The rank of a label in the state's label order (`st.rank`); a label the state does not have (one
+the report code makes, in neither the label table nor `postsolve/`) is added at the end, in the
+order the report code first uses it. On the ten core runs (26 Dec 2026) `final/` has no such
+label; where GAMS would put one is not known from the reference (G71).
 """
 function rpt_label!(st::ReportState, label::AbstractString)
-    return get!(st.rank, lowercase(label)) do
+    return get!(st.rank, label_key(label)) do
         push!(st.uels, String(label))
         length(st.rank) + 1
     end
@@ -394,9 +322,8 @@ end
 """
     rpt_sort!(st, keys) -> keys
 
-Sort keys by each label's rank in the state's label order (`st.rank`), first index first: GAMS's
-storage order wherever the records of the dump fix it (`label_relation`). New labels are added
-(`rpt_label!`).
+Sort keys by each label's rank in the state's label order (`st.rank`: GAMS's, m16-q13 (b)), first
+index first: GAMS's storage order. New labels are added (`rpt_label!`).
 """
 function rpt_sort!(st::ReportState, keys::Vector{NTuple{N,String}}) where {N}
     rk = [ntuple(i -> rpt_label!(st, k[i]), Val(N)) for k in keys]

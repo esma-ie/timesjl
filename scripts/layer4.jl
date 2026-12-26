@@ -22,15 +22,20 @@
 # records in postsolve/, records in final/, differences by kind). `--examples` prints a few
 # differences of each symbol of the work list.
 #
-# `--order-proof` checks how far the label order derived from `postsolve/` gives the record order
-# of every symbol of `final/` (`order_proof`): pairs of records in that order, pairs the other way
-# round that `postsolve/` does not fix (layer 4 would list them, not fail them), and pairs the other
-# way round that it does fix (a failure: exit 1).
+# The label order (m16-q13 (b); G71) is GAMS's label table, read from the reference's
+# `raw/tjl_presolve.gdx` with GAMS's GDX library (so GAMS must be on this machine: `gams` on the
+# PATH or TIMESJL_GAMS_SYSDIR), then the labels it lacks in the order of their first use in
+# `postsolve/`. Layer 4 fails a symbol whose records come in another order than `final/`'s, and a
+# run whose `final/` has a pair of records against that label order. `--order-proof` measures the
+# label order against every symbol of `final/` (`order_proof`): the pairs of records next to each
+# other, those against it (exit 1), those with a label ranked from `postsolve/` rather than the
+# table, and the symbols `rpt_sort!` leaves in `final/`'s order.
 #
 # `--veda-compare A B` compares the Veda files of two folders (one `.vd`, `.vde`, `.vds` each).
 #
 # Exit status: 1 when a state is not loaded without loss, a symbol the reports write differs from
-# `final/`, Veda files differ or `--veda` is given for a run without `vd/`; with `--gate` also when
+# `final/` (its records in another order included), a record pair of `final/` is against the label
+# order, Veda files differ or `--veda` is given for a run without `vd/`; with `--gate` also when
 # a work list is not empty (gate criterion 1: it is empty at the gate). Only open models: the reference folders of
 # reference/suite.toml with an open licence (CLAUDE.md, "Test-model licences"); nothing of a run is
 # written but symbol names and counts.
@@ -90,15 +95,17 @@ function layer4_run(dir, o, wl_io)
         foreach(b -> println("      ", b), first(bad, 20))
         ok &= isempty(bad)
     end
+    println("   label order: ", st.table, " labels from the label table of ", st.label_source, ", then ",
+            length(st.from_records), " from the records of postsolve/")
     if o["order_proof"]
         t = @elapsed p = order_proof(st, joinpath(dir, "final"))
-        println("   label order of postsolve/ against final/'s record order: ", p.pairs, " pairs of records next to each other in ",
-                p.symbols, " symbols: ", p.agree, " in final/'s order, ", p.free, " the other way round where postsolve/ does not fix ",
-                "the order (", length(p.symbols_free), " symbols), ", p.contradicted, " the other way round where it does, ",
-                p.new_label, " with a label postsolve/ does not have (", round(t; digits=1), " s)")
-        isempty(p.symbols_free) || println("      not fixed: ", join(("$n ($k)" for (n, k) in p.symbols_free), ", "))
+        println("   label order against final/'s records: ", p.pairs, " pairs of records next to each other in ", p.symbols,
+                " symbols, ", p.against, " against it, ", p.unranked, " with a label it lacks; ", p.late_pairs,
+                " pairs with a label ranked from postsolve/ (", p.late_against, " against); rpt_sort! leaves ", p.sorted,
+                " of ", p.symbols, " symbols in final/'s order (", round(t; digits=1), " s)")
+        isempty(p.unsorted) || println("      not in final/'s order after rpt_sort!: ", join(first(p.unsorted, 20), ", "))
         foreach(e -> println("      ", e), p.examples)
-        ok &= p.contradicted == 0
+        ok &= p.against == 0 && isempty(p.unsorted)
     end
     run_reports!(st)
     println("   report steps run: ", length(TIMES.RPT_STEPS), "; symbols written: ", length(st.written))
@@ -110,7 +117,7 @@ function layer4_run(dir, o, wl_io)
     a, b = Set(s.name for s in worklist(r)), Set(s.name for s in worklist(exact))
     println("   work list at rtol=", o["rtol"], ": ", length(a), " symbols; exact: ", length(b),
             a == b ? " (the same symbols)" : "; on one list only: " * join(sort!(collect(symdiff(a, b))), ", "))
-    ok &= isempty(mismatches(r))
+    ok &= isempty(mismatches(r)) && r.rank_against == 0
     o["gate"] && (ok &= isempty(worklist(r)))
     if wl_io !== nothing
         for s in worklist(r)

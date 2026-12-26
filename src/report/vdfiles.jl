@@ -1,7 +1,7 @@
 # The Veda files `gdx2veda` writes, parsed and compared (M1.6 change 2: docs/m16-plan.md, "The
 # changes", row 2; gate criterion 2). This file translates no GAMS code: TIMES writes no Veda file
 # itself; the harness runs `gdx2veda <final GDX> times2veda.vdd <run>` after GAMS (reference/README.md,
-# "The solution before the reports, and the Veda files"), which writes three files (m16-q8: no
+# "The solution before the reports, and the Veda files (M1.6)"), which writes three files (m16-q8: no
 # `.vdt`):
 #
 # - `<run>.vd`, the values. Header lines first, `*` first, each `<key>- <value>`:

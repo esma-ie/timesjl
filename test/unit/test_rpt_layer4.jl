@@ -6,28 +6,32 @@
 # 1. A small hand-made dump pair (postsolve/ and final/, Arrow format v1 as
 #    reference/python/gdx2arrow.py writes it), in a temporary folder: the state holds the dump
 #    without loss (state_roundtrip, exact, through the report functions too); the label order is
-#    derived from the records' order; with no report translated the work list is every symbol
-#    final/ changes, and nothing else; a symbol the report code writes is `:pass` when it equals
-#    final/ and `:mismatch` when it does not, at the tolerance (1e-6 relative: a change of 1e-5 is
-#    reported, one of 1e-7 is not); a value column one side lacks is a difference; the record
-#    order fails only where the records of postsolve/ fix it, and is listed apart elsewhere (the
-#    shape of OTCGEN's and OTNYC's OTHCOM); the harness's symbol is not compared; the model status
-#    and the switches come from the reference manifest and run file.
+#    the label table given, then the labels it lacks in the order the records first use them; with
+#    no report translated the work list is every symbol final/ changes, and nothing else; a symbol
+#    the report code writes is `:pass` when it equals final/ and `:mismatch` when it does not, at
+#    the tolerance (1e-6 relative: a change of 1e-5 is reported, one of 1e-7 is not); a value
+#    column one side, or both, lacks is a difference; records in another order than final/'s fail
+#    (`:order`), and so does a pair of final/ against the label order (the shape of OTCGEN's,
+#    OTNYC's and OTUS9r's OTHCOM: m16-q13 (b)); the harness's symbol is not compared; the model
+#    status, the switches and the label table come from the reference manifest, run file and
+#    pre-solve GDX file; scripts/layer4.jl's `main` gives its exit status.
 # 2. The Veda files: a hand-written .vd (the header and record shapes gdx2veda 54.6.1 wrote for
 #    TIMES_Demo demo12, CC BY 4.0, with times2veda.vdd of TIMES v4.9.8; the run name changed), .vde
 #    (with the Latin-1 byte 0xA4 of demo12's) and .vds: parsed, compared with themselves (no
 #    difference), and with copies holding one change each.
 # 3. With ENV["TIMESJL_LAYER4_REFERENCE"] (one or more reference run folders, `;` between them,
 #    e.g. the v4.9.8 demo12 runs .../TIMES_Demo-demo12/reduce_off;.../as_run): the same on GAMS's
-#    own dumps and Veda files, the brief's proofs 1 and 2. Not in CI (no fixture of postsolve/ and
-#    final/ is registered).
+#    own dumps and Veda files, the brief's proofs 1 and 2, the label order of the pre-solve GDX
+#    file against final/, and OTHCOM in GAMS's order and in a misordered copy of final/ (on a run
+#    whose final/ has two OTHCOM members or more). Needs GAMS (its GDX library). Not in CI (no
+#    fixture of postsolve/ and final/ is registered).
 
 using Test, JSON
 using TIMES: ReportState, postsolve_state, postsolve_run, run_reports!, RPT_STEPS, layer4, worklist, mismatches,
              worklist_table, state_roundtrip, state_roundtrip_detail, gams_label_rank, rpt_set, rpt_text, rpt_param,
              rpt_attr, rpt_level, rpt_marginal, rpt_put!, rpt_put_attr!, rpt_clear!, rpt_sort!, rpt_label!, rpt_default,
              rpt_records, GamsSet, GamsParam, parse_vd, read_vd, read_vd_rows, read_veda, compare_veda, veda_table,
-             ndiffs, vd_fields, vd_text, VdError, label_relation, order_free, order_proof
+             ndiffs, vd_fields, vd_text, VdError, order_failures, order_proof, label_key, gdx_label_table
 using TIMES.Reference: ispass
 
 module RptLayer4Helpers
@@ -98,6 +102,19 @@ function writable_copy(src)
     end
     return dst
 end
+"A copy of a dump folder whose files are links to `src`'s, but `files`, which are copied and can be written."
+function linked_copy(src, files)
+    dst = mktempdir()
+    for f in readdir(src)
+        if f in files
+            cp(joinpath(src, f), joinpath(dst, f))
+            chmod(joinpath(dst, f), 0o644)
+        else
+            symlink(joinpath(src, f), joinpath(dst, f))
+        end
+    end
+    return dst
+end
 end # module RptLayer4Helpers
 
 const L4H = RptLayer4Helpers
@@ -149,22 +166,32 @@ function l4_report!(st; r_ba=1234.5678)
 end
 
 statuses(r) = Dict(s.name => s.status for s in r.symbols)
+# a state of a hand-made dump: no GAMS label table unless one is given (the order is then the
+# records' first use of each label)
+l4_state(dir; labels=String[]) = ReportState(dir; labels)
 
 @testset "the state: loaded without loss, read and written through the report functions" begin
     dir = l4_postsolve(mktempdir())
-    st = ReportState(dir)
+    st = l4_state(dir)
     @test st.order == ["S", "SS", "P", "Z0", "ZX", "V", "E", "R", "SA", "TJL_SOLVEINFO"]
     bad, zeros0, n = state_roundtrip_detail(st, dir)
     @test isempty(bad)
     @test zeros0 == ["Z0"]                                  # the plain-zero scalar, read as absent
     @test n.symbols == 10 && n.records == 13
-    # GAMS's label order from the records: S lists B before A, so B ranks first; C stays after A
-    @test st.rank["b"] < st.rank["a"] < st.rank["c"]
-    # what the records fix: B before A (S, SS, V), A before C (S), so B before C; objval is linked
-    # to no other label; a label the dump does not have is linked to none
-    @test label_relation(st, "B", "a") == :before && label_relation(st, "c", "B") == :after
-    @test label_relation(st, "A", "a") == :same
-    @test label_relation(st, "objval", "A") == :undetermined && label_relation(st, "A", "NEW") == :undetermined
+    # no label table: the labels in the order the records first use them (S: B, A, C; then objval)
+    @test st.rank["b"] < st.rank["a"] < st.rank["c"] < st.rank["objval"]
+    @test st.table == 0 && st.from_records == ["B", "A", "C", "objval"]
+    # with GAMS's label table: its order first, then the labels it lacks in the order of first use
+    stt = l4_state(dir; labels=["objval", "b", "A"])
+    @test stt.rank["objval"] < stt.rank["b"] < stt.rank["a"] < stt.rank["c"]
+    @test stt.table == 3 && stt.from_records == ["C"]
+    @test isempty(state_roundtrip(stt, dir))                # records in that order are written back as they are
+    @test !isempty(state_roundtrip(l4_state(dir; labels=["c", "A", "b"]), dir))   # a table against the records: re-sorted
+    rk, from = gams_label_rank(["c", "A"], ["A", "B", "C", "Z"],
+                               [TIMES.Reference.SymbolRecords("X", :set, [("B",), ("a",), ("D",)])])
+    @test rk == Dict("c" => 1, "a" => 2, "b" => 3, "d" => 4, "z" => 5) && from == ["B", "D", "Z"]
+    @test label_key("ELC") == "elc" && label_key("\xa4") == "\xa4"   # a label that is not UTF-8 is kept as it is
+    @test_throws UndefKeywordError ReportState(dir)         # GAMS's label table must be given (or String[])
     @test rpt_set(st, "S").keys == [("B",), ("A",), ("C",)] && ("A",) in rpt_set(st, "sa")   # an alias reads its target
     @test rpt_text(st, "S")[("B",)] == "bee"
     p = rpt_param(st, "p")
@@ -195,16 +222,13 @@ statuses(r) = Dict(s.name => s.status for s in r.symbols)
     @test isempty(rpt_set(st, "SS")) && "SS" in st.written
     rpt_put!(st, "SS", GamsSet{2}("SS", [("C", "A")], Set([("C", "A")])))
     @test rpt_records(st, "SS").keys == [("C", "A")]
-    # records in no single label order are refused
-    bad1 = TIMES.Reference.SymbolRecords("X", :set, [("A",), ("B",), ("A",)])
-    @test_throws ArgumentError gams_label_rank(["A", "B"], [bad1])
     @test isempty(RPT_STEPS)                                # no report file is translated yet (change 2)
 end
 
 @testset "layer 4: the work list with no report, :pass and :mismatch at 1e-6" begin
     pdir = l4_postsolve(mktempdir())
     fdir = l4_final(mktempdir())
-    st = run_reports!(ReportState(pdir))
+    st = run_reports!(l4_state(pdir))
     r = layer4(st, fdir)
     s = statuses(r)
     @test s["TJL_SOLVEINFO"] == :harness
@@ -216,7 +240,7 @@ end
     @test wv.n_post == 2 && wv.n_final == 3 && wv.counts[:value] == 2          # V(B).M, V(C).L (V(A): at defaults)
     @test occursin("not yet translated: 3 symbols", worklist_table(r))
     # the same with the report code: every symbol it writes equals final/
-    st2 = l4_report!(ReportState(pdir))
+    st2 = l4_report!(l4_state(pdir))
     r2 = layer4(st2, fdir)
     @test ispass(r2)
     @test statuses(r2)["R"] == :pass && statuses(r2)["P"] == :pass && statuses(r2)["V"] == :pass
@@ -229,47 +253,55 @@ end
     end
     # whether the report code wrote a symbol decides between :pass and :unchanged, :mismatch and
     # :not_translated: the same records, not marked written, are :unchanged
-    st3 = l4_report!(ReportState(pdir))
+    st3 = l4_report!(l4_state(pdir))
     delete!(st3.written, "R")
     @test statuses(layer4(st3, fdir))["R"] == :unchanged
     # EPS against 0 is a difference at any tolerance; the tolerance is relative
-    st4 = l4_report!(ReportState(pdir); r_ba=1234.5678)
+    st4 = l4_report!(l4_state(pdir); r_ba=1234.5678)
     rpt_put!(st4, "R", GamsParam{2}("R", Tuple{String,String}[], Dict(("B", "A") => 1234.5678)))
     @test only(mismatches(layer4(st4, fdir))).counts == Dict(:missing_left => 1)     # R(A,C) EPS only in final/
-    @test !ispass(layer4(l4_report!(ReportState(pdir); r_ba=1234.5678 + 1.0), fdir))           # 8.1e-4 relative
-    @test ispass(layer4(l4_report!(ReportState(pdir); r_ba=1234.5678 + 1.0), fdir; atol=2.0))  # an absolute slack
+    @test !ispass(layer4(l4_report!(l4_state(pdir); r_ba=1234.5678 + 1.0), fdir))           # 8.1e-4 relative
+    @test ispass(layer4(l4_report!(l4_state(pdir); r_ba=1234.5678 + 1.0), fdir; atol=2.0))  # an absolute slack
     # a symbol that only the state has is a mismatch; one that only final/ has is on the work list
     L4H.write_dump(fdir * "x", [("S", :set, "", ["*"], [(("B",), "bee"), (("A",), "ay"), (("C",), "")]),
                                 ("NEWP", :parameter, "", String[], [((), (1.0, 0))])])
-    rx = layer4(ReportState(pdir), fdir * "x")
+    rx = layer4(l4_state(pdir), fdir * "x")
     @test statuses(rx)["NEWP"] == :not_translated && statuses(rx)["P"] == :mismatch
     # set element text is compared
     L4H.write_dump(fdir * "t", [("S", :set, "", ["*"], [(("B",), "bee!"), (("A",), "ay"), (("C",), "")])])
-    rt = layer4(ReportState(pdir), fdir * "t")
+    rt = layer4(l4_state(pdir), fdir * "t")
     @test only(x for x in rt.symbols if x.name == "S").counts == Dict(:text => 1)
-    # a value column one side lacks is a difference, not skipped (TIMES.Reference compares only the
-    # columns both sides have): R without its `value` column, V without `marginal`
+    # a value column one side lacks is a difference, not skipped: R without its `value` column
+    # (TIMES.Reference's compare_symbol), V without `marginal` (_l4_columns!, the same rule)
     f5 = L4H.writable_copy(fdir)
     L4H.change_arrow!(c -> (delete!(c, :value); delete!(c, :value__sv)), joinpath(f5, "R.arrow"))
     L4H.change_arrow!(c -> (delete!(c, :marginal); delete!(c, :marginal__sv)), joinpath(f5, "V.arrow"))
-    r5 = layer4(l4_report!(ReportState(pdir)), f5)
+    r5 = layer4(l4_report!(l4_state(pdir)), f5)
     @test statuses(r5)["R"] == :mismatch && statuses(r5)["V"] == :mismatch
     s5 = Dict(x.name => x for x in r5.symbols)
-    @test s5["R"].counts == Dict(:columns => 1) && occursin("[value]: only in the state", only(s5["R"].examples))
-    @test s5["V"].counts == Dict(:columns => 1) && occursin("[marginal]: only in the state", only(s5["V"].examples))
+    @test s5["R"].counts == Dict(:column_missing_right => 1) && occursin("column_missing_right [value]", only(s5["R"].examples))
+    @test s5["V"].counts == Dict(:column_missing_right => 1) && occursin("[marginal]: only in the state", only(s5["V"].examples))
     # the same the other way round: the state lacks the column
     p5 = L4H.writable_copy(pdir)
     L4H.change_arrow!(c -> (delete!(c, :value); delete!(c, :value__sv)), joinpath(p5, "P.arrow"))
-    r6 = layer4(ReportState(p5), l4_postsolve(mktempdir()))
+    L4H.change_arrow!(c -> (delete!(c, :scale); delete!(c, :scale__sv)), joinpath(p5, "V.arrow"))
+    r6 = layer4(l4_state(p5), l4_postsolve(mktempdir()))
     @test isempty(mismatches(r6))
-    @test only(x for x in r6.symbols if x.name == "P").counts == Dict(:columns => 1)
-    @test statuses(r6)["P"] == :not_translated
+    @test only(x for x in r6.symbols if x.name == "P").counts == Dict(:column_missing_left => 1)
+    @test only(x for x in r6.symbols if x.name == "V").counts == Dict(:column_missing_left => 1)
+    @test statuses(r6)["P"] == :not_translated && statuses(r6)["V"] == :not_translated
+    # a column both sides lack, with records, is a difference too (not :unchanged)
+    r7 = layer4(l4_state(p5), p5)
+    @test only(x for x in r7.symbols if x.name == "P").counts == Dict(:column_missing => 1)
+    @test only(x for x in r7.symbols if x.name == "V").counts == Dict(:column_missing => 1)
+    @test occursin("[scale]: in neither", only(only(x for x in r7.symbols if x.name == "V").examples))
+    @test statuses(r7)["S"] == :unchanged
 end
 
-@testset "layer 4: record order, failed only where postsolve/ fixes it" begin
-    # the shape of OTCGEN's and OTNYC's OTHCOM (v4.9.8): CUR is a label postsolve/ has (in Q), which
-    # no record of postsolve/ puts before or after A or B; GAMS's final/ lists CUR first, the
-    # derived order puts it last
+@testset "layer 4: record order (m16-q13 (b)): GAMS's label table, every other order a failure" begin
+    # the shape of OTCGEN's, OTNYC's and OTUS9r's OTHCOM (v4.9.8): CUR is a label postsolve/ has (in
+    # Q), which no record of postsolve/ puts before or after A or B; GAMS's label table has it first
+    # and final/ lists it first; the order of first use in postsolve/'s records puts it last
     pdir = L4H.write_dump(mktempdir(), [
         ("X", :set, "", ["*"], [(("A",), ""), (("B",), "")]),
         ("Q", :parameter, "", ["*"], [(("CUR",), (1.0, 0))]),
@@ -280,49 +312,77 @@ end
         ("Q", :parameter, "", ["*"], [(("CUR",), (1.0, 0))]),
         ("OTH", :set, "", ["*"], [(("CUR",), ""), (("A",), "")]),
         ("Y", :set, "", ["*", "*"], [(("A", "CUR"), ""), (("B", "A"), "")])]; uels=["A", "B", "CUR"])
-    st = ReportState(pdir)
-    @test st.rank["a"] < st.rank["b"] < st.rank["cur"] && label_relation(st, "CUR", "A") == :undetermined
-    rpt_put!(st, "OTH", GamsSet{1}("OTH", [("CUR",), ("A",)], Set([("CUR",), ("A",)])))
-    @test rpt_records(st, "OTH").keys == [("A",), ("CUR",)]          # sorted in the derived order
+    table = ["CUR", "A", "B"]
+    oth!(st) = rpt_put!(st, "OTH", GamsSet{1}("OTH", [("A",), ("CUR",)], Set([("CUR",), ("A",)])))
+    # GAMS's order: OTH written as final/ has it passes, order included
+    st = l4_state(pdir; labels=table)
+    @test st.rank["cur"] < st.rank["a"] < st.rank["b"] && st.table == 3 && isempty(st.from_records)
+    oth!(st)
+    @test rpt_records(st, "OTH").keys == [("CUR",), ("A",)]          # sorted in GAMS's order
     r = layer4(st, fdir)
     o = only(x for x in r.symbols if x.name == "OTH")
-    @test o.status == :pass && isempty(o.counts) && o.order_free == 1  # listed apart, not a failure
-    @test occursin("does not fix 'CUR' against 'A'", only(o.order_examples))
-    @test [x.name for x in order_free(r)] == ["OTH"] && isempty(mismatches(r))
-    @test occursin("record order not fixed by postsolve/ (not a failure): 1 symbols", worklist_table(r))
-    # what the derived order gives final/ (order_proof): X agrees, OTH's pair is free, Y's (A,CUR)
-    # and (B,A) differ at index 1, which postsolve/ fixes (A before B)
-    pr = order_proof(st, fdir)
-    @test (pr.symbols, pr.pairs, pr.agree, pr.free, pr.contradicted, pr.new_label) == (3, 3, 2, 1, 0, 0)
-    @test pr.symbols_free == ["OTH" => 1]
+    @test o.status == :pass && isempty(o.counts) && isempty(order_failures(r))
+    @test (r.rank_pairs, r.rank_against, r.rank_unranked) == (3, 0, 0) && r.table == 3
+    @test occursin("label order: 0 of 3 pairs", worklist_table(r))
+    # a misordered copy of final/ (OTH: A before CUR): OTH fails with :order, and the pair is
+    # against the label order, so the run fails even with nothing else on the lists
+    fbad = L4H.write_dump(mktempdir(), [
+        ("X", :set, "", ["*"], [(("A",), ""), (("B",), "")]),
+        ("Q", :parameter, "", ["*"], [(("CUR",), (1.0, 0))]),
+        ("OTH", :set, "", ["*"], [(("A",), ""), (("CUR",), "")]),
+        ("Y", :set, "", ["*", "*"], [])]; uels=["A", "B", "CUR"])
+    rb = layer4(st, fbad)
+    ob = only(x for x in rb.symbols if x.name == "OTH")
+    @test ob.status == :mismatch && ob.counts == Dict(:order => 1)
+    @test occursin("final/ has (A) before (CUR); the state has them the other way round", only(ob.examples))
+    @test rb.rank_against == 1 && occursin("the state's label order has 'CUR' before 'A'", only(rb.rank_examples))
+    @test [x.name for x in order_failures(rb)] == ["OTH"] && !ispass(rb)
+    stp = l4_state(pdir; labels=table)                               # postsolve/ against itself passes
+    @test ispass(layer4(stp, pdir)) && !ispass(layer4(stp, fbad))
+    # without GAMS's table (first use: A, B, CUR) the report code writes OTH in another order than
+    # GAMS's: a failure, not a listing apart
+    st0 = l4_state(pdir)
+    oth!(st0)
+    @test rpt_records(st0, "OTH").keys == [("A",), ("CUR",)]
+    r0 = layer4(st0, fdir)
+    o0 = only(x for x in r0.symbols if x.name == "OTH")
+    @test o0.status == :mismatch && o0.counts == Dict(:order => 1) && r0.rank_against == 1   # OTH's pair
+    # what each order gives final/ (order_proof)
+    pr = order_proof(l4_state(pdir; labels=table), fdir)
+    @test (pr.symbols, pr.pairs, pr.against, pr.unranked, pr.sorted, pr.unsorted) == (3, 3, 0, 0, 3, String[])
+    @test (pr.table, pr.from_records, pr.late_pairs, pr.late_against) == (3, 0, 0, 0)
+    pr0 = order_proof(l4_state(pdir), fdir)
+    @test (pr0.against, pr0.sorted, pr0.unsorted, pr0.late_pairs, pr0.late_against) == (1, 2, ["OTH"], 3, 1)
     # a symbol the report code writes out of its label order fails (it was not sorted), and so does
-    # a pair postsolve/ fixes (A before B) that the state has the other way round
-    st2 = ReportState(pdir)
+    # each pair of final/ the state has the other way round
+    st2 = l4_state(pdir; labels=table)
     rpt_put!(st2, "X", GamsSet{1}("X", [("A",), ("B",)], Set([("A",), ("B",)])))
     reverse!(st2.records["X"].keys)
     o2 = only(x for x in layer4(st2, fdir).symbols if x.name == "X")
-    @test o2.status == :mismatch && o2.counts == Dict(:order => 2) && o2.order_free == 0
-    @test occursin("not in its label order", o2.examples[1]) && occursin("as the records of postsolve/ fix it", o2.examples[2])
-    # records in the same order as final/ have no order difference, even if not in the state's order
-    st6 = ReportState(pdir)
-    rpt_put!(st6, "OTH", GamsSet{1}("OTH", [("CUR",), ("A",)], Set([("CUR",), ("A",)])))
-    reverse!(st6.records["OTH"].keys)
+    @test o2.status == :mismatch && o2.counts == Dict(:order => 2)
+    @test occursin("not in its label order", o2.examples[1]) && occursin("the state has them the other way round", o2.examples[2])
+    # records in the same order as final/ have no order difference
+    st6 = l4_state(pdir; labels=table)
+    oth!(st6)
     @test only(x for x in layer4(st6, fdir).symbols if x.name == "OTH").status == :pass
-    # an order postsolve/ fixes is trusted: B before A in final/ where postsolve/ has A before B
-    # fails, written or not
+    # final/ in another order than postsolve/, the symbol not written: on the work list, with :order
     f3 = L4H.write_dump(mktempdir(), [("X", :set, "", ["*"], [(("B",), ""), (("A",), "")])]; uels=["B", "A"])
-    x3 = only(x for x in layer4(ReportState(pdir), f3).symbols if x.name == "X")
-    @test x3.status == :not_translated && x3.counts == Dict(:order => 1) && x3.order_free == 0
-    @test order_proof(ReportState(pdir), f3).contradicted == 1
-    st4 = ReportState(pdir)
-    rpt_put!(st4, "X", GamsSet{1}("X", [("B",), ("A",)], Set([("B",), ("A",)])))
-    @test only(x for x in layer4(st4, f3).symbols if x.name == "X").status == :mismatch
-    # a label the dump does not have: its order is not known
-    st5 = ReportState(pdir)
+    r3 = layer4(l4_state(pdir; labels=table), f3)
+    x3 = only(x for x in r3.symbols if x.name == "X")
+    @test x3.status == :not_translated && x3.counts == Dict(:order => 1) && r3.rank_against == 1
+    @test order_proof(l4_state(pdir; labels=table), f3).against == 1
+    # a label the report code makes (in neither the table nor postsolve/) goes last, in the order
+    # of first use; a final/ that has it first fails, both as the symbol's order and as the pair's
+    st5 = l4_state(pdir; labels=table)
     rpt_put!(st5, "Y", GamsSet{2}("Y", [("NEW", "A"), ("A", "A")], Set([("NEW", "A"), ("A", "A")])))
+    @test rpt_records(st5, "Y").keys == [("A", "A"), ("NEW", "A")] && st5.rank["new"] == 4
     f5 = L4H.write_dump(mktempdir(), [("Y", :set, "", ["*", "*"], [(("NEW", "A"), ""), (("A", "A"), "")])]; uels=["NEW", "A"])
-    y5 = only(x for x in layer4(st5, f5).symbols if x.name == "Y")
-    @test y5.status == :pass && y5.order_free == 1
+    r5 = layer4(st5, f5)
+    @test only(x for x in r5.symbols if x.name == "Y").counts == Dict(:order => 1) && r5.rank_against == 1
+    # a label of final/ the state lacks: the pair is counted apart (the symbol is on the work list)
+    r8 = layer4(l4_state(pdir; labels=table), f5)
+    @test (r8.rank_against, r8.rank_unranked, r8.new_labels) == (0, 1, ["NEW"])
+    @test statuses(r8)["Y"] == :not_translated
 end
 
 @testset "postsolve_state: model status and switches of the run that wrote postsolve/" begin
@@ -335,9 +395,37 @@ end
         "solve_cplex" => Dict("command" => ["gams", "--TJL_POSTSOLVE=1"], "solveinfo" => Dict("modelstat" => 1.0, "solvestat" => 1.0))))
     write(joinpath(ref, "manifest.json"), JSON.json(man))
     @test first(postsolve_run(ref)) == "solve_cplex"
-    st = postsolve_state(ref)
-    @test st.modelstat == 1.0 && st.solvestat == 1.0
+    # without raw/tjl_presolve.gdx GAMS's label order is not known: refused, unless a table is given
+    err0 = try postsolve_state(ref); nothing catch e; e end
+    @test err0 isa ArgumentError && occursin("raw/tjl_presolve.gdx", err0.msg)
+    st = postsolve_state(ref; labels=["B", "A", "C"])
+    @test st.modelstat == 1.0 && st.solvestat == 1.0 && st.table == 3 && st.from_records == ["objval"]
     @test st.switches["VDA"] == "YES" && !haskey(st.switches, "NOT") && haskey(st.switches, "SYSPREFIX")
+    # with GAMS (its GDX library): the label table of a GDX file, as gdxdump lists it; and
+    # postsolve_state reads raw/tjl_presolve.gdx (here a GDX file of the repository: demo12's
+    # com_bprice.gdx, CC BY 4.0, whose labels the hand-made dump does not use)
+    sys = TIMES.gams_sysdir()
+    gdx = joinpath(pkgdir(TIMES), "reference", "dd", "demo12_ed", "com_bprice.gdx")
+    if sys !== nothing && isfile(joinpath(sys, "gdxdump"))
+        want = String[]
+        intable = false
+        for l in eachline(`$(joinpath(sys, "gdxdump")) $gdx UelTable=TJLU`)
+            startswith(l, "Set TJLU") && (intable = true; continue)
+            intable || continue
+            m = match(r"^\s*'(.*)'\s*(,|/;)\s*$", l)
+            m === nothing && break
+            push!(want, m.captures[1])
+            m.captures[2] == "/;" && break
+        end
+        tab = gdx_label_table(gdx)
+        @test length(tab) == 20 && tab == want && tab[1] == "ANNUAL"
+        cp(gdx, joinpath(ref, "raw", "tjl_presolve.gdx"))
+        stg = postsolve_state(ref)
+        @test stg.table == 20 && stg.label_source == joinpath(ref, "raw", "tjl_presolve.gdx")
+        @test stg.rank["annual"] == 1 && stg.from_records == ["B", "A", "C", "objval"]
+    else
+        @info "postsolve_state: no GAMS on this machine; the GDX label table is not tested"
+    end
     ref2 = mktempdir()
     write(joinpath(ref2, "manifest.json"), JSON.json(Dict("postsolve_skipped" => "stepped", "runs" => Dict())))
     err = try postsolve_state(ref2); nothing catch e; e end
@@ -423,6 +511,73 @@ end
     @test cd.counts[:vd] == Dict(:duplicate => 1) && cd.counts[:vds] == Dict(:duplicate => 1)
 end
 
+# scripts/layer4.jl, loaded as a module: its `main` returns the exit status (its last lines call
+# `exit(main(ARGS))` only when it is the program run)
+module L4Script
+include(joinpath(pkgdir(Main.TIMES), "scripts", "layer4.jl"))
+end
+
+"Run scripts/layer4.jl's main with `args`; its exit status and what it printed."
+function l4_main(args)
+    out = mktemp()[1]
+    code = open(out, "w") do io
+        redirect_stdout(() -> L4Script.main(args), io)
+    end
+    return code, read(out, String)
+end
+
+@testset "scripts/layer4.jl: main and its exit status" begin
+    # --veda-compare: two folders of Veda files, the same (0) or one value different (1)
+    va = l4_veda(mktempdir())
+    vb = l4_veda(mktempdir(); vd=replace(L4_VD, "564.8409" => "564.9"))
+    @test first(l4_main(["--veda-compare", va, va])) == 0
+    code, txt = l4_main(["--veda-compare", va, vb])
+    @test code == 1 && occursin(va, txt)
+    @test_throws ErrorException L4Script.main(["--bogus"])
+    @test_throws ErrorException L4Script.main(String[])                 # no run given
+    @test_throws ErrorException L4Script.main(["--veda", va, "a", "b"])  # --veda takes one run
+    # a reference run folder (needs GAMS's GDX library for raw/tjl_presolve.gdx)
+    sys = TIMES.gams_sysdir()
+    gdx = joinpath(pkgdir(TIMES), "reference", "dd", "demo12_ed", "com_bprice.gdx")
+    if sys === nothing || !isfile(joinpath(sys, "libgdxcclib64.so"))
+        @info "scripts/layer4.jl: no GAMS on this machine; main on a run folder is not tested"
+    else
+        mkref(final!) = begin
+            ref = joinpath(mktempdir(), "M", "v")
+            l4_postsolve(joinpath(ref, "postsolve"))
+            final!(joinpath(ref, "final"))
+            mkpath(joinpath(ref, "raw"))
+            cp(gdx, joinpath(ref, "raw", "tjl_presolve.gdx"))
+            write(joinpath(ref, "manifest.json"), JSON.json(Dict("runs" => Dict(
+                "solve_cplex" => Dict("command" => ["gams", "--TJL_POSTSOLVE=1"], "solveinfo" => Dict("modelstat" => 1.0))))))
+            ref
+        end
+        same = mkref(l4_postsolve)                                      # final/ = postsolve/: nothing to do
+        code, txt = l4_main([same, "--check-load", "--order-proof", "--gate"])
+        @test code == 0 && occursin("load without loss: PASS", txt) && occursin("0 against it", txt)
+        @test occursin("20 labels from the label table", txt) && occursin("no vd/ in this reference", txt)
+        @test occursin("OK", txt)
+        code, txt = l4_main([same, "--veda", va])                       # --veda with no vd/ to compare with
+        @test code == 1 && occursin("--veda: no vd/ in this reference to compare with: FAIL", txt)
+        work = mkref(l4_final)                                          # final/ changed by the reports
+        @test first(l4_main([work])) == 0                               # a work list, no mismatch
+        wl = tempname()
+        code, txt = l4_main([work, "--gate", "--worklist", wl])
+        @test code == 1 && occursin("not yet translated: 3 symbols", txt)
+        @test length(readlines(wl)) == 4                                # the header and P, R, V
+        # final/ with S's records in another order: S on the work list with :order, the pair
+        # against the label order (B before A in postsolve/'s first use): exit 1 without --gate
+        bad = mkref(d -> (l4_postsolve(d);
+                          L4H.change_arrow!(c -> (c[:d1] = ["A", "B", "C"]; c[:element_text] = ["ay", "bee", ""]),
+                                            joinpath(d, "S.arrow"))))
+        code, txt = l4_main([bad])
+        @test code == 1 && occursin("label order: 1 of", txt) && occursin("mismatch: 0 symbols", txt)
+        @test occursin(r"S +set .*order=1", txt)
+        code, txt = l4_main([bad, "--order-proof"])
+        @test code == 1 && occursin("1 against it", txt) && occursin("not in final/'s order after rpt_sort!: S", txt)
+    end
+end
+
 if haskey(ENV, "TIMESJL_LAYER4_REFERENCE")
     for ref in filter(!isempty, split(ENV["TIMESJL_LAYER4_REFERENCE"], ';'))
         @testset "layer 4 on a GAMS reference: $ref" begin
@@ -430,23 +585,46 @@ if haskey(ENV, "TIMESJL_LAYER4_REFERENCE")
             bad, zeros0, n = state_roundtrip_detail(st, joinpath(ref, "postsolve"))
             @test isempty(bad)                                       # proof 1: postsolve/ without loss, exact
             @test n.symbols == length(st.order) && st.modelstat == 1.0
-            # the label order of postsolve/ against GAMS's record order of final/, which it is not
-            # derived from (G68): no pair postsolve/ fixes is the other way round in final/; the
-            # pairs it leaves free that the derived order has the other way round are counted (0 on
-            # demo12; OTHCOM's on OTCGEN and OTNYC), and layer 4 lists them without failing
+            # GAMS's label order (the pre-solve GDX file's table, then the labels it lacks in the
+            # order of first use in postsolve/; G71) against the records of final/, which it is not
+            # taken from: no pair against it, and rpt_sort! leaves every symbol in final/'s order
+            @test st.table > 0 && endswith(st.label_source, "tjl_presolve.gdx")
             pr = order_proof(st, joinpath(ref, "final"))
-            @test pr.contradicted == 0 && pr.pairs > 0
-            @info "order_proof $ref" pr.pairs pr.agree pr.free pr.contradicted pr.new_label pr.symbols_free
+            @test pr.pairs > 0 && pr.against == 0 && pr.unranked == 0 && isempty(pr.unsorted) && pr.late_against == 0
+            @info "order_proof $ref" pr.symbols pr.sorted pr.pairs pr.against pr.unranked pr.table pr.from_records pr.late_pairs
             run_reports!(st)
             r = layer4(st, joinpath(ref, "final"))
             wl = Set(x.name for x in worklist(r))
             @test isempty(mismatches(r)) && !isempty(wl)             # with no report: every change is on the work list
             @test wl == Set(x.name for x in worklist(layer4(st, joinpath(ref, "final"); rtol=0.0)))
-            @test all(x -> x.status != :harness || startswith(x.name, "TJL_"), r.symbols)
+            @test [x.name for x in r.symbols if x.status == :harness] == ["TJL_SOLVEINFO"]
+            @test r.rank_against == 0 && isempty(order_failures(r))
+            # OTHCOM (rptmisc.rpt; m16-q13 (b)) written as a translated report would write it, from
+            # final/'s members: in GAMS's order it passes; against a copy of final/ with its first
+            # two records swapped it fails, as :order and as a pair against the label order
+            fin = TIMES.Reference.load_dump(joinpath(ref, "final"))
+            if haskey(fin.symbols, "OTHCOM") && fin.symbols["OTHCOM"].records >= 2
+                oth = TIMES.Reference.read_symbol(fin, "OTHCOM")
+                sto = st                                            # written here; proof 2 checks two other symbols
+                rpt_put!(sto, "OTHCOM", GamsSet{length(first(oth.keys))}("OTHCOM", copy(oth.keys), Set(oth.keys)))
+                @test rpt_records(sto, "OTHCOM").keys == oth.keys
+                ro = layer4(sto, joinpath(ref, "final"))
+                @test statuses(ro)["OTHCOM"] == :pass && ro.rank_against == 0
+                fm = L4H.linked_copy(joinpath(ref, "final"), [fin.symbols["OTHCOM"].file])
+                L4H.change_arrow!(joinpath(fm, fin.symbols["OTHCOM"].file)) do cols
+                    for c in keys(cols)
+                        cols[c][1], cols[c][2] = cols[c][2], cols[c][1]
+                    end
+                end
+                rmo = layer4(sto, fm)
+                om = only(x for x in rmo.symbols if x.name == "OTHCOM")
+                @test om.status == :mismatch && om.counts == Dict(:order => 1) && rmo.rank_against == 1
+                @test !ispass(rmo) && [x.name for x in order_failures(rmo)] == ["OTHCOM"]
+                @info "OTHCOM $ref" first(oth.keys, 2) om.examples rmo.rank_examples
+            end
             # proof 2: a copy of final/ with one value changed. An unchanged parameter (a value of
             # magnitude above 2) joins the work list at 1e-5, not at 1e-7; a report parameter written
             # as final/ has it is :pass, and :mismatch at 1e-5 only.
-            fin = TIMES.Reference.load_dump(joinpath(ref, "final"))
             un = [x.name for x in r.symbols if x.status == :unchanged && x.kind == :parameter && x.n_final > 0]
             pname = first(n for n in un if any(y -> abs(y) > 2, TIMES.Reference.read_symbol(fin, n).values["value"]))
             rname = first(x.name for x in worklist(r) if x.kind == :parameter && x.n_post == 0 && x.n_final > 10)
@@ -457,7 +635,7 @@ if haskey(ENV, "TIMESJL_LAYER4_REFERENCE")
             rpt_put!(st, rname, GamsParam{length(first(frec.keys))}(rname, copy(frec.keys), vals))
             @test statuses(layer4(st, joinpath(ref, "final"); rtol=0.0))[rname] == :pass       # exact
             for (rel, bad) in ((1e-5, true), (1e-7, false))
-                f2 = L4H.writable_copy(joinpath(ref, "final"))
+                f2 = L4H.linked_copy(joinpath(ref, "final"), [fin.symbols[n].file for n in (pname, rname)])
                 for nm in (pname, rname)
                     L4H.change_arrow!(joinpath(f2, fin.symbols[nm].file)) do cols
                         i = findfirst(j -> abs(cols[:value][j]) > 2 && cols[:value__sv][j] == 0, eachindex(cols[:value]))
@@ -471,6 +649,34 @@ if haskey(ENV, "TIMESJL_LAYER4_REFERENCE")
             # the Veda files: GAMS's own read and compared with themselves; one value changed in a copy
             g = read_veda(joinpath(ref, "vd"))
             @test length(g.vd) > 0 && ispass(compare_veda(g, g))
+            # the same records as reference/python/vdparse.py reads (the harness's parser; Python's
+            # float and Julia's parse give the same Float64). Python reads the files as UTF-8 with
+            # errors replaced, Julia as UTF-8, else Latin-1 (demo12's .vde has the byte 0xA4), so
+            # .vde and .vds rows are compared where Python's has no replacement character
+            py = something(Sys.which("python3"), Sys.which("python"), "")
+            if isempty(py)
+                @info "no Python: the cross-check with vdparse.py is skipped"
+            else
+                vdf0 = only(f for f in readdir(joinpath(ref, "vd")) if endswith(f, ".vd"))
+                stem = joinpath(ref, "vd", vdf0[1:end-3])
+                code = """
+                import json, sys
+                sys.path.insert(0, sys.argv[1])
+                import vdparse
+                vd = vdparse.read_vd(sys.argv[2] + ".vd")
+                print(json.dumps({"vd": [[a, list(i), repr(v)] for a, i, v in vd.records],
+                                  "vde": [list(r) for r in vdparse.read_rows(sys.argv[2] + ".vde")],
+                                  "vds": [list(r) for r in vdparse.read_rows(sys.argv[2] + ".vds")]}))
+                """
+                pyout = JSON.parse(read(`$py -c $code $(joinpath(pkgdir(TIMES), "reference", "python")) $stem`, String))
+                @test length(pyout["vd"]) == length(g.vd.values)
+                @test all(i -> pyout["vd"][i][1] == g.vd.attrs[i] && pyout["vd"][i][2] == g.vd.index[i] &&
+                               parse(Float64, pyout["vd"][i][3]) === g.vd.values[i], eachindex(g.vd.values))
+                for (k, rows) in (("vde", g.vde), ("vds", g.vds))
+                    @test length(pyout[k]) == length(rows)
+                    @test all(i -> any(x -> occursin('\ufffd', x), pyout[k][i]) || pyout[k][i] == rows[i], eachindex(rows))
+                end
+            end
             vd2 = L4H.writable_copy(joinpath(ref, "vd"))
             vdf = only(f for f in readdir(vd2) if endswith(f, ".vd"))
             lines = split(String(read(joinpath(vd2, vdf))), "\r\n")
