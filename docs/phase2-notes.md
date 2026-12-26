@@ -496,7 +496,10 @@ ppmain_tsattr 4.1, prep_ext 3.9, coef_ptr 3.9, coef_alt 3.2; OTCGEN's
 pp_prelv 9.5, ppmain_flofs 5.4, coef_ptr 5.0, pp_qack_data 4.9,
 ppmain_reduce 4.0. Fewer bytes allocated anywhere means fewer
 collections; sizing a dictionary first is not allowed (it changes the
-layout, change 14).
+layout, change 14). The copies `gvalues` makes in `src/coef` are small:
+`gvalues` (src/coef/state.jl L41) is on the stack in 145 samples on OTUS9r,
+spread over its callers, and the largest copies (COEF_PTRAN in coef_ext
+L353) are changed and stored afterwards, so they cannot simply go.
 
 **Speed change 16: coef_alt.lin L79 without a copy of COEF_CPT per
 currency** (`src/coef/coef_alt.jl`, `53399be`). L79 deleted COEF_CPT's records below
@@ -504,8 +507,11 @@ currency** (`src/coef/coef_alt.jl`, `53399be`). L79 deleted COEF_CPT's records b
 over G_RCUR: a copy of every record of COEF_CPT for each G_RCUR record
 (OTUS9r: 10 records and about 0.9 million COEF_CPT records in GAMS's coef
 dump, so about 0.36 GB of copies, 40 bytes a record, of the step's 1.10
-GiB; OTNYC 7, OTCGEN and TIMES-NZ 2), and a scan of them (L448, 145
-samples of self time on OTUS9r). `filter!(pred, coef_cpt)` does the same
+GiB). L65-79 run only under a non-empty %CTST% (OBLONG YES, OBJ MOD, ALT
+or LIN): of the open models OTUS9r and TIMES-NZ steady (OBLONG YES; 2
+records) reach L79; OTCGEN and OTNYC (OBJ AUTO without OBLONG) leave at
+L59. The loop also scanned the copy (L448, 145 samples of self time on
+OTUS9r). `filter!(pred, coef_cpt)` does the same
 deletions without the copy; the scan stays.
 `filter!` on a `Dict` (Julia 1.13.2, base/dict.jl L720) visits the filled
 slots in ascending order and deletes with `_delete!` at the slot; the old
@@ -519,9 +525,16 @@ two currencies, inserts, overwrites and deletions of zeros between the
 passes, tombstones before the start): 480 trials, slot bytes, keys,
 values, `ndel`, `count`, `maxprobe` and the iteration order equal after
 every pass; a predicate changed on purpose is caught in 62 of them
-(`~/git/esma/local/p2-lever3/coef_alt_l79_equivalence.jl`). demo12 has two
-G_RCUR records (REG1, REG2) and COEF_CPT records in both, so its identity
-check runs two passes; no open model has a region with two currencies.
+(`~/git/esma/local/p2-lever3/coef_alt_l79_equivalence.jl`). The argument
+rests on how `filter!` and iteration of a `Dict` work in Julia 1.13.2 (as
+for `gput_filter!`): to be checked again on a new Julia version. demo12
+runs two passes (G_RCUR REG1 and REG2) but deletes nothing at L79: with
+the `filter!` line disabled, its identity check (reduce_off from input)
+is still IDENTICAL, and so is `test_coef_alt.jl` (33 / 33). So demo12 and
+the unit tests prove only the path without deletions; the deletions are
+proved by the script above and, at scale, by the OTUS9r and TIMES-NZ
+identity checks (whether L79 deletes anything on them is not known here).
+No open model has a region with two currencies.
 Proof: unit suite (36,997 / 36,997), order check (67 identical), demo12
 identity (reduce_off from input and presolve, as_run from input, against
 fingerprints written at `fdcf818`); the open models' identity and the
