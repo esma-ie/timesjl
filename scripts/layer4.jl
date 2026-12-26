@@ -113,7 +113,7 @@ function layer4_run(dir, o, wl_io)
     r = layer4(st, joinpath(dir, "final"); rtol=o["rtol"], atol=o["atol"])
     println("   ", r)
     print(join(("   " * l for l in split(chomp(worklist_table(r; examples=o["examples"])), '\n')), "\n"), "\n")
-    isempty(r.new_labels) || println("   labels of final/ not in the state: ", join(r.new_labels, ", "))
+    isempty(r.new_labels) || println("   labels of final/ not in the state's label order: ", join(r.new_labels, ", "))
     exact = layer4(st, joinpath(dir, "final"); rtol=0.0, atol=0.0)
     a, b = Set(s.name for s in worklist(r)), Set(s.name for s in worklist(exact))
     println("   work list at rtol=", o["rtol"], ": ", length(a), " symbols; exact: ", length(b),

@@ -55,9 +55,9 @@
 # increasing order of `st.rank` (GAMS's label table, then the labels it lacks, G71). A pair the
 # other way round (`rank_against`) means `st.rank` is not GAMS's order and `rpt_sort!` would write
 # some records in the wrong order: the report does not pass. A pair with a label `st.rank` lacks is
-# counted (`rank_unranked`) and listed with `new_labels`, the labels of `final/` the state does not
-# have; it is not a failure by itself, since a symbol the report code writes with such a label is
-# still compared record by record, its order included.
+# counted (`rank_unranked`) and listed with `new_labels`, the labels of `final/` the state's label
+# order lacks; it is not a failure by itself, since a symbol the report code writes with such a
+# label is still compared record by record, its order included.
 
 import Tables
 
@@ -87,8 +87,8 @@ end
     Layer4Report
 
 The result of [`layer4`](@ref): one `Layer4Symbol` per symbol of the state or of `final/`, in the
-state's order (then the symbols of `final/` only); the labels of `final/` the state lacks
-(`new_labels`); the check of the state's label order against `final/` (`rank_pairs` pairs of
+state's order (then the symbols of `final/` only); the labels of `final/` the state's label order
+lacks (`new_labels`); the check of the state's label order against `final/` (`rank_pairs` pairs of
 records next to each other, `rank_against` of them against `st.rank`, `rank_unranked` with a label
 `st.rank` lacks, a few examples); where the label table came from (`label_source`), how many labels
 it ranked (`table`) and the labels ranked after it from the records (`from_records`).
@@ -342,8 +342,7 @@ function layer4(st::ReportState, finaldir::AbstractString; rtol::Real=1e-6, atol
         status = written ? (same ? :pass : :mismatch) : (same ? :unchanged : :not_translated)
         push!(out, Layer4Symbol(info.name, info.kind, status, npost, nstate, nfinal, c.counts, c.examples))
     end
-    have = Set(label_key.(st.uels))
-    newl = [l for l in f.uels if !(label_key(l) in have)]
+    newl = [l for l in f.uels if !haskey(st.rank, label_key(l))]
     return Layer4Report(st.source, String(finaldir), Float64(rtol), Float64(atol), out, newl, st.label_source,
                         st.table, copy(st.from_records), rc.pairs, rc.against, rc.unranked, rc.examples)
 end
