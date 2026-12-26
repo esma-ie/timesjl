@@ -44,8 +44,9 @@ end
 
 The symbols ppmain.mod L683-797 settles that nothing later in the prelv ->
 ppm segment changes (for the layer-1 check at the ppm checkpoint): the
-commodity attributes, RS_FR, RTCS_FR, the elastic demand steps, RP_PGFLO and
-RPCS_VAR; NCAP_AF and PRC_TS when RP_STS is empty (ppmain.mod L1085-1090);
+commodity attributes, RS_FR, RTCS_FR (and RTCS_FRMX when the dump declares it
+a parameter: recurrin.stc L47, ppmain.mod L742), the elastic demand steps,
+RP_PGFLO and RPCS_VAR; NCAP_AF and PRC_TS when RP_STS is empty (ppmain.mod L1085-1090);
 NCAP_PKCNT when CHP is empty (pp_chp.mod L64); RPC_PKC when %REDUCE% is NO
 (otherwise pp_reduce.red L184 drops the processes without capacity) and
 STG_SIFT has no data (L1067). Left out: DEM (L945), FLO_PKCOI (L808, L817),
@@ -56,6 +57,9 @@ label, so in every run) and the scratch, which the replay checks at L797
 function ppmain_tsattr_symbols(tm)
     out = ["COM_IE", "COM_FR", "COM_PKFLX", "OBJ_COMNT", "OBJ_COMPD", "COM_ELAST", "COM_BPRICE", "COM_BQTY", "RP_PGFLO",
            "RS_FR", "RTCS_FR", "COM_STEP", "RCJ", "RPCS_VAR"]
+    # ppmain.mod L742 (v4.9.8) assigns RTCS_FR%MX%: RTCS_FRMX too when S_COM_FR makes it a parameter (recurrin.stc L47)
+    rtcs = rtcs_fr_target_stc(tm.data)
+    rtcs == "RTCS_FR" || push!(out, rtcs)
     isempty(gset_opt(tm.data, "RP_STS", 2).keys) && append!(out, ["NCAP_AF", "PRC_TS"])
     isempty(gset_opt(tm.data, "CHP", 2).keys) && push!(out, "NCAP_PKCNT")
     # pp_reduce.red L15: $IF %REDUCE% == NO $GOTO REDDONE (a case-sensitive compare)
