@@ -11,6 +11,10 @@ One difference between two symbols. `kind` is one of
 - `:value`: numbers differ beyond tolerance;
 - `:special`: special values differ (e.g. `EPS` against an ordinary 0);
 - `:order`: a one-dimensional set lists its common elements in another order;
+- `:column_missing_left` / `:column_missing_right`: a value column (named in `column`) that the
+  left / right side lacks although it has records and the other side has the column or
+  `columns` names it; `:column_missing`: a parameter whose `value` column neither side has
+  while one of them has records. A column that cannot be compared is never skipped;
 - `:dimension` / `:kind`: the symbols are not comparable at all.
 """
 struct Mismatch
@@ -119,7 +123,11 @@ Compare two `SymbolRecords` of the same symbol.
 - Parameters: an absent entry equals `0.0`, as GAMS does not store zeros; an
   `EPS` entry is not equal to an absent one.
 - Variables and equations: records must exist on both sides; `columns`
-  restricts which attributes are compared (default: all present on both).
+  restricts which attributes are compared (default: every column either side
+  has).
+- A value column that one side with records lacks, while the other has it or
+  `columns` names it, is a difference (`:column_missing_left`/`_right`), and so
+  is a parameter without `value` on both sides (`:column_missing`).
 
 Special values must match exactly; `+INF`/`-INF` must match exactly. The
 default tolerance is the layer-1 tolerance of the translation guide
@@ -170,8 +178,7 @@ end
 
 function _compare_numeric!(c::_Collector, a::SymbolRecords{N}, b::SymbolRecords{N}, columns, rtol, atol,
                            absent_is_zero::Bool) where {N}
-    cols = columns === nothing ? sort!(collect(intersect(keys(a.values), keys(b.values)))) :
-           [String(x) for x in columns]
+    cols = _compare_columns!(c, a, b, columns, absent_is_zero)
     idx_b = Dict{NTuple{N,String},Int}(k => i for (i, k) in enumerate(b.keys))
     seen_b = falses(length(b.keys))
     for (i, k) in enumerate(a.keys)
@@ -210,6 +217,35 @@ function _compare_numeric!(c::_Collector, a::SymbolRecords{N}, b::SymbolRecords{
         end
     end
     return nothing
+end
+
+# The value columns to compare, and a difference for each column that cannot be compared (by
+# name, once per column, no key): one a side with records lacks while the other side has it or
+# `columns` names it (`:column_missing_left` / `:column_missing_right`, the left or right side
+# lacks it), and a parameter's `value` that both sides lack while one of them has records
+# (`:column_missing`). Before this, only the columns both sides had were compared, so a symbol
+# without its `value` column, on one side or on both, passed. A side without records lacks
+# nothing: it has no value to compare, and the other side's records are compared on the column
+# as usual. `columns=()` compares the keys alone.
+function _compare_columns!(c::_Collector, a::SymbolRecords, b::SymbolRecords, columns, absent_is_zero::Bool)
+    want = columns === nothing ? sort!(collect(union(keys(a.values), keys(b.values)))) :
+           String[String(x) for x in columns]
+    cols = String[]
+    for col in want
+        # a side without records needs no column: none of its values is read
+        ha, hb = haskey(a.values, col) || isempty(a.keys), haskey(b.values, col) || isempty(b.keys)
+        if ha && hb
+            push!(cols, col)
+        else
+            ha || _add!(c, :column_missing_left, (), col)
+            hb || _add!(c, :column_missing_right, (), col)
+        end
+    end
+    if absent_is_zero && columns === nothing && !haskey(a.values, "value") && !haskey(b.values, "value") &&
+       !(isempty(a.keys) && isempty(b.keys))
+        _add!(c, :column_missing, (), "value")
+    end
+    return cols
 end
 
 """
