@@ -205,8 +205,9 @@ function equcrtp_prep_ext!(st)
     dyn = gset_opt(tm.data, "UC_DYNBND", 2)
     if !isempty(dyn)
         succ = gmembers(tm, "UC_T_SUCC", 3)
-        for (u, _) in dyn.keys, r in reg
-            push!(succ, (r, u, t0))
+        bd = Set(k[1] for k in gset(tm, "BD").keys)          # BD is BND_TYPE: an 'N' record (prep_ext.stc L56) is skipped
+        for (u, b) in dyn.keys, r in reg
+            b in bd && push!(succ, (r, u, t0))
         end
         gput!(tm, "UC_T_SUCC", succ)
     end
