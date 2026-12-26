@@ -25,9 +25,8 @@
 #
 # Equal means, symbol by symbol (rtol, atol: |x - y| <= max(atol, rtol * max(|x|, |y|)), the rule
 # of TIMES.Reference's layer 1 and of the gate scripts' `rel(...) <= 1e-6`; default rtol 1e-6,
-# atol 0):
-# - a set: the same members; a one-dimensional set lists them in the same order; the same element
-#   text;
+# atol 0), records matched by their keys:
+# - a set: the same members; the same element text;
 # - a parameter: the same entries, an absent entry equal to 0 and not to EPS; values within the
 #   tolerance;
 # - a variable or equation: the same records, a missing record equal to one at GAMS's defaults for
@@ -36,8 +35,22 @@
 # - special values (EPS, NA, UNDEF) equal exactly, and so do infinities;
 # - an alias: the same set aliased;
 # - the manifest entry: the same kind, type and dimension.
-# Labels: the labels of `final/` that the state does not have are listed (`new_labels`): the
-# order of a set's members follows the label order.
+# The order of the records (every symbol of one index or more): GAMS stores a symbol's records in
+# its own label order, which the dump does not hold (G68; `gams_label_rank`, `LabelOrder`). The
+# report code sorts what it writes in the state's derived order (`rpt_sort!`), which is GAMS's
+# wherever the records of `postsolve/` link two labels and may not be elsewhere. So:
+# - `:order`, a failure, is counted only where the order can be trusted: a symbol the report code
+#   wrote whose records are not in the state's own label order (`st.rank`; it was not sorted) and
+#   not in `final/`'s order either, and
+#   two records next to each other in `final/` that the state has the other way round where the
+#   records of `postsolve/` fix the order of their labels (`label_relation` `:before` or `:after`:
+#   the state, or `final/` against `postsolve/`, is out of GAMS's order);
+# - every other pair of records next to each other in `final/` that the state has the other way
+#   round is counted apart, as `order_free` (not a failure, not a difference): the records of
+#   `postsolve/` do not fix the order of their labels, or a label is one the dump does not have.
+# A symbol whose records are in the same order on both sides has no order difference of either
+# kind. Labels: the labels of `final/` that the state does not have are listed (`new_labels`); no
+# order is assumed for them.
 
 import Tables
 
@@ -49,7 +62,9 @@ The result for one symbol: `status` (see `layer4`), the number of records in `po
 differences by kind (`counts`, named as TIMES.Reference names them, left being the state and right
 `final/`: `:missing_left` a record only `final/` has, `:missing_right` a record only the state has;
 `:value`, `:special`, `:order`, `:text`, `:info`, `:alias`, `:columns`: a value column one
-side lacks) and a few examples.
+side lacks) and a few examples; apart from them, `order_free`: the pairs of records next to each
+other in `final/` that the state has the other way round where the records of `postsolve/` do not
+fix their order (not a difference; see `layer4`), with a few examples (`order_examples`).
 """
 struct Layer4Symbol
     name::String
@@ -60,7 +75,12 @@ struct Layer4Symbol
     n_final::Int
     counts::Dict{Symbol,Int}
     examples::Vector{String}
+    order_free::Int
+    order_examples::Vector{String}
 end
+
+Layer4Symbol(name, kind, status, n_post, n_state, n_final, counts, examples) =
+    Layer4Symbol(name, kind, status, n_post, n_state, n_final, counts, examples, 0, String[])
 
 """
     Layer4Report
@@ -81,13 +101,16 @@ end
 worklist(r::Layer4Report) = [s for s in r.symbols if s.status == :not_translated]
 "The symbols the report code wrote and that differ from `final/`."
 mismatches(r::Layer4Report) = [s for s in r.symbols if s.status == :mismatch]
+"The symbols whose record order differs from `final/` only where `postsolve/` does not fix it (not a failure)."
+order_free(r::Layer4Report) = [s for s in r.symbols if s.order_free > 0]
 "Gate criterion 1 on one run: nothing on the work list and no mismatch."
 Reference.ispass(r::Layer4Report) = isempty(worklist(r)) && isempty(mismatches(r))
 
 function Base.show(io::IO, r::Layer4Report)
     n(s) = count(x -> x.status == s, r.symbols)
     print(io, "Layer4Report(", length(r.symbols), " symbols: ", n(:unchanged), " unchanged, ", n(:not_translated),
-          " not yet translated, ", n(:pass), " pass, ", n(:mismatch), " mismatch, ", n(:harness), " harness)")
+          " not yet translated, ", n(:pass), " pass, ", n(:mismatch), " mismatch, ", n(:harness), " harness; ",
+          length(order_free(r)), " with an order postsolve/ does not fix)")
 end
 
 const HARNESS_PREFIX = "TJL_"
@@ -96,7 +119,10 @@ mutable struct _L4
     counts::Dict{Symbol,Int}
     examples::Vector{String}
     max::Int
+    free::Int
+    free_examples::Vector{String}
 end
+_L4(counts, examples, max) = _L4(counts, examples, max, 0, String[])
 
 function _l4add!(c::_L4, kind::Symbol, what)
     c.counts[kind] = get(c.counts, kind, 0) + 1
@@ -108,7 +134,7 @@ _l4key(k::Tuple) = isempty(k) ? "" : "(" * join(k, ",") * ")"
 _l4val(v, s) = s == Reference.SV_NONE ? repr(v) : string(s)[4:end]
 
 function _l4_sets!(c::_L4, name, a::Reference.SymbolRecords{N}, b::Reference.SymbolRecords{N}) where {N}
-    sc = Reference.compare_symbol(a, b; check_order=true, max_examples=c.max)
+    sc = Reference.compare_symbol(a, b; check_order=false, max_examples=c.max)
     for (k, n) in sc.counts
         c.counts[k] = get(c.counts, k, 0) + n
     end
@@ -179,6 +205,50 @@ function _l4_attrs!(c::_L4, name, info, a::Reference.SymbolRecords{N}, b::Refere
     return nothing
 end
 
+_l4_rank(st::ReportState, k::Tuple) = map(l -> get(st.rank, lowercase(l), 0), k)
+
+# The order of the records, as the head of this file describes: `:order` where it can be trusted,
+# `order_free` elsewhere. `a` the state, `b` final/.
+function _l4_order!(c::_L4, st::ReportState, name, written::Bool, a::Reference.SymbolRecords{N},
+                    b::Reference.SymbolRecords{N}) where {N}
+    N == 0 && return nothing
+    a.keys == b.keys && return nothing
+    if written
+        prev = nothing
+        for k in a.keys
+            rk = _l4_rank(st, k)
+            if any(==(0), rk) || (prev !== nothing && !(prev < rk))
+                _l4add!(c, :order, "$name$(_l4key(k)): the state's records are not in its label order")
+                break
+            end
+            prev = rk
+        end
+    end
+    ia = Dict{NTuple{N,String},Int}(k => i for (i, k) in enumerate(a.keys))
+    prev = nothing
+    for q in b.keys
+        haskey(ia, q) || continue
+        if prev !== nothing && ia[prev] > ia[q]
+            j = findfirst(i -> lowercase(prev[i]) != lowercase(q[i]), 1:N)
+            rel = label_relation(st, prev[j], q[j])
+            if rel == :before
+                _l4add!(c, :order, "$name: final/ has $(_l4key(prev)) before $(_l4key(q)), as the records of " *
+                        "postsolve/ fix it ('$(prev[j])' before '$(q[j])'); the state has them the other way round")
+            elseif rel == :after
+                _l4add!(c, :order, "$name: final/ has $(_l4key(prev)) before $(_l4key(q)), but the records of " *
+                        "postsolve/ put '$(q[j])' before '$(prev[j])'")
+            else
+                c.free += 1
+                length(c.free_examples) < c.max && push!(c.free_examples,
+                    "$name: final/ has $(_l4key(prev)) before $(_l4key(q)); postsolve/ does not fix " *
+                    "'$(prev[j])' against '$(q[j])'")
+            end
+        end
+        prev = q
+    end
+    return nothing
+end
+
 """
     layer4(st, finaldir; rtol=1e-6, atol=0.0, max_examples=5) -> Layer4Report
 
@@ -228,14 +298,71 @@ function layer4(st::ReportState, finaldir::AbstractString; rtol::Real=1e-6, atol
             else
                 _l4_attrs!(c, info.name, info, a, b, Float64(rtol), Float64(atol))
             end
+            _l4_order!(c, st, info.name, written, a, b)
         end
         same = isempty(c.counts)
         status = written ? (same ? :pass : :mismatch) : (same ? :unchanged : :not_translated)
-        push!(out, Layer4Symbol(info.name, info.kind, status, npost, nstate, nfinal, c.counts, c.examples))
+        push!(out, Layer4Symbol(info.name, info.kind, status, npost, nstate, nfinal, c.counts, c.examples, c.free,
+                                c.free_examples))
     end
     have = Set(lowercase.(st.uels))
     newl = [l for l in f.uels if !(lowercase(l) in have)]
     return Layer4Report(st.source, String(finaldir), Float64(rtol), Float64(atol), out, newl)
+end
+
+"""
+    order_proof(st, finaldir; max_examples=5) -> NamedTuple
+
+How far the state's label order (`st.rank`, derived from `postsolve/`) gives GAMS's record order
+of `final/`, which it is not derived from: for each symbol of `final/` with one index or more,
+each pair of records next to each other (GAMS's order), at the first index where their labels
+differ. A pair is `agree` when `st.rank` has its labels in `final/`'s order (the report code, which
+sorts by `st.rank`, would write the pair as GAMS does) and `free` when it has them the other way
+round although `postsolve/` does not fix them (layer 4 would list it as `order_free`);
+`contradicted` when the records of `postsolve/` put them the other way round (a pair `final/`
+shows GAMS's order to be the opposite of a known pair: that would make the known pairs wrong, and
+layer 4's `:order` untrustworthy); `new_label` when a label is one `postsolve/` does not have.
+`symbols_free` names the symbols with a `free` pair, with their count. Read only.
+"""
+function order_proof(st::ReportState, finaldir::AbstractString; max_examples::Int=5)
+    f = Reference.load_dump(finaldir)
+    npairs = nagree = nfree = ncontra = nnew = nsym = 0
+    free_by = Dict{String,Int}()
+    examples = String[]
+    cache = Dict{Tuple{String,String},Symbol}()
+    for e in f.manifest["symbols"]
+        u = uppercase(string(e["name"]))
+        info = f.symbols[u]
+        (info.kind == :alias || info.dimension == 0 || info.records < 2) && continue
+        nsym += 1
+        ks = Reference.read_symbol(f, u).keys
+        for i in 2:length(ks)
+            p, q = ks[i-1], ks[i]
+            j = findfirst(t -> lowercase(p[t]) != lowercase(q[t]), 1:length(p))
+            j === nothing && continue
+            npairs += 1
+            x, y = lowercase(p[j]), lowercase(q[j])
+            rx, ry = get(st.rank, x, 0), get(st.rank, y, 0)
+            if rx == 0 || ry == 0 || !haskey(st.known.pos, x) || !haskey(st.known.pos, y)
+                nnew += 1
+            elseif rx < ry
+                nagree += 1
+            else
+                rel = get!(() -> label_relation(st, x, y), cache, (x, y))
+                rel == :before && error("the derived label order disagrees with a pair postsolve/ fixes: '$x', '$y'")
+                if rel == :after
+                    ncontra += 1
+                    length(examples) < max_examples &&
+                        push!(examples, "$(info.name): final/ has '$(p[j])' before '$(q[j])'; postsolve/'s records the other way round")
+                else
+                    nfree += 1
+                    free_by[info.name] = get(free_by, info.name, 0) + 1
+                end
+            end
+        end
+    end
+    return (symbols=nsym, pairs=npairs, agree=nagree, free=nfree, contradicted=ncontra, new_label=nnew,
+            symbols_free=sort!(collect(free_by)), examples=examples)
 end
 
 """
@@ -259,6 +386,12 @@ function worklist_table(r::Layer4Report; examples::Bool=false)
     for s in mm
         line(s)
         foreach(e -> println(io, "      ", e), s.examples)
+    end
+    of = order_free(r)
+    println(io, "record order not fixed by postsolve/ (not a failure): ", length(of), " symbols")
+    for s in of
+        println(io, rpad(s.name, 18), " ", rpad(string(s.kind), 10), " ", s.order_free, " pairs of records next to each other in final/")
+        foreach(e -> println(io, "      ", e), s.order_examples)
     end
     return String(take!(io))
 end
@@ -347,7 +480,7 @@ function state_roundtrip_detail(st::ReportState, dir::AbstractString)
         end
     end
     # 2. through the report code's functions, written back into a copy
-    cp = ReportState(st.source, copy(st.uels), copy(st.rank), st.infos, st.order, copy(st.records), Set{String}(),
+    cp = ReportState(st.source, copy(st.uels), copy(st.rank), st.known, st.infos, st.order, copy(st.records), Set{String}(),
                      Dict{String,Any}(), st.switches, st.modelstat, st.solvestat)
     zeros0 = String[]
     for u in st.order

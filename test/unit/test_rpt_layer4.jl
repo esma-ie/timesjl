@@ -9,8 +9,10 @@
 #    derived from the records' order; with no report translated the work list is every symbol
 #    final/ changes, and nothing else; a symbol the report code writes is `:pass` when it equals
 #    final/ and `:mismatch` when it does not, at the tolerance (1e-6 relative: a change of 1e-5 is
-#    reported, one of 1e-7 is not); the harness's symbol is not compared; the model status and the
-#    switches come from the reference manifest and run file.
+#    reported, one of 1e-7 is not); a value column one side lacks is a difference; the record
+#    order fails only where the records of postsolve/ fix it, and is listed apart elsewhere (the
+#    shape of OTCGEN's and OTNYC's OTHCOM); the harness's symbol is not compared; the model status
+#    and the switches come from the reference manifest and run file.
 # 2. The Veda files: a hand-written .vd (the header and record shapes gdx2veda 54.6.1 wrote for
 #    TIMES_Demo demo12, CC BY 4.0, with times2veda.vdd of TIMES v4.9.8; the run name changed), .vde
 #    (with the Latin-1 byte 0xA4 of demo12's) and .vds: parsed, compared with themselves (no
@@ -25,7 +27,7 @@ using TIMES: ReportState, postsolve_state, postsolve_run, run_reports!, RPT_STEP
              worklist_table, state_roundtrip, state_roundtrip_detail, gams_label_rank, rpt_set, rpt_text, rpt_param,
              rpt_attr, rpt_level, rpt_marginal, rpt_put!, rpt_put_attr!, rpt_clear!, rpt_sort!, rpt_label!, rpt_default,
              rpt_records, GamsSet, GamsParam, parse_vd, read_vd, read_vd_rows, read_veda, compare_veda, veda_table,
-             ndiffs, vd_fields, vd_text, VdError
+             ndiffs, vd_fields, vd_text, VdError, label_relation, order_free, order_proof
 using TIMES.Reference: ispass
 
 module RptLayer4Helpers
@@ -158,6 +160,11 @@ statuses(r) = Dict(s.name => s.status for s in r.symbols)
     @test n.symbols == 10 && n.records == 13
     # GAMS's label order from the records: S lists B before A, so B ranks first; C stays after A
     @test st.rank["b"] < st.rank["a"] < st.rank["c"]
+    # what the records fix: B before A (S, SS, V), A before C (S), so B before C; objval is linked
+    # to no other label; a label the dump does not have is linked to none
+    @test label_relation(st, "B", "a") == :before && label_relation(st, "c", "B") == :after
+    @test label_relation(st, "A", "a") == :same
+    @test label_relation(st, "objval", "A") == :undetermined && label_relation(st, "A", "NEW") == :undetermined
     @test rpt_set(st, "S").keys == [("B",), ("A",), ("C",)] && ("A",) in rpt_set(st, "sa")   # an alias reads its target
     @test rpt_text(st, "S")[("B",)] == "bee"
     p = rpt_param(st, "p")
@@ -257,6 +264,65 @@ end
     @test isempty(mismatches(r6))
     @test only(x for x in r6.symbols if x.name == "P").counts == Dict(:columns => 1)
     @test statuses(r6)["P"] == :not_translated
+end
+
+@testset "layer 4: record order, failed only where postsolve/ fixes it" begin
+    # the shape of OTCGEN's and OTNYC's OTHCOM (v4.9.8): CUR is a label postsolve/ has (in Q), which
+    # no record of postsolve/ puts before or after A or B; GAMS's final/ lists CUR first, the
+    # derived order puts it last
+    pdir = L4H.write_dump(mktempdir(), [
+        ("X", :set, "", ["*"], [(("A",), ""), (("B",), "")]),
+        ("Q", :parameter, "", ["*"], [(("CUR",), (1.0, 0))]),
+        ("OTH", :set, "", ["*"], []),
+        ("Y", :set, "", ["*", "*"], [])]; uels=["A", "B", "CUR"])
+    fdir = L4H.write_dump(mktempdir(), [
+        ("X", :set, "", ["*"], [(("A",), ""), (("B",), "")]),
+        ("Q", :parameter, "", ["*"], [(("CUR",), (1.0, 0))]),
+        ("OTH", :set, "", ["*"], [(("CUR",), ""), (("A",), "")]),
+        ("Y", :set, "", ["*", "*"], [(("A", "CUR"), ""), (("B", "A"), "")])]; uels=["A", "B", "CUR"])
+    st = ReportState(pdir)
+    @test st.rank["a"] < st.rank["b"] < st.rank["cur"] && label_relation(st, "CUR", "A") == :undetermined
+    rpt_put!(st, "OTH", GamsSet{1}("OTH", [("CUR",), ("A",)], Set([("CUR",), ("A",)])))
+    @test rpt_records(st, "OTH").keys == [("A",), ("CUR",)]          # sorted in the derived order
+    r = layer4(st, fdir)
+    o = only(x for x in r.symbols if x.name == "OTH")
+    @test o.status == :pass && isempty(o.counts) && o.order_free == 1  # listed apart, not a failure
+    @test occursin("does not fix 'CUR' against 'A'", only(o.order_examples))
+    @test [x.name for x in order_free(r)] == ["OTH"] && isempty(mismatches(r))
+    @test occursin("record order not fixed by postsolve/ (not a failure): 1 symbols", worklist_table(r))
+    # what the derived order gives final/ (order_proof): X agrees, OTH's pair is free, Y's (A,CUR)
+    # and (B,A) differ at index 1, which postsolve/ fixes (A before B)
+    pr = order_proof(st, fdir)
+    @test (pr.symbols, pr.pairs, pr.agree, pr.free, pr.contradicted, pr.new_label) == (3, 3, 2, 1, 0, 0)
+    @test pr.symbols_free == ["OTH" => 1]
+    # a symbol the report code writes out of its label order fails (it was not sorted), and so does
+    # a pair postsolve/ fixes (A before B) that the state has the other way round
+    st2 = ReportState(pdir)
+    rpt_put!(st2, "X", GamsSet{1}("X", [("A",), ("B",)], Set([("A",), ("B",)])))
+    reverse!(st2.records["X"].keys)
+    o2 = only(x for x in layer4(st2, fdir).symbols if x.name == "X")
+    @test o2.status == :mismatch && o2.counts == Dict(:order => 2) && o2.order_free == 0
+    @test occursin("not in its label order", o2.examples[1]) && occursin("as the records of postsolve/ fix it", o2.examples[2])
+    # records in the same order as final/ have no order difference, even if not in the state's order
+    st6 = ReportState(pdir)
+    rpt_put!(st6, "OTH", GamsSet{1}("OTH", [("CUR",), ("A",)], Set([("CUR",), ("A",)])))
+    reverse!(st6.records["OTH"].keys)
+    @test only(x for x in layer4(st6, fdir).symbols if x.name == "OTH").status == :pass
+    # an order postsolve/ fixes is trusted: B before A in final/ where postsolve/ has A before B
+    # fails, written or not
+    f3 = L4H.write_dump(mktempdir(), [("X", :set, "", ["*"], [(("B",), ""), (("A",), "")])]; uels=["B", "A"])
+    x3 = only(x for x in layer4(ReportState(pdir), f3).symbols if x.name == "X")
+    @test x3.status == :not_translated && x3.counts == Dict(:order => 1) && x3.order_free == 0
+    @test order_proof(ReportState(pdir), f3).contradicted == 1
+    st4 = ReportState(pdir)
+    rpt_put!(st4, "X", GamsSet{1}("X", [("B",), ("A",)], Set([("B",), ("A",)])))
+    @test only(x for x in layer4(st4, f3).symbols if x.name == "X").status == :mismatch
+    # a label the dump does not have: its order is not known
+    st5 = ReportState(pdir)
+    rpt_put!(st5, "Y", GamsSet{2}("Y", [("NEW", "A"), ("A", "A")], Set([("NEW", "A"), ("A", "A")])))
+    f5 = L4H.write_dump(mktempdir(), [("Y", :set, "", ["*", "*"], [(("NEW", "A"), ""), (("A", "A"), "")])]; uels=["NEW", "A"])
+    y5 = only(x for x in layer4(st5, f5).symbols if x.name == "Y")
+    @test y5.status == :pass && y5.order_free == 1
 end
 
 @testset "postsolve_state: model status and switches of the run that wrote postsolve/" begin
@@ -364,13 +430,13 @@ if haskey(ENV, "TIMESJL_LAYER4_REFERENCE")
             bad, zeros0, n = state_roundtrip_detail(st, joinpath(ref, "postsolve"))
             @test isempty(bad)                                       # proof 1: postsolve/ without loss, exact
             @test n.symbols == length(st.order) && st.modelstat == 1.0
-            # the label order derived from postsolve/ (G68) is the order of every symbol of final/ too
-            fin0 = TIMES.Reference.load_dump(joinpath(ref, "final"))
-            rk = copy(st.rank)
-            foreach(u -> get!(rk, lowercase(u), length(rk) + 1), fin0.uels)
-            @test all(n -> fin0.symbols[n].kind == :alias ||
-                           issorted([map(l -> rk[lowercase(l)], k) for k in TIMES.Reference.read_symbol(fin0, n).keys]),
-                      collect(keys(fin0.symbols)))
+            # the label order of postsolve/ against GAMS's record order of final/, which it is not
+            # derived from (G68): no pair postsolve/ fixes is the other way round in final/; the
+            # pairs it leaves free that the derived order has the other way round are counted (0 on
+            # demo12; OTHCOM's on OTCGEN and OTNYC), and layer 4 lists them without failing
+            pr = order_proof(st, joinpath(ref, "final"))
+            @test pr.contradicted == 0 && pr.pairs > 0
+            @info "order_proof $ref" pr.pairs pr.agree pr.free pr.contradicted pr.new_label pr.symbols_free
             run_reports!(st)
             r = layer4(st, joinpath(ref, "final"))
             wl = Set(x.name for x in worklist(r))

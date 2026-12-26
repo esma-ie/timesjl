@@ -22,6 +22,23 @@
 # domain of its manifest entry, so a SOW index is one more column of a key.
 
 """
+    LabelOrder
+
+What the records of a dump say about GAMS's label order. GAMS stores every symbol's records in
+its label order, first index first; so two records in a row show that, at the first index where
+they differ, the first record's label comes before the second's in GAMS's order. Those pairs, and
+the pairs that follow from them (x before y before z), are known; the other pairs of labels are
+not. `pos`: lower-case label => node; `succ[x]`: the nodes two records in a row put right after
+`x`; `rank[x]`: the node's place in the order `gams_label_rank` derives (it agrees with every
+known pair).
+"""
+struct LabelOrder
+    pos::Dict{String,Int}
+    succ::Vector{Vector{Int}}
+    rank::Vector{Int}
+end
+
+"""
     ReportState
 
 Every symbol of a GAMS dump, held without loss, for the report code to read and write (M1.6
@@ -34,12 +51,18 @@ change 2). Load one with [`ReportState`](@ref)`(dir)` or [`postsolve_state`](@re
   the dump's order. Names are upper case; lookups are case-insensitive, as in GAMS.
 - `uels`: the dump's label list (`uels.arrow`), and after it any label the reports use for the
   first time.
-- `rank`: each label's place in GAMS's own label order (lower-case label => rank), the order in
-  which GAMS stores a symbol's records and loops over them. The dump's label list is not that
-  order (`reference/python/gdx2arrow.py` lists the labels as gams.transfer meets them, symbol by
-  symbol), but every symbol's records are in it; `gams_label_rank` derives an order that agrees
-  with every symbol's records. A label the reports use for the first time ranks last, as GAMS adds
-  a new label at the end.
+- `rank`: a label order (lower-case label => rank) that agrees with every symbol's records: the
+  order the report code sorts the records it writes in (`rpt_sort!`). GAMS stores a symbol's
+  records in its own label order, but the dump does not hold that order: its label list is not it
+  (`reference/python/gdx2arrow.py` lists the labels as gams.transfer meets them, symbol by symbol)
+  and the records leave many pairs of labels free. `rank` is one order the records allow
+  (`gams_label_rank`, a derivation); where the records leave a pair free it may differ from
+  GAMS's (G68). A label the dump does not have is placed last when the report code first uses it
+  (`rpt_label!`); where GAMS has it is not known either.
+- `known`: what the records do say about GAMS's label order (`LabelOrder`): a pair of labels is in
+  a known order when the records of `postsolve/` link them (`label_relation`). Layer 4 fails a
+  record order only where it contradicts a known pair (`layer4`, `:order`); the other order
+  differences are listed apart (`:order_free`).
 - `written`: the symbols the report code has written or cleared. Layer 4 tells a symbol the reports
   have not translated yet (not written, different in `final/`) from a translated one that differs.
 - `modelstat`, `solvestat`: the solve's attributes, which a GDX file does not hold (NaN if unknown).
@@ -49,6 +72,7 @@ mutable struct ReportState
     source::String
     uels::Vector{String}
     rank::Dict{String,Int}
+    known::LabelOrder
     infos::Dict{String,Reference.SymbolInfo}
     order::Vector{String}
     records::Dict{String,Any}
@@ -79,31 +103,23 @@ function ReportState(dir::AbstractString; switches::AbstractDict=Dict{String,Str
         records[k] = Reference.read_symbol(d, k)
     end
     uels = copy(d.uels)
-    ord = gams_label_rank(uels, (records[k] for k in order if haskey(records, k)))
+    lo = label_order(uels, (records[k] for k in order if haskey(records, k)))
+    ord = Dict{String,Int}(l => lo.rank[i] for (l, i) in lo.pos)
     sw = Dict{String,String}(uppercase(String(k)) => String(v) for (k, v) in switches)
-    return ReportState(String(dir), uels, ord, infos, order, records, Set{String}(), Dict{String,Any}(), sw,
+    return ReportState(String(dir), uels, ord, lo, infos, order, records, Set{String}(), Dict{String,Any}(), sw,
                        Float64(modelstat), Float64(solvestat))
 end
 
 """
-    gams_label_rank(uels, records) -> Dict{String,Int}
+    label_order(uels, records) -> LabelOrder
 
-GAMS's label order as far as a dump shows it: a rank for every label of `uels` (lower case, as GAMS
-compares labels) such that the records of every symbol in `records` (each a `SymbolRecords`, keys
-in the dump's order) come in increasing order of their labels, first index first, which is how GAMS
-stores records. Two records in a row give one constraint: at the first index where they differ, the
-first record's label ranks before the second's. The labels are then placed in the order of `uels`,
-each one just after the labels the constraints put before it, which are placed first (in the order
-of `uels` too): a depth-first order. Throws if the records allow no single order (they would not be
-in GAMS's storage order).
-
-Why this order (G68): the dump's label list is not GAMS's order, and the records leave some pairs
-of labels free. Of two ways to place the free labels, this one gave GAMS's order of every symbol of
-`final/` (which the order is not derived from) on all 156 demo12 reference runs of 26 Dec 2026 (the
-v4.9.8 demo12 runs and the crafted cases, both variants); taking at each step the free label first
-in `uels` (Kahn's algorithm) put the report set OTHCOM in another order than GAMS on all of them.
+The known pairs of the records (see [`LabelOrder`](@ref)), each `SymbolRecords` of `records` in
+the dump's order, and one order of all the labels of `uels` that agrees with them: the labels are
+placed in the order of `uels`, each one just after the labels the records put before it, which are
+placed first (in the order of `uels` too): a depth-first order. Throws if the records allow no
+single order (they would not be in GAMS's storage order).
 """
-function gams_label_rank(uels::Vector{String}, records)
+function label_order(uels::Vector{String}, records)
     pos = Dict{String,Int}()
     for u in uels
         get!(pos, lowercase(u), length(pos) + 1)
@@ -146,7 +162,72 @@ function gams_label_rank(uels::Vector{String}, records)
             end
         end
     end
-    return Dict{String,Int}(l => rank[i] for (l, i) in pos)
+    succ = [Int[] for _ in 1:n]
+    for (y, ps) in enumerate(pred), x in ps
+        push!(succ[x], y)
+    end
+    return LabelOrder(pos, succ, rank)
+end
+
+"""
+    gams_label_rank(uels, records) -> Dict{String,Int}
+
+The order [`label_order`](@ref) derives, as lower-case label => rank: one order of the labels in
+which the records of every symbol in `records` come in increasing order, first index first, which
+is how GAMS stores records. It is a derivation, not GAMS's rule: GAMS's own order is the label
+table of the GDX file the dump was made from, which the dump does not hold (G68). Where the records
+link two labels, the derived order is GAMS's; where they leave a pair free, it may not be.
+
+What the references show (G68): on the TIMES_Demo demo12 runs (one label universe, both variants
+and the crafted cases: 156 runs on 26 Dec 2026) this order gave every symbol of `final/` in GAMS's
+order, and taking the free label first in `uels` at each step (Kahn's algorithm) did not (the
+report set OTHCOM). On OTCGEN gc_ref and OTNYC s1_nyc_ref (v4.9.8, both variants) it does not:
+OTHCOM in `final/` starts with CUR, a label `postsolve/` already has, which no chain of records
+of `postsolve/` puts before or after CELC (OTCGEN) or ELC (OTNYC), and this order puts it after
+them. GAMS's own order, read from the label table of the GDX file `postsolve/` was dumped from, has
+CUR before them, and every record of `postsolve/` and `final/` of the three models in its order.
+Layer 4 therefore fails a record order only where the records of `postsolve/`
+fix it (`label_relation`) and lists the other order differences apart.
+"""
+gams_label_rank(uels::Vector{String}, records) =
+    (lo = label_order(uels, records); Dict{String,Int}(l => lo.rank[i] for (l, i) in lo.pos))
+
+"""
+    label_relation(st, x, y) -> Symbol
+
+What the records of the dump `st` was loaded from say about labels `x` and `y` in GAMS's order:
+`:before` (x comes before y), `:after`, `:same` (one label; case is ignored, as in GAMS) or
+`:undetermined` (no chain of records links them, or a label is not in the dump).
+"""
+function label_relation(st::ReportState, x::AbstractString, y::AbstractString)
+    lx, ly = lowercase(x), lowercase(y)
+    lx == ly && return :same
+    o = st.known
+    (haskey(o.pos, lx) && haskey(o.pos, ly)) || return :undetermined
+    a, b = o.pos[lx], o.pos[ly]
+    _reaches(o, a, b) && return :before
+    _reaches(o, b, a) && return :after
+    return :undetermined
+end
+
+# a path from node s to node t; the derived rank agrees with every edge, so the path's nodes rank
+# between s and t
+function _reaches(o::LabelOrder, s::Int, t::Int)
+    rt = o.rank[t]
+    o.rank[s] < rt || return false
+    seen = Set{Int}(s)
+    todo = [s]
+    while !isempty(todo)
+        v = pop!(todo)
+        for w in o.succ[v]
+            w == t && return true
+            if o.rank[w] < rt && !(w in seen)
+                push!(seen, w)
+                push!(todo, w)
+            end
+        end
+    end
+    return false
 end
 
 """
@@ -298,8 +379,10 @@ rpt_marginal(st::ReportState, name::AbstractString) = rpt_attr(st, name, "margin
 """
     rpt_label!(st, label) -> Int
 
-The rank of a label in GAMS's label order (`st.rank`); a new label is added at the end, as GAMS
-adds a label the first time a statement uses it.
+The rank of a label in the state's label order (`st.rank`); a label the dump does not have is
+added at the end. GAMS's own place for it is not known from the dump (on demo12, OTCGEN and OTNYC
+the label table of the GDX file `postsolve/` was made from already holds every label of `final/`),
+so layer 4 counts no order difference that involves such a label as a failure.
 """
 function rpt_label!(st::ReportState, label::AbstractString)
     return get!(st.rank, lowercase(label)) do
@@ -311,8 +394,9 @@ end
 """
     rpt_sort!(st, keys) -> keys
 
-Sort keys into the order GAMS stores a symbol's records in: by each label's rank in GAMS's label
-order (`st.rank`), first index first. New labels are added (`rpt_label!`).
+Sort keys by each label's rank in the state's label order (`st.rank`), first index first: GAMS's
+storage order wherever the records of the dump fix it (`label_relation`). New labels are added
+(`rpt_label!`).
 """
 function rpt_sort!(st::ReportState, keys::Vector{NTuple{N,String}}) where {N}
     rk = [ntuple(i -> rpt_label!(st, k[i]), Val(N)) for k in keys]

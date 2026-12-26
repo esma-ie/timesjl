@@ -2,7 +2,7 @@
 # report code run on GAMS's own solution, compared with GAMS's end-of-run dump and Veda files.
 #
 #   julia --project=test scripts/layer4.jl <ref>/<model>/<variant> [...] [--rtol 1e-6] [--atol 0]
-#         [--worklist FILE] [--examples] [--check-load] [--gate]
+#         [--worklist FILE] [--examples] [--check-load] [--order-proof] [--gate]
 #   julia --project=test scripts/layer4.jl --veda <dir> <ref>/<model>/<variant>
 #   julia --project=test scripts/layer4.jl --veda-compare <dir A> <dir B> [--rtol 1e-6]
 #
@@ -22,6 +22,11 @@
 # records in postsolve/, records in final/, differences by kind). `--examples` prints a few
 # differences of each symbol of the work list.
 #
+# `--order-proof` checks how far the label order derived from `postsolve/` gives the record order
+# of every symbol of `final/` (`order_proof`): pairs of records in that order, pairs the other way
+# round that `postsolve/` does not fix (layer 4 would list them, not fail them), and pairs the other
+# way round that it does fix (a failure: exit 1).
+#
 # `--veda-compare A B` compares the Veda files of two folders (one `.vd`, `.vde`, `.vds` each).
 #
 # Exit status: 1 when a state is not loaded without loss, a symbol the reports write differs from
@@ -32,12 +37,12 @@
 
 using TIMES
 using TIMES: postsolve_state, run_reports!, layer4, worklist, mismatches, worklist_table, state_roundtrip_detail,
-             read_veda, compare_veda, veda_table, ndiffs
+             read_veda, compare_veda, veda_table, ndiffs, order_proof
 using TIMES.Reference: ispass
 
 function parse_layer4_args(args)
     o = Dict{String,Any}("rtol" => 1e-6, "atol" => 0.0, "worklist" => nothing, "examples" => false,
-                         "check_load" => false, "gate" => false, "veda" => nothing, "veda_compare" => nothing,
+                         "check_load" => false, "order_proof" => false, "gate" => false, "veda" => nothing, "veda_compare" => nothing,
                          "runs" => String[])
     i = 1
     while i <= length(args)
@@ -54,6 +59,8 @@ function parse_layer4_args(args)
             o["examples"] = true
         elseif a == "--check-load"
             o["check_load"] = true
+        elseif a == "--order-proof"
+            o["order_proof"] = true
         elseif a == "--gate"
             o["gate"] = true
         elseif startswith(a, "--")
@@ -82,6 +89,16 @@ function layer4_run(dir, o, wl_io)
         isempty(zeros0) || println("      scalars with a plain 0, read as absent (the same value): ", join(zeros0, ", "))
         foreach(b -> println("      ", b), first(bad, 20))
         ok &= isempty(bad)
+    end
+    if o["order_proof"]
+        t = @elapsed p = order_proof(st, joinpath(dir, "final"))
+        println("   label order of postsolve/ against final/'s record order: ", p.pairs, " pairs of records next to each other in ",
+                p.symbols, " symbols: ", p.agree, " in final/'s order, ", p.free, " the other way round where postsolve/ does not fix ",
+                "the order (", length(p.symbols_free), " symbols), ", p.contradicted, " the other way round where it does, ",
+                p.new_label, " with a label postsolve/ does not have (", round(t; digits=1), " s)")
+        isempty(p.symbols_free) || println("      not fixed: ", join(("$n ($k)" for (n, k) in p.symbols_free), ", "))
+        foreach(e -> println("      ", e), p.examples)
+        ok &= p.contradicted == 0
     end
     run_reports!(st)
     println("   report steps run: ", length(TIMES.RPT_STEPS), "; symbols written: ", length(st.written))
