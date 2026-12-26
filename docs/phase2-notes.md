@@ -478,6 +478,55 @@ after its own `gams_sort!`). `gput_filter!`: `pred` must be pure (the tie
 fallback evaluates it again); a Set's copy keeping its layout is how Julia
 1.13.2 works, undocumented, to be checked on a new Julia version.
 
+**Where the time of prep and coef goes, read by collection time (26 Dec
+2026, profiles at `8b7ea56`).** The hottest lines of several steps are
+the growth of a dictionary (`rehash!`, self time in `GenericMemory`):
+`coef_alt.jl` L443 (COEF_CPT, OTUS9r 614 samples), `coef_ptr.jl` L133
+(COEF_PTRAN, OTCGEN 634), `ppmain_reduce.jl` L348 (RTPCS_VARF, OTUS9r
+577 of 752). These are garbage collections that start at that
+allocation, not the line's own cost: each step's own collection time says
+so (seconds under the profiler, total / collection): OTUS9r coef_alt 9.35
+/ 6.17, ppmain_reduce 11.22 / 5.82; OTCGEN coef_ptr 9.25 / 4.27,
+ppmain_flofs 9.70 / 4.36, ppmain_reduce 8.53 / 4.53, eqobjinv_prep 5.94 /
+4.44. With `--data all` the live heap is large, so each full collection
+is costly, and it lands wherever the allocation that sets it off happens.
+Ranked by seconds less collection time, OTUS9r's steps are pp_prelv
+19.7, pp_qack_data 7.1, ppmain_life 5.6, ppmain_reduce 5.4, coef_cpt 4.3,
+ppmain_tsattr 4.1, prep_ext 3.9, coef_ptr 3.9, coef_alt 3.2; OTCGEN's
+pp_prelv 9.5, ppmain_flofs 5.4, coef_ptr 5.0, pp_qack_data 4.9,
+ppmain_reduce 4.0. Fewer bytes allocated anywhere means fewer
+collections; sizing a dictionary first is not allowed (it changes the
+layout, change 14).
+
+**Speed change 16: coef_alt.lin L79 without a copy of COEF_CPT per
+currency** (`src/coef/coef_alt.jl`, `53399be`). L79 deleted COEF_CPT's records below
+1/512 with a loop over `collect(coef_cpt)` and `delete!`, inside the loop
+over G_RCUR: a copy of every record of COEF_CPT for each G_RCUR record
+(OTUS9r: 10 records and about 0.9 million COEF_CPT records in GAMS's coef
+dump, so about 0.36 GB of copies, 40 bytes a record, of the step's 1.10
+GiB; OTNYC 7, OTCGEN and TIMES-NZ 2), and a scan of them (L448, 145
+samples of self time on OTUS9r). `filter!(pred, coef_cpt)` does the same
+deletions without the copy; the scan stays.
+`filter!` on a `Dict` (Julia 1.13.2, base/dict.jl L720) visits the filled
+slots in ascending order and deletes with `_delete!` at the slot; the old
+loop visited the same slots in the same order (iteration of a `Dict` is
+by slot) and deleted each by its key, found at the same slot: the same
+deletions in the same order, so the dictionary ends in the same state
+(slots, keys, values, the count of deleted slots) and every later loop
+over it sees the same order. Checked old against new on random
+dictionaries that mimic L77-79 (1 to 20 regions, some regions twice for
+two currencies, inserts, overwrites and deletions of zeros between the
+passes, tombstones before the start): 480 trials, slot bytes, keys,
+values, `ndel`, `count`, `maxprobe` and the iteration order equal after
+every pass; a predicate changed on purpose is caught in 62 of them
+(`~/git/esma/local/p2-lever3/coef_alt_l79_equivalence.jl`). demo12 has two
+G_RCUR records (REG1, REG2) and COEF_CPT records in both, so its identity
+check runs two passes; no open model has a region with two currencies.
+Proof: unit suite (36,997 / 36,997), order check (67 identical), demo12
+identity (reduce_off from input and presolve, as_run from input, against
+fingerprints written at `fdcf818`); the open models' identity and the
+OTUS9r profile are to be queued (expected: coef_alt about 0.36 GiB less).
+
 **Candidate for January 2027 (not built; managing session, 22 Dec 2026):
 sort on first read.** `gput!` sorts a symbol's keys into GAMS order on
 every write, also when the symbol is written again before anyone reads it
