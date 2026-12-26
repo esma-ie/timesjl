@@ -133,10 +133,9 @@ end
 
 # Layer 1 at the prep checkpoint, every set and parameter, against GAMS's v4.9.8 references (local:
 # TIMESJL_STC_REFERENCE is the folder that holds the TIMES_Demo-demo12_stc* references): the init ->
-# prep segment from GAMS's init dump, as scripts/m13_probe.jl runs it. UC_T_SUCC is held apart: with
-# UC_DYNBND('OBJ1','N') (L56), equcrtp.vda L61 loops over BD, which leaves 'N' out, and TIMES.jl's
-# `equcrtp_prep_ext!` does not (src/ext/vda/equcrtp.jl, not this lane's file: claimed in the handoff of
-# 26 Dec 2026). Once that is fixed the @test_broken below passes and must become @test.
+# prep segment from GAMS's init dump, as scripts/m13_probe.jl runs it. UC_T_SUCC is checked on its own:
+# with UC_DYNBND('OBJ1','N') (prep_ext.stc L56), equcrtp.vda L61 loops over BD, which leaves 'N' out (G65;
+# `equcrtp_prep_ext!`, src/ext/vda/equcrtp.jl).
 if haskey(ENV, "TIMESJL_STC_REFERENCE")
     @testset "init -> prep layer 1, $c/$var" for c in ("stc", "stc3", "stcmx", "stclam", "stcext", "tradeoff", "spines", "sensis"),
                                                   var in ("reduce_off", "as_run")
@@ -151,6 +150,6 @@ if haskey(ENV, "TIMESJL_STC_REFERENCE")
         r = layer1(tm, ref, names)
         foreach(d -> ispass(d) || println(c, "/", var, ": ", d, " ", d.examples), r)
         @test length(names) > 880 && all(ispass, r)
-        @test_broken ispass(only(layer1(tm, ref, ["UC_T_SUCC"])))
+        @test ispass(only(layer1(tm, ref, ["UC_T_SUCC"])))
     end
 end
