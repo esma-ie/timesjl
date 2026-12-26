@@ -571,6 +571,16 @@ RTPCS_VARF sort inside `gput_filter!` (L237, change 11), and its other
 work is GAMS assignments into new dictionaries or sets (COEF_VNT, RTP),
 whose layout a cheaper construction would change.
 
+**Speed changes 9 and 12 reverted (plan-q24, James, 26 Dec 2026).**
+`6fa514d` reverts 12 (`9a8a4fa`), then `70622c1` reverts 9 (`31c47e2`), one
+commit each. The quiet-window timings of 23 Dec showed no gain from them
+in `pp_prelv!` (`src/ext/vda/pp_prelv.jl`). The file is again as it was
+before change 9: `git diff a1474a3 HEAD -- src/ext/vda/pp_prelv.jl` is
+empty. Numbers 9 and 12 stay retired and are not reused. Proof: unit
+suite (36,997 / 36,997), order check (67 identical), demo12 identity
+(reduce_off from input and presolve, as_run from input) IDENTICAL to the `fdcf818`
+fingerprints; the open models' identity is queued by the managing session.
+
 **Candidate for January 2027 (not built; managing session, 22 Dec 2026):
 sort on first read.** `gput!` sorts a symbol's keys into GAMS order on
 every write, also when the symbol is written again before anyone reads it
