@@ -12,9 +12,10 @@ One difference between two symbols. `kind` is one of
 - `:special`: special values differ (e.g. `EPS` against an ordinary 0);
 - `:order`: a one-dimensional set lists its common elements in another order;
 - `:column_missing_left` / `:column_missing_right`: a value column (named in `column`) that the
-  left / right side lacks although it has records and the other side has the column or
-  `columns` names it; `:column_missing`: a parameter whose `value` column neither side has
-  while one of them has records. A column that cannot be compared is never skipped;
+  left / right side lacks although it has records; `:column_missing`: a value column that both
+  sides lack while one of them has records. The columns checked are those `columns` names, or by
+  default every value column of the symbol's kind (`VALUE_COLUMNS`) and any other column either
+  side has. A column that cannot be compared is never skipped;
 - `:dimension` / `:kind`: the symbols are not comparable at all.
 """
 struct Mismatch
@@ -123,11 +124,20 @@ Compare two `SymbolRecords` of the same symbol.
 - Parameters: an absent entry equals `0.0`, as GAMS does not store zeros; an
   `EPS` entry is not equal to an absent one.
 - Variables and equations: records must exist on both sides; `columns`
-  restricts which attributes are compared (default: every column either side
-  has).
-- A value column that one side with records lacks, while the other has it or
-  `columns` names it, is a difference (`:column_missing_left`/`_right`), and so
-  is a parameter without `value` on both sides (`:column_missing`).
+  restricts which attributes are compared (default: every value column of the
+  kind, `level`, `marginal`, `lower`, `upper`, `scale`, and any other column
+  either side has).
+- A value column to compare that a side with records lacks is a difference:
+  `:column_missing_left` / `:column_missing_right` (one side lacks it),
+  `:column_missing` (both do). A side without records needs no column.
+- `columns=()` compares the keys alone, for every kind: a record on one side
+  only is `:missing_left` / `:missing_right`, a parameter's included whatever
+  its value. A bare string names one column.
+- Records built from TIMES.jl data may carry only some columns:
+  `instance_records(store, name; values=true)` (src/model/mod_vars.jl) has
+  `level`, `lower` and `upper` only, so a caller comparing it with a dump must
+  pass `columns` (e.g. `("level", "lower", "upper")`), or every other column is
+  a difference.
 
 Special values must match exactly; `+INF`/`-INF` must match exactly. The
 default tolerance is the layer-1 tolerance of the translation guide
@@ -178,13 +188,16 @@ end
 
 function _compare_numeric!(c::_Collector, a::SymbolRecords{N}, b::SymbolRecords{N}, columns, rtol, atol,
                            absent_is_zero::Bool) where {N}
-    cols = _compare_columns!(c, a, b, columns, absent_is_zero)
+    cols = _compare_columns!(c, a, b, columns)
+    # a parameter's record on one side only is a difference by its value (an absent entry is 0);
+    # with no column to compare (`columns=()`) it is a difference by its key, as for the other kinds
+    by_value = absent_is_zero && !isempty(cols)
     idx_b = Dict{NTuple{N,String},Int}(k => i for (i, k) in enumerate(b.keys))
     seen_b = falses(length(b.keys))
     for (i, k) in enumerate(a.keys)
         j = get(idx_b, k, 0)
         if j == 0
-            if absent_is_zero
+            if by_value
                 for col in cols
                     v, s = a.values[col][i], a.special[col][i]
                     (s == SV_NONE && v == 0.0) || _add!(c, :missing_right, k, col, v, 0.0, s, SV_NONE)
@@ -207,7 +220,7 @@ function _compare_numeric!(c::_Collector, a::SymbolRecords{N}, b::SymbolRecords{
     end
     for (j, k) in enumerate(b.keys)
         seen_b[j] && continue
-        if absent_is_zero
+        if by_value
             for col in cols
                 v, s = b.values[col][j], b.special[col][j]
                 (s == SV_NONE && v == 0.0) || _add!(c, :missing_left, k, col, 0.0, v, SV_NONE, s)
@@ -220,30 +233,36 @@ function _compare_numeric!(c::_Collector, a::SymbolRecords{N}, b::SymbolRecords{
 end
 
 # The value columns to compare, and a difference for each column that cannot be compared (by
-# name, once per column, no key): one a side with records lacks while the other side has it or
-# `columns` names it (`:column_missing_left` / `:column_missing_right`, the left or right side
-# lacks it), and a parameter's `value` that both sides lack while one of them has records
-# (`:column_missing`). Before this, only the columns both sides had were compared, so a symbol
-# without its `value` column, on one side or on both, passed. A side without records lacks
-# nothing: it has no value to compare, and the other side's records are compared on the column
-# as usual. `columns=()` compares the keys alone.
-function _compare_columns!(c::_Collector, a::SymbolRecords, b::SymbolRecords, columns, absent_is_zero::Bool)
-    want = columns === nothing ? sort!(collect(union(keys(a.values), keys(b.values)))) :
-           String[String(x) for x in columns]
+# name, once per column, no key). The columns are those `columns` names (a bare string is one
+# column), or by default every value column of either side's kind (`VALUE_COLUMNS`: `value`;
+# `level`, `marginal`, `lower`, `upper`, `scale`) and any other column either side has. A column
+# a side with records lacks is `:column_missing_left` / `:column_missing_right`, or
+# `:column_missing` when both sides lack it. A side without records needs no column: none of its
+# values is read, and the other side's records are compared on the column as usual. Before
+# 26 Dec 2026 only the columns both sides had were compared, so a symbol without its `value`
+# column, on one side or on both, passed, and so did a parameter against a variable of the same
+# name.
+function _compare_columns!(c::_Collector, a::SymbolRecords, b::SymbolRecords, columns)
+    want = if columns === nothing
+        sort!(unique!(vcat(VALUE_COLUMNS[a.info.kind], VALUE_COLUMNS[b.info.kind], collect(keys(a.values)),
+                           collect(keys(b.values)))))
+    elseif columns isa AbstractString
+        [String(columns)]
+    else
+        unique!(String[String(x) for x in columns])
+    end
     cols = String[]
     for col in want
-        # a side without records needs no column: none of its values is read
-        ha, hb = haskey(a.values, col) || isempty(a.keys), haskey(b.values, col) || isempty(b.keys)
-        if ha && hb
+        ha, hb = haskey(a.values, col), haskey(b.values, col)
+        ea, eb = isempty(a.keys), isempty(b.keys)
+        if (ha || ea) && (hb || eb)
             push!(cols, col)
+        elseif !ha && !hb
+            _add!(c, :column_missing, (), col)
         else
             ha || _add!(c, :column_missing_left, (), col)
             hb || _add!(c, :column_missing_right, (), col)
         end
-    end
-    if absent_is_zero && columns === nothing && !haskey(a.values, "value") && !haskey(b.values, "value") &&
-       !(isempty(a.keys) && isempty(b.keys))
-        _add!(c, :column_missing, (), "value")
     end
     return cols
 end
