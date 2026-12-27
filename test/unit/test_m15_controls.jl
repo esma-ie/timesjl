@@ -72,6 +72,12 @@ end
     # set by a DD file: named with its line
     m = c8_refusal(c8_run(; before="\$BATINCLUDE extra.dd", files=Dict("extra.dd" => "* a DD file\n\$SETGLOBAL DFLBL '0'\n")))
     @test m !== nothing && occursin("%DFLBL% set by extra.dd L2", m) && occursin("initmty.mod L367", m)
+    # CTST: setglobs.gms L367-368 stops a run file's $SET; a $SETGLOBAL after initmty.mod is kept (L367, L369)
+    for line in ("\$SET CTST **0", "\$SETGLOBAL CTST **0")
+        m = c8_refusal(c8_run(; before=line))
+        @test m !== nothing && occursin("setglobs.gms L367-368 stops a run file's own \$SET CTST", m) &&
+              occursin("L369 puts it back", m) && !occursin("does not guard", m)
+    end
     # the message says only that the run sets an unguarded name, true also of forms GAMS never takes
     # (a run file's $SETLOCAL, a $SET in a DD file, a name the source sets again later)
     for (before, files) in (("\$SETLOCAL DECLIF TLIFE", Dict{String,String}()),

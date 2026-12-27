@@ -2,7 +2,7 @@
 # file (src/dd/compile.jl calls the three hooks below). Decided by James on 19 Dec 2026 (#223 d1 to
 # d4; docs/decisions.md): d1, a refusal with a message for each run option the M1.5 inventory found
 # read by GAMS and neither translated nor refused (scripts/m15_controls.toml); d2, ERR_ABORT NO
-# refused; d3, the names the TIMES source sets for itself with $SETGLOBAL and does not guard: the
+# refused; d3, the names the TIMES source sets for itself with $SETGLOBAL and leaves open to the run: the
 # reader stops when a file of the run's own sets one; d4, MERGE YES refused.
 #
 # Every check mirrors the GAMS test it stands for: `$IF a==b` is case-exact, `$IFI` is not, and
@@ -21,15 +21,17 @@
 """
     UNGUARDED_GLOBALS
 
-#223 d3: the 17 names the TIMES source sets for itself with `\$SETGLOBAL`, and does not guard (unlike
-the 14 of setglobs.gms L341-374), with the lines that set them (v4.9.8). By G62 a run file's own `\$SET`
+#223 d3: the 17 names the TIMES source sets for itself with `\$SETGLOBAL` and leaves open to the run, with
+the lines that set them (v4.9.8). Sixteen are not guarded at all. CTST is one of the 14 names setglobs.gms
+L341-374 guards, but its guard stops only a run file's own `\$SET` (L367-368, `\$ControlAbort: CTST`): a
+`\$SETGLOBAL` made after initmty.mod is saved at L367 and put back at L369. By G62 a run file's own `\$SET`
 of one hides the source's global in every file the run file includes, and a `\$SETGLOBAL` in the run
 file or a DD file after the source's own replaces it; the translated code has the source's value as a
 constant. As #223 d3 words it, the DD reader stops when a file of the run's own (the run file, a DD file,
 any file that is not TIMES's) sets one, in any form that is compiled, naming it and the GAMS lines
 (`gcontrol_set!`). Some of those forms never reach GAMS's files (a `\$SETLOCAL` of the run file, a `\$SET`
 inside a DD file, a `\$SETGLOBAL` the source sets again later): they are stopped too, and the message
-says only that the run sets a name the source does not guard. The list is the header of
+says only that the run sets a name the source sets itself (for CTST, what setglobs.gms L367-369 does). The list is the header of
 scripts/m15_controls.toml; test/unit/test_m15_controls.jl checks each line in the TIMES source.
 """
 const UNGUARDED_GLOBALS = Dict{String,Vector{Pair{String,Int}}}(
@@ -110,9 +112,13 @@ function gcontrol_set!(g, cmd::AbstractString, k::AbstractString, file, line)
     (cmd == "SETGLOBAL" || unguarded) || return nothing
     own = !times_file(file)
     cmd == "SETGLOBAL" && (g.setby[k] = own)
-    own && unguarded && throw(UnportedError(
-        "$(cite_lines(UNGUARDED_GLOBALS[k])) (%$k% set by $(basename(file)) L$line: a name the TIMES source sets " *
-        "itself at these lines and does not guard; the DD reader stops when the run sets one, #223 d3)"))
+    own && unguarded || return nothing
+    why = k == "CTST" ?
+        "a name the TIMES source sets itself at these lines; setglobs.gms L367-368 stops a run file's own \$SET CTST, " *
+        "and keeps a \$SETGLOBAL made after initmty.mod (L367 saves it, L369 puts it back)" :
+        "a name the TIMES source sets itself at these lines and does not guard"
+    throw(UnportedError("$(cite_lines(UNGUARDED_GLOBALS[k])) (%$k% set by $(basename(file)) L$line: $why; " *
+                        "the DD reader stops when the run sets one, #223 d3)"))
     return nothing
 end
 
@@ -196,7 +202,9 @@ function controls_unported(g, file, line)
         kgf = is("STAGES", "YES") ? 0 : gevalexpr(g, "CARD(GG_KGF)", file, line)        # init_ext.vda L133
         grid = first(gcondition1(g, "DEFINED PRC_REACT", false, file, line)) || gevalexpr(g, "CARD(GR_PTDF)", file, line) + kgf > 0
         grid && push!(out, "init_ext.vda L134-135 (POWERFLO set by the run to a value that is not YES in any case, on a model with grid data: " *
-                           "GAMS leaves powerflo.vda out, TIMES.jl generates it)")
+                           "GAMS then leaves out powerflo.vda PREP (prep_ext.vda L37), the include at pp_prelv.vda L114 and the " *
+                           "grid equations (mod_ext.vda L45-46, equ_ext.vda L101), while it still includes powerflo.vda DECL " *
+                           "when PRC_REACT is defined (mod_vars.mod L95); TIMES.jl turns POWERFLO on from the data)")
     end
     # d1. cal_ire.mod L30: a run file's own $SET IREAUXBAL is pasted into the trade balance, in place of the
     # global of powerflo.vda L221 (G62); without POWERFLO it is refused where the balance is built (#149 d1)
@@ -244,7 +252,7 @@ function gcontrol_include!(g, parts, file, line)
         bad = [a for a in parts[2:end] if !isempty(a) && !(uppercase(a) in INITMTY_ARGS && (uppercase(a) != "DSC" || dsc))]
         isempty(bad) || throw(UnportedError(
             "initmty.mod L473, L476 (the extension $(join(bad, ", ")) named as an argument of \$BATINCLUDE initmty.mod: " *
-            "main_ext.mod would load its files at every stage)"))
+            "main_ext.mod L19 includes its `<stage>.<name>` file at every stage where one exists, \$IF EXIST; TIMES.jl does not)"))
     elseif f == "_dd_.dd" && lowercase(basename(file)) == "initmty.mod"
         throw(UnportedError("initmty.mod L492-506 (DATAGDX: the data loaded from %RUN_NAME%~data.gdx or _dd_.gdx)"))
     end
