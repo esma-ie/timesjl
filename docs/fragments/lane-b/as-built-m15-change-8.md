@@ -29,7 +29,7 @@ run file's `$SETLOCAL` (G62).
   d2); MIXLP or NONLP not empty (solve.mod L24-25, L32); SOLMIP YES
   (L31); GAMS_CGI WWW (maindrv.mod L50, solve.mod L44); DATAGDXI YES
   (setglobs.gms L21, initmty.mod L489); the run file's own `$SET POWERFLO`
-  not YES on a model with grid data (init_ext.vda L133-135, evaluated on
+  not YES in any case (its reads are `$IFI`) on a model with grid data (init_ext.vda L133-135, evaluated on
   the data compiled so far); the run file's own `$SET IREAUXBAL` (cal_ire.mod
   L30, which it pastes in place of powerflo.vda L221's global); VDA not
   exactly YES (eqmain.mod L23, uc_cap.mod L36); GAMS and TIMES.jl
