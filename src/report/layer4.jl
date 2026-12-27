@@ -54,10 +54,12 @@
 # records in its label order, so each pair of records next to each other in `final/` must be in
 # increasing order of `st.rank` (GAMS's label table, then the labels it lacks, G71). A pair the
 # other way round (`rank_against`) means `st.rank` is not GAMS's order and `rpt_sort!` would write
-# some records in the wrong order: the report does not pass. A pair with a label `st.rank` lacks is
-# counted (`rank_unranked`) and listed with `new_labels`, the labels of `final/` the state's label
-# order lacks; it is not a failure by itself, since a symbol the report code writes with such a
-# label is still compared record by record, its order included.
+# some records in the wrong order: the report does not pass. Nor does it when a record of `final/`
+# has a label `st.rank` lacks (m16-q13 (b): no order is kept apart): the pairs of records with
+# such a label are counted (`rank_unranked`) and the labels listed (`new_labels`: the labels of
+# the records of `final/`, but `TJL_SOLVEINFO`'s, that the state's label order lacks). GAMS's
+# place for such a label is not known from the reference, so a run with one fails, even when its
+# record is at its defaults and the symbol compares equal.
 
 import Tables
 
@@ -115,8 +117,13 @@ worklist(r::Layer4Report) = [s for s in r.symbols if s.status == :not_translated
 mismatches(r::Layer4Report) = [s for s in r.symbols if s.status == :mismatch]
 "The symbols whose records come in another order than `final/`'s (`:order`; on the work list or mismatches)."
 order_failures(r::Layer4Report) = [s for s in r.symbols if get(s.counts, :order, 0) > 0]
-"Gate criterion 1 on one run: nothing on the work list, no mismatch, and no record of `final/` against the state's label order."
-Reference.ispass(r::Layer4Report) = isempty(worklist(r)) && isempty(mismatches(r)) && r.rank_against == 0
+"""
+Whether the records of `final/` are all in the state's label order and use no label it lacks
+(`rank_against`, `rank_unranked`, `new_labels`; the head of src/report/layer4.jl).
+"""
+label_order_ok(r::Layer4Report) = r.rank_against == 0 && r.rank_unranked == 0 && isempty(r.new_labels)
+"Gate criterion 1 on one run: nothing on the work list, no mismatch, and `label_order_ok`."
+Reference.ispass(r::Layer4Report) = isempty(worklist(r)) && isempty(mismatches(r)) && label_order_ok(r)
 
 function Base.show(io::IO, r::Layer4Report)
     n(s) = count(x -> x.status == s, r.symbols)
@@ -297,6 +304,7 @@ function layer4(st::ReportState, finaldir::AbstractString; rtol::Real=1e-6, atol
     names = vcat(st.order, [n for n in fnames if !haskey(st.infos, n)])
     out = Layer4Symbol[]
     rc = _RankCheck(0, 0, 0, String[], max_examples)
+    newused, seen = Dict{String,Int}(), Dict{String,Bool}()
     for u in names
         inS, inF = haskey(st.infos, u), haskey(f.symbols, u)
         info = inS ? st.infos[u] : f.symbols[u]
@@ -311,7 +319,7 @@ function layer4(st::ReportState, finaldir::AbstractString; rtol::Real=1e-6, atol
         nstate = inS && info.kind != :alias ? length(st.records[u]) : 0
         nfinal = inF ? f.symbols[u].records : 0
         b = inF && f.symbols[u].kind != :alias ? Reference.read_symbol(f, u) : nothing
-        b === nothing || _rank_check!(rc, st, info.name, b.keys)
+        b === nothing || (_rank_check!(rc, st, info.name, b.keys); _scan_new!(newused, seen, st, b.keys))
         if !inF
             _l4add!(c, :missing_right, "$(info.name): not in final/")
             push!(out, Layer4Symbol(info.name, info.kind, :mismatch, npost, nstate, 0, c.counts, c.examples))
@@ -342,10 +350,24 @@ function layer4(st::ReportState, finaldir::AbstractString; rtol::Real=1e-6, atol
         status = written ? (same ? :pass : :mismatch) : (same ? :unchanged : :not_translated)
         push!(out, Layer4Symbol(info.name, info.kind, status, npost, nstate, nfinal, c.counts, c.examples))
     end
-    newl = [l for l in f.uels if !haskey(st.rank, label_key(l))]
+    newl = _new_list(newused)
     return Layer4Report(st.source, String(finaldir), Float64(rtol), Float64(atol), out, newl, st.label_source,
                         st.table, copy(st.from_records), rc.pairs, rc.against, rc.unranked, rc.examples)
 end
+
+# The labels of records (`keys`) that the state's label order lacks, added to `used` (label as
+# written => the order it was first met). `seen` caches each spelling already looked at.
+function _scan_new!(used::Dict{String,Int}, seen::Dict{String,Bool}, st::ReportState, keys)
+    for k in keys, l in k
+        get!(seen, l) do
+            haskey(st.rank, label_key(l)) || get!(used, String(l), length(used) + 1)
+            true
+        end
+    end
+    return used
+end
+
+_new_list(used) = first.(sort!(collect(used); by=last))
 
 """
     order_proof(st, finaldir; max_examples=5) -> NamedTuple
@@ -358,12 +380,15 @@ other way round; `unranked`: those with a label `st.rank` lacks. `sorted`: the s
 records `rpt_sort!` (the sort the report code writes with) leaves in `final/`'s order, of
 `symbols`; `unsorted` names the others. `late_pairs`: the pairs with a label ranked from the
 records, not the table (`st.from_records`), of which `late_against` are against `st.rank`.
+`new_labels`: the labels of the records of `finaldir` (but `TJL_SOLVEINFO`'s) that `st.rank` lacks.
+The label order holds on `finaldir` when `against` and `unranked` are 0 and `new_labels` is empty.
 Read only: the state is not changed (`rpt_sort!` runs on a copy of its order).
 """
 function order_proof(st::ReportState, finaldir::AbstractString; max_examples::Int=5)
     f = Reference.load_dump(finaldir)
     rc = _RankCheck(0, 0, 0, String[], max_examples)
     late = Set(label_key.(st.from_records))
+    newused, seen = Dict{String,Int}(), Dict{String,Bool}()
     nlate = nlate_against = nsym = nsorted = 0
     unsorted = String[]
     probe = ReportState(st.source, copy(st.uels), copy(st.rank), st.table, st.from_records, st.label_source, st.infos,
@@ -372,9 +397,11 @@ function order_proof(st::ReportState, finaldir::AbstractString; max_examples::In
     for e in f.manifest["symbols"]
         u = uppercase(string(e["name"]))
         info = f.symbols[u]
-        (info.kind == :alias || info.dimension == 0 || info.records < 2 || u in HARNESS_SYMBOLS) && continue
-        nsym += 1
+        (info.kind == :alias || info.records == 0 || u in HARNESS_SYMBOLS) && continue
         ks = Reference.read_symbol(f, u).keys
+        _scan_new!(newused, seen, st, ks)
+        (info.dimension == 0 || info.records < 2) && continue
+        nsym += 1
         _rank_check!(rc, st, info.name, ks)
         for i in 2:length(ks)
             p, q = ks[i-1], ks[i]
@@ -389,7 +416,7 @@ function order_proof(st::ReportState, finaldir::AbstractString; max_examples::In
     end
     return (symbols=nsym, sorted=nsorted, unsorted=unsorted, pairs=rc.pairs, against=rc.against,
             unranked=rc.unranked, late_pairs=nlate, late_against=nlate_against, table=st.table,
-            from_records=length(st.from_records), examples=rc.examples)
+            from_records=length(st.from_records), new_labels=_new_list(newused), examples=rc.examples)
 end
 
 """

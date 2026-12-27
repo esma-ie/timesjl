@@ -247,7 +247,7 @@ end
     @test sort([x.name for x in worklist(r)]) == ["P", "R", "V"]
     @test all(s[n] == :unchanged for n in ("S", "SS", "Z0", "ZX", "E", "SA"))
     @test isempty(mismatches(r)) && !ispass(r)
-    @test r.new_labels == ["modelstat"]
+    @test isempty(r.new_labels)              # modelstat: only in TJL_SOLVEINFO, the harness's
     wv = only(x for x in r.symbols if x.name == "V")
     @test wv.n_post == 2 && wv.n_final == 3 && wv.counts[:value] == 2          # V(B).M, V(C).L (V(A): at defaults)
     @test occursin("not yet translated: 3 symbols", worklist_table(r))
@@ -391,10 +391,42 @@ end
     f5 = L4H.write_dump(mktempdir(), [("Y", :set, "", ["*", "*"], [(("NEW", "A"), ""), (("A", "A"), "")])]; uels=["NEW", "A"])
     r5 = layer4(st5, f5)
     @test only(x for x in r5.symbols if x.name == "Y").counts == Dict(:order => 1) && r5.rank_against == 1
-    # a label of final/ the state lacks: the pair is counted apart (the symbol is on the work list)
+    # a label of final/ the state lacks (in neither the table nor postsolve/): GAMS's place for it
+    # is not known, so the run fails (m16-q13 (b): nothing kept apart), whatever the symbol's status
     r8 = layer4(l4_state(pdir; labels=table), f5)
     @test (r8.rank_against, r8.rank_unranked, r8.new_labels) == (0, 1, ["NEW"])
-    @test statuses(r8)["Y"] == :not_translated
+    @test statuses(r8)["Y"] == :not_translated && !TIMES.label_order_ok(r8) && !ispass(r8)
+    @test order_proof(l4_state(pdir; labels=table), f5).new_labels == ["NEW"]
+end
+
+@testset "layer 4: a label final/ has and the label order lacks fails, even at its defaults" begin
+    # the second reader's case (27 Dec 2026): final/ = postsolve/ but for V(NEW), a record at the
+    # positive variable's defaults between V(B) and V(A), NEW in neither the table nor postsolve/.
+    # V compares equal (a record at its defaults is no record, G70), so only the label order
+    # can fail the run, and it does
+    pdir = l4_postsolve(mktempdir())
+    fnew = L4H.writable_copy(pdir)
+    L4H.change_arrow!(joinpath(fnew, "V.arrow")) do c
+        c[:d1] = ["B", "NEW", "A"]
+        for (col, x) in (("level", 0.0), ("marginal", 0.0), ("lower", 0.0), ("upper", Inf), ("scale", 1.0))
+            c[Symbol(col)] = [c[Symbol(col)][1], x, c[Symbol(col)][2]]
+            c[Symbol(col, "__sv")] = Int8[c[Symbol(col, "__sv")][1], 0, c[Symbol(col, "__sv")][2]]
+        end
+    end
+    r = layer4(l4_state(pdir), fnew)
+    @test statuses(r)["V"] == :unchanged && isempty(worklist(r)) && isempty(mismatches(r))
+    @test (r.rank_against, r.rank_unranked, r.new_labels) == (0, 2, ["NEW"])
+    @test !ispass(r) && !TIMES.label_order_ok(r)
+    pr = order_proof(l4_state(pdir), fnew)
+    @test (pr.against, pr.unranked, pr.new_labels) == (0, 2, ["NEW"])
+    @test ispass(layer4(l4_state(pdir), pdir))                       # without V(NEW) it passes
+    # a one-record symbol with such a label has no pair, and still fails
+    f1 = L4H.writable_copy(pdir)
+    L4H.change_arrow!(c -> (c[:d1] = ["NEW1"]), joinpath(f1, "TJL_SOLVEINFO.arrow"))   # the harness's: not counted
+    @test ispass(layer4(l4_state(pdir), f1))
+    L4H.change_arrow!(c -> (c[:d1] = ["NEW1", "A"]; c[:d2] = ["A", "C"]), joinpath(f1, "SS.arrow"))
+    r1 = layer4(l4_state(pdir), f1)
+    @test r1.new_labels == ["NEW1"] && !ispass(r1)
 end
 
 @testset "postsolve_state: model status and switches of the run that wrote postsolve/" begin
@@ -587,6 +619,21 @@ end
         @test occursin(r"S +set .*order=1", txt)
         code, txt = l4_main([bad, "--order-proof"])
         @test code == 1 && occursin("1 against it", txt) && occursin("not in final/'s order after rpt_sort!: S", txt)
+        # a label final/ has and the label order lacks (the second reader's V(NEW)): exit 1
+        vnew = mkref(d -> (l4_postsolve(d);
+                           L4H.change_arrow!(joinpath(d, "V.arrow")) do c
+                               c[:d1] = ["B", "NEW", "A"]
+                               for col in (:level, :marginal, :lower, :upper, :scale)
+                                   x = col == :upper ? Inf : col == :scale ? 1.0 : 0.0
+                                   c[col] = [c[col][1], x, c[col][2]]
+                                   sv = Symbol(col, "__sv")
+                                   c[sv] = Int8[c[sv][1], 0, c[sv][2]]
+                               end
+                           end))
+        code, txt = l4_main([vnew])
+        @test code == 1 && occursin("mismatch: 0 symbols", txt) && occursin("2 with a label it lacks", txt)
+        code, txt = l4_main([vnew, "--order-proof"])
+        @test code == 1 && occursin("labels of final/ the label order lacks: NEW", txt)
     end
 end
 

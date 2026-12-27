@@ -26,16 +26,17 @@
 # `raw/tjl_presolve.gdx` with GAMS's GDX library (so GAMS must be on this machine: `gams` on the
 # PATH or TIMESJL_GAMS_SYSDIR), then the labels it lacks in the order of their first use in
 # `postsolve/`. Layer 4 fails a symbol whose records come in another order than `final/`'s, and a
-# run whose `final/` has a pair of records against that label order. `--order-proof` measures the
-# label order against every symbol of `final/` (`order_proof`): the pairs of records next to each
-# other, those against it (exit 1), those with a label ranked from `postsolve/` rather than the
-# table, and the symbols `rpt_sort!` leaves in `final/`'s order.
+# run whose `final/` has a pair of records against that label order or a label it lacks.
+# `--order-proof` measures the label order against every symbol of `final/` (`order_proof`): the
+# pairs of records next to each other, those against it and those with a label it lacks (exit 1),
+# the labels it lacks (exit 1), those ranked from `postsolve/` rather than the table, and the
+# symbols `rpt_sort!` leaves in `final/`'s order (exit 1 if one is not).
 #
 # `--veda-compare A B` compares the Veda files of two folders (one `.vd`, `.vde`, `.vds` each).
 #
 # Exit status: 1 when a state is not loaded without loss, a symbol the reports write differs from
 # `final/` (its records in another order included), a record pair of `final/` is against the label
-# order, Veda files differ or `--veda` is given for a run without `vd/`; with `--gate` also when
+# order or a record of `final/` has a label the label order lacks, Veda files differ or `--veda` is given for a run without `vd/`; with `--gate` also when
 # a work list is not empty (gate criterion 1: it is empty at the gate). Only open models: the reference folders of
 # reference/suite.toml with an open licence (CLAUDE.md, "Test-model licences"); nothing of a run is
 # written but symbol names and counts.
@@ -106,7 +107,8 @@ function layer4_run(dir, o, wl_io)
         println("      labels ranked from postsolve/'s records, in order: ", join(repr.(st.from_records), " "))
         isempty(p.unsorted) || println("      not in final/'s order after rpt_sort!: ", join(first(p.unsorted, 20), ", "))
         foreach(e -> println("      ", e), p.examples)
-        ok &= p.against == 0 && isempty(p.unsorted)
+        isempty(p.new_labels) || println("      labels of final/ the label order lacks: ", join(p.new_labels, ", "))
+        ok &= p.against == 0 && p.unranked == 0 && isempty(p.new_labels) && isempty(p.unsorted)
     end
     run_reports!(st)
     println("   report steps run: ", length(TIMES.RPT_STEPS), "; symbols written: ", length(st.written))
@@ -118,7 +120,7 @@ function layer4_run(dir, o, wl_io)
     a, b = Set(s.name for s in worklist(r)), Set(s.name for s in worklist(exact))
     println("   work list at rtol=", o["rtol"], ": ", length(a), " symbols; exact: ", length(b),
             a == b ? " (the same symbols)" : "; on one list only: " * join(sort!(collect(symdiff(a, b))), ", "))
-    ok &= isempty(mismatches(r)) && r.rank_against == 0
+    ok &= isempty(mismatches(r)) && TIMES.label_order_ok(r)
     o["gate"] && (ok &= isempty(worklist(r)))
     if wl_io !== nothing
         for s in worklist(r)

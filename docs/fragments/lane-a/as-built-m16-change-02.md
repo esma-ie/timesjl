@@ -48,7 +48,10 @@ The layer 4 tool. It translates no GAMS code.
   is a written symbol in another order than `final/`'s that is not sorted in
   the state's label order. Apart from the
   symbols, every pair of records next to each other in `final/` is checked
-  against the label order; a pair against it fails the run (`rank_against`).
+  against the label order; a pair against it fails the run (`rank_against`),
+  and so does a record of `final/` (but `TJL_SOLVEINFO`'s) with a label the
+  order lacks (`rank_unranked`, `new_labels`), even one at its defaults in
+  a symbol that compares equal: GAMS's place for it is not known.
   `TJL_SOLVEINFO` alone is the harness's.
 - **The Veda files** (`src/report/vdfiles.jl`). `read_veda(dir)` parses the
   `.vd`, `.vde` and `.vds` files `gdx2veda` writes (separator and delimiter
@@ -67,9 +70,9 @@ The layer 4 tool. It translates no GAMS code.
   `--veda-compare A B` two folders; `--order-proof` measures the label
   order against every symbol of `final/` (`order_proof`). Exit status 1 on
   a mismatch (record order included), a pair of `final/` against the label
-  order, a load that is not lossless, Veda files that differ, `--veda` on a
-  run without `vd/`, or (`--order-proof`) a symbol `rpt_sort!` would not
-  leave in `final/`'s order; with `--gate` also on a work list that is not
+  order or a label of `final/` it lacks, a load that is not lossless, Veda files that differ, `--veda` on a
+  run without `vd/`, or (`--order-proof`) a pair against the label order, a
+  label it lacks or a symbol `rpt_sort!` would not leave in `final/`'s order; with `--gate` also on a work list that is not
   empty.
 
 The work list on demo12 with no report translated: 70 symbols in
