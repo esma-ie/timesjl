@@ -1,0 +1,17 @@
+* TIMES.jl-side option file for TIMES-NZ-shift-v308, reduce_off: read by the gate's CPLEX solve of
+* TIMES.jl's LP (scripts/m13_gate.jl --solver cplex) in place of the reference's (ref-q1, James,
+* 27 Dec 2026). The GAMS reference solve is unchanged: it reads reference/solver_opts/.
+* This file is the reference override (reference/solver_opts/TIMES-NZ-shift-v308/reduce_off/cplex.opt)
+* with one change, scaind 0 -> -1. The evidence: reference/tjl-solver-opts/README.md.
+* Reason: with the reference's scaind 0, CPLEX ends TIMES.jl's form of this LP optimal with unscaled infeasibilities (model status 1, solve status 4); with scaind -1 it ends 1/1, objective within 1e-6 of GAMS's
+scaind -1
+rerun yes
+iis 1
+lpmethod 4
+baralg 1
+barcrossalg 0
+barorder 0
+THREADS=7
+aggind 3
+Names no
+advind=0
