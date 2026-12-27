@@ -25,8 +25,11 @@
 the 14 of setglobs.gms L341-374), with the lines that set them (v4.9.8). By G62 a run file's own `\$SET`
 of one hides the source's global in every file the run file includes, and a `\$SETGLOBAL` in the run
 file or a DD file after the source's own replaces it; the translated code has the source's value as a
-constant. So the DD reader stops when a file of the run's own (the run file, a DD file, any file that is
-not TIMES's) sets one, naming it and the GAMS lines (`gcontrol_set!`). The list is the header of
+constant. As #223 d3 words it, the DD reader stops when a file of the run's own (the run file, a DD file,
+any file that is not TIMES's) sets one, in any form that is compiled, naming it and the GAMS lines
+(`gcontrol_set!`). Some of those forms never reach GAMS's files (a `\$SETLOCAL` of the run file, a `\$SET`
+inside a DD file, a `\$SETGLOBAL` the source sets again later): they are stopped too, and the message
+says only that the run sets a name the source does not guard. The list is the header of
 scripts/m15_controls.toml; test/unit/test_m15_controls.jl checks each line in the TIMES source.
 """
 const UNGUARDED_GLOBALS = Dict{String,Vector{Pair{String,Int}}}(
@@ -108,8 +111,8 @@ function gcontrol_set!(g, cmd::AbstractString, k::AbstractString, file, line)
     own = !times_file(file)
     cmd == "SETGLOBAL" && (g.setby[k] = own)
     own && unguarded && throw(UnportedError(
-        "$(cite_lines(UNGUARDED_GLOBALS[k])) (%$k% set by $(basename(file)) L$line: TIMES sets it itself and " *
-        "does not guard it, so GAMS would take the run's value; TIMES.jl follows the source's only, #223 d3)"))
+        "$(cite_lines(UNGUARDED_GLOBALS[k])) (%$k% set by $(basename(file)) L$line: a name the TIMES source sets " *
+        "itself at these lines and does not guard; the DD reader stops when the run sets one, #223 d3)"))
     return nothing
 end
 
@@ -155,9 +158,11 @@ function controls_unported(g, file, line)
         push!(out, "err_stat.mod L47, L65 (ERR_ABORT NO: GAMS goes on after an error where TIMES.jl stops; #223 d2)")
     # d1. the solve type, solve.mod L24-25, L31-32
     filled("MIXLP") &&
-        push!(out, "solve.mod L24, L32 (MIXLP set by the run: a mixed-integer solve, refused until the mixed-integer features are translated)")
+        push!(out, "solve.mod L24, L32 (MIXLP set by the run: GAMS puts it in front of the solve type, MI for a MIP; " *
+                   "refused until the mixed-integer features are translated)")
     filled("NONLP") &&
-        push!(out, "solve.mod L25, L32 (NONLP set by the run: a nonlinear solve, after the M1.7 release)")
+        push!(out, "solve.mod L25, L32 (NONLP set by the run: GAMS puts it in front of the solve type, NL for an NLP; " *
+                   "refused until after the M1.7 release)")
     is("SOLMIP", "YES") &&
         push!(out, "solve.mod L31 (SOLMIP YES: GAMS solves USING MIP; refused until the mixed-integer features are translated)")
     # d1. the user's hooks: www_in.cgi before the preprocessing, www_out.cgi after every SOLVE
@@ -170,22 +175,27 @@ function controls_unported(g, file, line)
     # declares the VDA equations, uc_cap.mod L36 ($IF, case-exact) adds the ON-line term
     v = val("VDA")
     v !== nothing && v != "YES" &&
-        push!(out, "eqmain.mod L23, uc_cap.mod L36 (VDA set by the run to a value other than YES: TIMES.jl follows VDA YES only, initmty.vda L8)")
+        push!(out, "eqmain.mod L23, uc_cap.mod L36 (VDA is $(repr(v)) where GAMS reads it, not YES: GAMS then leaves out the VDA " *
+                   "equations (L23, \$IFI) or the ON-line term (L36, case-exact); TIMES.jl follows VDA YES only, initmty.vda L8)")
     # d1. pp_qack.mod L212-213 ($IFI): the extended QA checks run with VDA and XTQA (or DEBUG) YES; TIMES.jl
     # takes the three from the run file's own $SET lines (src/model/qack_prep.jl)
     sw = run_file_switches(g)
     gyes(k) = isi(k, "YES")
     jyes(k) = uppercase(switch_word(get(sw, k, ""))) == "YES"
-    (gyes("VDA") && (gyes("XTQA") || gyes("DEBUG"))) != (jyes("VDA") && (jyes("XTQA") || jyes("DEBUG"))) &&
-        push!(out, "pp_qack.mod L212-213 (the extended QA checks: GAMS runs them with VDA YES, set by initmty.vda L8, and XTQA or DEBUG YES; " *
-                   "TIMES.jl reads VDA from the run file's own \$SET line, which this run file does not have: add `\$SET VDA YES`)")
+    gx = gyes("VDA") && (gyes("XTQA") || gyes("DEBUG"))
+    jx = jyes("VDA") && (jyes("XTQA") || jyes("DEBUG"))
+    gx != jx &&
+        push!(out, "pp_qack.mod L212-213 (the extended QA checks: GAMS $(gx ? "runs" : "skips") them, with VDA, XTQA and DEBUG as its " *
+                   "files see them (VDA is YES from initmty.vda L8 unless the run file's own \$SET hides it); TIMES.jl " *
+                   "$(jx ? "runs" : "skips") them, reading the three from the run file's own \$SET lines. A run file " *
+                   "without `\$SET VDA YES` is the usual cause)")
     # d1. init_ext.vda L134-135: with grid data the source sets the global POWERFLO YES, which a run file's
     # own $SET hides (G62); TIMES.jl turns POWERFLO on from the data (data_switches!, src/model/equations.jl)
     pv, po, ps = gvisible(g, "POWERFLO")
-    if ps && po === :run && pv != "YES"
+    if ps && po === :run && uppercase(pv) != "YES"          # every read is $IFI: prep_ext.vda L37, pp_prelv.vda L114, mod_ext.vda L45, equ_ext.vda L101
         kgf = is("STAGES", "YES") ? 0 : gevalexpr(g, "CARD(GG_KGF)", file, line)        # init_ext.vda L133
         grid = first(gcondition1(g, "DEFINED PRC_REACT", false, file, line)) || gevalexpr(g, "CARD(GR_PTDF)", file, line) + kgf > 0
-        grid && push!(out, "init_ext.vda L134-135 (POWERFLO set by the run to a value other than YES on a model with grid data: " *
+        grid && push!(out, "init_ext.vda L134-135 (POWERFLO set by the run to a value that is not YES in any case, on a model with grid data: " *
                            "GAMS leaves powerflo.vda out, TIMES.jl generates it)")
     end
     # d1. cal_ire.mod L30: a run file's own $SET IREAUXBAL is pasted into the trade balance, in place of the
@@ -206,7 +216,8 @@ function controls_unported(g, file, line)
         end
         push!(out, "maindrv.mod L23 onward (%$k% is $(c === nothing ? "not set" : repr(c)) where GAMS reads it and " *
                    "$(t === nothing ? "not set" : repr(t)) in the run file's own \$SET lines, which TIMES.jl reads: " *
-                   "write it as `\$SET $k value` on a line of its own in the run file, before maindrv.mod; G62)")
+                   "set it with `\$SET $k value` on a line of its own in the run file, before maindrv.mod (G62: the TIMES " *
+                   "files do not see a `\$SETLOCAL` of the run file, and may replace a `\$SETGLOBAL`))")
     end
     return out
 end

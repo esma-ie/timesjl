@@ -11,10 +11,12 @@ const C8_DEMO = times_demo_dir()
 const C8_PF = normpath(joinpath(@__DIR__, "..", "..", "reference", "dd", "demo12_pf"))
 
 """
-demo12.run in a new folder, with `before` written just before `\$ BATINCLUDE maindrv.mod`, the
-replacements `subst` made first, and the extra files `files` beside it. Returns the run file's path.
+demo12.run in a new folder, with `before` written just before `\$ BATINCLUDE maindrv.mod` and `after`
+on the line after it, the replacements `subst` made first, and the extra files `files` beside it.
+Returns the run file's path.
 """
-function c8_run(; before="", subst=Pair{String,String}[], files=Dict{String,String}(), from=joinpath(C8_DEMO, "demo12.run"))
+function c8_run(; before="", after="", subst=Pair{String,String}[], files=Dict{String,String}(),
+                from=joinpath(C8_DEMO, "demo12.run"))
     dir = mktempdir()
     t = replace(read(from, String), "\r\n" => "\n")
     for p in subst
@@ -22,7 +24,8 @@ function c8_run(; before="", subst=Pair{String,String}[], files=Dict{String,Stri
         t = replace(t, p)
     end
     i = last(collect(eachmatch(r"^\$\s*BATINCLUDE\s+maindrv\.mod"im, t))).offset
-    t = t[1:prevind(t, i)] * before * "\n" * t[i:end]
+    j = something(findnext('\n', t, i), lastindex(t))
+    t = t[1:prevind(t, i)] * before * "\n" * t[i:j] * (t[j] == '\n' ? "" : "\n") * after * "\n" * t[nextind(t, j):end]
     write(joinpath(dir, basename(from)), t)
     foreach(((n, s),) -> write(joinpath(dir, n), s), files)
     return joinpath(dir, basename(from))
@@ -69,6 +72,14 @@ end
     # set by a DD file: named with its line
     m = c8_refusal(c8_run(; before="\$BATINCLUDE extra.dd", files=Dict("extra.dd" => "* a DD file\n\$SETGLOBAL DFLBL '0'\n")))
     @test m !== nothing && occursin("%DFLBL% set by extra.dd L2", m) && occursin("initmty.mod L367", m)
+    # the message says only that the run sets an unguarded name, true also of forms GAMS never takes
+    # (a run file's $SETLOCAL, a $SET in a DD file, a name the source sets again later)
+    for (before, files) in (("\$SETLOCAL DECLIF TLIFE", Dict{String,String}()),
+                            ("\$BATINCLUDE extra.dd", Dict("extra.dd" => "\$SET CL '1'\n")))
+        m = c8_refusal(c8_run(; before, files))
+        @test m !== nothing && occursin("does not guard; the DD reader stops when the run sets one, #223 d3", m) &&
+              !occursin("would take", m)
+    end
     # behind a false $IF: not compiled, not refused
     @test c8_passes(c8_run(; before="\$IF SET ZZZ \$SET OBMAC YES"))
     # GAMS's own guard (setglobs.gms L355-357) stops a run file's $SET SCUM (the 14 guarded names)
@@ -99,9 +110,15 @@ end
 @testset "#223 d1: VDA and XTQA" begin
     vda = "\$   SET VDA                   YES "
     @test c8_refused(c8_run(; subst=[vda => "\$   SET VDA                   Yes "]), "eqmain.mod L23, uc_cap.mod L36 (VDA")
+    @test c8_refused(c8_run(; subst=[vda => "\$   SET VDA                   NO "]), "eqmain.mod L23, uc_cap.mod L36 (VDA")
     # no VDA line, with XTQA YES: GAMS runs the extended QA checks (initmty.vda L8), TIMES.jl does not
     @test c8_refused(c8_run(; subst=[vda => "* no VDA line"]), "pp_qack.mod L212-213")
     @test c8_passes(c8_run(; subst=[vda => "* no VDA line", "\$   SET XTQA                  YES" => "\$   SET XTQA                  NO"]))
+    # the DEBUG branch of the same rule: XTQA NO, DEBUG YES
+    xn = "\$   SET XTQA                  YES" => "\$   SET XTQA                  NO"
+    dy = "\$   SET DEBUG                 NO" => "\$   SET DEBUG                 YES"
+    @test c8_refused(c8_run(; subst=[vda => "* no VDA line", xn, dy]), "pp_qack.mod L212-213")
+    @test c8_passes(c8_run(; subst=[xn, dy]))
 end
 
 @testset "#223 d1: POWERFLO and IREAUXBAL set by the run" begin
@@ -110,12 +127,24 @@ end
     @test c8_passes(c8_run(; from=pf, before="\$SET POWERFLO YES"); dirs=[C8_DEMO, C8_PF])
     @test c8_passes(c8_run(; before="\$SET POWERFLO NO"))                       # no grid data: GAMS leaves it off too
     @test c8_refused(c8_run(; before="\$SET IREAUXBAL +0"), "cal_ire.mod L30 (IREAUXBAL")
+    # every GAMS read of POWERFLO is $IFI: yes and Yes are YES (second reading B1)
+    for v in ("yes", "Yes")
+        @test c8_passes(c8_run(; from=pf, before="\$SET POWERFLO $v"); dirs=[C8_DEMO, C8_PF])
+    end
+    @test c8_refused(c8_run(; from=pf, before="\$SET IREAUXBAL +0"), "cal_ire.mod L30 (IREAUXBAL"; dirs=[C8_DEMO, C8_PF])
+    # a $SETGLOBAL of the run file is not the scoped $SET the refusal looks for: the reader takes it (powerflo.vda
+    # L221 replaces it under POWERFLO; without POWERFLO the balance refuses it, src/model/eqcombal.jl L40)
+    @test c8_passes(c8_run(; before="\$SETGLOBAL IREAUXBAL +0"))
+    @test c8_passes(c8_run(; from=pf, before="\$SETGLOBAL IREAUXBAL +0"); dirs=[C8_DEMO, C8_PF])
 end
 
 @testset "#223 d1: an option set where run_switches does not read it" begin
     @test c8_refused(c8_run(; before="\$IF NOT SET ZZZ \$SET BOTIME 1970"), "%BOTIME% is \"1970\" where GAMS reads it and \"1960\"")
     @test c8_refused(c8_run(; before="\$SETLOCAL TIMESTEP 20"), "%TIMESTEP% is not set where GAMS reads it and \"20\"")
     @test c8_refused(c8_run(; before="\$SET ZZZ '1' SET STSFLX YES"), "%STSFLX%")
+    # run_switches reads every line not starred: inside $ONTEXT, and after maindrv.mod, GAMS does not
+    @test c8_refused(c8_run(; before="\$ONTEXT\n\$SET STSFLX YES\n\$OFFTEXT"), "%STSFLX% is not set where GAMS reads it")
+    @test c8_refused(c8_run(; after="\$SET STSFLX YES"), "%STSFLX% is not set where GAMS reads it")
     # a $SETGLOBAL in a DD file is seen by GAMS, not by run_switches; a $SET there is gone at the file's end
     @test c8_refused(c8_run(; before="\$BATINCLUDE extra.dd", files=Dict("extra.dd" => "\$SETGLOBAL STSFLX YES\n")), "%STSFLX%")
     @test c8_passes(c8_run(; before="\$BATINCLUDE extra.dd", files=Dict("extra.dd" => "\$SET STSFLX YES\n")))
@@ -152,4 +181,11 @@ end
     end
     @test !isempty(found)
     @test isempty(setdiff(found, RUN_SWITCHES))
+    # and the other way: each name of RUN_SWITCHES is read somewhere in src/ (as a string literal)
+    txt = String[]
+    for (root, _, fs) in walkdir(srcdir), f in fs
+        endswith(f, ".jl") && joinpath(root, f) != joinpath(srcdir, "dd", "controls.jl") &&
+            push!(txt, read(joinpath(root, f), String))
+    end
+    @test isempty(filter(k -> !any(t -> occursin("\"$k\"", t), txt), collect(RUN_SWITCHES)))
 end
