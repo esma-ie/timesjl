@@ -21,8 +21,11 @@ run file's `$SETLOCAL` (G62).
   GG_WN, INVLIF, OBMAC, PL, PRF, RL, RTS, SEMICONT, SYSPREFIX, UPSCAPS)
   stops the reader at that line, naming the file, the line and the
   source's own `$SETGLOBAL` lines (a unit test reads each of them in the
-  pinned v4.9.8 source). setglobs.gms L341-374 guards 14 other names
-  itself; the reader follows that guard (a run file's `$SET SCUM` stops at
+  pinned v4.9.8 source). setglobs.gms L341-374 guards 14 names
+  itself, CTST among them: its guard stops a run file's `$SET CTST`
+  (L367-368) but keeps a `$SETGLOBAL` made after initmty.mod (L367 saves
+  it, L369 puts it back), so CTST is in the 17 too and its message says
+  so. For the other 13 the reader follows GAMS's guard (a run file's `$SET SCUM` stops at
   setglobs.gms L357, now checked by a test).
 - At `$BATINCLUDE maindrv.mod` (`controls_unported`): MERGE YES
   (maindrv.mod L83, L112-113; d4); ERR_ABORT NO (err_stat.mod L47, L65;
