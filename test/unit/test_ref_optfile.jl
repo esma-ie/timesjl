@@ -8,7 +8,7 @@
 isdefined(@__MODULE__, :RefOptfile) || @eval module RefOptfile
     include(joinpath($(@__DIR__), "..", "..", "scripts", "ref_optfile.jl"))
 end
-import JSON
+import JSON, TOML
 
 @testset "the option file of the reference solve" begin
     t = mktempdir()
@@ -167,6 +167,12 @@ end
         t = RefOptfile.tjl_optfile(model, variant, first(splitext(name)))                 # has its reason
         @test t.file == f && !isempty(t.reason)
         @test occursin(string("### `", model, "/", variant, "/", name, "`"), readme)       # and its evidence
+    end
+    # only models of the suite with redistribute = "public" (the README's rule; this folder is in the
+    # public repository, as reference/solver_opts is for the reference overrides)
+    suite = Dict(e["name"] => e for e in TOML.parsefile(joinpath(root, "..", "suite.toml"))["model"])
+    for m in filter(d -> isdir(joinpath(root, d)), readdir(root))
+        @test haskey(suite, m) && get(suite[m], "redistribute", "") == "public"
     end
     # TIMES-NZ-shift-v308 reduce_off (ref-q1): the reference override with scaind 0 -> -1, nothing else
     nz = joinpath(root, "TIMES-NZ-shift-v308", "reduce_off", "cplex.opt")
