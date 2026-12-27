@@ -32,6 +32,7 @@ using LazyArtifacts   # lazy artifacts need the module itself loaded (Artifacts.
 include("reference/Reference.jl")
 include("dd/ddparse.jl")
 include("dd/compile.jl")
+include("dd/controls.jl")
 include("dd/sources.jl")
 include("dd/writedump.jl")
 include("model/gams_data.jl")
