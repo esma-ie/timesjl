@@ -55,11 +55,14 @@
 # increasing order of `st.rank` (GAMS's label table, then the labels it lacks, G71). A pair the
 # other way round (`rank_against`) means `st.rank` is not GAMS's order and `rpt_sort!` would write
 # some records in the wrong order: the report does not pass. Nor does it when a record of `final/`
-# has a label `st.rank` lacks (m16-q13 (b): no order is kept apart): the pairs of records with
-# such a label are counted (`rank_unranked`) and the labels listed (`new_labels`: the labels of
-# the records of `final/`, but `TJL_SOLVEINFO`'s, that the state's label order lacks). GAMS's
-# place for such a label is not known from the reference, so a run with one fails, even when its
-# record is at its defaults and the symbol compares equal.
+# has a label the label order as built lacks (m16-q13 (b): no order is kept apart). "As built" is
+# the order `postsolve_state` made, before the report code ran: GAMS's table and the labels ranked
+# from the records, the first `st.table + length(st.from_records)` ranks (`_ranked`). A label the
+# report code adds (`rpt_label!`, ranked after them) is not GAMS's order either, so it counts as
+# lacking too. The pairs of records with such a label are counted (`rank_unranked`) and the labels
+# listed (`new_labels`: the labels of the records of `final/`, but `TJL_SOLVEINFO`'s, that the
+# order as built lacks). GAMS's place for such a label is not known from the reference, so a run
+# with one fails, even when its record is at its defaults and the symbol compares equal.
 
 import Tables
 
@@ -92,7 +95,7 @@ The result of [`layer4`](@ref): one `Layer4Symbol` per symbol of the state or of
 state's order (then the symbols of `final/` only); the labels of `final/` the state's label order
 lacks (`new_labels`); the check of the state's label order against `final/` (`rank_pairs` pairs of
 records next to each other, `rank_against` of them against `st.rank`, `rank_unranked` with a label
-`st.rank` lacks, a few examples); where the label table came from (`label_source`), how many labels
+the order as built lacks, a few examples); where the label table came from (`label_source`), how many labels
 it ranked (`table`) and the labels ranked after it from the records (`from_records`).
 """
 struct Layer4Report
@@ -234,6 +237,14 @@ end
 
 _l4_rank(st::ReportState, k::Tuple) = map(l -> get(st.rank, label_key(l), 0), k)
 
+# A label's rank in the state's label order as built by `postsolve_state` (GAMS's table, then the
+# labels ranked from the records: the first `st.table + length(st.from_records)` ranks), or 0 when
+# that order lacks it: a label in neither, including one the report code added (`rpt_label!`).
+function _ranked(st::ReportState, x::AbstractString)
+    r = get(st.rank, x, 0)
+    return r <= st.table + length(st.from_records) ? r : 0
+end
+
 # The order of the records, as the head of this file describes. `a` the state, `b` final/.
 function _l4_order!(c::_L4, st::ReportState, name, written::Bool, a::Reference.SymbolRecords{N},
                     b::Reference.SymbolRecords{N}) where {N}
@@ -279,7 +290,7 @@ function _rank_check!(rc::_RankCheck, st::ReportState, name, keys)
         x, y = label_key(p[j]), label_key(q[j])
         x == y && continue
         rc.pairs += 1
-        rx, ry = get(st.rank, x, 0), get(st.rank, y, 0)
+        rx, ry = _ranked(st, x), _ranked(st, y)
         if rx == 0 || ry == 0
             rc.unranked += 1
         elseif rx > ry
@@ -355,12 +366,13 @@ function layer4(st::ReportState, finaldir::AbstractString; rtol::Real=1e-6, atol
                         st.table, copy(st.from_records), rc.pairs, rc.against, rc.unranked, rc.examples)
 end
 
-# The labels of records (`keys`) that the state's label order lacks, added to `used` (label as
-# written => the order it was first met). `seen` caches each spelling already looked at.
+# The labels of records (`keys`) that the state's label order as built lacks (`_ranked`), added
+# to `used` (label as written => the order it was first met). `seen` caches each spelling already
+# looked at.
 function _scan_new!(used::Dict{String,Int}, seen::Dict{String,Bool}, st::ReportState, keys)
     for k in keys, l in k
         get!(seen, l) do
-            haskey(st.rank, label_key(l)) || get!(used, String(l), length(used) + 1)
+            _ranked(st, label_key(l)) > 0 || get!(used, String(l), length(used) + 1)
             true
         end
     end
@@ -376,11 +388,14 @@ The state's label order (`st.rank`: GAMS's label table, then the labels it lacks
 their first use in `postsolve/`; G71) against the records of `finaldir` (a reference's `final/`),
 which it is not taken from. `pairs`: the pairs of records next to each other in a symbol of one
 index or more (but `TJL_SOLVEINFO`, `HARNESS_SYMBOLS`), at the first index where their labels differ; `against`: those `st.rank` has the
-other way round; `unranked`: those with a label `st.rank` lacks. `sorted`: the symbols whose
+other way round; `unranked`: those with a label the order as built lacks (`_ranked`: GAMS's
+table and the labels ranked from `postsolve/`, not a label the report code added). `sorted`: the symbols whose
 records `rpt_sort!` (the sort the report code writes with) leaves in `final/`'s order, of
 `symbols`; `unsorted` names the others. `late_pairs`: the pairs with a label ranked from the
-records, not the table (`st.from_records`), of which `late_against` are against `st.rank`.
-`new_labels`: the labels of the records of `finaldir` (but `TJL_SOLVEINFO`'s) that `st.rank` lacks.
+records, not the table (`st.from_records`), of which `late_against` are against `st.rank` (a
+pair with a label the order lacks is counted in `unranked`, not here).
+`new_labels`: the labels of the records of `finaldir` (but `TJL_SOLVEINFO`'s) that the order as
+built lacks.
 The label order holds on `finaldir` when `against` and `unranked` are 0 and `new_labels` is empty.
 Read only: the state is not changed (`rpt_sort!` runs on a copy of its order).
 """
@@ -410,7 +425,8 @@ function order_proof(st::ReportState, finaldir::AbstractString; max_examples::In
             x, y = label_key(p[j]), label_key(q[j])
             (x in late || y in late) || continue
             nlate += 1
-            get(st.rank, x, 0) > get(st.rank, y, 0) && (nlate_against += 1)
+            rx, ry = _ranked(st, x), _ranked(st, y)
+            (rx > 0 && ry > 0 && rx > ry) && (nlate_against += 1)
         end
         rpt_sort!(probe, copy(ks)) == ks ? (nsorted += 1) : push!(unsorted, info.name)
     end

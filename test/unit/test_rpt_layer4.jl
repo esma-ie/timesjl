@@ -384,13 +384,15 @@ end
     @test x3.status == :not_translated && x3.counts == Dict(:order => 1) && r3.rank_against == 1
     @test order_proof(l4_state(pdir; labels=table), f3).against == 1
     # a label the report code makes (in neither the table nor postsolve/) goes last, in the order
-    # of first use; a final/ that has it first fails, both as the symbol's order and as the pair's
+    # of first use; a final/ that has it first fails, as the symbol's order and as a label the order
+    # as built lacks (its pair is unranked, not against: GAMS's place for it is not known)
     st5 = l4_state(pdir; labels=table)
     rpt_put!(st5, "Y", GamsSet{2}("Y", [("NEW", "A"), ("A", "A")], Set([("NEW", "A"), ("A", "A")])))
     @test rpt_records(st5, "Y").keys == [("A", "A"), ("NEW", "A")] && st5.rank["new"] == 4
     f5 = L4H.write_dump(mktempdir(), [("Y", :set, "", ["*", "*"], [(("NEW", "A"), ""), (("A", "A"), "")])]; uels=["NEW", "A"])
     r5 = layer4(st5, f5)
-    @test only(x for x in r5.symbols if x.name == "Y").counts == Dict(:order => 1) && r5.rank_against == 1
+    @test only(x for x in r5.symbols if x.name == "Y").counts == Dict(:order => 1)
+    @test (r5.rank_against, r5.rank_unranked, r5.new_labels) == (0, 1, ["NEW"]) && !ispass(r5)
     # a label of final/ the state lacks (in neither the table nor postsolve/): GAMS's place for it
     # is not known, so the run fails (m16-q13 (b): nothing kept apart), whatever the symbol's status
     r8 = layer4(l4_state(pdir; labels=table), f5)
@@ -427,6 +429,16 @@ end
     L4H.change_arrow!(c -> (c[:d1] = ["NEW1", "A"]; c[:d2] = ["A", "C"]), joinpath(f1, "SS.arrow"))
     r1 = layer4(l4_state(pdir), f1)
     @test r1.new_labels == ["NEW1"] && !ispass(r1)
+    # a label the report code adds (rpt_label!) is not GAMS's order either: the reader's probe of
+    # 27 Dec 2026, V(NEW) at its defaults with NEW ranked by rpt_label! before layer 4, fails
+    stl = l4_state(pdir)
+    rpt_label!(stl, "NEW")
+    @test haskey(stl.rank, "new")
+    rl = layer4(stl, fnew)
+    @test statuses(rl)["V"] == :unchanged && (rl.rank_against, rl.rank_unranked, rl.new_labels) == (0, 2, ["NEW"])
+    @test !ispass(rl)
+    pl = order_proof(stl, fnew)
+    @test (pl.unranked, pl.new_labels, pl.late_against) == (2, ["NEW"], 0)   # a pair with NEW is unranked, not against
 end
 
 @testset "postsolve_state: model status and switches of the run that wrote postsolve/" begin

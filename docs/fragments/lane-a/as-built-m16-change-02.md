@@ -50,8 +50,10 @@ The layer 4 tool. It translates no GAMS code.
   symbols, every pair of records next to each other in `final/` is checked
   against the label order; a pair against it fails the run (`rank_against`),
   and so does a record of `final/` (but `TJL_SOLVEINFO`'s) with a label the
-  order lacks (`rank_unranked`, `new_labels`), even one at its defaults in
-  a symbol that compares equal: GAMS's place for it is not known.
+  order as built by `postsolve_state` lacks (`rank_unranked`, `new_labels`),
+  a label the report code added with `rpt_label!` included, even one at its
+  defaults in a symbol that compares equal: GAMS's place for it is not
+  known.
   `TJL_SOLVEINFO` alone is the harness's.
 - **The Veda files** (`src/report/vdfiles.jl`). `read_veda(dir)` parses the
   `.vd`, `.vde` and `.vds` files `gdx2veda` writes (separator and delimiter
