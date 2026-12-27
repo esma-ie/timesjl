@@ -63,11 +63,13 @@ The names the translated code takes from the run's switches (`run_switches`, src
 file's own `\$SET` lines), not from the compiled state. Where the value GAMS's files see differs from
 the one `run_switches` reads, TIMES.jl would follow another run than GAMS: the DD reader stops
 (`controls_unported`). test/unit/test_m15_controls.jl checks that every name `src/` reads through
-`gswitch`, `tm.switches` or a `yes(...)` of a switch is here.
+`gswitch`, `tm.switches` or a `yes(...)` of a switch is here; a name read through a loop variable
+(`for sw in ("STAGES", ...)`: src/model/generate.jl, bndmain.jl, src/ext/vda/init_ext.jl) is not seen by
+that test and is listed by hand. A lane that makes `src/` read a new switch adds it here.
 """
 const RUN_SWITCHES = Set([
     "ABS", "ANNCOST", "BOTIME", "CLI", "CUCSCAL", "CUFSCAL", "DAMAGE", "DATAGDX", "DEBUG", "DEF_IEBD",
-    "DISCSHIFT", "DSC", "DSCAUTO", "DUC", "DYNTS", "ECB", "EOTIME", "ETL", "FIXBOH", "GDXPATH",
+    "DISCSHIFT", "DSC", "DSCAUTO", "DUC", "DYNTS", "ECB", "EOTIME", "ETL", "FIXBOH", "GDXPATH", "GDX_IPRIC", "GDX_IREBND",
     "INTEXT_ONLY", "IREAUXBAL", "LPOINT", "MACRO", "MCA", "MEMCLEAN", "MICRO", "MID_YEAR", "OBJ",
     "OBJANN", "OBLONG", "PEAKCHP", "PGPRIM", "POWERFLO", "PREP_ANS", "REDUCE", "RETIRE", "RPOINT",
     "RUNTIMES", "RUN_NAME", "SENSIS", "SHARELAX", "SHARETOL", "SHELL", "SOLMIP", "SPINES", "SPOINT",
