@@ -12,7 +12,9 @@
 #    the tolerance (1e-6 relative: a change of 1e-5 is reported, one of 1e-7 is not); a value
 #    column one side, or both, lacks is a difference; records in another order than final/'s fail
 #    (`:order`), and so does a pair of final/ against the label order (the shape of OTCGEN's,
-#    OTNYC's and OTUS9r's OTHCOM: m16-q13 (b)); the harness's symbol is not compared; the model
+#    OTNYC's and OTUS9r's OTHCOM: m16-q13 (b)); a label of final/ the label order as built lacks
+#    fails the run, even at a record at its defaults, alone (no pair, nothing on the work list) or
+#    added by the report code (rpt_label!); the harness's symbol is not compared; the model
 #    status, the switches and the label table come from the reference manifest, run file and
 #    pre-solve GDX file; scripts/layer4.jl's `main` gives its exit status.
 # 2. The Veda files: a hand-written .vd (the header and record shapes gdx2veda 54.6.1 wrote for
@@ -169,6 +171,16 @@ function l4_report!(st; r_ba=1234.5678)
 end
 
 statuses(r) = Dict(s.name => s.status for s in r.symbols)
+
+# postsolve/ with a set and a variable W without records; final/ the same but W(NEW1) at the
+# positive variable's defaults (W compares equal; NEW1 is in neither postsolve/ nor any table)
+function l4_onerecord(pdir, fdir)
+    L4H.write_dump(pdir, [("S", :set, "", ["*"], [(("A",), ""), (("B",), "")]),
+                          ("W", :variable, "positive", ["*"], [])]; uels=["A", "B"])
+    L4H.write_dump(fdir, [("S", :set, "", ["*"], [(("A",), ""), (("B",), "")]),
+                          ("W", :variable, "positive", ["*"], [(("NEW1",), L4_V0)])]; uels=["A", "B", "NEW1"])
+    return pdir, fdir
+end
 # a state of a hand-made dump: no GAMS label table unless one is given (the order is then the
 # records' first use of each label)
 l4_state(dir; labels=String[]) = ReportState(dir; labels)
@@ -422,13 +434,19 @@ end
     pr = order_proof(l4_state(pdir), fnew)
     @test (pr.against, pr.unranked, pr.new_labels) == (0, 2, ["NEW"])
     @test ispass(layer4(l4_state(pdir), pdir))                       # without V(NEW) it passes
-    # a one-record symbol with such a label has no pair, and still fails
-    f1 = L4H.writable_copy(pdir)
-    L4H.change_arrow!(c -> (c[:d1] = ["NEW1"]), joinpath(f1, "TJL_SOLVEINFO.arrow"))   # the harness's: not counted
-    @test ispass(layer4(l4_state(pdir), f1))
-    L4H.change_arrow!(c -> (c[:d1] = ["NEW1", "A"]; c[:d2] = ["A", "C"]), joinpath(f1, "SS.arrow"))
-    r1 = layer4(l4_state(pdir), f1)
-    @test r1.new_labels == ["NEW1"] && !ispass(r1)
+    # a new label in the harness's symbol is not counted
+    fh = L4H.writable_copy(pdir)
+    L4H.change_arrow!(c -> (c[:d1] = ["NEW1"]), joinpath(fh, "TJL_SOLVEINFO.arrow"))
+    @test ispass(layer4(l4_state(pdir), fh))
+    # new_labels alone fails the run: W(NEW1), the only record of a variable postsolve/ has empty,
+    # at its defaults; no pair of records (rank_unranked 0), nothing on the work list, no mismatch
+    pw, fw = l4_onerecord(mktempdir(), mktempdir())
+    r1 = layer4(l4_state(pw), fw)
+    @test statuses(r1)["W"] == :unchanged && isempty(worklist(r1)) && isempty(mismatches(r1))
+    @test (r1.rank_against, r1.rank_unranked, r1.new_labels) == (0, 0, ["NEW1"])
+    @test !ispass(r1) && ispass(layer4(l4_state(pw), pw))
+    p1 = order_proof(l4_state(pw), fw)
+    @test (p1.against, p1.unranked, p1.unsorted, p1.new_labels) == (0, 0, String[], ["NEW1"])
     # a label the report code adds (rpt_label!) is not GAMS's order either: the reader's probe of
     # 27 Dec 2026, V(NEW) at its defaults with NEW ranked by rpt_label! before layer 4, fails
     stl = l4_state(pdir)
@@ -598,9 +616,9 @@ end
     if sys === nothing || !isfile(joinpath(sys, "libgdxcclib64.so"))
         @info "scripts/layer4.jl: no GAMS on this machine; main on a run folder is not tested"
     else
-        mkref(final!) = begin
+        mkref(final!, post! = l4_postsolve) = begin
             ref = joinpath(mktempdir(), "M", "v")
-            l4_postsolve(joinpath(ref, "postsolve"))
+            post!(joinpath(ref, "postsolve"))
             final!(joinpath(ref, "final"))
             mkpath(joinpath(ref, "raw"))
             cp(gdx, joinpath(ref, "raw", "tjl_presolve.gdx"))
@@ -646,6 +664,15 @@ end
         @test code == 1 && occursin("mismatch: 0 symbols", txt) && occursin("2 with a label it lacks", txt)
         code, txt = l4_main([vnew, "--order-proof"])
         @test code == 1 && occursin("labels of final/ the label order lacks: NEW", txt)
+        # new_labels alone (no pair with the label, nothing on the work list, no mismatch): exit 1,
+        # and --order-proof reports the label with 0 pairs against it or unranked
+        wref = mkref(d -> l4_onerecord(mktempdir(), d), d -> l4_onerecord(d, mktempdir()))
+        code, txt = l4_main([wref])
+        @test code == 1 && occursin("not yet translated: 0 symbols", txt) && occursin("mismatch: 0 symbols", txt)
+        @test occursin("0 with a label it lacks", txt) && occursin("labels of final/ not in the state's label order: NEW1", txt)
+        code, txt = l4_main([wref, "--order-proof"])
+        @test code == 1 && occursin("0 against it, 0 with a label it lacks", txt)
+        @test occursin("labels of final/ the label order lacks: NEW1", txt)
     end
 end
 
