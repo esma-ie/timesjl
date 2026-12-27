@@ -1056,7 +1056,7 @@ Criterion 1 names four classes; the script and the class file use five
    marked "none found" get a case too. A stepped case is checked per step.
 4. **Options that read an earlier run** (restart points, FIXBOH and
    REG_FIXT; GDX_IREBND and GDX_IPRIC, and the base prices under ANNCOST
-   LEV, are checked the same way at the M1.6 gate: plan-q26, James,
+   LEV, are checked the same way at the M1.6 gate, criterion 11: plan-q26, James,
    27 Dec 2026). TIMES.jl writes and reads an Arrow
    dump folder where GAMS writes and reads a GDX file (m16-q7), so the
    files themselves are not compared. Checked in two ways: (a) fed GAMS's
@@ -1104,8 +1104,9 @@ Criterion 1 names four classes; the script and the class file use five
   (`docs/m16-plan.md`). The options that read a report parameter of an
   earlier run (GDX_IREBND, GDX_IPRIC, the base prices under ANNCOST LEV)
   are checked once that parameter passes layer 4: those three checks are
-  criteria of the M1.6 gate, not of this one (plan-q26, James, 27 Dec
-  2026).
+  M1.6 gate criterion 11, not criteria of this gate (plan-q26, James,
+  27 Dec 2026). They stay refused with their message until M1.6 changes
+  11, 22 and 23 translate them.
 
 ### Decisions (James, 2 Dec 2026: all five yes, as recommended)
 
