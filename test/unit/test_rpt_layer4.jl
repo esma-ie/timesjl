@@ -451,12 +451,23 @@ end
     # 27 Dec 2026, V(NEW) at its defaults with NEW ranked by rpt_label! before layer 4, fails
     stl = l4_state(pdir)
     rpt_label!(stl, "NEW")
-    @test haskey(stl.rank, "new")
+    @test haskey(stl.rank, "new") && stl.rank["new"] > stl.table + length(stl.from_records)   # past the order as built
     rl = layer4(stl, fnew)
     @test statuses(rl)["V"] == :unchanged && (rl.rank_against, rl.rank_unranked, rl.new_labels) == (0, 2, ["NEW"])
     @test !ispass(rl)
     pl = order_proof(stl, fnew)
     @test (pl.unranked, pl.new_labels, pl.late_against) == (2, ["NEW"], 0)   # a pair with NEW is unranked, not against
+    # with V(NEW) last, after V(A), no pair is against even the rank after rpt_label!: the order as
+    # built alone fails it (the reader's probe passed here)
+    flast = L4H.writable_copy(fnew)
+    L4H.change_arrow!(joinpath(flast, "V.arrow")) do c
+        for k in collect(keys(c))                                     # B, NEW, A -> B, A, NEW
+            c[k] = c[k][[1, 3, 2]]
+        end
+    end
+    rz = layer4(stl, flast)
+    @test statuses(rz)["V"] == :unchanged && isempty(worklist(rz)) && isempty(mismatches(rz))
+    @test (rz.rank_against, rz.rank_unranked, rz.new_labels) == (0, 1, ["NEW"]) && !ispass(rz)
 end
 
 @testset "postsolve_state: model status and switches of the run that wrote postsolve/" begin
