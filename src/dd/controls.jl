@@ -196,7 +196,8 @@ function controls_unported(g, file, line)
                    "$(jx ? "runs" : "skips") them, reading the three from the run file's own \$SET lines. A run file " *
                    "without `\$SET VDA YES` is the usual cause)")
     # d1. init_ext.vda L134-135: with grid data the source sets the global POWERFLO YES, which a run file's
-    # own $SET hides (G62); TIMES.jl turns POWERFLO on from the data (data_switches!, src/model/equations.jl)
+    # own $SET hides (G62); TIMES.jl turns POWERFLO on from the data (data_switches!, src/model/equations.jl).
+    # GAMS still includes powerflo.vda DECL, which tests PRC_REACT and not POWERFLO (mod_vars.mod L95; G72)
     pv, po, ps = gvisible(g, "POWERFLO")
     if ps && po === :run && uppercase(pv) != "YES"          # every read is $IFI: prep_ext.vda L37, pp_prelv.vda L114, mod_ext.vda L45, equ_ext.vda L101
         kgf = is("STAGES", "YES") ? 0 : gevalexpr(g, "CARD(GG_KGF)", file, line)        # init_ext.vda L133

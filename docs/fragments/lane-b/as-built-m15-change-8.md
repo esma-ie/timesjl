@@ -33,7 +33,9 @@ run file's `$SETLOCAL` (G62).
   (L31); GAMS_CGI WWW (maindrv.mod L50, solve.mod L44); DATAGDXI YES
   (setglobs.gms L21, initmty.mod L489); the run file's own `$SET POWERFLO`
   not YES in any case (its reads are `$IFI`) on a model with grid data (init_ext.vda L133-135, evaluated on
-  the data compiled so far); the run file's own `$SET IREAUXBAL` (cal_ire.mod
+  the data compiled so far; GAMS then leaves out the parts of powerflo.vda
+  that follow POWERFLO but still includes its DECL part, which tests
+  PRC_REACT: mod_vars.mod L95, G72); the run file's own `$SET IREAUXBAL` (cal_ire.mod
   L30, which it pastes in place of powerflo.vda L221's global); VDA not
   exactly YES (eqmain.mod L23, uc_cap.mod L36); GAMS and TIMES.jl
   disagreeing on the extended QA checks (pp_qack.mod L212-213: VDA is YES
