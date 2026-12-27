@@ -214,7 +214,11 @@ several optima cannot fail the check for that reason.
    translated that option. The report parameters a later run reads are
    among them: PAR_IPRIC (cost_ann.rpt L126-152) and PAR_IRE (sol_ire.rpt L13-14), which
    GDX_IPRIC and GDX_IREBND load (init_ext.vda L139-150), and REG_ACOST,
-   which wrtbprice.mod L30 reads. The inventory of M1.5's criterion 1 names every
+   which wrtbprice.mod L30 reads. The runs of those three options
+   (GDX_IREBND, GDX_IPRIC, the base prices under ANNCOST LEV) that read
+   these parameters from an earlier run are checked at layers 1 to 3 as
+   part of this gate, moved here from the M1.5 gate (plan-q26, James,
+   27 Dec 2026). The inventory of M1.5's criterion 1 names every
    control variable the report files test; none is silently ignored.
 4. **Stepped runs.** A stepped run has no `postsolve/` (solve.stp changes
    levels and marginals after its last solve). Its report is checked on
