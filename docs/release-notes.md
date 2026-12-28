@@ -97,6 +97,16 @@ carries no variable or equation types; K3, the GAMS licence level is a run optio
 (`licencelevel`), 0 by default; K4, the base prices of elastic demand are read and
 written as Arrow folders, not GDX files. Any other difference is a parity failure.
 
+### Known issues
+
+- A run file that sets a switch with `$SETGLOBAL` where GAMS resets it can give a
+  different model from GAMS. Found by reading both codes (28 Dec 2026), not yet seen
+  in a run: setglobs.gms L339 sets `TIMESED` to 0 as a global (included at
+  maindrv.mod L23), so `$SETGLOBAL TIMESED YES` in a run file builds no elastic
+  demand in GAMS, while TIMES.jl's `run_model` reads the line and builds it
+  (`src/run.jl`). Set `TIMESED` with `$SET` in the run file until a later change
+  reads the switches as GAMS compiles them (James, 28 Dec 2026).
+
 ## What TIMES.jl refuses
 
 A run that needs a GAMS code path TIMES.jl has not translated yet stops with
