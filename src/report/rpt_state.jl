@@ -136,10 +136,10 @@ GAMS's label order (m16-q13 (b), James, 26 Dec 2026; G71), as label => rank (`la
    `unused`, NOT in `from_records`. Such a label is in neither GAMS's table nor any record of
    `postsolve/`, and the list's order is gams.transfer's, not GAMS's (G55), so GAMS's place for it
    is not known: it ranks after the order as built, like a label the report code adds
-   (`rpt_label!`), and a record of `final/` that carries it fails layer 4 (`_ranked`; sixth
-   reading B1 of 27 Dec 2026). It is ranked at all only so that `rpt_sort!` (through
-   `rpt_label!`) finds it and `st.uels` gets no second copy of it. On demo12 `as_run` and OTUS9r
-   `reduce_off` there is none.
+   (`rpt_label!`), and a record of `final/` that carries it fails layer 4 (`_ranked`; B1 of
+   the fifth second reading, 27 Dec 2026). It is ranked at all only so that `rpt_sort!` (through
+   `rpt_label!`) finds it and `st.uels` gets no second copy of it. On the ten core runs there is
+   none (26 Dec 2026: the labels after the table were exactly the 84 the records use).
 
 Why (G71; the ten core runs, 26 Dec 2026). The pre-solve run is the solve run's run file with
 `\$SET SOLVE_NOW NO`: both compile the same files through solve.mod (maindrv.mod L113), where L114

@@ -488,10 +488,14 @@ end
             c[Symbol(col, "__sv")] = vcat(Int8.(c[Symbol(col, "__sv")]), Int8[0])
         end
     end
-    for labels in (String[], ["b", "a", "c", "objval"])     # no table, and a table that lacks NEW
+    # no table; a table that lacks NEW; and one that ends with the harness's 11 labels, as every
+    # reference's does (NEW then ranks after the harness's labels, past the order as built)
+    for labels in (String[], ["b", "a", "c", "objval"], vcat(["b", "a", "c"], collect(TIMES.HARNESS_LABELS)))
         st = l4_state(pdir; labels)
         @test st.uels[end] == "NEW" && st.from_records == (isempty(labels) ? ["B", "A", "C", "objval"] : String[])
-        @test st.table + length(st.from_records) == 4 && st.rank["new"] == 5   # past the order as built
+        nb = st.table + length(st.from_records)
+        @test nb == length(st.rank) - 1 && st.rank["new"] == length(st.rank)   # past the order as built
+        @test nb == (length(labels) == 14 ? 14 : 4) && all(h -> st.rank[h] <= nb, ("objval", "b"))
         @test isempty(state_roundtrip(st, pdir))             # the state still loads without loss
         r = layer4(st, fz)
         @test statuses(r)["V"] == :unchanged && isempty(worklist(r)) && isempty(mismatches(r))
@@ -503,7 +507,7 @@ end
         # the report code writing NEW finds it ranked (no second copy in st.uels), still past the
         # order as built
         stw = l4_state(pdir; labels)
-        @test rpt_label!(stw, "new") == 5 && count(==("NEW"), stw.uels) == 1
+        @test rpt_label!(stw, "new") == nb + 1 && count(==("NEW"), stw.uels) == 1
     end
     # the one-record shape: W(NEW1), the only record of a variable postsolve/ has empty, NEW1 in
     # postsolve/'s label list only; no pair, nothing on the work list: new_labels alone fails it
