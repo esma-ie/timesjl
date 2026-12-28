@@ -171,8 +171,11 @@ The run options TIMES.jl refuses, read from the compiled state where the run rea
 maindrv.mod` (`gcontrol_include!`), each with the GAMS lines that read it (#223 d1, d2, d4). Empty when
 the run uses none. Each check is exact at that line only for a name the source does not set again
 after it, or whose later setting the check models (POWERFLO: init_ext.vda L134-135; IREAUXBAL:
-powerflo.vda L221; XTQA: pp_qack.mod L212); the switch table of the M1.5 change 8 handoff lists, for each
-name, the source lines that set it and the guards that read it. A name the translated code takes from
+powerflo.vda L221; XTQA: pp_qack.mod L212); the switch table of lane B's change 8 handoff (28 Dec 2026)
+lists, for each name, the source lines that set it and the guards that read it. Not exact: SOLMIP, whose
+global the source sets again at five places after maindrv.mod (all refused on their own data but prepret.dsc
+L39, which a run file's own `\$SET DSC YES` can reach: change 18); and MIXLP, NONLP and SOLMIP are wider than
+GAMS under the run's own SOLVE_NOW NO (solve.mod L22), which the compile cannot tell from run_model's line. A name the translated code takes from
 `run_switches` set in a form GAMS reads otherwise is M1.5 change 18's.
 """
 function controls_unported(g, file, line)
@@ -195,14 +198,15 @@ function controls_unported(g, file, line)
     method = strip(mx * nl * "P")
     if !(uppercase(method) in ("P", "LP"))
         isempty(strip(mx)) ||
-            push!(out, "solve.mod L24, L32 (MIXLP $(repr(mx)) set by the run: GAMS solves USING $method, not LP; " *
-                       "refused until the mixed-integer features are translated)")
+            push!(out, "solve.mod L24, L32 (MIXLP $(repr(mx)) set by the run: L32 makes the method $method, not LP, for the solve " *
+                       "GAMS runs unless SOLVE_NOW NO skips it (L22); refused until the mixed-integer features are translated)")
         isempty(strip(nl)) ||
-            push!(out, "solve.mod L25, L32 (NONLP $(repr(nl)) set by the run: GAMS solves USING $method, not LP; " *
-                       "refused until after the M1.7 release)")
+            push!(out, "solve.mod L25, L32 (NONLP $(repr(nl)) set by the run: L32 makes the method $method, not LP, for the solve " *
+                       "GAMS runs unless SOLVE_NOW NO skips it (L22); refused until after the M1.7 release)")
     end
     is("SOLMIP", "YES") &&
-        push!(out, "solve.mod L31 (SOLMIP YES: GAMS solves USING MIP; refused until the mixed-integer features are translated)")
+        push!(out, "solve.mod L31 (SOLMIP YES: L31 makes the method a MIP for the solve GAMS runs unless SOLVE_NOW NO skips it (L22); " *
+                   "refused until the mixed-integer features are translated)")
     # d1. the user's hooks: www_in.cgi before the preprocessing, www_out.cgi after every SOLVE
     is("GAMS_CGI", "WWW") &&
         push!(out, "maindrv.mod L50, solve.mod L44 (GAMS_CGI WWW: the user's files www_in.cgi and www_out.cgi)")
@@ -217,11 +221,13 @@ function controls_unported(g, file, line)
     v = val("VDA")
     if v !== nothing && v != "YES" && uppercase(v) == "YES"
         push!(out, "eqmain.mod L23, uc_cap.mod L36 (VDA is $(repr(v)) where GAMS reads it, not exactly YES: GAMS includes the VDA " *
-                   "equations (L23, \$IFI) but leaves out the ON-line capacity term of a user constraint with UC_ATTR ONLINE " *
-                   "(L36, case-exact); TIMES.jl follows VDA YES, initmty.vda L8)")
+                   "equations (L23, \$IFI) but jumps over the rest of uc_cap.mod (L36, case-exact): the ON-line capacity term of a " *
+                   "user constraint with UC_ATTR ONLINE (L37-43) and, under ABS YES, its reserve-flow term (L44-50); TIMES.jl follows " *
+                   "VDA YES, initmty.vda L8)")
     elseif v !== nothing && v != "YES"
         push!(out, "eqmain.mod L23, uc_cap.mod L36 (VDA is $(repr(v)) where GAMS reads it, not YES: GAMS leaves out the VDA " *
-                   "equations (L23, \$IFI) and the ON-line capacity term of a user constraint (L36); TIMES.jl follows VDA YES, initmty.vda L8)")
+                   "equations (L23, \$IFI) and the rest of uc_cap.mod (L36-50: the ON-line capacity and reserve-flow terms of a user " *
+                   "constraint); TIMES.jl follows VDA YES, initmty.vda L8)")
     end
     # d1. pp_qack.mod L212 ($IFI '%DEBUG%'==YES $SET XTQA YES), L213 ($IFI NOT '%VDA%%XTQA%'==YESYES $GOTO FINISH):
     # the extended QA checks. TIMES.jl takes the three from the run file's own $SET lines (src/model/qack_prep.jl

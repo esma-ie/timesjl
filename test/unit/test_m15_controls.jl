@@ -4,7 +4,7 @@
 # is case-exact, `$IFI` is not. The lines of the TIMES source each message cites are checked in the
 # pinned TIMES v4.9.8 source.
 using Test
-using TIMES: compile_run, times_demo_dir, times_source, UnportedError, DDSyntaxError, UNGUARDED_GLOBALS,
+using TIMES: compile_run, GamsCompile, stages_at_init_ext, times_demo_dir, times_source, UnportedError, DDSyntaxError, UNGUARDED_GLOBALS,
              INITMTY_ARGS, cite_lines
 
 const C8_DEMO = times_demo_dir()
@@ -116,7 +116,7 @@ end
     # the method is '%MIXLP%%NONLP%P' (solve.mod L32): only a method other than LP is refused
     @test c8_passes(c8_run(; before="\$SET MIXLP L"))                       # USING LP
     @test c8_passes(c8_run(; before="\$SET NONLP l"))                       # USING lP: LP
-    @test c8_refused(c8_run(; before="\$SET MIXLP RMI"), "GAMS solves USING RMIP")
+    @test c8_refused(c8_run(; before="\$SET MIXLP RMI"), "L32 makes the method RMIP, not LP")
     @test c8_refused(c8_run(; before="\$SET NONLP NL"), "solve.mod L25, L32 (NONLP")
     @test c8_refused(c8_run(; before="\$SET SOLMIP YES"), "solve.mod L31 (SOLMIP YES")
     @test c8_passes(c8_run(; before="\$SET SOLMIP yes"))
@@ -205,4 +205,51 @@ end
 
 @testset "#223 d1: DATAGDX, the data loaded from a GDX file (initmty.mod L492-506)" begin
     @test c8_refused(c8_run(; files=Dict("demo12~data.gdx" => "")), "initmty.mod L492-506 (DATAGDX")
+end
+
+"The refusal message when the run is compiled with `--NAME=value` globals (GAMS's command line), or nothing."
+function c8_refusal_given(run, given::Dict{String,String}; dirs=[C8_DEMO])
+    try
+        compile_run(run; dirs=[dirname(run); dirs], full=false, globals=merge(Dict("RUN_NAME" => "demo12"), given))
+        return nothing
+    catch e
+        e isa UnportedError || rethrow()
+        return e.what
+    end
+end
+
+@testset "#223 d1, d2, d4: the spellings of the switch table (28 Dec 2026)" begin
+    dd(t) = (; before="\$BATINCLUDE extra.dd", files=Dict("extra.dd" => t * "\n"))
+    pf = joinpath(C8_PF, "demo12_pf.run")
+    # (where the line goes, the needle or nothing for a pass)
+    for (kw, needle) in (((; before="\$SETGLOBAL MERGE YES"), "(MERGE YES"),
+                         (dd("\$SETGLOBAL MERGE yes"), "(MERGE YES"),
+                         ((; before="\$SETLOCAL MERGE YES"), nothing),        # not seen by maindrv.mod's files (G62)
+                         (dd("\$SET MERGE YES"), nothing),                    # gone at the end of the DD file
+                         ((; before="\$SETLOCAL GAMS_CGI WWW"), nothing),
+                         (dd("\$SETGLOBAL GAMS_CGI WWW"), "(GAMS_CGI WWW"),
+                         ((; before="\$SETGLOBAL SOLMIP YES"), "(SOLMIP YES"),
+                         ((; before="\$SETLOCAL SOLMIP YES"), nothing),
+                         ((; before="\$SETGLOBAL MIXLP MI"), "(MIXLP \"MI\""))
+        m = c8_refusal(c8_run(; kw...))
+        @test needle === nothing ? m === nothing : (m !== nothing && occursin(needle, m))
+    end
+    # --NAME=value on GAMS's command line: a global, seen by maindrv.mod's files
+    @test occursin("(MERGE YES", something(c8_refusal_given(c8_run(), Dict("MERGE" => "Yes")), ""))
+    @test occursin("(ERR_ABORT NO", something(c8_refusal_given(c8_run(), Dict("ERR_ABORT" => "NO")), ""))
+    @test occursin("(GAMS_CGI WWW", something(c8_refusal_given(c8_run(), Dict("GAMS_CGI" => "WWW")), ""))
+    @test occursin("IREAUXBAL set by the run with \$SETGLOBAL", something(c8_refusal_given(c8_run(), Dict("IREAUXBAL" => "+0")), ""))
+    # ... and hidden by the run file's own $SET (demo12.run sets VDA YES)
+    @test c8_refusal_given(c8_run(), Dict("VDA" => "NO")) === nothing
+    # a $SETGLOBAL POWERFLO NO on a grid model: init_ext.vda L134 sets it YES again, as data_switches! does
+    @test c8_passes(c8_run(; from=pf, before="\$SETGLOBAL POWERFLO NO"); dirs=[C8_DEMO, C8_PF])
+    # an initmty.mod argument in lower case is the same extension (main_ext.mod L19: once per name)
+    @test c8_passes(c8_run(; subst=["\$BATINCLUDE initmty.mod\n" => "\$BATINCLUDE initmty.mod vda\n"]))
+    # %STAGES% as maindrv.mod L33-35 leave it for init_ext.vda L133
+    st(gl) = (g = GamsCompile(); merge!(g.globals, gl); stages_at_init_ext(g))
+    @test st(Dict{String,String}()) === nothing
+    @test st(Dict("STAGES" => "yes")) == "YES"
+    @test st(Dict("STAGES" => "NO")) == "NO"
+    @test st(Dict("SENSIS" => "YES")) == "Yes"              # L34: case-exact `$IF %STAGES%==YES` at L133 then fails
+    @test st(Dict("SENSIS" => "YES", "SPINES" => "yes")) == "YES"
 end
