@@ -1,4 +1,0 @@
-kind: map-row
----
-- | `preppm.mod` | L213-217 (STAGES refused; main_ext.mod prep_ext %EXTEND%; INTEXT_ONLY refused) | `src/ext/vda/prep_ext.jl` (`prep_ext!`) | M1.3 | done: the end of the init -> prep segment | layer 1 at the prep checkpoint on every set and parameter (`prep_ext_symbols`, PUTOUT, PUTGRP and ERRLEV left out): demo12 reduce_off (CI) and the core tier, reduce_off and as_run (GAMS 54.6.1, 3 Nov 2026) |
-+ | `preppm.mod` | L213-217 (v4.9.8 L216: prep_ext.stc under %STAGES% YES, any case, M1.3 change 71; main_ext.mod prep_ext %EXTEND%; INTEXT_ONLY refused) | `src/ext/vda/prep_ext.jl` (`prep_ext!`) | M1.3 | done: the end of the init -> prep segment | layer 1 at the prep checkpoint on every set and parameter (`prep_ext_symbols`, PUTOUT, PUTGRP and ERRLEV left out): demo12 reduce_off (CI) and the core tier, reduce_off and as_run (GAMS 54.6.1, 3 Nov 2026); the eight crafted stochastic cases (v4.9.8, 26 Dec 2026), see prep_ext.stc |
