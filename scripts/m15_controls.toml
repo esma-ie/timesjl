@@ -53,8 +53,11 @@
 # translated nor refused (d1): a solve method other than LP (MIXLP, NONLP), SOLMIP YES, GAMS_CGI WWW,
 # DATAGDXI YES with DATAGDX YES, the data loaded from a GDX file (DATAGDX), POWERFLO and IREAUXBAL set by
 # the run, VDA not YES and the extended QA checks, and an extension named as an argument of initmty.mod
-# that has stage files. They read the compiled state where the run reaches maindrv.mod, each exact there
-# for its switch (the switch table of the change 8 handoff, 28 Dec 2026), so they stop a run
+# that has stage files. They read the compiled state where the run reaches maindrv.mod, exact there for
+# their switches (the switch table of lane B's change 8 handoff, 28 Dec 2026) but in four cases: SOLMIP,
+# which prepret.dsc L39 can set YES after maindrv.mod under a run file's own $SET DSC YES (let through;
+# DSC's pending); MIXLP, NONLP and SOLMIP under the run's own SOLVE_NOW NO, and VDA Yes (both wider than
+# GAMS); the 17 names of d3 (wider than GAMS, as d3 is worded). They stop a run
 # compiled from its DD files (run_model, scripts/m13_gate.jl --from-dd); a model built from a GAMS dump
 # with switches given by hand does not pass through them. The split of 28 Dec 2026 (James: "Yes Change
 # 8 split") took out the rule for an option set in a form run_switches reads otherwise than GAMS: it read
@@ -122,7 +125,7 @@ note = "initmty.mod L453: loads the DSC extension (dsc_loaded); a model with dis
 [DSC]
 class = "translated"
 note = "as DSCAUTO: init_ext.dsc L11-23 for a model without discrete capacity data; with such data refused (after M1.7)"
-pending = "gap (M1.5 change 18): a run file's own $SET DSC YES (any case) on a model without discrete data. init_ext.dsc L15 and L23 make the global DSC NO, which TIMES.jl follows (init_ext_dsc!, src/ext/dsc/init_ext.jl L55); the run's scoped value hides that global (G62), so the files after it read YES: prepret.dsc L39 ($IFI) sets the global SOLMIP to %RETIRE% (YES in every suite run) where retirement data reach it, and solve.mod L31 then solves USING MIP, with prepret.dsc L45 (%MIP%) declaring integer variables; also mod_ext.dsc L9, powerflo.vda L165, L229. Not refused today. Read from the source and G62, not run"
+pending = "gap (M1.5 change 18): a run file's own $SET DSC YES on a model without discrete data. init_ext.dsc L15 and L23 make the global DSC NO, which TIMES.jl follows (init_ext_dsc!, src/ext/dsc/init_ext.jl L55); the run's scoped value hides that global (G62), so the files after it read YES: prep_ext.dsc L12, ppm_ext.dsc L12, equ_ext.dsc L11 and mod_ext.dsc L9 go past their $EXIT, prepret.dsc L39 ($IFI) sets the global SOLMIP to %RETIRE% (YES in every suite run) where retirement data reach it, and solve.mod L31 then makes the method a MIP, with prepret.dsc L45 (%MIP%) declaring integer variables; also powerflo.vda L165, L229. The value must be exactly YES: initmty.dsc L8-9 set the global YES and abort when %DSC% is not exactly YES there, so a run file's own $SET DSC Yes stops GAMS at compile time, while TIMES.jl (dsc_loaded, any case) runs. Neither refused today. Read from the source and G62, not run"
 [VAR_UC]
 class = "translated"
 note = "YES (every crafted run file; set by a stepped run, initmty.mod L447): translated"
@@ -204,7 +207,7 @@ pending = "never compared with GAMS at a value other than 6: no crafted case set
 [VDA]
 class = "translated"
 note = "GAMS sets it YES itself in every run (initmty.mod L458, L468; initmty.vda L8) and TIMES.jl always loads the VDA extension (src/ext/vda; src/model/generate.jl L70). Tested at eqmain.mod L23, uc_cap.mod L36, pp_qack.mod L213, rptmain.mod L17 and L48 (reports, M1.6) and rpt_ext.ier L9 (IER, outside) A VDA that is not exactly YES where GAMS reads it (eqmain.mod L23, uc_cap.mod L36: a run file's own $SET, or a $SETGLOBAL after initmty.mod; nothing in the source sets VDA after maindrv.mod), and a run where GAMS and TIMES.jl would disagree on the extended QA checks (pp_qack.mod L212-213: VDA YES from initmty.vda L8, the run file without a $SET VDA line), stop the DD reader (controls_unported, src/dd/controls.jl; #223 d1, M1.5 change 8)"
-pending = "its report side: rptmain.mod L17, L48 (M1.6 changes 3, 15 and 18). A VDA that is YES in another case (Yes) is refused on every model, wider than GAMS: GAMS differs from YES only at uc_cap.mod L36 (the ON-line term, a user constraint with UC_ATTR ONLINE) and rpt_ext.ier L9 (IER reports); to settle: narrow the refusal to those data, or keep it (question in the change 8 handoff, 28 Dec 2026)"
+pending = "its report side: rptmain.mod L17, L48 (M1.6 changes 3, 15 and 18). A VDA that is YES in another case (Yes) is refused on every model, wider than GAMS: GAMS differs from YES only at uc_cap.mod L36, whose $GOTO END jumps over the ON-line capacity term (L37-43, a user constraint with UC_ATTR ONLINE) and the ABS reserve-flow term (L44-50), and at rpt_ext.ier L9 (IER reports); to settle: narrow the refusal to those data, or keep it (question in the change 8 handoff, 28 Dec 2026)"
 [XTQA]
 class = "translated"
 note = "pp_qack.mod L212-213: with XTQA YES, or DEBUG YES (L212), the extended QA checks of L214-379 go to the QA log (no abort, no change to the model); src/model/qack_prep.jl L316-320 and qack_xtqa! (src/model/qack_log.jl). The crafted run files set it Where GAMS and TIMES.jl disagree on the checks (L213 joins '%VDA%%XTQA%', XTQA YES under DEBUG YES by L212; nothing else sets the three after maindrv.mod), e.g. with XTQA or DEBUG YES and no $SET VDA YES line in the run file, the DD reader stops ('pp_qack.mod L212-213 (the extended QA checks: ...)', controls_unported, src/dd/controls.jl; #223 d1, M1.5 change 8)"

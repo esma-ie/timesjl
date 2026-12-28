@@ -14,12 +14,18 @@ TIMES's own when it is not a `.run` or `.dd` file and its folder holds
 maindrv.mod. Each check mirrors the GAMS test it stands for (`$IF a==b`
 case-exact, `$IFI` not, `$IF SET` any value), on the value the files that
 maindrv.mod includes see: the run file's `$SET`, else the global; not the
-run file's `$SETLOCAL` (G62). Each is exact at that line for its switch:
-the source sets none of them again after maindrv.mod L23, or the check
-models the line that does (init_ext.vda L134-135 for POWERFLO,
-powerflo.vda L221 for IREAUXBAL, pp_qack.mod L212 for XTQA). The switch
-table of the lane's handoff (28 Dec 2026) lists, for each, every line
-that sets it and every guard that reads it.
+run file's `$SETLOCAL` (G62). The switch table of the lane's handoff
+(28 Dec 2026) lists, for each switch, every line that sets it and every
+guard that reads it. Each check is exact at that line where the source
+sets its switch again after maindrv.mod L23 nowhere, or at a line the
+check models (init_ext.vda L134-135 for POWERFLO, powerflo.vda L221 for
+IREAUXBAL, pp_qack.mod L212 for XTQA). Four cases are not exact: SOLMIP,
+whose global the source sets again at five places after maindrv.mod (all
+refused on their own data but prepret.dsc L39, which a run file's own
+`$SET DSC YES` can reach: let through, M1.5 change 18); MIXLP, NONLP and
+SOLMIP under the run's own SOLVE_NOW NO, which skips the solve
+(solve.mod L22), and VDA `Yes` (both refused wider than GAMS); and the
+17 names of d3 (wider than GAMS, as d3 is worded).
 
 - d3: a file of the run's own that sets one of the 17 names of
   `UNGUARDED_GLOBALS` (CAL_RED, CL, CTST, DECLIF, DFLBL, EXTEND, G2X6,
@@ -79,6 +85,8 @@ Proof: `test/unit/test_m15_controls.jl` (CI), every refusal and the near
 misses its GAMS test lets through (ERR_ABORT `no`, SOLMIP `yes`, GAMS_CGI
 `www`, MIXLP `''` and `L`, DATAGDXI without DATAGDX YES, `$SETLOCAL
 POWERFLO NO` on a grid model, an initmty.mod argument without files, a
-false `$IF`, a `$SET` inside a DD file), on demo12.run and demo12_pf.run.
+false `$IF`, a `$SET` inside a DD file), and each spelling of the switch
+table (`$SET`, `$SETGLOBAL`, `$SETLOCAL`, a DD file's `$SET` and
+`$SETGLOBAL`, `--NAME=`), on demo12.run and demo12_pf.run.
 Inventory: 56 lines to settle (`scripts/m15_controls.toml`; 54 before the
 split, which gave BOTIME's pending line back and added DSC's).
