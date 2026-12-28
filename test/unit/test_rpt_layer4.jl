@@ -692,6 +692,7 @@ end
         code, txt = l4_main([same, "--check-load", "--order-proof", "--gate"])
         @test code == 0 && occursin("load without loss: PASS", txt) && occursin("0 against it", txt)
         @test occursin("20 labels from the label table", txt) && occursin("no vd/ in this reference", txt)
+        @test occursin("0 of postsolve/'s label list that no record uses", txt)
         @test occursin("OK", txt)
         code, txt = l4_main([same, "--veda", va])                       # --veda with no vd/ to compare with
         @test code == 1 && occursin("--veda: no vd/ in this reference to compare with: FAIL", txt)
@@ -750,6 +751,7 @@ end
                            end), zpost)
         code, txt = l4_main([zref])
         @test code == 1 && occursin("mismatch: 0 symbols", txt) && occursin("1 with a label it lacks", txt)
+        @test occursin("1 of postsolve/'s label list that no record uses", txt)
         code, txt = l4_main([zref, "--order-proof"])
         @test code == 1 && occursin("labels of final/ the label order lacks: NEW", txt)
     end

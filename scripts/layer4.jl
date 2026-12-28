@@ -96,8 +96,14 @@ function layer4_run(dir, o, wl_io)
         foreach(b -> println("      ", b), first(bad, 20))
         ok &= isempty(bad)
     end
-    println("   label order: ", st.table, " labels from the label table of ", st.label_source, ", then ",
-            length(st.from_records), " from the records of postsolve/")
+    nb = st.table + length(st.from_records)              # the order as built (`_ranked`)
+    hl = [get(st.rank, h, 0) for h in TIMES.HARNESS_LABELS]
+    htail = !isempty(st.from_records) && hl == collect(nb-length(hl)+1:nb)
+    println("   label order: ", st.table, " labels from the label table of ", st.label_source,
+            htail ? " (the harness's $(length(hl)) among them, ranked last)" : "", ", ",
+            length(st.from_records), " from the records of postsolve/",
+            htail ? " ranked before the harness's" : "", "; ", length(st.rank) - nb,
+            " of postsolve/'s label list that no record uses, ranked after that order (a record of final/ with one fails)")
     if o["order_proof"]
         t = @elapsed p = order_proof(st, joinpath(dir, "final"))
         println("   label order against final/'s records: ", p.pairs, " pairs of records next to each other in ", p.symbols,

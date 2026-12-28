@@ -97,7 +97,10 @@ state's order (then the symbols of `final/` only); the labels of `final/` the st
 lacks (`new_labels`); the check of the state's label order against `final/` (`rank_pairs` pairs of
 records next to each other, `rank_against` of them against `st.rank`, `rank_unranked` with a label
 the order as built lacks, a few examples); where the label table came from (`label_source`), how many labels
-it ranked (`table`) and the labels ranked after it from the records (`from_records`).
+it ranked (`table`, the harness's 11 included: when the table ends with them they rank after
+`from_records`, last in the order as built, `gams_label_rank` step 3) and the labels ranked from
+the records (`from_records`). A label of `postsolve/`'s `uels.arrow` that no record uses
+(`gams_label_rank` step 4) is in neither count: it ranks after the order as built.
 """
 struct Layer4Report
     state::String
@@ -387,11 +390,14 @@ _new_list(used) = first.(sort!(collect(used); by=last))
     order_proof(st, finaldir; max_examples=5) -> NamedTuple
 
 The state's label order (`st.rank`: GAMS's label table, then the labels it lacks in the order of
-their first use in `postsolve/`; G71) against the records of `finaldir` (a reference's `final/`),
+their first use in `postsolve/`, then the harness's 11 when the table ends with them: the order as
+built, G71; after it the labels of `uels.arrow` that no record uses, `gams_label_rank` step 4, and
+any label the report code added) against the records of `finaldir` (a reference's `final/`),
 which it is not taken from. `pairs`: the pairs of records next to each other in a symbol of one
 index or more (but `TJL_SOLVEINFO`, `HARNESS_SYMBOLS`), at the first index where their labels differ; `against`: those `st.rank` has the
 other way round; `unranked`: those with a label the order as built lacks (`_ranked`: GAMS's
-table and the labels ranked from `postsolve/`, not a label the report code added). `sorted`: the symbols whose
+table, the labels ranked from `postsolve/`'s records and the harness's; not a label of
+`uels.arrow` that no record uses, nor one the report code added). `sorted`: the symbols whose
 records `rpt_sort!` (the sort the report code writes with) leaves in `final/`'s order, of
 `symbols`; `unsorted` names the others. `late_pairs`: the pairs with a label ranked from the
 records, not the table (`st.from_records`), of which `late_against` are against `st.rank` (a
@@ -460,8 +466,9 @@ function worklist_table(r::Layer4Report; examples::Bool=false)
         foreach(e -> println(io, "      ", e), s.examples)
     end
     println(io, "label order: ", r.rank_against, " of ", r.rank_pairs, " pairs of records of final/ against it, ",
-            r.rank_unranked, " with a label it lacks (", r.table, " labels from the table ", repr(r.label_source), ", ",
-            length(r.from_records), " after it from the records)")
+            r.rank_unranked, " with a label it lacks (", r.table, " labels from the table ", repr(r.label_source),
+            " (the harness's labels among them rank last when it ends with them), ", length(r.from_records),
+            " from the records)")
     foreach(e -> println(io, "      ", e), r.rank_examples)
     return String(take!(io))
 end
