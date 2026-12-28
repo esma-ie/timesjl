@@ -215,13 +215,13 @@ function controls_unported(g, file, line)
     # d1. VDA: initmty.vda L8 sets the global YES; a run file's own $SET hides it (G62). eqmain.mod L23 ($IFI)
     # declares the VDA equations, uc_cap.mod L36 (case-exact) adds the ON-line capacity term of a user constraint
     v = val("VDA")
-    if v !== nothing && v != "YES"
-        push!(out, uppercase(v) == "YES" ?
-            "eqmain.mod L23, uc_cap.mod L36 (VDA is $(repr(v)) where GAMS reads it, not exactly YES: GAMS includes the VDA " *
-            "equations (L23, \$IFI) but leaves out the ON-line capacity term of a user constraint with UC_ATTR ONLINE " *
-            "(L36, case-exact); TIMES.jl follows VDA YES, initmty.vda L8)" :
-            "eqmain.mod L23, uc_cap.mod L36 (VDA is $(repr(v)) where GAMS reads it, not YES: GAMS leaves out the VDA " *
-            "equations (L23, \$IFI) and the ON-line capacity term of a user constraint (L36); TIMES.jl follows VDA YES, initmty.vda L8)")
+    if v !== nothing && v != "YES" && uppercase(v) == "YES"
+        push!(out, "eqmain.mod L23, uc_cap.mod L36 (VDA is $(repr(v)) where GAMS reads it, not exactly YES: GAMS includes the VDA " *
+                   "equations (L23, \$IFI) but leaves out the ON-line capacity term of a user constraint with UC_ATTR ONLINE " *
+                   "(L36, case-exact); TIMES.jl follows VDA YES, initmty.vda L8)")
+    elseif v !== nothing && v != "YES"
+        push!(out, "eqmain.mod L23, uc_cap.mod L36 (VDA is $(repr(v)) where GAMS reads it, not YES: GAMS leaves out the VDA " *
+                   "equations (L23, \$IFI) and the ON-line capacity term of a user constraint (L36); TIMES.jl follows VDA YES, initmty.vda L8)")
     end
     # d1. pp_qack.mod L212 ($IFI '%DEBUG%'==YES $SET XTQA YES), L213 ($IFI NOT '%VDA%%XTQA%'==YESYES $GOTO FINISH):
     # the extended QA checks. TIMES.jl takes the three from the run file's own $SET lines (src/model/qack_prep.jl
