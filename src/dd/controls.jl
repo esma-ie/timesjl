@@ -41,7 +41,7 @@ const UNGUARDED_GLOBALS = Dict{String,Vector{Pair{String,Int}}}(
                "setglobs.gms" => 367, "setglobs.gms" => 369],
     "DECLIF" => ["eqobjinv.mod" => 24],
     "DFLBL" => ["initmty.mod" => 367],
-    "EXTEND" => ["initmty.mod" => 458, "initmty.mod" => 461, "initmty.mod" => 473],
+    "EXTEND" => ["initmty.mod" => 458; ["initmty.mod" => l for l in 461:470]; "initmty.mod" => 473],
     "G2X6" => ["initmty.mod" => 20, "initmty.mod" => 22],
     "GG_WN" => ["gasgrids.vda" => 10],
     "INVLIF" => ["eqobjinv.mod" => 23],
@@ -69,6 +69,14 @@ every run anyway (initmty.vda L8, initmty.mod L468); DSC when the run's switches
 reference/python/runfile.py), which write dumps and change no data.
 """
 const INITMTY_ARGS = Set(["VDA", "DSC", "TJLREF"])
+
+"""
+The stages main_ext.mod is called for, `\$BATINCLUDE main_ext.mod <stage> %EXTEND%` (v4.9.8: initmty.mod L476;
+maindrv.mod L55, L58, L73, L78, L80, L84; preppm.mod L217; ppmain.mod L617; eqobj.mod L95; rptmain.mod L43).
+main_ext.mod L19-20 includes `<stage>.<extension>` for each extension named, where the file exists.
+"""
+const MAIN_EXT_STAGES = ("initmty", "init_ext", "prep_ext", "pp_prelv", "ppm_ext", "coef_ext", "mod_vars", "equ_ext",
+                         "obj_ext", "mod_ext", "rpt_ext")
 
 """
     times_file(path)
@@ -122,18 +130,57 @@ end
 switch_word(v::AbstractString) = (m = match(r"^['\"]?([^'\"\s]*)", lstrip(v)); m === nothing ? "" : String(m[1]))
 
 """
+    stages_at_init_ext(g)
+
+%STAGES% as init_ext.vda L133 reads it: maindrv.mod L33-35 set it in maindrv.mod's own scope (`\$SET`), before
+its L55 includes init_ext.vda: YES when the run's STAGES is YES in any case (L33), then `Yes` when SENSIS is
+(L34), then YES when SPINES is (L35); else the value the run gives it.
+"""
+function stages_at_init_ext(g)
+    s = first(gvisible(g, "STAGES"))
+    yesi(k) = (x = first(gvisible(g, k)); x !== nothing && uppercase(x) == "YES")
+    yesi("STAGES") && (s = "YES")
+    yesi("SENSIS") && (s = "Yes")
+    yesi("SPINES") && (s = "YES")
+    return s
+end
+
+"""
+    powerflo_gams(g, file, line) -> (; on, grid, react, value, scoped_run)
+
+%POWERFLO% as the files after init_ext.vda read it (prep_ext.vda L37, pp_prelv.vda L114, mod_ext.vda L45,
+equ_ext.vda L101: all `\$IFI`, so `on` is YES in any case). init_ext.vda L134-135 set the global YES on a
+model with grid data (`grid`: PRC_REACT DEFINED, or `CARD(GR_PTDF)+CARD(GG_KGF)` above 0, GG_KGF cleared
+when L133 finds %STAGES% exactly YES); a scoped `\$SET` of the run file hides that global (G62), and
+nothing else in the source sets POWERFLO. `react`: PRC_REACT DEFINED. The data are those compiled where
+the run reaches maindrv.mod (U15).
+"""
+function powerflo_gams(g, file, line)
+    pv, po, ps = gvisible(g, "POWERFLO")
+    react = first(gcondition1(g, "DEFINED PRC_REACT", false, file, line))
+    kgf = stages_at_init_ext(g) == "YES" ? 0 : gevalexpr(g, "CARD(GG_KGF)", file, line)        # init_ext.vda L133
+    grid = react || gevalexpr(g, "CARD(GR_PTDF)", file, line) + kgf > 0                       # L134-135
+    v = ps ? pv : grid ? "YES" : pv
+    return (on=v !== nothing && uppercase(v) == "YES", grid=grid, react=react, value=pv, scoped_run=ps && po === :run)
+end
+
+"""
     controls_unported(g, file, line) -> Vector{String}
 
 The run options TIMES.jl refuses, read from the compiled state where the run reaches `\$BATINCLUDE
 maindrv.mod` (`gcontrol_include!`), each with the GAMS lines that read it (#223 d1, d2, d4). Empty when
-the run uses none.
+the run uses none. Each check is exact at that line only for a name the source does not set again
+after it, or whose later setting the check models (POWERFLO: init_ext.vda L134-135; IREAUXBAL:
+powerflo.vda L221; XTQA: pp_qack.mod L212); the switch table of the M1.5 change 8 handoff lists, for each
+name, the source lines that set it and the guards that read it. A name the translated code takes from
+`run_switches` set in a form GAMS reads otherwise is M1.5 change 18's.
 """
 function controls_unported(g, file, line)
     out = String[]
     val(k) = first(gvisible(g, k))
     is(k, v) = val(k) == v                                     # `$IF %K%==v`: case-exact
     isi(k, v) = (x = val(k); x !== nothing && uppercase(x) == uppercase(v))   # `$IFI`
-    filled(k) = (x = val(k); x !== nothing && !isempty(strip(x)))
+    lit(k) = something(val(k), "%$k%")                         # an unset name stays as its text in GAMS
 
     # d4. maindrv.mod L83 ($IFI): the MODEL statement is skipped; L112-113: solve.mrg, not in the source
     isi("MERGE", "YES") &&
@@ -141,33 +188,47 @@ function controls_unported(g, file, line)
     # d2. err_stat.mod L47 ($IF, case-exact): no abort on an input or compile error; L65: none after a bad solve
     is("ERR_ABORT", "NO") &&
         push!(out, "err_stat.mod L47, L65 (ERR_ABORT NO: GAMS goes on after an error where TIMES.jl stops; #223 d2)")
-    # d1. the solve type, solve.mod L24-25, L31-32
-    filled("MIXLP") &&
-        push!(out, "solve.mod L24, L32 (MIXLP set by the run: GAMS puts it in front of the solve type, MI for a MIP; " *
-                   "refused until the mixed-integer features are translated)")
-    filled("NONLP") &&
-        push!(out, "solve.mod L25, L32 (NONLP set by the run: GAMS puts it in front of the solve type, NL for an NLP; " *
-                   "refused until after the M1.7 release)")
+    # d1. the solve type: solve.mod L24-25 keep the run's MIXLP and NONLP (else ''), L32 makes the method
+    # '%MIXLP%%NONLP%P', L33 turns P into LP. Only a method other than LP is refused (L27-31 force NL or MI
+    # under DAMAGE NLP, MICRO, MACRO, ETL and SOLMIP YES, which are refused on their own)
+    mx, nl = something(val("MIXLP"), ""), something(val("NONLP"), "")
+    method = strip(mx * nl * "P")
+    if !(uppercase(method) in ("P", "LP"))
+        isempty(strip(mx)) ||
+            push!(out, "solve.mod L24, L32 (MIXLP $(repr(mx)) set by the run: GAMS solves USING $method, not LP; " *
+                       "refused until the mixed-integer features are translated)")
+        isempty(strip(nl)) ||
+            push!(out, "solve.mod L25, L32 (NONLP $(repr(nl)) set by the run: GAMS solves USING $method, not LP; " *
+                       "refused until after the M1.7 release)")
+    end
     is("SOLMIP", "YES") &&
         push!(out, "solve.mod L31 (SOLMIP YES: GAMS solves USING MIP; refused until the mixed-integer features are translated)")
     # d1. the user's hooks: www_in.cgi before the preprocessing, www_out.cgi after every SOLVE
     is("GAMS_CGI", "WWW") &&
         push!(out, "maindrv.mod L50, solve.mod L44 (GAMS_CGI WWW: the user's files www_in.cgi and www_out.cgi)")
-    # d1. setglobs.gms L21: a second GAMS run writes %RUN_NAME%_iedata.gdx; initmty.mod L489: DATAGDX YES
-    is("DATAGDXI", "YES") &&
-        push!(out, "setglobs.gms L21, initmty.mod L489 (DATAGDXI YES: the internal data written to a GDX file by a second GAMS run)")
-    # d1. VDA: initmty.vda L8 sets it YES; a run file's own $SET hides it (G62). eqmain.mod L23 ($IFI)
-    # declares the VDA equations, uc_cap.mod L36 ($IF, case-exact) adds the ON-line term
+    # d1. setglobs.gms (maindrv.mod L23) L13: `$IF NOT %DATAGDX%==YES $GOTO SYSD`, case-exact; only past it does
+    # L21 (`$IF %DATAGDXI%==YES`, case-exact) start a second GAMS run that writes %RUN_NAME%_iedata.gdx.
+    # initmty.mod L489 sets the global DATAGDX YES when DATAGDXI is YES there; a run file's own $SET hides it
+    is("DATAGDX", "YES") && is("DATAGDXI", "YES") &&
+        push!(out, "setglobs.gms L13, L21 (DATAGDXI YES, with DATAGDX YES where setglobs.gms reads it: a second GAMS run writes " *
+                   "the interpolated data to %RUN_NAME%_iedata.gdx; initmty.mod L489 sets the global DATAGDX YES when DATAGDXI is YES there)")
+    # d1. VDA: initmty.vda L8 sets the global YES; a run file's own $SET hides it (G62). eqmain.mod L23 ($IFI)
+    # declares the VDA equations, uc_cap.mod L36 (case-exact) adds the ON-line capacity term of a user constraint
     v = val("VDA")
-    v !== nothing && v != "YES" &&
-        push!(out, "eqmain.mod L23, uc_cap.mod L36 (VDA is $(repr(v)) where GAMS reads it, not YES: GAMS then leaves out the VDA " *
-                   "equations (L23, \$IFI) or the ON-line term (L36, case-exact); TIMES.jl follows VDA YES only, initmty.vda L8)")
-    # d1. pp_qack.mod L212-213 ($IFI): the extended QA checks run with VDA and XTQA (or DEBUG) YES; TIMES.jl
-    # takes the three from the run file's own $SET lines (src/model/qack_prep.jl)
+    if v !== nothing && v != "YES"
+        push!(out, uppercase(v) == "YES" ?
+            "eqmain.mod L23, uc_cap.mod L36 (VDA is $(repr(v)) where GAMS reads it, not exactly YES: GAMS includes the VDA " *
+            "equations (L23, \$IFI) but leaves out the ON-line capacity term of a user constraint with UC_ATTR ONLINE " *
+            "(L36, case-exact); TIMES.jl follows VDA YES, initmty.vda L8)" :
+            "eqmain.mod L23, uc_cap.mod L36 (VDA is $(repr(v)) where GAMS reads it, not YES: GAMS leaves out the VDA " *
+            "equations (L23, \$IFI) and the ON-line capacity term of a user constraint (L36); TIMES.jl follows VDA YES, initmty.vda L8)")
+    end
+    # d1. pp_qack.mod L212 ($IFI '%DEBUG%'==YES $SET XTQA YES), L213 ($IFI NOT '%VDA%%XTQA%'==YESYES $GOTO FINISH):
+    # the extended QA checks. TIMES.jl takes the three from the run file's own $SET lines (src/model/qack_prep.jl
+    # L317-318). Nothing else sets them after maindrv.mod; initmty.vda L8 sets the global VDA YES before it
     sw = run_file_switches(g)
-    gyes(k) = isi(k, "YES")
     jyes(k) = uppercase(switch_word(get(sw, k, ""))) == "YES"
-    gx = gyes("VDA") && (gyes("XTQA") || gyes("DEBUG"))
+    gx = uppercase(lit("VDA") * (isi("DEBUG", "YES") ? "YES" : lit("XTQA"))) == "YESYES"
     jx = jyes("VDA") && (jyes("XTQA") || jyes("DEBUG"))
     gx != jx &&
         push!(out, "pp_qack.mod L212-213 (the extended QA checks: GAMS $(gx ? "runs" : "skips") them, with VDA, XTQA and DEBUG as its " *
@@ -176,21 +237,33 @@ function controls_unported(g, file, line)
                    "without `\$SET VDA YES` is the usual cause)")
     # d1. init_ext.vda L134-135: with grid data the source sets the global POWERFLO YES, which a run file's
     # own $SET hides (G62); TIMES.jl turns POWERFLO on from the data (data_switches!, src/model/equations.jl).
-    # GAMS still includes powerflo.vda DECL, which tests PRC_REACT and not POWERFLO (mod_vars.mod L95; G72)
-    pv, po, ps = gvisible(g, "POWERFLO")
-    if ps && po === :run && uppercase(pv) != "YES"          # every read is $IFI: prep_ext.vda L37, pp_prelv.vda L114, mod_ext.vda L45, equ_ext.vda L101
-        kgf = is("STAGES", "YES") ? 0 : gevalexpr(g, "CARD(GG_KGF)", file, line)        # init_ext.vda L133
-        grid = first(gcondition1(g, "DEFINED PRC_REACT", false, file, line)) || gevalexpr(g, "CARD(GR_PTDF)", file, line) + kgf > 0
-        grid && push!(out, "init_ext.vda L134-135 (POWERFLO set by the run to a value that is not YES in any case, on a model with grid data: " *
-                           "GAMS then leaves out powerflo.vda PREP (prep_ext.vda L37), the include at pp_prelv.vda L114 and the " *
-                           "grid equations (mod_ext.vda L45-46, equ_ext.vda L101), while it still includes powerflo.vda DECL " *
-                           "when PRC_REACT is defined (mod_vars.mod L95); TIMES.jl turns POWERFLO on from the data)")
+    # GAMS still includes powerflo.vda DECL where PRC_REACT is DEFINED (mod_vars.mod L95; G72)
+    pf = nothing
+    pfg() = (pf === nothing && (pf = powerflo_gams(g, file, line)); pf)
+    if gvisible(g, "POWERFLO")[3]
+        p = pfg()
+        p.scoped_run && p.grid && !p.on &&
+            push!(out, "init_ext.vda L134-135 (POWERFLO set by the run to a value that is not YES in any case, on a model with grid data: " *
+                       "GAMS then leaves out powerflo.vda PREP (prep_ext.vda L37), the include at pp_prelv.vda L114 and the " *
+                       "grid equations (mod_ext.vda L45-46, equ_ext.vda L101), while it still includes powerflo.vda DECL " *
+                       "when PRC_REACT is defined (mod_vars.mod L95); TIMES.jl turns POWERFLO on from the data)")
     end
-    # d1. cal_ire.mod L30: a run file's own $SET IREAUXBAL is pasted into the trade balance, in place of the
-    # global of powerflo.vda L221 (G62); without POWERFLO it is refused where the balance is built (#149 d1)
-    _, io, is_ = gvisible(g, "IREAUXBAL")
-    is_ && io === :run &&
-        push!(out, "cal_ire.mod L30 (IREAUXBAL set by the run: GAMS pastes the run's text into the trade balance, powerflo.vda L221)")
+    # d1. cal_ire.mod L30 (`$IF SET IREAUXBAL %IREAUXBAL% %2 %5`): GAMS pastes the run's text into the trade
+    # balance unless powerflo.vda L221 replaced it with its own global. L221 is in DECL, included where PRC_REACT
+    # is DEFINED (mod_vars.mod L95): by data, or by powerflo.vda PREP's assignment (L191-192, G35), which runs under
+    # POWERFLO (prep_ext.vda L37). A scoped $SET of the run file hides L221's global (G62). TIMES.jl never pastes
+    # the run's text (src/model/eqcombal.jl L40 refuses it without POWERFLO, ireaux! builds L221's)
+    iv, io, iscoped = gvisible(g, "IREAUXBAL")
+    if iv !== nothing && io in (:run, :given)
+        if iscoped
+            push!(out, "cal_ire.mod L30 (IREAUXBAL set by the run file's own \$SET, which hides the global of powerflo.vda L221 (G62): " *
+                       "GAMS pastes the run's text into the trade balance)")
+        elseif !(pfg().react || pfg().on)
+            push!(out, "cal_ire.mod L30 (IREAUXBAL set by the run with \$SETGLOBAL on a model where GAMS does not include powerflo.vda DECL " *
+                       "(mod_vars.mod L95: PRC_REACT not DEFINED, POWERFLO not YES), so nothing replaces it at powerflo.vda L221: " *
+                       "GAMS pastes the run's text into the trade balance)")
+        end
+    end
     return out
 end
 
@@ -212,11 +285,15 @@ function gcontrol_include!(g, parts, file, line)
         u = controls_unported(g, file, line)
         isempty(u) || throw(UnportedError(join(u, "; ")))
     elseif f in ("initmty.mod", "initmty")
+        # initmty.mod L453 ($IF, case-exact) and L467 ($IFI): the DSC extension is loaded by the switches
         dsc = isi_visible(g, "DSC", "YES") || first(gvisible(g, "DSCAUTO")) == "YES"
-        bad = [a for a in parts[2:end] if !isempty(a) && !(uppercase(a) in INITMTY_ARGS && (uppercase(a) != "DSC" || dsc))]
+        # an argument whose stage files exist nowhere is added to %EXTEND% and includes nothing (main_ext.mod L20)
+        found(a) = [basename(p) for p in (gfind(g, "$s.$(lowercase(a))", file) for s in MAIN_EXT_STAGES) if p !== nothing]
+        bad = [(a, found(a)) for a in parts[2:end] if !isempty(a) && !(uppercase(a) in INITMTY_ARGS && (uppercase(a) != "DSC" || dsc))]
+        filter!(b -> !isempty(b[2]), bad)
         isempty(bad) || throw(UnportedError(
-            "initmty.mod L473, L476 (the extension $(join(bad, ", ")) named as an argument of \$BATINCLUDE initmty.mod: " *
-            "main_ext.mod L19 includes its `<stage>.<name>` file at every stage where one exists, \$IF EXIST; TIMES.jl does not)"))
+            "initmty.mod L473, L476 (the extension $(join(first.(bad), ", ")) named as an argument of \$BATINCLUDE initmty.mod: " *
+            "main_ext.mod L19-20 includes $(join(unique(vcat(last.(bad)...)), ", ")) at their stages; TIMES.jl does not)"))
     elseif f == "_dd_.dd" && lowercase(basename(file)) == "initmty.mod"
         throw(UnportedError("initmty.mod L492-506 (DATAGDX: the data loaded from %RUN_NAME%~data.gdx or _dd_.gdx)"))
     end

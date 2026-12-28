@@ -53,7 +53,7 @@ c8_passes(run; kw...) = c8_refusal(run; kw...) === nothing
     @test c8_passes(c8_run(; from=joinpath(C8_PF, "demo12_pf.run")); dirs=[C8_DEMO, C8_PF])
 end
 
-@testset "#223 d3: the 17 names the source sets with \$SETGLOBAL and does not guard" begin
+@testset "#223 d3: the 17 names the source sets with \$SETGLOBAL and leaves open to the run (16 unguarded; CTST's guard stops a \$SET only)" begin
     @test length(UNGUARDED_GLOBALS) == 17
     # each cited line of the TIMES source sets the name with $SETGLOBAL
     src = times_source()
@@ -99,24 +99,56 @@ end
     @test c8_refused(c8_run(; before="\$SET ERR_ABORT NO"), "err_stat.mod L47, L65 (ERR_ABORT NO")     # $IF, case-exact
     @test c8_passes(c8_run(; before="\$SET ERR_ABORT no"))
     @test c8_passes(c8_run(; before="\$SET ERR_ABORT YES"))
+    # before initsys.mod: its own `$SET ERR_ABORT YES` (L174) is scoped to initsys.mod and gone at its end (G62),
+    # so the run file's NO is what err_stat.mod reads
+    ini = "\$SET BOTIME 1960\n\$BATINCLUDE initsys.mod"
+    @test c8_refused(c8_run(; subst=[ini => "\$SET ERR_ABORT NO\n" * ini]), "err_stat.mod L47, L65 (ERR_ABORT NO")
+    # forms err_stat.mod never sees: a $SETLOCAL of the run file, a $SET inside a DD file
+    @test c8_passes(c8_run(; before="\$SETLOCAL ERR_ABORT NO"))
+    @test c8_passes(c8_run(; before="\$BATINCLUDE extra.dd", files=Dict("extra.dd" => "\$SET ERR_ABORT NO\n")))
+    @test c8_refused(c8_run(; before="\$BATINCLUDE extra.dd", files=Dict("extra.dd" => "\$SETGLOBAL ERR_ABORT NO\n")), "ERR_ABORT NO")
+    @test c8_passes(c8_run(; after="\$SET MERGE YES"))                     # after maindrv.mod: not read
 end
 
 @testset "#223 d1: the solve type, the user's hooks, DATAGDXI" begin
     @test c8_refused(c8_run(; before="\$SET MIXLP MI"), "solve.mod L24, L32 (MIXLP")
     @test c8_passes(c8_run(; before="\$SET MIXLP ''"))
+    # the method is '%MIXLP%%NONLP%P' (solve.mod L32): only a method other than LP is refused
+    @test c8_passes(c8_run(; before="\$SET MIXLP L"))                       # USING LP
+    @test c8_passes(c8_run(; before="\$SET NONLP l"))                       # USING lP: LP
+    @test c8_refused(c8_run(; before="\$SET MIXLP RMI"), "GAMS solves USING RMIP")
     @test c8_refused(c8_run(; before="\$SET NONLP NL"), "solve.mod L25, L32 (NONLP")
     @test c8_refused(c8_run(; before="\$SET SOLMIP YES"), "solve.mod L31 (SOLMIP YES")
     @test c8_passes(c8_run(; before="\$SET SOLMIP yes"))
     @test c8_refused(c8_run(; before="\$SET GAMS_CGI WWW"), "maindrv.mod L50, solve.mod L44 (GAMS_CGI WWW")
     @test c8_passes(c8_run(; before="\$SET GAMS_CGI www"))
-    @test c8_refused(c8_run(; before="\$SET DATAGDXI YES"), "setglobs.gms L21, initmty.mod L489 (DATAGDXI YES")
+    # demo12.run sets DATAGDX YES: setglobs.gms L13 lets the run through to L21
+    @test c8_refused(c8_run(; before="\$SET DATAGDXI YES"), "setglobs.gms L13, L21 (DATAGDXI YES")
     @test c8_passes(c8_run(; before="\$SET DATAGDXI NO"))
+    @test c8_passes(c8_run(; before="\$SET DATAGDXI yes"))                  # L21 is case-exact
+    # third reading B1: without DATAGDX YES where setglobs.gms reads it, L13 jumps over L21
+    dg = "\$   SET DATAGDX               YES"
+    im = "\$BATINCLUDE initmty.mod\n"
+    @test c8_passes(c8_run(; subst=[dg => "\$   SET DATAGDX               NO"], before="\$SET DATAGDXI YES"))
+    @test c8_passes(c8_run(; subst=[dg => "* no DATAGDX line"], before="\$SET DATAGDXI YES"))   # after initmty.mod: L489 not reached
+    @test c8_passes(c8_run(; subst=[dg => "\$   SET DATAGDX               yes"], before="\$SET DATAGDXI YES"))   # L13 is case-exact
+    # before initmty.mod, DATAGDXI YES makes the global DATAGDX YES (initmty.mod L489) ...
+    @test c8_refused(c8_run(; subst=[dg => "* no DATAGDX line", im => "\$SET DATAGDXI YES\n" * im]), "setglobs.gms L13, L21 (DATAGDXI YES")
+    # ... which a run file's own $SET DATAGDX NO hides (G62)
+    @test c8_passes(c8_run(; subst=[dg => "\$   SET DATAGDX               NO", im => "\$SET DATAGDXI YES\n" * im]))
 end
 
 @testset "#223 d1: VDA and XTQA" begin
     vda = "\$   SET VDA                   YES "
-    @test c8_refused(c8_run(; subst=[vda => "\$   SET VDA                   Yes "]), "eqmain.mod L23, uc_cap.mod L36 (VDA")
-    @test c8_refused(c8_run(; subst=[vda => "\$   SET VDA                   NO "]), "eqmain.mod L23, uc_cap.mod L36 (VDA")
+    m = c8_refusal(c8_run(; subst=[vda => "\$   SET VDA                   Yes "]))
+    @test m !== nothing && occursin("eqmain.mod L23, uc_cap.mod L36 (VDA is \"Yes\"", m) && occursin("GAMS includes the VDA equations", m)
+    m = c8_refusal(c8_run(; subst=[vda => "\$   SET VDA                   NO "]))
+    @test m !== nothing && occursin("eqmain.mod L23, uc_cap.mod L36 (VDA is \"NO\"", m) && occursin("GAMS leaves out the VDA equations", m)
+    # a $SETGLOBAL VDA after initmty.mod replaces initmty.vda L8's global; one before it does not
+    @test c8_refused(c8_run(; subst=[vda => "* no VDA line"], before="\$SETGLOBAL VDA NO"), "(VDA is \"NO\"")
+    # (XTQA NO here, so that the QA rule below has nothing to compare: run_switches reads the NO line)
+    @test c8_passes(c8_run(; subst=[vda => "* no VDA line", "\$   SET XTQA                  YES" => "\$   SET XTQA                  NO",
+                                    "\$BATINCLUDE initmty.mod\n" => "\$SETGLOBAL VDA NO\n\$BATINCLUDE initmty.mod\n"]))
     # no VDA line, with XTQA YES: GAMS runs the extended QA checks (initmty.vda L8), TIMES.jl does not
     @test c8_refused(c8_run(; subst=[vda => "* no VDA line"]), "pp_qack.mod L212-213")
     @test c8_passes(c8_run(; subst=[vda => "* no VDA line", "\$   SET XTQA                  YES" => "\$   SET XTQA                  NO"]))
@@ -125,6 +157,9 @@ end
     dy = "\$   SET DEBUG                 NO" => "\$   SET DEBUG                 YES"
     @test c8_refused(c8_run(; subst=[vda => "* no VDA line", xn, dy]), "pp_qack.mod L212-213")
     @test c8_passes(c8_run(; subst=[xn, dy]))
+    # L213 compares the two values joined: VDA YESYES with an empty XTQA passes it in GAMS
+    m = c8_refusal(c8_run(; subst=[vda => "\$   SET VDA                   YESYES", "\$   SET XTQA                  YES" => "\$   SET XTQA ''"]))
+    @test m !== nothing && occursin("pp_qack.mod L212-213 (the extended QA checks: GAMS runs them", m)
 end
 
 @testset "#223 d1: POWERFLO and IREAUXBAL set by the run" begin
@@ -135,21 +170,31 @@ end
     # a $SETLOCAL of the run file is not seen by the files it includes (G62): init_ext.vda L134 sets the global
     # YES, as data_switches! does (third reading B2: the generic rule refused this)
     @test c8_passes(c8_run(; from=pf, before="\$SETLOCAL POWERFLO NO"); dirs=[C8_DEMO, C8_PF])
-    @test c8_refused(c8_run(; before="\$SET IREAUXBAL +0"), "cal_ire.mod L30 (IREAUXBAL")
+    @test c8_refused(c8_run(; before="\$SET IREAUXBAL +0"), "cal_ire.mod L30 (IREAUXBAL set by the run file's own \$SET")
     # every GAMS read of POWERFLO is $IFI: yes and Yes are YES (second reading B1)
     for v in ("yes", "Yes")
         @test c8_passes(c8_run(; from=pf, before="\$SET POWERFLO $v"); dirs=[C8_DEMO, C8_PF])
     end
     @test c8_refused(c8_run(; from=pf, before="\$SET IREAUXBAL +0"), "cal_ire.mod L30 (IREAUXBAL"; dirs=[C8_DEMO, C8_PF])
-    # a $SETGLOBAL of the run file is not the scoped $SET the refusal looks for: the reader takes it (powerflo.vda
-    # L221 replaces it under POWERFLO; without POWERFLO the balance refuses it, src/model/eqcombal.jl L40)
-    @test c8_passes(c8_run(; before="\$SETGLOBAL IREAUXBAL +0"))
+    # a global set by the run: powerflo.vda L221 replaces it where DECL is included (mod_vars.mod L95, PRC_REACT
+    # DEFINED: demo12_pf has it); elsewhere GAMS pastes the run's text
+    @test c8_refused(c8_run(; before="\$SETGLOBAL IREAUXBAL +0"), "cal_ire.mod L30 (IREAUXBAL set by the run with \$SETGLOBAL")
     @test c8_passes(c8_run(; from=pf, before="\$SETGLOBAL IREAUXBAL +0"); dirs=[C8_DEMO, C8_PF])
+    @test c8_refused(c8_run(; before="\$BATINCLUDE extra.dd", files=Dict("extra.dd" => "\$SETGLOBAL IREAUXBAL +0\n")),
+                     "cal_ire.mod L30 (IREAUXBAL set by the run with \$SETGLOBAL")
+    # under POWERFLO YES, powerflo.vda PREP assigns PRC_REACT (L191-192), which makes it DEFINED at mod_vars.mod L95 (G35)
+    @test c8_passes(c8_run(; before="\$SET POWERFLO YES\n\$SETGLOBAL IREAUXBAL +0"))
+    # forms cal_ire.mod never sees: a $SET inside a DD file, a $SETLOCAL of the run file
+    @test c8_passes(c8_run(; before="\$BATINCLUDE extra.dd", files=Dict("extra.dd" => "\$SET IREAUXBAL +0\n")))
+    @test c8_passes(c8_run(; before="\$SETLOCAL IREAUXBAL +0"))
 end
 
 @testset "#223 d1: an extension named as an argument of initmty.mod" begin
     im = "\$BATINCLUDE initmty.mod\n"
-    @test c8_refused(c8_run(; subst=[im => "\$BATINCLUDE initmty.mod ECB\n"]), "initmty.mod L473, L476 (the extension ECB")
+    m = c8_refusal(c8_run(; subst=[im => "\$BATINCLUDE initmty.mod ECB\n"]))
+    @test m !== nothing && occursin("initmty.mod L473, L476 (the extension ECB", m) && occursin("equ_ext.ecb", m)
+    # an argument with no stage file includes nothing (main_ext.mod L20, $IF EXIST): GAMS runs as without it
+    @test c8_passes(c8_run(; subst=[im => "\$BATINCLUDE initmty.mod ZZZ\n"]))
     @test c8_passes(c8_run(; subst=[im => "\$BATINCLUDE initmty.mod TJLREF\n"]))
     @test c8_passes(c8_run(; subst=[im => "\$BATINCLUDE initmty.mod VDA\n"]))
     @test c8_passes(c8_run(; subst=[im => "\$BATINCLUDE initmty.mod DSC\n"]))      # DSCAUTO YES loads DSC anyway
