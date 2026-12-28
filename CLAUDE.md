@@ -199,7 +199,10 @@ Claude session that runs the lanes; it is also called the integrator.
 - Rule I, a second reader (James, 14 Dec 2026): every change is read by a
   second reader (below) before it is combined.
 - Rule J, limits (James, 14 Dec 2026): at most five lanes at once; groups of
-  one lane that work side by side count as lanes. From 17 Dec 2026, at most
+  one lane that work side by side count as lanes. From 28 Dec 2026
+  (plan-q14): four lanes feeding the daily PR and two on `phase2-speed`
+  (lane P for generation, a second for preprocessing and coefficients).
+  From 17 Dec 2026, at most
   five new questions in a day's "Decisions for you" list, each with a
   recommendation. An unanswered question stays on the Open decisions list
   and is asked at each check-in; after two days without an answer (James,
