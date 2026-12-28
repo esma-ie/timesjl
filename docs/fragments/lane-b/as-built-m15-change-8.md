@@ -19,10 +19,15 @@ run file's `$SETLOCAL` (G62). The switch table of the lane's handoff
 guard that reads it. Each check is exact at that line where the source
 sets its switch again after maindrv.mod L23 nowhere, or at a line the
 check models (init_ext.vda L134-135 for POWERFLO, powerflo.vda L221 for
-IREAUXBAL, pp_qack.mod L212 for XTQA). Four cases are not exact: SOLMIP,
+IREAUXBAL, pp_qack.mod L212 for XTQA; for XTQA, VDA and DEBUG it compares
+TIMES.jl's side as `qack_prep.jl` does, on `run_switches`' raw value).
+Four cases are not exact: SOLMIP,
 whose global the source sets again at five places after maindrv.mod (all
-refused on their own data but prepret.dsc L39, which a run file's own
-`$SET DSC YES` can reach: let through, M1.5 change 18); MIXLP, NONLP and
+refused on their own data but prepret.dsc L39, which any DSC YES that
+reaches it without init_ext.dsc's global NO can reach, such as a run
+file's own `$SET DSC YES` or a `$SETGLOBAL DSC YES` after `$BATINCLUDE
+initmty.mod` on a run that did not load the DSC extension there: let
+through, M1.5 change 18); MIXLP, NONLP and
 SOLMIP under the run's own SOLVE_NOW NO, which skips the solve
 (solve.mod L22), and VDA `Yes` (both refused wider than GAMS); and the
 17 names of d3 (wider than GAMS, as d3 is worded).
