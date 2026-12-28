@@ -33,7 +33,7 @@ solves it with the open-source solver HiGHS. No GAMS, no solver licence, no cost
 | --- | --- |
 | Julia | 1.10 or later, installed with juliaup (below) |
 | Internet | on the first run, to download the Julia packages, the TIMES v4.9.8 source and the demo models from GitHub |
-| Operating system | Windows or Linux (tested); macOS should work (every dependency, HiGHS included, has macOS builds) but is not tested yet |
+| Operating system | Linux (tested: in CI and on the maintainer's workstation). Windows and macOS are not tested in CI; every dependency, HiGHS included, has Windows and macOS builds |
 
 You do not need GAMS, CPLEX, Python, VEDA or Git. HiGHS and every other
 dependency are Julia packages that Julia installs for you.
@@ -319,14 +319,17 @@ As of 1 Dec 2026 (`main`):
   scenario tags of every equation are in; the stochastic model itself is
   not.
 - **Not translated yet.** These features stop generation with an error
-  that names the GAMS file. Still to come in Phase 1: the stochastic
-  model, the remaining run options (M1.5), and TIMES's report parameters
-  and VEDA files (M1.6). Moved after the Phase 1
-  release (26 and 27 Nov): MACRO; the mixed-integer and nonlinear
-  features (ETL, the DSC lumpy investments, discrete unit commitment,
-  TIMES-Micro, nonlinear damage costs); the other extensions (climate,
-  ABS, ECB, IER, ...); and the run options VALIDATE, PREP_ANS and
-  INTEXT_ONLY ([`docs/m13-plan.md`](docs/m13-plan.md)).
+  that names the GAMS file. Still to come in Phase 1 (the scope of
+  15 Dec 2026): the stochastic model, the remaining run options (M1.5),
+  TIMES's report parameters and VEDA files (M1.6), ETL, the DSC block
+  retirements, the gas-grid pressure points (GG_PP), the ECB, CLI, ABS and
+  IER extensions, and the run options VALIDATE, PREP_ANS and INTEXT_ONLY;
+  the DSC lumpy investments and the PTDF candidate lines too if GAMS/HiGHS
+  accepts their SOS1 and semi-continuous variables; the discrete unit
+  commitment, with CPLEX as its reference. After the Phase 1 release:
+  MACRO, TIMES-Micro, nonlinear damage costs (%DAMAGE% NLP) and the MINLP
+  combinations. Still refused: MCA and BENCOST. The list the code refuses
+  today is in [`docs/release-notes.md`](docs/release-notes.md#what-timesjl-refuses).
 - **Discrepancies.** 47 places where the GAMS code and the documentation
   disagree are logged in [`docs/discrepancies.md`](docs/discrepancies.md).
   Four known differences between TIMES.jl

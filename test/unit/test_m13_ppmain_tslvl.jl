@@ -22,6 +22,18 @@ import TOML
     @test Set(k[3] for k in gset(tm, "COM_PKTS").keys if k[1] == "REG1") == Set(["SD", "SN", "WD", "WN"])
 end
 
+@testset "ppmain_tslvl_symbols: PRC_MAP is settled at prelv only without %POWERFLO% YES" begin
+    # powerflo.vda L55 (pp_prelv.vda L114) adds PRC_MAP(R,'DISTR',P) for a line within a region: under POWERFLO the
+    # pp_prelv step compares it at prelv
+    fx = only(filter(f -> f["prefix"] == "demo12_off", TOML.parsefile(joinpath(FIXTURES, "public_fixtures.toml"))["fixture"]))
+    plain = ppmain_tslvl_symbols(TimesModel(joinpath(FIXTURES, "demo12_off_prep"); switches=fx["switches"]))
+    tm = TimesModel(joinpath(FIXTURES, "demo12_off_prep"); switches=merge(fx["switches"], Dict("POWERFLO" => "YES")))
+    pf = ppmain_tslvl_symbols(tm)
+    @test "PRC_MAP" in plain && length(plain) == 24
+    @test setdiff(plain, pf) == ["PRC_MAP"] && pf == filter(!=("PRC_MAP"), plain)
+    @test "PRC_MAP" in TIMES.pp_prelv_symbols(tm)
+end
+
 include("preppm_case.jl")
 include("prep_ext_case.jl")
 include("ppmain_topo_case.jl")

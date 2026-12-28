@@ -286,6 +286,19 @@ above (`scripts/ref_optfile.jl`). In that suite lookup a folder whose root the
 gate does not know (a local root outside `scripts/m14_models.jl`'s list) is
 not looked in, and the CPLEX line names it.
 
+One exception (ref-q1, James, 27 Dec 2026): where the reference's option file
+does not bring TIMES.jl's form of the same LP to a clean optimum (model status
+1, solve status 1), a TIMES.jl-side file takes its place for that one run:
+`reference/tjl-solver-opts/<model>/<variant>/<solver>.opt`, read before the
+manifest's record. Each such file holds a `* Reason:` comment line, and
+`reference/tjl-solver-opts/README.md` records the evidence for it. The GAMS
+reference runs never read that folder, and the reference's manifest is not
+changed. The gate's CPLEX line then names the file, the reference's file it
+replaces, the options that differ from it and the reason. Layer 2 still comes
+first and must pass; layer 3 is unchanged. The first such file is
+TIMES-NZ-shift-v308 `reduce_off`: the reference override with `scaind -1` in
+place of `scaind 0`.
+
 Where the file lives (`reference/python/test_suite.py`, `override_problems`):
 the value starts with a `{root}` placeholder. For a model with
 `redistribute = "public"` that root is one of the toml's own `[roots]` and

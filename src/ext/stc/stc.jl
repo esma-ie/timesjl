@@ -70,4 +70,6 @@
 #
 # This file translates no GAMS code.
 
-# --- the stochastic files, in the order they must load (none yet) -----------------------------
+# --- the stochastic files, in the order they must load --------------------------------------------
+include("recurrin.jl")     # M1.3 change 71: %STAGES% as maindrv.mod sets it, recurrin.stc MXPAR (the MX macros)
+include("prep_ext.jl")     # M1.3 change 71: prep_ext.stc (preppm.mod L216)

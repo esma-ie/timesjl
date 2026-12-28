@@ -734,7 +734,9 @@ function ppm_ext!(tm)
 
     # --- L167: equcrtp.vda PPM_EXT (L64-71): the dynamic UCs are not standard UCs -------------------------
     uc_on, uc_rs, uc_re = gmembers(tm, "UC_ON", 2), gmembers(tm, "UC_R_SUM", 2), gmembers(tm, "UC_R_EACH", 2)
-    dyn = Set(k[1] for k in gset_opt(tm.data, "UC_DYNBND", 2).keys)
+    # LOOP(UC_DYNBND(UCN,BD), ...): BD is BND_TYPE (LO, FX, UP), so an 'N' record (prep_ext.stc L56: OBJ1) is skipped
+    bd = Set(k[1] for k in gset(tm, "BD").keys)
+    dyn = Set(k[1] for k in gset_opt(tm.data, "UC_DYNBND", 2).keys if k[2] in bd)
     for s in (uc_on, uc_rs, uc_re)
         filter!(k -> !(k[1] in reg && k[2] in dyn), s)
     end

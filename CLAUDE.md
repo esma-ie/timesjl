@@ -199,13 +199,17 @@ Claude session that runs the lanes; it is also called the integrator.
 - Rule I, a second reader (James, 14 Dec 2026): every change is read by a
   second reader (below) before it is combined.
 - Rule J, limits (James, 14 Dec 2026): at most five lanes at once; groups of
-  one lane that work side by side count as lanes. From 17 Dec 2026, at most
+  one lane that work side by side count as lanes. From 28 Dec 2026
+  (plan-q14): four lanes feeding the daily PR and two on `phase2-speed`
+  (lane P for generation, a second for preprocessing and coefficients).
+  From 17 Dec 2026, at most
   five new questions in a day's "Decisions for you" list, each with a
   recommendation. An unanswered question stays on the Open decisions list
   and is asked at each check-in; after two days without an answer (James,
   15 Dec 2026: days, not check-ins, now that there are two check-ins a
   day), the lane that depends on it stops. Silence never decides a question.
-- Rule K, not before 1 Jan 2027 (James, 14 Dec 2026): no new suite model
+- Rule K, until the M1.7 release (James, 14 Dec 2026; until the release,
+  not 1 Jan 2027: James, 24 Dec 2026, plan-q13 b): no new suite model
   beyond the OTAI ladder already decided; no redesign of the dashboard; no
   new compute rule beyond what the first measured night decides; no rename;
   no splitting of large source files; no change to how tests or fixture

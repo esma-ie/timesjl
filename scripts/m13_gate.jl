@@ -19,6 +19,10 @@
 # through GAMS.jl (scripts/gams_cplex.jl), with the cplex.opt the GAMS/CPLEX reference run read (its
 # manifest's record, scripts/ref_optfile.jl; a reference override if it had one), instead of HiGHS; its line reads "CPLEX solve vs GAMS/CPLEX". It needs a licensed GAMS with
 # CPLEX (James's workstation), so it is never run in CI. A stepped run is not solved with CPLEX.
+# ref-q1 (James, 27 Dec 2026): where the reference's option file does not bring TIMES.jl's form of the
+# LP to a clean optimum, a TIMES.jl-side file (reference/tjl-solver-opts/<model>/<variant>/cplex.opt,
+# with its reason) is read instead; the CPLEX line names it, its reason, the file it replaces and the
+# options changed. Layer 2 still comes first and layer 3 is unchanged.
 # Its timings are a Restricted Solver's: local board only (scripts/run_timing.jl, #182 d6, #184).
 #
 # scripts/m13_probe.jl starts each segment from GAMS's own state; here only
@@ -142,10 +146,12 @@ const HIGHS_TIME_LIMIT = 86400.0
 const GATE_SOLVERS = Dict("highs" => "HiGHS", "cplex" => "CPLEX")
 
 """
-The CPLEX option file the GAMS/CPLEX reference solve in `dir` read (scripts/ref_optfile.jl): the
-text its manifest records, or, for a reference without that record, the suite's file in
-make_reference.py's order (the reference override `solver_opt_override_dir`, its `<variant>/` first,
-then the model's own `solver_opt_dir`; harness 0.3.11), found in `sources`. `nothing`: no option file.
+The CPLEX option file of TIMES.jl's solve of the run in `dir` (scripts/ref_optfile.jl): a TIMES.jl-side
+file for the model and variant when there is one (ref-q1, `reference/tjl-solver-opts/`, source
+`tjl_override`), else the one the GAMS/CPLEX reference solve read: the text its manifest records, or,
+for a reference without that record, the suite's file in make_reference.py's order (the reference
+override `solver_opt_override_dir`, its `<variant>/` first, then the model's own `solver_opt_dir`;
+harness 0.3.11), found in `sources`. `nothing`: no option file.
 A folder whose root `resolve_root` does not know (a local root not in SOURCE_DIRS) is not looked in,
 and the CPLEX line says so (`note`), rather than stopping the gate; `resolve_root` itself still
 stops on it for its other callers.
@@ -161,8 +167,8 @@ end
 Layer 2: the model generated from TIMES.jl's state against GAMS's CONVERT matrix (1e-9). Layer 3
 with `solve`: HiGHS (TIMESJL_THREADS threads, 24 hours at most, HIGHS_TIME_LIMIT) against
 GAMS/CPLEX's objective (1e-6). With `solver="cplex"` the same LP is solved by CPLEX inside GAMS
-(scripts/gams_cplex.jl), with the cplex.opt the reference solve read (`cplex_optfile`), the same
-threads and time limit; "solved in" is then CPLEX's own time (GAMS's etSolver), and the line adds
+(scripts/gams_cplex.jl), with the cplex.opt the reference solve read, or the TIMES.jl-side one that
+replaces it (`cplex_optfile`, ref-q1), the same threads and time limit; "solved in" is then CPLEX's own time (GAMS's etSolver), and the line adds
 the handover through GAMS.jl.
 
 `pool_last`: this is the last solve of the process, so the run pool's launcher is told when it is
@@ -198,12 +204,10 @@ function model_check(tm, dir, model, variant; solve=false, solver="highs", sourc
         st = r.status
         ts = something(r.solver, r.wall)
         r.handover === nothing || (via = string("; GAMS.jl handover ", round(r.handover; digits=1), " s"))
+        # which file and why (scripts/ref_optfile.jl optfile_text): as before ref-q1 for the reference's
+        # own file; for a TIMES.jl-side file, its path, reason, the file it replaces and what changed
         say("== ", model, "/", variant, " CPLEX in GAMS (GAMS.jl ", pkgversion(GAMS), "): ",
-                opt === nothing ? "no cplex.opt, CPLEX's defaults" :
-                    string("cplex.opt (", ref_opt.path, ref_opt.override ? ", the reference override" : "", ", from the ",
-                           ref_opt.from, ") ", join(("$k $v" for (k, v) in r.options), ", ")),
-                ref_opt === nothing || isempty(ref_opt.note) ? "" : string(" (", ref_opt.note, ")"),
-                "; threads ", threads)
+                optfile_text(ref_opt, r.options; read=TIMES.read_optfile), "; threads ", threads)
     else
         JuMP.set_optimizer(tm.model, HiGHS.Optimizer)
         JuMP.set_silent(tm.model)

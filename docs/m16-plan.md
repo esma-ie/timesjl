@@ -77,12 +77,12 @@ core tier, REDUCE off and as run.
 | 2 | The layer 4 tool: load `postsolve/` as the state the reports start from (levels, marginals, sets and parameters), run the report code, compare with `final/`; a parser of `.vd`, `.vde`, `.vds` and their comparison at 1e-6 (m16-q3, q8); demo12 fixtures | none | the tool reports every symbol of `final/` that differs from `postsolve/` as "not yet translated": that list is the work list of changes 3 to 14, and it is empty at the gate |
 | 3 | The flat sets and descriptions for Veda | rptmain.mod L10-23; solsetv.v3 L9-194 | layer 4: the sets solsetv.v3 fills |
 | 4 | Declarations and what is held for all reports (costs, auxiliary flows, past investments); RPT_OPT and RPT_FLOTS read | rptlite.rpt L10-134; solsysd.v3 | layer 4: the symbols L122-133 assign |
-| 5 | Flow levels and marginals, flows substituted by REDUCE put back; trade flows and their auxiliaries: PAR_FLO, PAR_FLOM, PAR_IRE, PAR_IREM | sol_flo.red (43 lines, included twice, rptlite.rpt L142-143); sol_ire.rpt (20) | layer 4; REDUCE off against as run on every model. Unblocks GDX_IREBND (M1.5) |
+| 5 | Flow levels and marginals, flows substituted by REDUCE put back; trade flows and their auxiliaries: PAR_FLO, PAR_FLOM, PAR_IRE, PAR_IREM | sol_flo.red (43 lines, included twice, rptlite.rpt L142-143); sol_ire.rpt (20) | layer 4; REDUCE off against as run on every model. Needed by change 22 (GDX_IREBND, criterion 11) |
 | 6 | The objective by component, investment and fixed costs, lump-sum investments with DISCSHIFT | rpt_obj.rpt L1-127 | layer 4 |
 | 7 | The objective's variable costs and elastic demand costs | eqobjvar.rpt (181, as included at rpt_obj.rpt L128); rpt_obj.rpt L129-149 | layer 4; demo12_ed for the elastic part |
 | 8 | The objective coefficients of VAR_NCAP. The BENCOST part (L90-126) refused (m16-q6) | rpt_objc.rpt L1-89 (rpt_obj.rpt L151) | layer 4 |
 | 9 | Annual costs: investment, taxes and subsidies, decommissioning, fixed costs. The ETL lines (L65-73) refused | cost_ann.rpt L18-123 | layer 4; demo12_lev and demo12_levstd for ANNCOST LEV |
-| 10 | Marginal costs of trade: PAR_IPRIC | cost_ann.rpt L124-161 | layer 4; demo12_mrkx (trade between regions). Unblocks GDX_IPRIC (M1.5) |
+| 10 | Marginal costs of trade: PAR_IPRIC | cost_ann.rpt L124-161 | layer 4; demo12_mrkx (trade between regions). Needed by change 23 (GDX_IPRIC, criterion 11) |
 | 11 | Annual variable costs, elastic demand costs by year, regional annual costs (REG_ACOST), salvage values | cost_ann.rpt L163-209; eqobjvar.rpt as included at L167; eqobjels.rpt (36) | layer 4. With it, wrtbprice.mod L30 (SOL_ACFR from REG_ACOST, the base prices under ANNCOST LEV) is translated in `src/prep/elastic.jl` and its refusal removed: a crafted elastic-demand base run with ANNCOST LEV, its base prices against GAMS's |
 | 12 | Activities, commodities, process flows, the timeslice options of RPT_OPT, cumulative flows, marginals of dynamic bounds | rptmisc.rpt L13-163 | layer 4; a crafted case with RPT_OPT set |
 | 13 | User-constraint levels and marginals, UCMAX | rptmisc.rpt L164-192 | layer 4; the demo12 cases with user constraints |
@@ -93,6 +93,8 @@ core tier, REDUCE off and as run.
 | 18 | The reports as default output of `run_model`: Arrow v1 report parameters and the Veda files; the refusals (rptmain.rpt, DUMPSOL, SOLANS, BENCOST, the MACRO, ETL and extension reports) raised before the solve | rptmain.mod L15, L25, L29-36, L47 | gate criteria 5 and 7 |
 | 19 | The report of a stepped run (m16-g2, a) | solve.stp, the statements after its last solve (v4.9.7: L299-301, L325-330), then the reports | demo12_step, step2, step3 against `final/` and `vd/` at 1e-6 |
 | 20 | par_uc.rpt, with VAR_UC not YES; after M1.5 translates that option | par_uc.rpt (29; rptlite.rpt L161-164) | layer 4 on M1.5's crafted case |
+| 22 | GDX_IREBND: an earlier run's PAR_IRE loaded as trade bounds (moved from M1.5, plan-q26) | init_ext.vda L137-152 (the PAR_IRE part); bnd_ire.vda (39) | criterion 11 (a) and (b) on a crafted base run and follow-up run |
+| 23 | GDX_IPRIC: an earlier run's PAR_IPRIC loaded as trade prices (moved from M1.5, plan-q26) | init_ext.vda L137-152 (the PAR_IPRIC part); equ_ext.vda L67 | criterion 11 (a) and (b) on the same pair or its own |
 | 21 | Gate close-out: the core and milestone tiers, timings, the evidence table | | the criteria below |
 
 About four crafted cases for the report options (m16-q4) are made with the
@@ -198,7 +200,9 @@ several optima cannot fail the check for that reason.
 1. **Report parameters, 1e-6.** From `postsolve/`, TIMES.jl's report code
    gives every symbol that `final/` has and `postsolve/` has not, and every
    symbol the reports change or clear: the same records, values within
-   1e-6. On every core-tier run with a `postsolve/`, REDUCE off and as run,
+   1e-6, in GAMS's order (the label order of the pre-solve GDX's label
+   table, with the post-solve records for labels it lacks; a symbol in
+   another order fails: m16-q13, 26 Dec 2026). On every core-tier run with a `postsolve/`, REDUCE off and as run,
    and on every crafted case with one.
 2. **Veda files, 1e-6.** TIMES.jl writes `.vd`, `.vde` and `.vds` from its
    report parameters as `times2veda.vdd` defines them. Parsed and compared
@@ -212,7 +216,8 @@ several optima cannot fail the check for that reason.
    translated that option. The report parameters a later run reads are
    among them: PAR_IPRIC (cost_ann.rpt L126-152) and PAR_IRE (sol_ire.rpt L13-14), which
    GDX_IPRIC and GDX_IREBND load (init_ext.vda L139-150), and REG_ACOST,
-   which wrtbprice.mod L30 reads. The inventory of M1.5's criterion 1 names every
+   which wrtbprice.mod L30 reads (the runs that read them: criterion 11).
+   The inventory of M1.5's criterion 1 names every
    control variable the report files test; none is silently ignored.
 4. **Stepped runs.** A stepped run has no `postsolve/` (solve.stp changes
    levels and marginals after its last solve). Its report is checked on
@@ -241,6 +246,21 @@ several optima cannot fail the check for that reason.
     TIMES's report parameters or VEDA files yet" removed). The report
     stage is timed against GAMS on runs that call no Restricted Solver
     (GAMS/HiGHS); no figure from a CPLEX run enters this repository.
+11. **The M1.5 options that read a report parameter** (moved here from the
+    M1.5 gate: plan-q26, James, 27 Dec 2026; m15-g4). GDX_IREBND and
+    GDX_IPRIC (init_ext.vda L137-152: `$LOAD` of PAR_IRE and PAR_IPRIC
+    with RPC_IREIO and MILESTONYR; bnd_ire.vda; equ_ext.vda L67) are
+    translated (changes 22 and 23) and their refusal removed. On a crafted
+    base run and a follow-up run that reads it, each with a GAMS
+    reference, they are checked as M1.5's criterion 4 says: (a) fed GAMS's
+    base run, converted by the harness, the follow-up run's data and LP
+    equal GAMS's follow-up run at 1e-9; (b) on TIMES.jl's own chain, base
+    run then follow-up run, the follow-up objective equals GAMS's at 1e-6.
+    The base prices under ANNCOST LEV (wrtbprice.mod L30, SOL_ACFR from
+    REG_ACOST) are translated with change 11 and their refusal removed: on
+    a crafted elastic-demand base run with ANNCOST LEV, TIMES.jl fed
+    GAMS's solution writes GAMS's base-price file exactly (as K4 checks
+    demo12_edbase), and the run that reads them passes layers 1 to 3.
 
 ### Not in this gate
 

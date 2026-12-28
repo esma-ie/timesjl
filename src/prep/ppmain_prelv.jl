@@ -271,11 +271,20 @@ The symbols ppmain.mod L329-460 settles that nothing later in the prep ->
 prelv segment changes (for the layer-1 check at the prelv checkpoint). Left
 out: COM_BNDPRD (pp_prelv.vda L120-122), TS_ARRAY (pp_lvlfc.mod), RXX
 (ppmain.mod L465), PRC_ACT, TRACKP and TRACKPC (used again by ppmain.mod
-L558-586 and pp_prelv.vda), and the scratch F and Z.
+L558-586 and pp_prelv.vda), and the scratch F and Z. PRC_MAP is left out
+with %POWERFLO% YES: powerflo.vda, included at pp_prelv.vda L114, adds
+PRC_MAP(R,'DISTR',P) at L55 for a grid line between two nodes of one region
+(`powerflo_main!`). The pp_prelv step compares it at prelv.
+
+GAMS: ppmain.mod L329-460, pp_prelv.vda L114, powerflo.vda L55, v4.9.8.
 """
-ppmain_tslvl_symbols(tm) = ["DEM", "COM_TSL", "PRC_TSL", "TRACKC", "COM_TS", "RCS", "RCS_COMTS", "RTC", "RTCS_VARC", "COM_PEAK",
-                            "COM_PKTS", "PRC_TS", "RP_SGS", "PRC_MAP", "RP_STG", "PRC_YMAX", "RPS_S1", "RPS_S2", "PRC_SGL",
-                            "RPS_PRCTS", "RP_PGFLO", "RPC_STG", "RPCS_VAR", "PRC_NSTTS"]
+function ppmain_tslvl_symbols(tm)
+    out = ["DEM", "COM_TSL", "PRC_TSL", "TRACKC", "COM_TS", "RCS", "RCS_COMTS", "RTC", "RTCS_VARC", "COM_PEAK",
+           "COM_PKTS", "PRC_TS", "RP_SGS", "PRC_MAP", "RP_STG", "PRC_YMAX", "RPS_S1", "RPS_S2", "PRC_SGL",
+           "RPS_PRCTS", "RP_PGFLO", "RPC_STG", "RPCS_VAR", "PRC_NSTTS"]
+    uppercase(gswitch(tm, "POWERFLO", "")) == "YES" && filter!(!=("PRC_MAP"), out)
+    return out
+end
 
 """
     ppmain_tslvl!(tm) -> tm

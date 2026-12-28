@@ -43,6 +43,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "Reference: layer 1 comparison" begin
         include("unit/test_compare.jl")
     end
+    @testset "Reference: a value column that cannot be compared is a difference" begin
+        include("unit/test_compare_columns.jl")
+    end
     @testset "Reference: layer 2-3 canonical LP" begin
         include("unit/test_lp.jl")
     end
@@ -114,6 +117,7 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     end
     @testset "Preprocessing: preppm.mod L213-217, prep_ext.vda (M1.3)" begin
         include("unit/test_m13_prep_ext.jl")
+        include("unit/test_stc_prep_ext.jl")
     end
     @testset "Preprocessing: preppm.mod L218-252, ppmain.mod L249-328 (M1.3)" begin
         include("unit/test_m13_ppmain_topo.jl")

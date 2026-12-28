@@ -920,6 +920,40 @@ Check: the probe on demo12_step, demo12_step2, demo12_step3 and
 demo12_steplin (v4.9.8 references, both variants): 28 FAIL lines before,
 0 after (280 PASS). Unit test: `test/unit/test_stepped.jl`.
 
+## The gate's CPLEX check: a TIMES.jl-side option file (ref-q1), as built (27 Dec 2026)
+
+A harness rule, not a translation change (ref-q1, James, 27 Dec 2026). The
+gate's CPLEX check of TIMES.jl's LP (`scripts/m13_gate.jl --solver cplex`,
+CPLEX inside GAMS through GAMS.jl) reads the option file the GAMS/CPLEX
+reference solve read. Where that file does not bring TIMES.jl's form of the
+same LP to a clean optimum (model status 1, solve status 1), a TIMES.jl-side
+file takes its place for that one run.
+
+- The file: `reference/tjl-solver-opts/<model>/<variant>/<solver>.opt`, one
+  per run (no model-level file), with a `* Reason:` comment line that the
+  gate prints; `reference/tjl-solver-opts/README.md` holds the rule and the
+  evidence for each file. The GAMS reference runs never read that folder,
+  and no reference manifest is changed.
+- `scripts/ref_optfile.jl`: `reference_optfile` looks there first
+  (`tjl_optfile`); when a file exists its source is `tjl_override`, with its
+  reason and the reference's own file it replaces (`reference_own_optfile`,
+  the lookup as before). Without one, the answer is the reference's own, as
+  before.
+- The CPLEX line of the gate (`optfile_text`): unchanged for the
+  reference's own file. For a TIMES.jl-side file it names the file, the
+  reference's file it replaces, the options that differ from it, and why.
+- Layer 2 still comes first and must pass; layer 3 is unchanged (objective
+  within 1e-6 of GAMS/CPLEX's).
+- First use: TIMES-NZ-shift-v308 `reduce_off`, the reference override with
+  `scaind 0` changed to `scaind -1`. With the reference's file CPLEX ended
+  TIMES.jl's LP "optimal with unscaled infeasibilities" (model status 1,
+  solve status 4); with `scaind -1`, model status 1, solve status 1 in two
+  runs, objective within 1e-6 of GAMS's (local diagnostic, 26 Dec 2026).
+  `as_run` keeps the reference's file.
+- Unit tests: `test/unit/test_ref_optfile.jl` (no GAMS). The live check on
+  TIMES-NZ-shift-v308 with `--solver cplex` is a heavy run, queued by the
+  managing session.
+
 ## Flagged
 
 - **FIXBOH** (a run fixed to an earlier solution up to a year) and
@@ -1055,7 +1089,9 @@ Criterion 1 names four classes; the script and the class file use five
    DD files (`scripts/m13_gate.jl`, with `--from-dd --solve`). The options
    marked "none found" get a case too. A stepped case is checked per step.
 4. **Options that read an earlier run** (restart points, FIXBOH and
-   REG_FIXT, GDX_IREBND, GDX_IPRIC). TIMES.jl writes and reads an Arrow
+   REG_FIXT; GDX_IREBND and GDX_IPRIC, and the base prices under ANNCOST
+   LEV, are checked the same way at the M1.6 gate, criterion 11: plan-q26, James,
+   27 Dec 2026). TIMES.jl writes and reads an Arrow
    dump folder where GAMS writes and reads a GDX file (m16-q7), so the
    files themselves are not compared. Checked in two ways: (a) fed GAMS's
    base solution, converted by the harness, the follow-up run's data and LP
@@ -1101,8 +1137,10 @@ Criterion 1 names four classes; the script and the class file use five
   user-constraint marginals with VAR_UC not YES (par_uc.rpt): M1.6
   (`docs/m16-plan.md`). The options that read a report parameter of an
   earlier run (GDX_IREBND, GDX_IPRIC, the base prices under ANNCOST LEV)
-  are checked once that parameter passes layer 4, so this gate cannot
-  close before those parts of M1.6 are in.
+  are checked once that parameter passes layer 4: those three checks are
+  M1.6 gate criterion 11, not criteria of this gate (plan-q26, James,
+  27 Dec 2026). They stay refused with their message until M1.6 changes
+  11, 22 and 23 translate them.
 
 ### Decisions (James, 2 Dec 2026: all five yes, as recommended)
 
