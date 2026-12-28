@@ -37,13 +37,17 @@ labels)` with a label table of your own.
   first time.
 - `rank`: GAMS's label order (`label_key` => rank; m16-q13 (b), G71): the order of the label table
   `labels` (a reference's pre-solve GDX file, `postsolve_state`), then the labels the table lacks
-  in the order the records first use them, then the harness's labels (`gams_label_rank`). The report code sorts the records
-  it writes in this order (`rpt_sort!`), and layer 4 fails a symbol whose records come in another
-  order than `final/`'s (`:order`). A label the report code uses that `rank` lacks is placed last
-  (`rpt_label!`).
-- `table`: the number of labels ranked from the label table; `from_records`: the labels ranked
-  after them, from the records (on the ten core runs of 26 Dec 2026, the 84 labels of the report
-  files, G71); `label_source`: where the table came from (a GDX file's path, or a note).
+  in the order the records first use them, then the harness's labels (`gams_label_rank`): the
+  order as built. After it come the labels of `uels` in none of these (`gams_label_rank` step 4),
+  then any label the report code uses that `rank` lacks (`rpt_label!`); layer 4 counts neither as
+  GAMS's order. The report code sorts the records it writes in this order (`rpt_sort!`), and
+  layer 4 fails a symbol whose records come in another order than `final/`'s (`:order`).
+- `table`: the number of labels ranked from the label table (the harness's included); `from_records`:
+  the labels ranked from the records, not in the table (on the ten core runs of 26 Dec 2026, the
+  84 labels of the report files, G71). The first `table + length(from_records)` ranks are the
+  order as built, GAMS's (layer 4's `_ranked`); a label of the dump's label list in neither
+  (`gams_label_rank` step 4) and a label the report code adds rank after it. `label_source`: where
+  the table came from (a GDX file's path, or a note).
 - `written`: the symbols the report code has written or cleared. Layer 4 tells a symbol the reports
   have not translated yet (not written, different in `final/`) from a translated one that differs.
 - `modelstat`, `solvestat`: the solve's attributes, which a GDX file does not hold (NaN if unknown).
@@ -91,9 +95,11 @@ function ReportState(dir::AbstractString; labels::AbstractVector{<:AbstractStrin
         records[k] = Reference.read_symbol(d, k)
     end
     uels = copy(d.uels)
-    rank, from = gams_label_rank(labels, uels, (records[k] for k in order if haskey(records, k)))
+    rank, from, unused = gams_label_rank(labels, uels, (records[k] for k in order if haskey(records, k)))
     sw = Dict{String,String}(uppercase(String(k)) => String(v) for (k, v) in switches)
-    return ReportState(String(dir), uels, rank, length(rank) - length(from), from, String(label_source), infos,
+    # `table`: the labels ranked from the table and the harness's (steps 1 and 3); with `from` they
+    # are the order as built (layer 4's `_ranked`); `unused` (step 4) ranks after it
+    return ReportState(String(dir), uels, rank, length(rank) - length(from) - length(unused), from, String(label_source), infos,
                        order, records, Set{String}(), Dict{String,Any}(), sw, Float64(modelstat), Float64(solvestat))
 end
 
@@ -114,7 +120,7 @@ const HARNESS_LABELS = ("modelstat", "solvestat", "objval", "numequ", "numvar", 
                         "etsolve", "etsolver", "iterusd")
 
 """
-    gams_label_rank(table, uels, records) -> (rank, from_records)
+    gams_label_rank(table, uels, records) -> (rank, from_records, unused)
 
 GAMS's label order (m16-q13 (b), James, 26 Dec 2026; G71), as label => rank (`label_key`):
 
@@ -124,9 +130,16 @@ GAMS's label order (m16-q13 (b), James, 26 Dec 2026; G71), as label => rank (`la
 2. then every other label of the records, in the order the records first use them: each
    `SymbolRecords` of `records` in the dump's order, its records in order, each key's labels first
    index first; these labels are returned, in that order, as `from_records`;
-3. then the harness's labels set aside in 1, in their order;
-4. then any label of `uels` (the dump's label list) not yet ranked, in its order (also returned in
-   `from_records`).
+3. then the harness's labels set aside in 1, in their order: the last labels of the order as built
+   (steps 1 to 3), which is GAMS's order as m16-q13 (b) states it;
+4. then any label of `uels` (the dump's label list) not yet ranked, in its order, returned as
+   `unused`, NOT in `from_records`. Such a label is in neither GAMS's table nor any record of
+   `postsolve/`, and the list's order is gams.transfer's, not GAMS's (G55), so GAMS's place for it
+   is not known: it ranks after the order as built, like a label the report code adds
+   (`rpt_label!`), and a record of `final/` that carries it fails layer 4 (`_ranked`; sixth
+   reading B1 of 27 Dec 2026). It is ranked at all only so that `rpt_sort!` (through
+   `rpt_label!`) finds it and `st.uels` gets no second copy of it. On demo12 `as_run` and OTUS9r
+   `reduce_off` there is none.
 
 Why (G71; the ten core runs, 26 Dec 2026). The pre-solve run is the solve run's run file with
 `\$SET SOLVE_NOW NO`: both compile the same files through solve.mod (maindrv.mod L113), where L114
@@ -160,11 +173,12 @@ function gams_label_rank(table, uels, records)
         end
     end
     tail && foreach(x -> get!(rank, x, length(rank) + 1), HARNESS_LABELS)
+    unused = String[]               # step 4: past the order as built, never in `from`
     for u in uels
         x = label_key(u)
-        haskey(rank, x) || (rank[x] = length(rank) + 1; push!(from, String(u)))
+        haskey(rank, x) || (rank[x] = length(rank) + 1; push!(unused, String(u)))
     end
-    return rank, from
+    return rank, from, unused
 end
 
 """

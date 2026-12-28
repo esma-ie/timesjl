@@ -25,7 +25,10 @@ The layer 4 tool. It translates no GAMS code.
   `raw/tjl_presolve.gdx`, read with GAMS's GDX library (`gdx_label_table`),
   then the 84 labels the report files add, in the order `postsolve/`'s
   records first use them, then the harness's 11 labels (`gams_label_rank`,
-  G71). A reference without that file, or a machine without GAMS, is
+  G71): the order as built, the harness's labels last in it. A label of
+  `postsolve/`'s label list (`uels.arrow`) in none of these, and a label the
+  report code adds (`rpt_label!`), rank after the order as built, outside
+  GAMS's order. A reference without that file, or a machine without GAMS, is
   refused. A
   symbol keeps its dimension and domain, so a SOW index (rptmain.stc) is one
   more key column. `RPT_STEPS` lists the translated report code in GAMS's
@@ -51,7 +54,8 @@ The layer 4 tool. It translates no GAMS code.
   against the label order; a pair against it fails the run (`rank_against`),
   and so does a record of `final/` (but `TJL_SOLVEINFO`'s) with a label the
   order as built by `postsolve_state` lacks (`rank_unranked`, `new_labels`),
-  a label the report code added with `rpt_label!` included, even one at its
+  a label of `uels.arrow` that no record of `postsolve/` uses and one the
+  report code added with `rpt_label!` included, even one at its
   defaults in a symbol that compares equal: GAMS's place for it is not
   known.
   `TJL_SOLVEINFO` alone is the harness's.

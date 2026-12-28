@@ -56,10 +56,11 @@
 # other way round (`rank_against`) means `st.rank` is not GAMS's order and `rpt_sort!` would write
 # some records in the wrong order: the report does not pass. Nor does it when a record of `final/`
 # has a label the label order as built lacks (m16-q13 (b): no order is kept apart). "As built" is
-# the order `postsolve_state` made, before the report code ran: GAMS's table and the labels ranked
-# from the records, the first `st.table + length(st.from_records)` ranks (`_ranked`). A label the
-# report code adds (`rpt_label!`, ranked after them) is not GAMS's order either, so it counts as
-# lacking too. The pairs of records with such a label are counted (`rank_unranked`) and the labels
+# the order `postsolve_state` made, before the report code ran: GAMS's table, the labels ranked
+# from the records and the harness's, the first `st.table + length(st.from_records)` ranks
+# (`_ranked`). A label of the dump's label list (`uels.arrow`) that is in none of these
+# (`gams_label_rank` step 4) and a label the report code adds (`rpt_label!`) both rank after them:
+# neither is GAMS's order, so each counts as lacking too. The pairs of records with such a label are counted (`rank_unranked`) and the labels
 # listed (`new_labels`: the labels of the records of `final/`, but `TJL_SOLVEINFO`'s, that the
 # order as built lacks). GAMS's place for such a label is not known from the reference, so a run
 # with one fails, even when its record is at its defaults and the symbol compares equal.
@@ -238,8 +239,9 @@ end
 _l4_rank(st::ReportState, k::Tuple) = map(l -> get(st.rank, label_key(l), 0), k)
 
 # A label's rank in the state's label order as built by `postsolve_state` (GAMS's table, then the
-# labels ranked from the records: the first `st.table + length(st.from_records)` ranks), or 0 when
-# that order lacks it: a label in neither, including one the report code added (`rpt_label!`).
+# labels ranked from the records, then the harness's: the first `st.table + length(st.from_records)`
+# ranks), or 0 when that order lacks it: a label in none of them, including one of `uels.arrow`
+# that no record uses (`gams_label_rank` step 4) and one the report code added (`rpt_label!`).
 function _ranked(st::ReportState, x::AbstractString)
     r = get(st.rank, x, 0)
     return r <= st.table + length(st.from_records) ? r : 0

@@ -14,7 +14,8 @@
 #    (`:order`), and so does a pair of final/ against the label order (the shape of OTCGEN's,
 #    OTNYC's and OTUS9r's OTHCOM: m16-q13 (b)); a label of final/ the label order as built lacks
 #    fails the run, even at a record at its defaults, alone (no pair, nothing on the work list) or
-#    added by the report code (rpt_label!); the harness's symbol is not compared; the model
+#    added by the report code (rpt_label!) or only in postsolve/'s label list (uels.arrow, no record
+#    uses it); the harness's symbol is not compared; the model
 #    status, the switches and the label table come from the reference manifest, run file and
 #    pre-solve GDX file; scripts/layer4.jl's `main` gives its exit status.
 # 2. The Veda files: a hand-written .vd (the header and record shapes gdx2veda 54.6.1 wrote for
@@ -202,9 +203,11 @@ l4_state(dir; labels=String[]) = ReportState(dir; labels)
     @test stt.table == 3 && stt.from_records == ["C"]
     @test isempty(state_roundtrip(stt, dir))                # records in that order are written back as they are
     @test !isempty(state_roundtrip(l4_state(dir; labels=["c", "A", "b"]), dir))   # a table against the records: re-sorted
-    rk, from = gams_label_rank(["c", "A"], ["A", "B", "C", "Z"],
-                               [TIMES.Reference.SymbolRecords("X", :set, [("B",), ("a",), ("D",)])])
-    @test rk == Dict("c" => 1, "a" => 2, "b" => 3, "d" => 4, "z" => 5) && from == ["B", "D", "Z"]
+    # a label of the dump's list that no record uses (Z) ranks after the order as built and is not
+    # one of from_records (sixth reading B1; until d5eb224 it was: from == ["B", "D", "Z"])
+    rk, from, unused = gams_label_rank(["c", "A"], ["A", "B", "C", "Z"],
+                                       [TIMES.Reference.SymbolRecords("X", :set, [("B",), ("a",), ("D",)])])
+    @test rk == Dict("c" => 1, "a" => 2, "b" => 3, "d" => 4, "z" => 5) && from == ["B", "D"] && unused == ["Z"]
     # the harness's labels, when they end the table, go after the labels the table lacks (the
     # solve run compiles the report files before the harness's block)
     hl = collect(TIMES.HARNESS_LABELS)
@@ -470,6 +473,50 @@ end
     @test (rz.rank_against, rz.rank_unranked, rz.new_labels) == (0, 1, ["NEW"]) && !ispass(rz)
 end
 
+@testset "layer 4: a label of uels.arrow that no record of postsolve/ uses is not GAMS's order" begin
+    # the fifth reader's probe (27 Dec 2026; sixth reading B1): postsolve/'s label list has NEW,
+    # which no record of postsolve/ uses and no table has; final/ = postsolve/ but V(NEW), a record
+    # at the positive variable's defaults, last (after V(B), V(A)), so no pair is against any rank.
+    # Until d5eb224 gams_label_rank's step 4 put NEW inside the order as built and the run passed.
+    pdir = l4_postsolve(mktempdir())
+    L4H.change_arrow!(c -> (c[:uel] = vcat(c[:uel], ["NEW"])), joinpath(pdir, "uels.arrow"))
+    fz = L4H.writable_copy(pdir)
+    L4H.change_arrow!(joinpath(fz, "V.arrow")) do c
+        c[:d1] = ["B", "A", "NEW"]
+        for (col, x) in (("level", 0.0), ("marginal", 0.0), ("lower", 0.0), ("upper", Inf), ("scale", 1.0))
+            c[Symbol(col)] = vcat(c[Symbol(col)], [x])
+            c[Symbol(col, "__sv")] = vcat(Int8.(c[Symbol(col, "__sv")]), Int8[0])
+        end
+    end
+    for labels in (String[], ["b", "a", "c", "objval"])     # no table, and a table that lacks NEW
+        st = l4_state(pdir; labels)
+        @test st.uels[end] == "NEW" && st.from_records == (isempty(labels) ? ["B", "A", "C", "objval"] : String[])
+        @test st.table + length(st.from_records) == 4 && st.rank["new"] == 5   # past the order as built
+        @test isempty(state_roundtrip(st, pdir))             # the state still loads without loss
+        r = layer4(st, fz)
+        @test statuses(r)["V"] == :unchanged && isempty(worklist(r)) && isempty(mismatches(r))
+        @test (r.rank_against, r.rank_unranked, r.new_labels) == (0, 1, ["NEW"])
+        @test !TIMES.label_order_ok(r) && !ispass(r)
+        pr = order_proof(l4_state(pdir; labels), fz)
+        @test (pr.against, pr.unranked, pr.late_against, pr.new_labels) == (0, 1, 0, ["NEW"])
+        @test ispass(layer4(l4_state(pdir; labels), pdir))   # without V(NEW) it passes
+        # the report code writing NEW finds it ranked (no second copy in st.uels), still past the
+        # order as built
+        stw = l4_state(pdir; labels)
+        @test rpt_label!(stw, "new") == 5 && count(==("NEW"), stw.uels) == 1
+    end
+    # the one-record shape: W(NEW1), the only record of a variable postsolve/ has empty, NEW1 in
+    # postsolve/'s label list only; no pair, nothing on the work list: new_labels alone fails it
+    pw, fw = l4_onerecord(mktempdir(), mktempdir())
+    L4H.change_arrow!(c -> (c[:uel] = vcat(c[:uel], ["NEW1"])), joinpath(pw, "uels.arrow"))
+    st1 = l4_state(pw)
+    @test st1.from_records == ["A", "B"] && st1.rank["new1"] == 3
+    r1 = layer4(st1, fw)
+    @test statuses(r1)["W"] == :unchanged && isempty(worklist(r1)) && isempty(mismatches(r1))
+    @test (r1.rank_against, r1.rank_unranked, r1.new_labels) == (0, 0, ["NEW1"]) && !ispass(r1)
+    @test order_proof(l4_state(pw), fw).new_labels == ["NEW1"]
+end
+
 @testset "postsolve_state: model status and switches of the run that wrote postsolve/" begin
     ref = mktempdir()
     l4_postsolve(joinpath(ref, "postsolve"))
@@ -684,6 +731,23 @@ end
         code, txt = l4_main([wref, "--order-proof"])
         @test code == 1 && occursin("0 against it, 0 with a label it lacks", txt)
         @test occursin("labels of final/ the label order lacks: NEW1", txt)
+        # a label of postsolve/'s uels.arrow that no record uses, carried by V(NEW) last in final/
+        # (sixth reading B1): exit 1, with and without --order-proof
+        zpost(d) = (l4_postsolve(d); L4H.change_arrow!(c -> (c[:uel] = vcat(c[:uel], ["NEW"])), joinpath(d, "uels.arrow")))
+        zref = mkref(d -> (zpost(d);
+                           L4H.change_arrow!(joinpath(d, "V.arrow")) do c
+                               c[:d1] = ["B", "A", "NEW"]
+                               for col in (:level, :marginal, :lower, :upper, :scale)
+                                   x = col == :upper ? Inf : col == :scale ? 1.0 : 0.0
+                                   c[col] = vcat(c[col], [x])
+                                   sv = Symbol(col, "__sv")
+                                   c[sv] = vcat(Int8.(c[sv]), Int8[0])
+                               end
+                           end), zpost)
+        code, txt = l4_main([zref])
+        @test code == 1 && occursin("mismatch: 0 symbols", txt) && occursin("1 with a label it lacks", txt)
+        code, txt = l4_main([zref, "--order-proof"])
+        @test code == 1 && occursin("labels of final/ the label order lacks: NEW", txt)
     end
 end
 
