@@ -31,7 +31,8 @@ It runs every night in two places (James, 10 Nov 2026):
 | Barrier | cuDSS deterministic mode | The same factorisation every night. |
 | CPU threads | no limit for `barrier` and `pdlp`, which solve on the GPU; `TIMESJL_THREADS`, default 12 (4 on the GitHub runner), for `dual_simplex`, which solves on the CPU | James, 27 Nov 2026 (#207 d10). A GPU run's CPU side (presolve, the host side of barrier's factorisation, crossover) keeps cuOpt's default thread count; a CPU solve keeps the local run limit (CLAUDE.md). |
 | GPU share | 100% unless `sweep.sh` sets a lower one | See below. |
-| Gate | `barrier` (`--gate`) | Only its failures set the exit code; PDLP is reported, as evidence for Phase 2. |
+| Gate | `barrier` (`--gate`); the GitHub nightly gates on `pdlp` (variable `CUOPT_GATE`) | Only its failures set the exit code; the other method is reported, as evidence for Phase 2. The nightly's gate is PDLP with crossover (James, 27 Nov 2026, issue #100). |
+| Expected failures | `expected_failures.toml` (`--expected-failures`; `none` reads no list) | A listed run and method is still solved and reported, as "expected fail", but does not gate. The list holds the two PDLP failures of every night since 27 Nov 2026, `demo12_bndcst` and `demo12_tsoff_gg2` (James, 28 Dec 2026). When a listed case passes, the job summary says so: take it off the list. |
 
 Everything else keeps cuOpt's defaults (including its LP presolve). The
 report records every parameter set, the cuOpt version, the GPU, the driver,
