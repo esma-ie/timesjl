@@ -157,6 +157,15 @@ end
     dy = "\$   SET DEBUG                 NO" => "\$   SET DEBUG                 YES"
     @test c8_refused(c8_run(; subst=[vda => "* no VDA line", xn, dy]), "pp_qack.mod L212-213")
     @test c8_passes(c8_run(; subst=[xn, dy]))
+    # fifth reading B1: GAMS takes `"YES"` as YES (the reader strips the quotes, as GAMS does); TIMES.jl compares
+    # run_switches' raw value, which keeps double quotes (src/run.jl L84; qack_prep.jl L317-318), and skips the checks
+    xq = "\$   SET XTQA                  YES"
+    @test c8_refused(c8_run(; subst=[xq => "\$   SET XTQA                  \"YES\""]), "GAMS runs them")
+    @test c8_refused(c8_run(; subst=[vda => "\$   SET VDA                   \"YES\""]), "GAMS runs them")
+    @test c8_refused(c8_run(; subst=[xn, "\$   SET DEBUG                 NO" => "\$   SET DEBUG                 \"YES\""]), "GAMS runs them")
+    # both skip: XTQA NO where GAMS reads it, `"YES"` after maindrv.mod (run_switches reads it, raw: not YES)
+    @test c8_passes(c8_run(; subst=[xn], after="\$SET XTQA \"YES\""))
+    @test c8_passes(c8_run(; subst=[xq => "\$   SET XTQA                  \"NO\""]))
     # L213 compares the two values joined: VDA YESYES with an empty XTQA passes it in GAMS
     m = c8_refusal(c8_run(; subst=[vda => "\$   SET VDA                   YESYES", "\$   SET XTQA                  YES" => "\$   SET XTQA ''"]))
     @test m !== nothing && occursin("pp_qack.mod L212-213 (the extended QA checks: GAMS runs them", m)

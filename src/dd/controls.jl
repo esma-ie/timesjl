@@ -126,9 +126,6 @@ function gvisible(g, k::AbstractString)
     return (g.globals[k], s === nothing ? :given : s ? :run : :times, false)
 end
 
-# a switch's value as run_switches reads it from `$SET NAME value`: the first word, without quotes
-switch_word(v::AbstractString) = (m = match(r"^['\"]?([^'\"\s]*)", lstrip(v)); m === nothing ? "" : String(m[1]))
-
 """
     stages_at_init_ext(g)
 
@@ -146,7 +143,7 @@ function stages_at_init_ext(g)
 end
 
 """
-    powerflo_gams(g, file, line) -> (; on, grid, react, value, scoped_run)
+    powerflo_gams(g, file, line) -> (; on, grid, react, scoped_run)
 
 %POWERFLO% as the files after init_ext.vda read it (prep_ext.vda L37, pp_prelv.vda L114, mod_ext.vda L45,
 equ_ext.vda L101: all `\$IFI`, so `on` is YES in any case). init_ext.vda L134-135 set the global YES on a
@@ -161,7 +158,7 @@ function powerflo_gams(g, file, line)
     kgf = stages_at_init_ext(g) == "YES" ? 0 : gevalexpr(g, "CARD(GG_KGF)", file, line)        # init_ext.vda L133
     grid = react || gevalexpr(g, "CARD(GR_PTDF)", file, line) + kgf > 0                       # L134-135
     v = ps ? pv : grid ? "YES" : pv
-    return (on=v !== nothing && uppercase(v) == "YES", grid=grid, react=react, value=pv, scoped_run=ps && po === :run)
+    return (on=v !== nothing && uppercase(v) == "YES", grid=grid, react=react, scoped_run=ps && po === :run)
 end
 
 """
@@ -174,8 +171,12 @@ after it, or whose later setting the check models (POWERFLO: init_ext.vda L134-1
 powerflo.vda L221; XTQA: pp_qack.mod L212); the switch table of lane B's change 8 handoff (28 Dec 2026)
 lists, for each name, the source lines that set it and the guards that read it. Not exact: SOLMIP, whose
 global the source sets again at five places after maindrv.mod (all refused on their own data but prepret.dsc
-L39, which a run file's own `\$SET DSC YES` can reach: change 18); and MIXLP, NONLP and SOLMIP are wider than
-GAMS under the run's own SOLVE_NOW NO (solve.mod L22), which the compile cannot tell from run_model's line. A name the translated code takes from
+L39, which any DSC YES that reaches it past init_ext.dsc L23's global NO reaches: a run file's own `\$SET DSC YES`,
+or a `\$SETGLOBAL DSC YES` after `\$BATINCLUDE initmty.mod` where the DSC extension was not loaded there (L467), so
+that init_ext.dsc does not run; change 18); and MIXLP, NONLP and SOLMIP are wider than
+GAMS under the run's own SOLVE_NOW NO (solve.mod L22), which the compile cannot tell from run_model's line; and
+VDA set YES in another case (`Yes`) is refused on every model, deliberately wider than GAMS, which differs from
+YES only at uc_cap.mod L36-50 and rpt_ext.ier L9. A name the translated code takes from
 `run_switches` set in a form GAMS reads otherwise is M1.5 change 18's.
 """
 function controls_unported(g, file, line)
@@ -217,7 +218,9 @@ function controls_unported(g, file, line)
         push!(out, "setglobs.gms L13, L21 (DATAGDXI YES, with DATAGDX YES where setglobs.gms reads it: a second GAMS run writes " *
                    "the interpolated data to %RUN_NAME%_iedata.gdx; initmty.mod L489 sets the global DATAGDX YES when DATAGDXI is YES there)")
     # d1. VDA: initmty.vda L8 sets the global YES; a run file's own $SET hides it (G62). eqmain.mod L23 ($IFI)
-    # declares the VDA equations, uc_cap.mod L36 (case-exact) adds the ON-line capacity term of a user constraint
+    # declares the VDA equations, uc_cap.mod L36 (case-exact) adds the ON-line capacity term of a user constraint.
+    # A VDA YES in another case (Yes) is refused on every model, deliberately wider than GAMS: GAMS differs from YES
+    # only at uc_cap.mod L36-50 (UC_ATTR ONLINE, ABS reserve flows) and rpt_ext.ier L9 (IER reports)
     v = val("VDA")
     if v !== nothing && v != "YES" && uppercase(v) == "YES"
         push!(out, "eqmain.mod L23, uc_cap.mod L36 (VDA is $(repr(v)) where GAMS reads it, not exactly YES: GAMS includes the VDA " *
@@ -233,7 +236,7 @@ function controls_unported(g, file, line)
     # the extended QA checks. TIMES.jl takes the three from the run file's own $SET lines (src/model/qack_prep.jl
     # L317-318). Nothing else sets them after maindrv.mod; initmty.vda L8 sets the global VDA YES before it
     sw = run_file_switches(g)
-    jyes(k) = uppercase(switch_word(get(sw, k, ""))) == "YES"
+    jyes(k) = uppercase(get(sw, k, "")) == "YES"     # as qack_prep.jl L317-318 compare run_switches' raw value (src/run.jl L84 strips ' only)
     gx = uppercase(lit("VDA") * (isi("DEBUG", "YES") ? "YES" : lit("XTQA"))) == "YESYES"
     jx = jyes("VDA") && (jyes("XTQA") || jyes("DEBUG"))
     gx != jx &&
