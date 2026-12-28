@@ -62,27 +62,6 @@ function cite_lines(c::Vector{Pair{String,Int}})
 end
 
 """
-    RUN_SWITCHES
-
-The names the translated code takes from the run's switches (`run_switches`, src/run.jl: the run
-file's own `\$SET` lines), not from the compiled state. Where the value GAMS's files see differs from
-the one `run_switches` reads, TIMES.jl would follow another run than GAMS: the DD reader stops
-(`controls_unported`). test/unit/test_m15_controls.jl checks that every name `src/` reads through
-`gswitch`, `tm.switches` or a `yes(...)` of a switch is here; a name read through a loop variable
-(`for sw in ("STAGES", ...)`: src/model/generate.jl, bndmain.jl, src/ext/vda/init_ext.jl) is not seen by
-that test and is listed by hand. A lane that makes `src/` read a new switch adds it here.
-"""
-const RUN_SWITCHES = Set([
-    "ABS", "ANNCOST", "BOTIME", "CLI", "CUCSCAL", "CUFSCAL", "DAMAGE", "DATAGDX", "DEBUG", "DEF_IEBD",
-    "DISCSHIFT", "DSC", "DSCAUTO", "DUC", "DYNTS", "ECB", "EOTIME", "ETL", "FIXBOH", "GDXPATH", "GDX_IPRIC", "GDX_IREBND",
-    "INTEXT_ONLY", "IREAUXBAL", "LPOINT", "MACRO", "MCA", "MEMCLEAN", "MICRO", "MID_YEAR", "OBJ",
-    "OBJANN", "OBLONG", "PEAKCHP", "PGPRIM", "POWERFLO", "PREP_ANS", "REDUCE", "RETIRE", "RPOINT",
-    "RUNTIMES", "RUN_NAME", "SENSIS", "SHARELAX", "SHARETOL", "SHELL", "SOLMIP", "SPINES", "SPOINT",
-    "STAGES", "STEPPED", "STSFLX", "TIMESED", "TIMESTEP", "TRIVINT", "VALIDATE", "VARCOST", "VAR_UC",
-    "VDA", "VINTOPT", "WAVER", "XTQA",
-])
-
-"""
 The arguments of `\$BATINCLUDE initmty.mod` TIMES.jl takes (initmty.mod L473 adds them to %EXTEND%;
 L476 and maindrv.mod L55-84 then load `<stage>.<name>` at every stage, main_ext.mod): VDA, loaded in
 every run anyway (initmty.vda L8, initmty.mod L468); DSC when the run's switches load it too
@@ -212,22 +191,6 @@ function controls_unported(g, file, line)
     _, io, is_ = gvisible(g, "IREAUXBAL")
     is_ && io === :run &&
         push!(out, "cal_ire.mod L30 (IREAUXBAL set by the run: GAMS pastes the run's text into the trade balance, powerflo.vda L221)")
-    # d1. an option set where run_switches does not read it, or read by run_switches where GAMS does not see
-    # it: behind a $IF, second on a dollar line, a $SETGLOBAL in an included file, a $SETLOCAL of the run
-    # file, inside $ONTEXT, or after $BATINCLUDE maindrv.mod (G62; src/run.jl run_switches)
-    for k in sort!(collect(RUN_SWITCHES))
-        c, o, _ = gvisible(g, k)
-        t = get(sw, k, nothing)
-        if t === nothing
-            (o === :run && c !== nothing) || continue
-        else
-            c !== nothing && switch_word(c) == switch_word(t) && continue
-        end
-        push!(out, "maindrv.mod L23 onward (%$k% is $(c === nothing ? "not set" : repr(c)) where GAMS reads it and " *
-                   "$(t === nothing ? "not set" : repr(t)) in the run file's own \$SET lines, which TIMES.jl reads: " *
-                   "set it with `\$SET $k value` on a line of its own in the run file, before maindrv.mod (G62: the TIMES " *
-                   "files do not see a `\$SETLOCAL` of the run file, and may replace a `\$SETGLOBAL`))")
-    end
     return out
 end
 

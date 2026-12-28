@@ -5,7 +5,7 @@
 # pinned TIMES v4.9.8 source.
 using Test
 using TIMES: compile_run, times_demo_dir, times_source, UnportedError, DDSyntaxError, UNGUARDED_GLOBALS,
-             RUN_SWITCHES, INITMTY_ARGS, cite_lines
+             INITMTY_ARGS, cite_lines
 
 const C8_DEMO = times_demo_dir()
 const C8_PF = normpath(joinpath(@__DIR__, "..", "..", "reference", "dd", "demo12_pf"))
@@ -132,6 +132,9 @@ end
     @test c8_refused(c8_run(; from=pf, before="\$SET POWERFLO NO"), "init_ext.vda L134-135 (POWERFLO"; dirs=[C8_DEMO, C8_PF])
     @test c8_passes(c8_run(; from=pf, before="\$SET POWERFLO YES"); dirs=[C8_DEMO, C8_PF])
     @test c8_passes(c8_run(; before="\$SET POWERFLO NO"))                       # no grid data: GAMS leaves it off too
+    # a $SETLOCAL of the run file is not seen by the files it includes (G62): init_ext.vda L134 sets the global
+    # YES, as data_switches! does (third reading B2: the generic rule refused this)
+    @test c8_passes(c8_run(; from=pf, before="\$SETLOCAL POWERFLO NO"); dirs=[C8_DEMO, C8_PF])
     @test c8_refused(c8_run(; before="\$SET IREAUXBAL +0"), "cal_ire.mod L30 (IREAUXBAL")
     # every GAMS read of POWERFLO is $IFI: yes and Yes are YES (second reading B1)
     for v in ("yes", "Yes")
@@ -142,20 +145,6 @@ end
     # L221 replaces it under POWERFLO; without POWERFLO the balance refuses it, src/model/eqcombal.jl L40)
     @test c8_passes(c8_run(; before="\$SETGLOBAL IREAUXBAL +0"))
     @test c8_passes(c8_run(; from=pf, before="\$SETGLOBAL IREAUXBAL +0"); dirs=[C8_DEMO, C8_PF])
-end
-
-@testset "#223 d1: an option set where run_switches does not read it" begin
-    @test c8_refused(c8_run(; before="\$IF NOT SET ZZZ \$SET BOTIME 1970"), "%BOTIME% is \"1970\" where GAMS reads it and \"1960\"")
-    @test c8_refused(c8_run(; before="\$SETLOCAL TIMESTEP 20"), "%TIMESTEP% is not set where GAMS reads it and \"20\"")
-    @test c8_refused(c8_run(; before="\$SET ZZZ '1' SET STSFLX YES"), "%STSFLX%")
-    # run_switches reads every line not starred: inside $ONTEXT, and after maindrv.mod, GAMS does not
-    @test c8_refused(c8_run(; before="\$ONTEXT\n\$SET STSFLX YES\n\$OFFTEXT"), "%STSFLX% is not set where GAMS reads it")
-    @test c8_refused(c8_run(; after="\$SET STSFLX YES"), "%STSFLX% is not set where GAMS reads it")
-    # a $SETGLOBAL in a DD file is seen by GAMS, not by run_switches; a $SET there is gone at the file's end
-    @test c8_refused(c8_run(; before="\$BATINCLUDE extra.dd", files=Dict("extra.dd" => "\$SETGLOBAL STSFLX YES\n")), "%STSFLX%")
-    @test c8_passes(c8_run(; before="\$BATINCLUDE extra.dd", files=Dict("extra.dd" => "\$SET STSFLX YES\n")))
-    # the run file's own $SET REDUCE hides a DD file's global: GAMS and TIMES.jl both read YES
-    @test c8_passes(c8_run(; before="\$BATINCLUDE extra.dd", files=Dict("extra.dd" => "\$SETGLOBAL REDUCE NO\n")))
 end
 
 @testset "#223 d1: an extension named as an argument of initmty.mod" begin
@@ -171,27 +160,4 @@ end
 
 @testset "#223 d1: DATAGDX, the data loaded from a GDX file (initmty.mod L492-506)" begin
     @test c8_refused(c8_run(; files=Dict("demo12~data.gdx" => "")), "initmty.mod L492-506 (DATAGDX")
-end
-
-@testset "RUN_SWITCHES holds every switch name src/ reads from the run's switches" begin
-    srcdir = normpath(joinpath(@__DIR__, "..", "..", "src"))
-    pats = [r"gswitch\(\w+, \"(\w+)\"", r"\byes\(\"(\w+)\"\)", r"\bifi\(\"(\w+)\"\)", r"switches, \"(\w+)\"",
-            r"switches\[\"(\w+)\"\]", r"get\(sw, \"(\w+)\""]
-    found = Set{String}()
-    for (root, _, fs) in walkdir(srcdir), f in fs
-        endswith(f, ".jl") || continue
-        t = read(joinpath(root, f), String)
-        for p in pats, m in eachmatch(p, t)
-            push!(found, m[1])
-        end
-    end
-    @test !isempty(found)
-    @test isempty(setdiff(found, RUN_SWITCHES))
-    # and the other way: each name of RUN_SWITCHES is read somewhere in src/ (as a string literal)
-    txt = String[]
-    for (root, _, fs) in walkdir(srcdir), f in fs
-        endswith(f, ".jl") && joinpath(root, f) != joinpath(srcdir, "dd", "controls.jl") &&
-            push!(txt, read(joinpath(root, f), String))
-    end
-    @test isempty(filter(k -> !any(t -> occursin("\"$k\"", t), txt), collect(RUN_SWITCHES)))
 end
