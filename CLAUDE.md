@@ -220,6 +220,10 @@ Claude session that runs the lanes; it is also called the integrator.
   one lane that work side by side count as lanes. From 28 Dec 2026
   (plan-q14): four lanes feeding the daily PR and two on `phase2-speed`
   (lane P for generation, a second for preprocessing and coefficients).
+  Until 31 Jan 2027 (James, 29 Dec 2026; plan-q36): at most eight lanes at
+  once. Each Monday (4, 11, 18 and 25 Jan), at the 16:00 check-in, James
+  and the managing session review whether more lanes or a second managing
+  session would speed up the plan's completion.
   From 17 Dec 2026, at most
   five new questions in a day's "Decisions for you" list, each with a
   recommendation. An unanswered question stays on the Open decisions list
