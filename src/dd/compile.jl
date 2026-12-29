@@ -76,12 +76,13 @@ mutable struct GamsCompile
     refs::Set{String}                 # names compiled code refers to (G57: GDX leaves out unreferenced variables)
     gdxin::String                     # readbprice.mod: the base-price folder $GDXIN opened ("" when none; q1, 19 Nov 2026)
     errors::Int                       # compile errors not yet cleared ($LOAD without a file; ERRORFREE, $CLEARERROR)
+    setby::Dict{String,Bool}          # a global's last $SETGLOBAL: true when a file of the run's own set it (src/dd/controls.jl)
 end
 
 function GamsCompile(; dirs=String[], licencelevel::Int=0, full::Bool=false)
     GamsCompile(Dict{String,String}(), GLevel[], Dict{String,GSym}(), 0, LabelTable(),
         false, false, false, false, 0, String[], Tuple{GSym,Vector{String}}[], Tuple{String,Int,String}[], String.(dirs), false, licencelevel,
-        full, false, "", 0, "", Tuple{Int,String}[], Set{String}(), Set{String}(), "", 0)
+        full, false, "", 0, "", Tuple{Int,String}[], Set{String}(), Set{String}(), "", 0, Dict{String,Bool}())
 end
 
 compile_error(file, line, msg) = throw(DDSyntaxError(file, line, msg))
@@ -532,6 +533,7 @@ function gdollar!(g::GamsCompile, s::AbstractString, file, line)
         nm === nothing && compile_error(file, line, "\$$cmd without a name")
         v, more = gsetvalue(nm[2])
         k = uppercase(nm[1])
+        gcontrol_set!(g, cmd, k, file, line)      # src/dd/controls.jl: #223 d3; who set each global
         target = cmd == "SETGLOBAL" ? g.globals : cmd == "SETLOCAL" ? g.stack[end].locals : g.stack[end].scoped
         target[k] = v
         # a name set in several scopes keeps a value in each, and `gvar` takes the local, then the scoped,
@@ -548,6 +550,7 @@ function gdollar!(g::GamsCompile, s::AbstractString, file, line)
         parts = gargs(rest)
         isempty(parts) && compile_error(file, line, "\$$cmd without a file")
         f = parts[1]
+        gcontrol_include!(g, parts, file, line)   # src/dd/controls.jl: the run options refused (#223 d1, d2, d4)
         if lowercase(basename(f)) == "maindrv.mod"
             gdomain_filter!(g, file, line)      # setglobs.gms L13-24 (maindrv.mod L23)
             if !g.full
@@ -652,6 +655,7 @@ function gdollar!(g::GamsCompile, s::AbstractString, file, line)
         nm === nothing && compile_error(file, line, "\$$cmd without a name")
         expr, more = gsetvalue(nm[2])
         v = gevalnum(expr, file, line)
+        gcontrol_set!(g, cmd == "EVALGLOBAL" ? "SETGLOBAL" : cmd, uppercase(nm[1]), file, line)   # src/dd/controls.jl
         target = cmd == "EVALGLOBAL" ? g.globals : cmd == "EVALLOCAL" ? g.stack[end].locals : g.stack[end].scoped
         target[uppercase(nm[1])] = isinteger(v) ? string(Int(v)) : string(v)
         isempty(more) || return gdollar!(g, more, file, line)
