@@ -58,11 +58,41 @@ entries are refused at load. `keys` keeps GAMS record order.
 A GDX file stores no plain zero for an indexed symbol and the reader drops
 the one it writes for a zero scalar, so a present entry whose value is 0.0
 is always EPS (`iseps`).
+
+Phase 2, speed change 21 (keys sorted at first read): `pending` holds `nothing` when `keys` is in
+GAMS record order already (a parameter read from a dump, and every parameter built with the three
+arguments `name, keys, values`), or the `DumpData` whose label ranks `keys` is still to be sorted by
+(`gput!`, src/coef/state.jl). Reading `p.keys` sorts that same vector in place, once, with the same
+`gams_sort!` the write would have run, and clears `pending` (`gams_settle!`); no other field and no
+method here reads the keys vector, so nobody sees it unsorted. `length`, `isempty`, `haskey` and
+`p[key]` read `values` only and leave `pending` as it is. A label's rank does not change between the
+write and the read (`gams_rank`: the unique-element list only grows, new labels after the known
+ones), so the sorted keys, ties included, are those a sort at the write gives. What moves is the
+error for a label outside the unique-element list: raised at the first read of `keys` (and at every
+later one, the keys left as they were), not at the write (James, 29 Dec 2026). The first read
+changes the parameter, so it must not happen from two tasks at once (as `gams_sort!`).
 """
 struct GamsParam{N}
     name::String
     keys::Vector{NTuple{N,String}}
     values::Dict{NTuple{N,String},Float64}
+    pending::Base.RefValue{Any}
+end
+GamsParam{N}(name, keys, values) where {N} = GamsParam{N}(name, keys, values, Base.RefValue{Any}(nothing))
+
+@inline function Base.getproperty(p::GamsParam, f::Symbol)
+    f === :keys && getfield(p, :pending)[] !== nothing && gams_settle!(p)
+    return getfield(p, f)
+end
+
+"Sort a parameter's keys that `gput!` left for their first read (see `GamsParam`); nothing to do otherwise."
+@noinline function gams_settle!(p::GamsParam)
+    pend = getfield(p, :pending)
+    d = pend[]
+    d === nothing && return p
+    gams_sort!(getfield(p, :keys), d::DumpData)      # an unknown label raises here and leaves `pending` set
+    pend[] = nothing
+    return p
 end
 
 function GamsParam(r::Reference.SymbolRecords{N}) where {N}
