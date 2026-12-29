@@ -52,4 +52,8 @@
 # docs/m16-plan.md, "The GAMS code" (rptmain.mod, solsetv.v3, rptlite.rpt and the files it
 # includes, rpt_dam.mod, times2veda.vdd; TIMES v4.9.8).
 
-# --- the report files, in the order they must load (none yet) ---------------------------------
+# --- the report files, in the order they must load ---------------------------------------------
+include("gdx_labels.jl")  # M1.6 change 2: the label table of a GDX file (GAMS's label order, G71), through GAMS's GDX library
+include("rpt_state.jl")   # M1.6 change 2: ReportState, the state the reports read and write; RPT_STEPS, run_reports!
+include("layer4.jl")      # M1.6 change 2: layer 4, the state after the reports against GAMS's final/
+include("vdfiles.jl")     # M1.6 change 2: the .vd, .vde, .vds files parsed and compared
