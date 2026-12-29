@@ -51,6 +51,11 @@ Claude Code in the terminal, VS Code, or the desktop app).
   A second exception (James, 27 Nov 2026; m16-q1): M1.6 may start before
   the M1.5 gate, its harness change first; three M1.5 options read report
   outputs. The M1.6 gate still waits for the M1.5 gate.
+  Gate overlap (James, 29 Dec 2026; plan-q30): once both are merged, the
+  M1.5 and M1.6 gate evidence comes from the same runs, and the gates close
+  in order, M1.5 first and M1.6 the next morning. A full daytime run on the
+  same commit counts as one of a gate's two evidence runs. The checks
+  themselves are unchanged.
 - Approved plans (James, 3 Nov 2026): the Phase 1 plan is approved, with
   M1.3 in the order of `docs/m13-plan.md`. Work through it without waiting
   for a plan approval per change, and stop only to depart from it. James
@@ -60,6 +65,14 @@ Claude Code in the terminal, VS Code, or the desktop app).
   list. A second, short check-in at 16:00 (James, 15 Dec 2026), on the
   days of the 9:00 review: the questions that came up during the day and
   the night's runs to approve; no PR review and no merge.
+  From Wednesday 30 Dec 2026 to 31 Jan 2027 (James, 29 Dec 2026): a review
+  with merges at 9:00 and at 16:00, every day, weekends included. Rule E's
+  "one PR a day" reads "one PR per review" for those weeks.
+- Release branch (James, 29 Dec 2026; plan-q29): `release-27.0` is cut at
+  the merge of 28 Dec 2026 (`1fee991`). The release pass, its fixes and the
+  tag v27.0.0 (1 Jan 2027) go on that branch; verified work merges to `main`
+  again from the review of 30 Dec. This replaces the freeze of `main` until
+  the tag.
 - Parallel lanes (James, 26 Nov 2026; rules of 14 Dec 2026, plan-q9):
   several agents may work at once, each on its own branch and git worktree,
   managed by one Claude session: the managing session, also called the
@@ -105,6 +118,11 @@ Claude Code in the terminal, VS Code, or the desktop app).
   2026) and joins `main` after M1.7. No PR to `main`
   carries a change made for speed. The tag `faithful-2026-11-27` (`main`
   after #208) marks the source before any speed change.
+  From the tag v27.0.0 (James, 29 Dec 2026; plan-q33; it replaces "off
+  `main` until M1.7"): a `phase2-speed` change proven identical on every
+  open model (the order fingerprints of rule F, and layer 2 at 1e-9: the
+  exception of 11 Nov 2026) merges to `main`. The tag `faithful-2026-11-27`
+  stays.
 - Decision log (James, 11 Nov 2026): every question in a PR's "Decisions for
   you" list or at a check-in goes into `docs/decisions.md` with its outcome.
   A merge accepts a recommendation the PR already builds in. A question with
@@ -220,6 +238,12 @@ Claude session that runs the lanes; it is also called the integrator.
   fixes the code itself. A change that fails its second reading twice is
   parked as blocked, with a note, and the lane takes its next item; if it
   needs a decision, it goes on James's list.
+  Findings in two classes (James, 29 Dec 2026; plan-q31): a finding on
+  meaning (GAMS semantics, sets, defaults, a line range that changes what is
+  translated) needs a new full reading, as before; a finding on text
+  (citations, wording) is fixed by the lane and checked by the managing
+  session, without a new reading. A change is parked only after two
+  failures on meaning.
 - Morning triage (James, 14 Dec 2026): one agent after each night,
   read-only. It sorts the night's failures into harness fault, reference
   fault or real mismatch, for the managing session. It changes nothing.
@@ -336,6 +360,13 @@ Any mismatch blocks the merge. Justified differences go in
   window (the machine to itself, from 02:00) until the noise measurement
   (`tq spread`) says otherwise; a solve whose time is compared waits for all
   its threads. The queue's folder (`local/queue`) is never committed.
+  Pinned timings (James, 29 Dec 2026; plan-q32): a timing run may get a
+  fixed set of cores and memory and run beside other queue work, but only
+  once the noise measurement (`tq_jobs.py noise`: runs in the quiet window
+  and runs beside load on pinned cores, on open models) shows its spread
+  stays within the quiet spread plus a margin James has agreed. Until then
+  the quiet window stands. Gate evidence and timings may also run in the
+  daytime, at day-rate electricity (James, 29 Dec 2026; plan-q35 a).
 
 ## Test-model licences
 - Translate, test, debug, profile and improve TIMES.jl only on models with a
