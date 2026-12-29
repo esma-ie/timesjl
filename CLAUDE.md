@@ -112,6 +112,15 @@ Claude Code in the terminal, VS Code, or the desktop app).
   memory (GAMS's input dump), with the run from DD files reported beside it
   once a tool for it exists; integer labels start right after the Phase 1
   release.
+  New target (James, 29 Dec 2026; p2-q12; it replaces "within 5x GAMS"):
+  faster than GAMS. Measured on Linux, on the middle one of the three
+  repeats, for preprocessing, coefficients and generation together, with
+  each stage reported beside it; no solve time on either side. GAMS's time
+  is its generation time on Linux. A figure taken from a CPLEX run stays
+  off the public repository (Solver timings, below); the public figure
+  uses GAMS's generation time from a run that calls no solver. The
+  declaration of Thursday 31 Dec 2026 is a progress report against this
+  target.
 - Speed work stays off `main` until the Phase 1 release (James, 28 Nov
   2026): it is developed and gated on the branch `phase2-speed`, which
   takes `main` in by merge after each daily merge (rule G; James, 14 Dec
