@@ -645,8 +645,8 @@ the managing session's to queue.
 A cost in generation, for lane P: `GamsParam` is 8 bytes larger, and the generators that box a
 `NamedTuple` or closure holding parameters once per row (`cal_stgn!` in `eqcombal.jl` L361, `tpulse` in
 `eqobj.jl` L407-408, `uc_flo!` and `uc_com!` in `equserco.jl`) allocate that much more each time: demo12's
-`generate!` from the pre-solve dump allocates 113.87 MB against 113.28 MB (0.5%), with the same number of
-allocations. Sorts of keys first read in `generate!` now happen there, not in prep or coef.
+`generate!` from the pre-solve dump allocates 113.87 MB against 113.28 MB (0.5%), with 152 more
+allocations of 1.39 million (the 16-byte mark of each parameter read from the dump). Sorts of keys first read in `generate!` now happen there, not in prep or coef.
 
 demo12 on `w1` (Ubuntu), one thread, warm, 30 or 40 builds a run, minimum, the commit before (`2253d53`)
 and `d5b5c92` run one after the other three times, with other work on the machine (a light measurement,
