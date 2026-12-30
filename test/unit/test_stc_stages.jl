@@ -4,15 +4,15 @@
 # The crafted cases start from GAMS's input dump (the demo12_*_input fixtures of change 70) and run
 # TIMES.jl's own steps to the ppm checkpoint: without STAGES to the end of preppm.mod L212 (init_ext
 # refuses a STAGES run until change 74), with it from prep_ext on, as test_stc_prep_ext.jl does. Then
-# `stages_stc!` is called directly, so these tests do not depend on where the coefficient stage calls
-# it. The values checked are those of GAMS's coef dump (v4.9.8 references, timesjl-ref-v498-crafted).
+# `stages_stc!` is called directly (in a run, `coef_cpt!` calls it in the place of coefmain.mod L11).
+# The values checked are those of GAMS's coef dump (v4.9.8 references, timesjl-ref-v498-crafted).
 # demo12_stcmx cannot reach ppm that way (ppm_ext.vda L76-83, change 71b): it runs here without its
 # S_FLO_FUNC record, which the availability and fraction multipliers checked do not read; with it,
 # it is checked from GAMS's ppm dump in the last testset (TIMESJL_STC_REFERENCE set). The branches no
 # crafted case reaches are checked on states set by hand, against the GAMS text as read (U25).
 
 using TIMES: TimesModel, DumpData, layer1, gset, gparam, gvalues, gmembers, gput!, gswitch, GNum, PRESOLVE_STEPS,
-             stages_stc!, stages_stc_writes, sw_tree_stc!, suc_l_stc!, sensis_stc, fillsow_stc!, coef_cpt_unported
+             stages_stc!, stages_stc_writes, sw_tree_stc!, suc_l_stc!, sensis_stc, fillsow_stc!, coef_cpt!
 using TIMES.Reference: ispass
 
 const STG_SWITCHES = Dict("OBJ" => "MOD", "VDA" => "YES", "DSCAUTO" => "YES", "REDUCE" => "YES", "VAR_UC" => "NO",
@@ -79,6 +79,10 @@ stg_scratch() = Dict{String,GNum}(n => GNum(0.0) for n in ("F", "Z", "CNT", "MY_
     s = stg_v(tm, "OBJ_SIC")
     @test length(s) == 6 && s[("REG1", "2020", "ELCNNNUC01", "2")] ≈ 0.3 && s[("REG1", "2050", "ELCRNBIO01", "3")] ≈ -0.2
     @test isempty(stg_v(tm, "S_NCAP_COST")) && isempty(stg_m(tm, "SUPERYR")) && isempty(stg_m(tm, "TRACKP"))
+    # in a run: coef_cpt! calls stages_stc! in the place of coefmain.mod L11 (maindrv.mod L65), and the same tree comes out
+    t2 = coef_cpt!(stg_state("stc"))
+    @test stg_m(t2, "SOW") == stg_m(tm, "SOW") && stg_m(t2, "SW_T") == stg_m(tm, "SW_T") && stg_v(t2, "SW_PROB") == stg_v(tm, "SW_PROB") &&
+          stg_v(t2, "OBJ_SIC") == stg_v(tm, "OBJ_SIC") && gswitch(t2, "VAR_UC", "") == "YES"
 end
 
 @testset "stages.stc on demo12_stc3 (GAMS's coef values): three stages, children copied from the first parent" begin
@@ -271,8 +275,8 @@ end
 
 # Layer 1 at the coef checkpoint against GAMS's v4.9.8 references (local: TIMESJL_STC_REFERENCE is the folder that
 # holds the TIMES_Demo-demo12_stc* references), from GAMS's ppm dump: first the symbols stages.stc and fillsow.stc
-# leave changed, straight after `stages_stc!`; then the whole ppm -> coef segment on every set and parameter, once
-# the coefficient stage calls `stages_stc!` (coef_cpt.jl; until then coefmain.mod L11 is refused under STAGES).
+# leave changed, straight after `stages_stc!`; then the whole ppm -> coef segment on every set and parameter
+# (`coef_cpt!` calls `stages_stc!` in the place of coefmain.mod L11).
 if haskey(ENV, "TIMESJL_STC_REFERENCE")
     @testset "ppm -> coef layer 1, $c/$var" for c in ("stc", "stc3", "stcmx", "stclam", "stcext", "tradeoff", "spines", "sensis"),
                                                   var in ("reduce_off", "as_run")
@@ -283,19 +287,14 @@ if haskey(ENV, "TIMESJL_STC_REFERENCE")
         r = layer1(tm, ref, filter(n -> haskey(ref.dump.symbols, n), stages_stc_writes()))
         foreach(d -> ispass(d) || println(c, "/", var, ": ", d, " ", d.examples), r)
         @test length(r) >= 47 && all(ispass, r)
+        # the whole segment: coef_cpt! calls stages_stc! in the place of coefmain.mod L11 (maindrv.mod L65)
         tm = TimesModel(joinpath(dir, "ppm"); switches=copy(sw))
-        # the refusal of coefmain.mod L11 under STAGES YES is the sign that the call is not there yet (asked on a
-        # STAGES YES state: a SPINES or SENSIS run is not refused by that line)
-        if any(x -> occursin("STAGES", x), coef_cpt_unported(TimesModel(joinpath(dir, "ppm"); switches=Dict("STAGES" => "YES"))))
-            @test_skip "the whole ppm -> coef segment: coef_cpt! does not call stages_stc! yet"
-        else
-            for (a, _, f) in PRESOLVE_STEPS
-                a == "ppm" && f(tm)
-            end
-            names = sort([i.name for i in values(ref.dump.symbols) if i.kind in (:set, :parameter) && i.name != "TJL_SOLVEINFO"])
-            r = layer1(tm, ref, names)
-            foreach(d -> ispass(d) || println(c, "/", var, ": ", d, " ", d.examples), r)
-            @test length(names) > 1000 && all(ispass, r)
+        for (a, _, f) in PRESOLVE_STEPS
+            a == "ppm" && f(tm)
         end
+        names = sort([i.name for i in values(ref.dump.symbols) if i.kind in (:set, :parameter) && i.name != "TJL_SOLVEINFO"])
+        r = layer1(tm, ref, names)
+        foreach(d -> ispass(d) || println(c, "/", var, ": ", d, " ", d.examples), r)
+        @test length(names) > 1000 && all(ispass, r)
     end
 end
