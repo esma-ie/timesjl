@@ -1,0 +1,3 @@
+kind: gams-semantics
+---
++ | G80 | `$IF %1==N $GOTO COEF` with no argument (eqobjann.tm L14, included by eqobj.mod L70 as `$BATINCLUDE eqobjann.tm` without arguments): `%1` is empty, the test reads `$IF ==N`, GAMS compiles it without an error and takes it as false, so L16-17 (OBVANN, SUM_OBJ('OBJSAL','OBJSAL') = 0) are run. Seen in a full run, not in a small program: the references of demo12_objann and demo12_objannret (GAMS 54.6.1, TIMES v4.9.8, w1, 30 Dec 2026) compile, their `coef` dumps hold OBVANN with three members and no SUM_OBJ('OBJSAL','OBJSAL') record | `eqobjann_prep!` (M1.5 change 11) |

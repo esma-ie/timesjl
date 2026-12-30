@@ -1,0 +1,3 @@
+kind: unconfirmed
+---
++ | U20 | OBJANN YES with SENSIS YES (M1.5 change 11) | maindrv.mod L34 sets STAGES to `Yes` under SENSIS and the case-exact L36 then leaves OBJANN on, so eqobj.mod L70 includes eqobjann.tm in a sensitivity run. Whether that run compiles and what it solves is not confirmed from the source: EQ_OBJANN (eqobjann.tm L25-26) writes VAR_OBJ and VAR_ANNCST without %VAR% or %SOW%, while the stochastic EQ_OBJ reads %VAR%_OBJ. TIMES.jl refuses SENSIS as a whole today, and `objann_unported` names the combination apart. | With the stochastic lane's first SENSIS reference: a GAMS run of a sensitivity case with OBJANN YES. |

@@ -1,0 +1,3 @@
+kind: map-row
+---
++ | `eqobjcst.tm` | L17-63 (EQ_ANNINV L17-23, EQ_ANNFIX L32-44, EQ_ANNVAR L49-62; mod_equa.mod L49), with eqobjvar.mod (`mod *`, L51) and prepret.dsc OBJFIX (L41) under the row's T | `src/model/eqobjann.jl` (`eq_objann!`), which calls `eq_objvar!(tm; rows=...)` (`src/model/eqobj.jl`) and `objfix_ret!(...; period=t)` (`src/ext/dsc/prepret.jl`) | M1.5 (11) | done but L55-56 (damage costs) and L57-61 (elastic demand aggregates), refused. Not reached by a case: the terms of the eqobjvar.mod body other than activity and trade under a period (U19) | demo12_objann, demo12_objannret (workstation): layers 2 and 3, reduce_off and as_run; CI: `test/unit/test_m15_objann.jl` on the rows of demo12_objann (as run) |
