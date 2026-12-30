@@ -314,6 +314,10 @@ Any mismatch blocks the merge. Justified differences go in
   such check: until the Linux batch script has it, confirm that `gams` is
   GAMS 54 before a reference run (each run's `gams_version` is recorded in
   the reference). References made with GAMS 52.1.0 are rerun.
+- Mixed-integer references (James, 30 Dec 2026; plan-q38): every mixed-integer GAMS reference is solved to
+  a zero gap (`optcr=0`), and the setting is recorded in the reference; ETL keeps its own 1e-6. Without it,
+  a comparison of objectives at 1e-6 means little. `make_reference.py` does not set or record it yet: until
+  it does, a mixed-integer reference is not a reference of record.
 - cuOpt lane (James, 10 Nov 2026; `scripts/cuopt/README.md`): informational
   layer 3 with NVIDIA cuOpt on the GPU, never a merge gate. Nightly on a
   GitHub T4 runner for the public fixtures (GPU-share sweep 25/50/100% with
