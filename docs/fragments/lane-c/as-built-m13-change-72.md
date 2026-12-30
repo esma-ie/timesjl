@@ -47,18 +47,30 @@ text compares with a bare word without its quotes (G89); a set with a lag
 as its index binds both names (G90); many years written to the one flag
 record at year '0' leave the last year's value (G91).
 
-Not in the lane's commit: the call. `stages_stc!` is reached from the
-coefficient stage, at the top of `coef_cpt!` in place of coefmain.mod L11,
-and `coef_cpt_unported` loses its STAGES line; `src/coef/coef_cpt.jl` is not
-the lane's file, so that change (four lines added, one removed) is claimed in the handoff. A
+The call (claim granted by the managing session, 30 Dec 2026):
+`coef_cpt!` (`src/coef/coef_cpt.jl`) calls `stages_stc!` in the place of
+coefmain.mod L11 when `stages_on_stc(tm)`, and `coef_cpt_unported` loses
+its STAGES line; a run without the switch takes the L11 lines as before. A
 STAGES run stays refused at init_ext.vda L133 and in the model until
 change 74.
+
+The documentation. Part II (`jamesglynn/TIMES_Documentation` @ `ae3b6ee`)
+has no chapter on the stochastic mode; the reference is the user note
+`User_Notes/TIMES-Stochastics+Tradeoffs.pdf` of the same repository.
+Compared with it: sections 4.2, 4.3.1 to 4.3.4 with Tables 1 and 2, and
+5.3.1 (the stages and SOWs, SW_START, SW_SUBS, SW_SPROB, SW_PROB, combined
+stages, cloning, absolute and relative attributes). The code does what the
+note says, with two differences in the note's wording (D64: a SW_START
+between milestone years is kept as given, the periods are those the note
+describes; D65: the sizes of J and ALLSOW and the index list of
+S_NCAP_AFS). Not compared: the tradeoff sections (S_UCOBJ, the phases) and
+the equations, which belong to changes 74 and 76.
 
 Check (host w1, Ubuntu; v4.9.8 references made under Windows). Layer 1 at
 the coef checkpoint from GAMS's ppm dump, on demo12_stc, stc3, stcmx,
 stclam, stcext, tradeoff, spines and sensis, reduce_off and as_run: the 50
 symbols the two files leave changed, straight after `stages_stc!`: PASS;
-with the call in `coef_cpt!` applied, every set and parameter of the
+through `coef_cpt!`, every set and parameter of the
 ppm -> coef segment (1,012 to 1,016 a run): PASS, none differs. From the
 input fixtures through TIMES.jl's own steps, demo12_stc, stc3 and tradeoff
 pass on the same symbols against the as_run coef dump; demo12_stcmx stops
