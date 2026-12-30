@@ -2,10 +2,17 @@
 # (docs/m16-plan.md, "The changes", row 4): the declarations, and what is held for all reports
 # (costs, auxiliary flows, past investments), with RPT_OPT and RPT_FLOTS read.
 #
-# Who reaches these lines. rptmain.mod L26 includes rptlite.rpt after the solve when %SOLVEDA% is 1
-# (rptmain.mod L17 sets it under VDA YES). rptmain.stc L24, solve.stc L14 (under SENSIS, before the
-# solves), rptmain.tm, rpt_ext.msa, rpt_ext.mlf and rpt_ext.ecb include it too; the last two calls
-# of rptmain.stc and solve.stc pass NO as the fourth argument and L11 then skips L12-134.
+# Who includes rptlite.rpt (grep of the v4.9.8 source), with the arguments as written:
+#   rptmain.mod L26          S WW, "'1',"       when %SOLVEDA% is 1 (L17 sets it under VDA YES)
+#   rptmain.stc L24, L115    S WW,
+#   rptmain.stc L123         S WW, "'1'," NO
+#   solve.stc L14            S WW,              unless %STAGES% is YES; ahead of its solves (L52, L84)
+#   solve.stc L56, L86, L125 S WW, ALLSOW, NO
+#   solve.msa L168, rpt_ext.ecb L69   '' '' '' NO
+#   rptmain.tm L18, rpt_ext.msa L17, rpt_ext.mlf L10   no argument
+# This change is checked on the first only (a deterministic run with VDA YES). L10-11 decide from
+# %SOLVEDA% and the fourth argument whether L12-134 are read at all (`$GOTO REPORT`); that was
+# not traced for the other callers.
 #
 # What is compile time and what is execution time. GAMS compiles the whole run before it runs any
 # statement, so everything L10-134 declare, and the data their data statements hold, is in GAMS's
@@ -34,7 +41,8 @@
 # None of them reads `%1`, `%2` or `%3` (the SOW arguments L10 shifts away unless the run file
 # sets SOLVEDA to 1), so they are the same for a deterministic and a SOW-indexed report.
 # L131 (`$IFI %SENSIS%==YES $BATINCLUDE solsetv.v3`) is not translated here: solsetv.v3 is M1.6
-# change 3, and a SENSIS run has no `postsolve/` (m16-q9); `rptlite!` stops on SENSIS YES.
+# change 3, and a SENSIS run has no `postsolve/` (the reference's `postsolve_skipped`: "STAGES,
+# SENSIS or SPINES"); `rptlite!` stops on SENSIS YES.
 # L10-11 and L134 are compile-time control flow (`$SHIFT`, `$GOTO REPORT`, `$EXIT`).
 #
 # GAMS semantics relied on (docs/discrepancies.md): G3 (EPS is true in a `$`-condition), G6 (EPS
@@ -311,14 +319,14 @@ The statements of rptlite.rpt L10-134 that run (the file header lists them), in 
 (COEF_RTP is the scratch parameter rpt_obj.rpt L29 fills next).
 
 L131, `\$IFI %SENSIS%==YES \$BATINCLUDE solsetv.v3`, is not translated here (solsetv.v3 is M1.6
-change 3; under SENSIS these lines are reached from solve.stc L14, before the solves): a state
-whose run file sets SENSIS to YES is refused.
+change 3; rptmain.mod L18 skips its own include of rptlite.rpt under SENSIS): a state whose run
+file sets SENSIS to YES is refused.
 
 # GAMS: rptlite.rpt L10-134, v4.9.8
 """
 function rptlite!(st::ReportState)
     uppercase(get(st.switches, "SENSIS", "")) == "YES" &&
-        throw(ArgumentError("rptlite.rpt L131 (SENSIS YES: solsetv.v3 included here, from solve.stc L14) is not translated"))
+        throw(ArgumentError("rptlite.rpt L131 (SENSIS YES: solsetv.v3 is included here) is not translated"))
     rptlite_opt!(st)                 # L17-19
     rptlite_rnglim!(st)              # L57
     rptlite_salv!(st)                # L124
