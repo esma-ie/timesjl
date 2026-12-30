@@ -1594,3 +1594,35 @@ redistribute = "public"
 kind = "run"
 run_file = "{crafted}/demo12_v498q/demo12_v498q.run"
 idirs = ["{times_demo}/model", "{crafted}/demo12_v498q"]
+
+# TIMES_Demo demo12 with RPT_FLOTS COM + rptflots.dd (30 Dec 2026): M1.6 change 4, rptlite.rpt
+# L17 (RPT_FLOTS COM sets RPT_OPT FLO.1 to 1) and L18 (the EPS entries of RPT_OPT, entered as 0
+# under $ONEPS, are removed).
+[[model]]
+name = "TIMES_Demo-demo12_rptflots"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_rptflots/demo12_rptflots.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_rptflots"]
+
+# TIMES_Demo demo12 with $SET RPT_OPT 'FLO.3 1' (30 Dec 2026): M1.6 change 4, rptlite.rpt L16
+# (the data statement of the control variable RPT_OPT) and L19 (FLO.3 sets FLO.1 to 1). No DD
+# file of its own.
+[[model]]
+name = "TIMES_Demo-demo12_rptopt"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_rptopt/demo12_rptopt.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_rptopt"]
