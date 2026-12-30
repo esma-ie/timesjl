@@ -18,10 +18,11 @@ change proven identical on every open model may merge to `main` (plan-q33).
 
 **About the figures.** "Synthetic test" means made-up data run on a 2-cpu
 cloud machine on 30 Dec 2026 (Julia 1.12.0, JuMP 1.33.0, DuckDB.jl 2.0.1,
-HiGHS.jl 1.29.1), by the research session; the managing session has not rerun
-them. They are not TIMES.jl timings: expect the ranking to hold, not the exact
-ratios. Where a figure says "on the workstation", it is a synthetic test made
-there the same day. Measured TIMES.jl times against GAMS are not in this list:
+HiGHS.jl 1.29.1), by the Claude session that started this list; neither the
+research session nor the managing session has rerun them. They are not
+TIMES.jl timings: expect the ranking to hold, not the exact ratios. Where a
+figure says "on the workstation", it is a synthetic test the plan session
+made there the same day, beside other jobs. Measured TIMES.jl times against GAMS are not in this list:
 they are published only from Linux runs of GAMS that call no solver
 (`CLAUDE.md`, "Solver timings"), and those runs are being made.
 
@@ -30,12 +31,13 @@ they are published only from Linux runs of GAMS that call no solver
 Shares of TIMES.jl's own time on the open models, on `phase2-speed` before
 speed change 21:
 
-- Generation is the smaller part: preprocessing and coefficients must fall
-  too for the whole stretch to beat GAMS.
+- Preprocessing and coefficients are a little over half of the time on
+  OTNYC, OTCGEN and OTUS9r; generation is about three quarters on TIMES-NZ.
+  Both must fall.
 - EQ_COMBAL is 3 to 7% of the stretch on OTNYC, OTCGEN and OTUS9r, and about
   17% on TIMES-NZ.
-- Garbage collection was 28 to 34% of the profiled time on the large open
-  models.
+- Garbage collection was 28 to 34% of the profiled time on the six profiled
+  cases.
 
 ## Decisions
 
@@ -56,7 +58,7 @@ speed change 21:
 | I-05 | **Join on equality keys only; expand timeslices from a small lookup afterwards.** Range or overlap joins can explode. | Forum 107615: Tulipa's developer saw join versions crash at about 100,000 rows a table, because most joined rows were then discarded. These were DataFrames joins, not DuckDB. | No | idea (a rule) |
 | I-06 | **Give every column its id before rows are built, with its coefficients stored alongside.** | Needed for I-01 and P2-3. Watch: `getvar!` creates a column only when first used. | No, if columns no row uses are left out **and** columns keep today's first-use order. An EPS coefficient creates its column; an exact zero does not | idea |
 | I-07 | **Cut what the garbage collector must scan.** Strings and Dicts are walked at every full collection; plain integer columns are not. | Synthetic test, 3 million six-label records: a string-tuple Dict added about 0.1 s to each full collection and held 478 MB; integer columns added nothing measurable and held 96 MB. `phase2-notes.md` puts collection at about a third of generation time. | No | comes with I-01 and I-02 |
-| I-08 | **Try controlled garbage collection:** settings first (no source change), then off within a family with a quick collection between families. | Forum 72619 and 72715: large gains reported, but also out-of-memory failures at the largest size. Old Julia versions. | No | measure early (p2-q18): collection is a large share on the large open models. Bound memory on small machines. A run with extra collector threads is reported apart from the one-thread headline |
+| I-08 | **Try controlled garbage collection:** settings first (no source change), then off within a family with a quick collection between families. | Forum 72619 and 72715: large gains reported, but also out-of-memory failures at the largest size. Old Julia versions. | No | measure early (p2-q18): collection is a large share of the profiled time. Bound memory on small machines. A run with extra collector threads is reported apart from the one-thread headline |
 | I-09 | **Add rows as MOI functions, skipping JuMP's expression layer.** | Synthetic test, random LP with OTCGEN's row, column and term counts: 2.0 s against 3.2 s. So adding the rows to JuMP is a small part of today's time. | No | idea; small gain |
 | I-10 | **Hand the whole matrix to the solver in one call.** | Same LP: 0.32 s. Outside the timed stretch, which ends at the finished JuMP model. | No | idea, for production runs |
 | I-11 | **Do not use direct mode for speed.** | Same LP: 7.2 s against 3.2 s, because rows go to HiGHS one by one. Forum results with other solvers are mixed (72619). | No | idea (a rule); keep direct mode as a memory option |
@@ -136,7 +138,10 @@ the slides, and the auto-generated captions of 12 talks read or searched on
   limited.
 - 2025, Joaquim Dias Garcia on profiling open energy models
   ([slides](https://jump.dev/assets/jump-dev-workshops/2025/talk-joaquim-garcia-energy.pdf),
-  [video](https://youtu.be/QgPXOZ3SPUY)): slides only.
+  [video](https://youtu.be/QgPXOZ3SPUY); captions searched, slides not
+  seen): he reports faster model building in Tulipa, GenX and Sienna after
+  the JuMP team's work with them, and names `set_string_names_on_creation`
+  among the fixes, which supports I-17.
 
 Transcripts and captions stay out of this repository: findings are written
 in our own words, with the talk named.
@@ -145,4 +150,4 @@ in our own words, with the talk named.
 
 - 30 Dec 2026: list started (I-01 to I-16, two open questions).
 - 30 Dec 2026: audited and corrected; I-17 added; p2-q15 answered; I-12
-  started (p2-q17).
+  started (p2-q17); four lines corrected after the research session's reading.
