@@ -50,7 +50,7 @@ record at year '0' leave the last year's value (G91).
 Not in the lane's commit: the call. `stages_stc!` is reached from the
 coefficient stage, at the top of `coef_cpt!` in place of coefmain.mod L11,
 and `coef_cpt_unported` loses its STAGES line; `src/coef/coef_cpt.jl` is not
-the lane's file, so the eleven-line change is claimed in the handoff. A
+the lane's file, so that change (four lines added, one removed) is claimed in the handoff. A
 STAGES run stays refused at init_ext.vda L133 and in the model until
 change 74.
 
@@ -66,5 +66,7 @@ at ppm_ext.vda L76-83 as before (change 71b). Unit tests
 (`test/unit/test_stc_stages.jl`, CI): GAMS's coef values on demo12_stc,
 stc3, tradeoff and sensis from their input fixtures and on demo12_stcmx
 without its S_FLO_FUNC record; the branches no crafted case reaches on
-states set by hand (U25).
+states set by hand (U25). L214-232 (RTP_FFCS from S_FLO_FUNC) has no test in
+CI until change 71b lets demo12_stcmx reach ppm: it is checked by the
+reference run only (demo12_stcmx, both variants).
 
