@@ -5,7 +5,7 @@ kind: status
   copied down it (`stages_stc!`, `src/ext/stc/stages.jl`; `fillsow_stc!`,
   `src/ext/stc/fillsow.jl`). Layer 1 at the coef checkpoint, from GAMS's ppm
   dump, passes on the eight stochastic crafted cases, both variants: on the
-  50 symbols the two files leave changed, and on every set and parameter of
+  52 symbols of `stages_stc_writes`, and on every set and parameter of
   the ppm -> coef segment: `coef_cpt!` calls it in the place of
   coefmain.mod L11 (maindrv.mod L65), and its refusal of STAGES is gone. A STAGES run is still refused at init_ext.vda L133 and in the
   model (change 74); demo12_stcmx still stops at ppm_ext.vda L76-83 on

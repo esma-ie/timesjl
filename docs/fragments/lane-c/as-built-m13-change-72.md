@@ -72,8 +72,9 @@ the equations, which belong to changes 74 and 76.
 
 Check (host w1, Ubuntu; v4.9.8 references made under Windows). Layer 1 at
 the coef checkpoint from GAMS's ppm dump, on demo12_stc, stc3, stcmx,
-stclam, stcext, tradeoff, spines and sensis, reduce_off and as_run: the 50
-symbols the two files leave changed, straight after `stages_stc!`: PASS;
+stclam, stcext, tradeoff, spines and sensis, reduce_off and as_run: the 52
+symbols of `stages_stc_writes` (what the two files leave changed, less UNCD7,
+which the coefficient files fill again before the checkpoint), straight after `stages_stc!`: PASS;
 through `coef_cpt!`, every set and parameter of the
 ppm -> coef segment (1,012 to 1,016 a run): PASS, none differs. From the
 input fixtures through TIMES.jl's own steps, demo12_stc, stc3 and tradeoff
@@ -87,6 +88,11 @@ cannot reach ppm through TIMES.jl's own steps until change 71b, so CI
 checks GAMS's RTP_FFCS on an assembled state (the chain without
 S_FLO_FUNC, then S_FLO_FUNC and RP_FFSGG as prep_ext leaves them), and the
 reference run checks the real one (demo12_stcmx, both variants).
+
+Third reading (text): the terms of the two sums of L223-225 and L229 are
+added in GAMS order (the records of RP_FFSGGM and RP_DCGG by the position
+of their labels, then the SOWs in order), where the first form followed a
+Set; L269 is tested with multipliers that differ by period.
 
 Two things found on the way are outside the lane's files and are asked as
 follow-up changes: the same order question in `shift!`
