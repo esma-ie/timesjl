@@ -1630,3 +1630,19 @@ redistribute = "public"
 kind = "run"
 run_file = "{crafted}/demo12_objannret/demo12_objannret.run"
 idirs = ["{times_demo}/model", "{crafted}/demo12_objinv", "{crafted}/demo12_refit", "{crafted}/demo12_objannret"]
+
+# demo12_scapin's run file with the control switch OBJANN YES (30 Dec 2026; M1.5 change 11): the
+# retirement salvage term of EQ_OBJANN (eqobjann.tm L27-28: OBJ_SUMS on a retirable vintage,
+# VAR_SCAP(R,V,'0',P)), which demo12_objannret does not reach. No DD file of its own.
+[[model]]
+name = "TIMES_Demo-demo12_objannsal"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_objannsal/demo12_objannsal.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_scapin", "{crafted}/demo12_objannsal"]
