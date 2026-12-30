@@ -155,7 +155,7 @@ let fx = only(v for v in TOML.parsefile(joinpath(FIXTURES, "public_fixtures.toml
         @test_throws UnportedError generate!(dam)
         ed = model("demo12_edagg", variants["demo12_edagg"], yes)
         @test occursin("eqobjcst.tm L57-61", msg(ed))
-        # elastic demands without a demand aggregate are not refused (EQ_OBJELS stays in the model, mod_equa.mod L30)
+        # elastic demands without a demand aggregate are not refused (EQ_OBJELS stays in the model, mod_equa.mod L29)
         @test isempty(objann_unported(model("demo12_ed", variants["demo12_ed"], yes)))
         # under STAGES or SPINES OBJANN is NO (maindrv.mod L36): nothing of this file is asked for
         @test isempty(objann_unported(objinv(merge(yes, Dict("SPINES" => "YES", "TIMESTEP" => "20")))))
