@@ -53,11 +53,23 @@ gmembers(tm, name::AbstractString, N::Int) = copy(gset_opt(tm.data, name, N).mem
 
 Store a computed parameter or set as the current value of `name`, records in
 GAMS order (`gams_sort!`), replacing what the dump held.
+
+Phase 2, speed change 21: a parameter's keys are collected here, from the dictionary as it is at the
+write, and sorted when `.keys` is first read, not here (`GamsParam`, `gams_settle!`,
+src/model/gams_data.jl): most parameters are written again, or only looked up by key, before anyone
+reads their records in order. The dictionary is stored as given, as before. The sort at the first
+read is the one this function ran (the same vector, the same stable `gams_sort!`, the same ranks:
+a label's rank does not change once it has one), so `.keys` reads as before. A label outside the
+unique-element list raises at that first read, not here (James, 29 Dec 2026). So an unknown label
+in a parameter whose keys are never read no longer raises an error: before the change the sort raised
+it at the write; now the sort happens only when `.keys` is read (James, 30 Dec 2026). A vector of 0 or 1
+keys needs no sort, as in `gams_sort!`. A set is sorted here as before: its `members` are built from
+the sorted keys.
 """
 function gput!(tm, name::AbstractString, vals::Dict{NTuple{N,String},Float64}) where {N}
     keys = collect(Base.keys(vals))
-    gams_sort!(keys, tm.data)
-    p = GamsParam{N}(uppercase(name), keys, vals)
+    p = length(keys) <= 1 ? GamsParam{N}(uppercase(name), keys, vals) :
+        GamsParam{N}(uppercase(name), keys, vals, Base.RefValue{Any}(tm.data))
     tm.data.params[uppercase(name)] = p
     return p
 end

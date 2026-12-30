@@ -600,6 +600,63 @@ from another step. (4) Ties keep the order of the dictionary at the read.
 Worth it after the release, with an audit of the call sites and the
 identity checks on every open model.
 
+## Lane Q: preprocessing and coefficients (from 29 Dec 2026)
+
+A second speed lane (plan-q14, plan-q34), on the branch `speed-q/prep-coef` cut from `phase2-speed` at
+`2253d53`. Lane P's text above is left as it is.
+
+**Speed change 21: a parameter's keys sorted at their first read** (`55e5c25`,
+`src/model/gams_data.jl`; `d5b5c92`, `src/coef/state.jl`; claims of 29 Dec 2026; the "candidate for
+January 2027" above, built now on James's word of 29 Dec 2026). `gput!` of a parameter collects the keys
+from the dictionary at the write, as before, and no longer sorts them; `GamsParam` has a fourth field,
+`pending`, that holds the `DumpData` to sort by, and reading `.keys` sorts the same vector in place, once
+(`gams_settle!`). `.values`, `.name`, `length`, `isempty`, `haskey` and `p[key]` do not sort. Sets are
+sorted at the write as before, because `gput!` builds their `members` from the sorted keys. Parameters of
+0 or 1 keys, and every parameter built with three arguments (dump reads, tests), have nothing pending.
+
+Why the state and the LP are the same: the dictionary is stored as given; the keys are those of the
+dictionary at the write, in its iteration order then; the sort at the first read is the same stable
+`gams_sort!` on that vector, and a label's rank does not change once it has one (the unique-element list
+only grows, new labels after the known ones), so the sorted keys, ties included, are those of a sort at
+the write. `p2_identity.jl`'s state fingerprint reads every parameter's keys, so it checks all of them.
+What changes: a label outside the unique-element list raises at the first read of the keys (and at each
+later read), not at the write, and not at all if the keys are never read (James, 29 Dec 2026); the first
+read changes the parameter, so two tasks must not read the keys of one parameter for the first time
+together (`src/` has no tasks today; `gams_sort!` had the same rule).
+
+The four risks listed with the January candidate: (1) a dictionary changed after `gput!`: the keys are
+collected at the write, so such a change cannot reach them, as before (and on demo12 none happens: 0 of
+634 parameter writes, compared by content at the end of `generate!`); (2) the `getproperty`: `.values`
+and `.name` compile to the plain field load (`code_llvm`), and `.keys` of a parameter is read 50 times in
+all of demo12's `generate!`; (3) the error moves, decided above; (4) ties keep the order of the
+dictionary at the write, not at the read.
+
+Evidence before the change (demo12, a census with hooks defined at run time, nothing in `src/` edited):
+of 159 parameter writes of two or more records (95,520 records), 137 (72,621 records, 76%) never have
+their keys read through `generate!`. In the six open-model profiles at `2253d53` the parameter sort
+(`state.jl` L59) is on the stack in 7% to 26% of the samples of prep + coef, part of it collections.
+
+Proof: unit suite 37,024 / 37,024 (27 new tests in `test_coef_state.jl`: the keys equal the sort at the
+write, with ties; nothing but `.keys` sorts; the error at the first read; a deep copy), order check (67
+identical), demo12 identity (reduce_off from input and presolve, as_run from input) IDENTICAL to the
+`fdcf818` fingerprints, after each of the two commits. The open models' identity checks and profiles are
+the managing session's to queue.
+
+A cost in generation, for lane P: `GamsParam` is 8 bytes larger, and the generators that box a
+`NamedTuple` or closure holding parameters once per row (`cal_stgn!` in `eqcombal.jl` L361, `tpulse` in
+`eqobj.jl` L407-408, `uc_flo!` and `uc_com!` in `equserco.jl`) allocate that much more each time: demo12's
+`generate!` from the pre-solve dump allocates 113.87 MB against 113.28 MB (0.5%), with 152 more
+allocations of 1.39 million (the 16-byte mark of each parameter read from the dump). Sorts of keys first read in `generate!` now happen there, not in prep or coef.
+
+demo12 on `w1` (Ubuntu), one thread, warm, 30 or 40 builds a run, minimum, the commit before (`2253d53`)
+and `d5b5c92` run one after the other three times, with other work on the machine (a light measurement,
+not a timing of record): prep + coef from the input dump 234.9, 235.7, 233.9 ms before and 219.4, 225.9,
+218.7 ms after (about 6% less); `generate!` after them 79.8, 80.7, 79.7 ms before and 82.1, 83.3, 82.9 ms
+after (about 3 ms more: the sorts of the keys first read there); the three together about 12 ms of 315
+less (4%). `generate!` from the pre-solve dump, where no parameter is pending, so only the `getproperty`
+and the larger struct show: 116.1, 116.4, 115.0 ms before and 116.5, 123.8, 114.7 ms after (no
+difference beyond the spread; the 123.8 came with the nightly batch starting).
+
 ## Multi-threaded equation generation (P2-3, 31 Oct 2026)
 
 What can run in parallel:
