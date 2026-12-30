@@ -43,16 +43,17 @@ speed change 21:
 
 | Question | Answer | Status |
 | --- | --- | --- |
-| **p2-q14.** Start a pilot of order-keeping integer labels before M1.7 (an exception to plan-q7 c)? | Recommended yes: on its own branch, one preprocessing step and EQ_COMBAL, then stop and report before anything wider. The wide switch is not part of it. | Rule-level: see `docs/decisions.md` for its state; nothing is briefed before James's yes is logged there |
+| **p2-q14.** Start a pilot of order-keeping integer labels before M1.7 (an exception to plan-q7 c)? | Recommended yes: on its own branch, one preprocessing step and EQ_COMBAL, then stop and report before anything wider. The wide switch is not part of it. | James, 30 Dec 2026: yes. Lane Q, branch `speed-q/label-pilot`, started the same day |
 | **p2-q15.** DuckDB, or plain integer arrays, on the timed path? | Plain integer arrays. DuckDB may still be used for checking and provenance. | James, 30 Dec 2026 |
 | **The gate.** The order fingerprints and `p2_identity.jl` compare every coefficient bit for bit. May a later change be checked at 1e-9 instead, with the same rows, columns and order? | Not needed by the pilot, which keeps today's order and today's exact check. Any later change that moves term order, column order or last digits needs its own yes. | open, not yet asked |
+| **Tolerance for new preprocessing code** (id to come from the managing session). May preprocessing be rewritten on new data structures instead of keeping the faithful loops, and how closely must it match? | James: yes, now that the strict version is kept under a tag; hold 1e-12 everywhere, with no exceptions named in advance, and see what breaks. This is tighter than today's 1e-9 against GAMS and looser than the bit-for-bit check on speed changes. Not settled: whether it also covers the generated LP (the row above). The pilot (p2-q14) keeps its exact check. | James, 30 Dec 2026, by voice in the claude.ai project chat. Rule-level: to be confirmed in the managing session's chat before anything relies on it |
 
 ## Ideas
 
 | Id | Idea | Evidence | Changes the LP? | Status |
 | --- | --- | --- | --- | --- |
 | I-01 | **Scatter terms from sorted integer columns.** Walk each variable family once and push its terms into rows, instead of searching per row. Start with EQ_COMBAL. | Synthetic test, 7.5 million EQ_COMBAL-shaped terms: 0.12 s, against 4.2 s for typed Dicts keyed by string tuples and 4.2 s for a sorted DuckDB join on one thread. GenX and Temoa work in this direction. Hellemo (JuMP-dev 2022, captions) found adding terms to rows step by step the fastest of the ways he compared. | Possibly: last digits, term order and column order | after the pilot; needs the gate question |
-| I-02 | **Integer labels in GAMS order, made once at load.** | Alone about 1.5x in the same test (2.8 s), but I-01, I-03 and I-06 depend on it. On the workstation (synthetic): 1.3x to build with labels hashed as their text, which keeps table order; 3.2x with plain integer hashing, which does not. | **Not if table order is kept.** Otherwise last digits can move: `pp_lvlfs!` sums floats in the order of a set | the pilot (p2-q14); the wide switch stays after the Phase 1 release (plan-q7) |
+| I-02 | **Integer labels in GAMS order, made once at load.** | Alone about 1.5x in the same test (2.8 s), but I-01, I-03 and I-06 depend on it. On the workstation (synthetic): 1.3x to build with labels hashed as their text, which keeps table order; 3.2x with plain integer hashing, which does not. | **Not if table order is kept.** Otherwise last digits can move: `pp_lvlfs!` sums floats in the order of a set | the pilot (p2-q14), started 30 Dec 2026; the wide switch stays after the Phase 1 release (plan-q7) |
 | I-03 | **Build index sets with packed-integer sorts** (DuckDB not on the timed path, p2-q15). | Synthetic test, filter, distinct and sort of 4.0 million records: Sets of string tuples 6.8 s, DuckDB 0.46 s on one thread, keys packed in one UInt64 0.13 s. | Only if a set's stored order changes (as I-02) | after the pilot |
 | I-04 | **Every DuckDB query that feeds a check has an explicit ORDER BY on label ids.** Never rely on `nextval` for row order; compute ids with a window function. | Tulipa's developer guide gives the same warning. | No | a rule for checking and provenance queries only. ORDER BY does not fix the order in which SQL adds numbers up |
 | I-05 | **Join on equality keys only; expand timeslices from a small lookup afterwards.** Range or overlap joins can explode. | Forum 107615: Tulipa's developer saw join versions crash at about 100,000 rows a table, because most joined rows were then discarded. These were DataFrames joins, not DuckDB. | No | idea (a rule) |
@@ -68,9 +69,13 @@ speed change 21:
 | I-15 | **Update instead of rebuild** when scenarios differ only in costs, bounds or right-hand sides. | Sienna and BlueSky both do this. | No | idea |
 | I-16 | **Drop technologies with no path to a demand.** | Temoa's source trace. Compare with REDUCE. | **Yes** | outside the Phase 2 lane, which keeps the LP identical |
 | I-17 | **Measure with row and column names off.** | Strömer (JuMP-dev 2023, captions): garbage collection from text names was a real problem. `phase2-notes.md` puts names under 1%, but without their share of collection. | Names only | idea (added 30 Dec 2026); a measurement with a trial change that is not kept. Parity checks need the names |
+| I-18 | **Report the size of every miss, not only pass or fail:** for each symbol, the worst relative and the worst absolute difference, with its key. A rounding wobble (about 1e-13) then looks different from a logic error (about 1e-3). | `compare_symbol` (`src/reference/compare.jl`) already takes `rtol` and `atol`; the defaults are 1e-9 and 0. Run today's strict code against GAMS at 1e-12 first: whatever fails there is not caused by new code. Values that cancel to near zero may need a small `atol` (1e-15 suggested, not decided); EPS against absent stays exact. | No | idea (James, 30 Dec 2026); a change to the checking tools only |
 
 ## Suggested order
 
+0. Before any preprocessing rewrite that changes the order of sums: the
+   baseline at 1e-12 (I-18). For the strict version use `release-27.0`, then the
+   tag v27.0.0; `faithful-2026-11-27` is older than the move to TIMES v4.9.8.
 1. Measurements: garbage collection settings (I-08, no source change); names
    off (I-17, a small trial change in `getvar!` and `addeq!`, not kept).
 2. I-12, shared lookup maps.
@@ -151,3 +156,6 @@ in our own words, with the talk named.
 - 30 Dec 2026: list started (I-01 to I-16, two open questions).
 - 30 Dec 2026: audited and corrected; I-17 added; p2-q15 answered; I-12
   started (p2-q17); four lines corrected after the research session's reading.
+- 30 Dec 2026, later: James's 1e-12 answer for preprocessing and I-18 added
+  from the claude.ai project chat, on top of the version on `daily-2026-12-30`
+  (6ec991d).
