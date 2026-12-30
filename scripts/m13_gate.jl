@@ -96,7 +96,7 @@ gate_segments(tm, dir) = TIMES.stepped(tm) && isdir(joinpath(dir, "equ")) ?
 
 "Carry `tm`'s state (every symbol read or written, and the switches) into a TimesModel of `dir`."
 function carry(tm, dir)
-    nt = TimesModel(dir; switches=tm.switches)
+    nt = TimesModel(dir; switches=tm.switches, reduce=tm.reduce)
     merge!(nt.switches, tm.switches)
     merge!(nt.data.sets, tm.data.sets)
     merge!(nt.data.params, tm.data.params)
@@ -392,7 +392,8 @@ function gate13(refdir, model; roots=Dict{String,String}(), variant="reduce_off"
     sw = rf === nothing ? suite_switches(model, m, roots) : run_switches(rf)
     ok, t_all, reached = true, 0.0, "input"
     if from_dd === nothing
-        tm = TimesModel(joinpath(dir, "input"); switches=sw)
+        # REDUCE YES generates the reduced model, as dd_input sets it (carry keeps it from checkpoint to checkpoint)
+        tm = TimesModel(joinpath(dir, "input"); switches=sw, reduce=uppercase(get(sw, "REDUCE", "NO")) == "YES")
         qa_warnings!(tm, gams_warnings(joinpath(dir, "raw", "tjl_presolve.lst")))   # $IF WARNINGS, ppmain.mod L35
     else
         tm, ok = dd_input(dir, model, variant, from_dd, sw)
