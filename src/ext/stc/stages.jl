@@ -59,17 +59,29 @@ sensis_stc(tm) = stages_stc(tm) != "YES" && strip(gswitch(tm, "SENSIS", ""), ['\
 """
     stages_stc_writes() -> Vector{String}
 
-The sets and parameters stages.stc and fillsow.stc assign and leave changed (the scratch they clear
-again, SUPERYR, RTPW, RP_DCGG, RP_FFSGGM, RVP, RTCSW and RTCS_SFR, left out), for layer 1.
+The sets and parameters stages.stc and fillsow.stc assign and leave changed, for layer 1 against the
+coef dump straight after `stages_stc!`. Left out:
 
-GAMS: stages.stc L22-272, fillsow.stc L24-47, v4.9.8.
+- the scratch they clear again in every run: SUPERYR (L206), RTPW and RP_DCGG (L231), RVP (L236), RTCSW
+  and RTCS_SFR (L271). RP_FFSGGM is in the list: L231 clears it, but under SENSIS YES with S_FLO_FUNC
+  L220 jumps over L231 and it stays filled (L217-218).
+- UNCD7, which they do leave changed (pp_lvlfc.mod L19 and L29 through L210; L221 under S_FLO_FUNC, 12
+  records on demo12_stcmx): the coefficient files after stages.stc clear and fill it again
+  (fillcost.gms L23 from coef_obj.mod), so the coef dump holds theirs and it cannot be compared
+  here. It is compared by the check of the whole ppm -> coef segment. TS_ARRAY (pp_lvlfc.mod L33,
+  when S_COM_TAX has rows to level) is in the list.
+- the scratch scalars F, Z, CNT, MY_F, MY_FYEAR, LAST_VAL and FIRST_VAL, assigned again by the
+  coefficient files.
+
+GAMS: stages.stc L22-272, fillsow.stc L24-47, pp_lvlfc.mod L19-33, v4.9.8.
 """
 stages_stc_writes() = ["SUC_L", "SW_SUBS", "SW_COPY", "SW_CHILD", "SOW", "SW_PHASE", "UC_TS_SUM", "UC_TS_EACH", "UC_T_SUM",
                        "SW_START", "SW_LAMBDA", "SW_PARM", "S_UCOBJ", "SW_TREE", "SW_TSTG", "SW_DESC", "SW_STAGE", "SW_SPROB",
                        "SW_CPMAP", "SW_REV", "SW_PROB", "SW_T", "SW_TSW", "SW_TPROB", "SW_MAP", "SW_UCT", "S_FLO_CUM",
                        "RPC_CUMFLO", "S_COM_PROJ", "S_COM_TAX", "S_NCAP_COST", "S_FLO_FUNC", "S_NCAP_AFS", "S_COM_FR",
                        "S_CAP_BND", "S_COM_CUM", "S_UC_RHST", "S_UC_RHSRT", "S_UC_RHSTS", "S_UC_RHSRTS", "S_DAM_COST",
-                       "S_UC_RHS", "S_UC_RHSR", "RTP_FFCS", "RP_FFSGG", "OBJ_SIC", "RTP_SAFS", "T0", "SW_T2W", "RCS_SSFR"]
+                       "S_UC_RHS", "S_UC_RHSR", "RTP_FFCS", "RP_FFSGG", "RP_FFSGGM", "OBJ_SIC", "RTP_SAFS", "T0", "SW_T2W", "RCS_SSFR",
+                       "TS_ARRAY"]
 
 """
     stages_stc!(tm) -> tm
@@ -811,10 +823,14 @@ function post_stc!(tm, tr, sc, def)
             # L223-225: RTP_FFCS(R,T,P,CG,COM_GRP,SOW)$(RTPW(R,T,P,SOW)*RP_FFSGG(R,P,CG,COM_GRP)) =
             #   SUM((RP_FFSGGM(R,P,CG,COM_GRP,CG1,CG2),SW_TSW(SOW,T,W)),
             #     PROD(SW_MAP(T,W,J,WW)$S_FLO_FUNC(R,T,P,CG1,CG2,J,WW),S_FLO_FUNC(R,T,P,CG1,CG2,J,WW))-1)
+            #   The terms of the sum are added in GAMS order: the records of RP_FFSGGM by the position of their labels
+            #   (the UEL order of the dump), then W in the order of ALLSOW; the factors of the product follow SW_MAP's.
+            upos(l) = get(d.uelorder, lowercase(l), typemax(Int))
             grp = Dict{NTuple{2,String},Vector{NTuple{4,String}}}()      # (R,P) => (CG,COM_GRP,CG1,CG2) of RP_FFSGGM
-            foreach(k -> pushat!(grp, (k[1], k[2]), (k[3], k[4], k[5], k[6])), ffsggm)
+            foreach(k -> pushat!(grp, (k[1], k[2]), (k[3], k[4], k[5], k[6])), sort!(collect(ffsggm); by=k -> upos.(k)))
             alive = Dict{NTuple{2,String},Vector{String}}()             # (SOW,T) => the W of SW_TSW(SOW,T,W)
             foreach(k -> (k[1] in sowset && k[2] in tset && k[3] in sowset) && pushat!(alive, (k[1], k[2]), k[3]), tr.sw_tsw)
+            foreach(v -> sort!(v; by=w -> tr.wax.pos[w]), values(alive))
             for (r, t, p, s) in rtpw
                 (r in reg && t in tset && p in prc && s in sowset) || continue
                 val = Dict{NTuple{2,String},GNum}()
@@ -849,8 +865,9 @@ function post_stc!(tm, tr, sc, def)
             #   SUM(RP_DCGG(R,P,C,CG,CG2,L),(POWER(RTP_FFCS(RTP,CG,CG2,W)+1,BDSIG(L))-1)$(RTP_FFCS(RTP,CG,CG2,W)+1))
             bdsig = gvalues(tm, "BDSIG", 1)
             rtp = gset(tm, "RTP").members
+            #   The terms of the sum are added in GAMS order: the records of RP_DCGG by the position of their labels.
             dc_of = Dict{NTuple{3,String},Vector{NTuple{3,String}}}()   # (R,P,C) => (CG,CG2,L) of RP_DCGG
-            for k in dcgg
+            for k in sort!(collect(dcgg); by=k -> upos.(k))
                 (k[1] in reg && k[2] in prc && k[3] in com && k[4] in cg && k[5] in cg && haskey(bdsig, (k[6],))) &&
                     pushat!(dc_of, (k[1], k[2], k[3]), (k[4], k[5], k[6]))
             end

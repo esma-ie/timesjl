@@ -165,6 +165,21 @@ end
                    ("REG1", "DTCAR", "SN", "ANNUAL", "3", "0") => -0.05181898846495135, ("REG1", "DTCAR", "SN", "S", "3", "0") => -0.09486166007905161,
                    ("REG1", "DTCAR", "WD", "ANNUAL", "3", "0") => -0.04772801569140252, ("REG1", "DTCAR", "WN", "ANNUAL", "3", "0") => -0.043909774436090315))
     @test length(stg_v(tm, "RCS_SSFR")) == 8 && isempty(stg_m(tm, "RTCSW")) && isempty(stg_v(tm, "RTCS_SFR"))
+    # L269-270 with multipliers that differ by period (2020: 1.2, 2030: 1.3, 2050: 1.4): year '0' takes the value of
+    # the last period of stage 2 (G91), which is what a run with 1.4 in every period leaves there; the periods before
+    # keep their difference from it (2020: the 1.2 run's value less the 1.4 run's) and 2050 keeps no record.
+    base = stg_state("stcmx"; before=tm -> gput!(tm, "S_FLO_FUNC", Dict{NTuple{7,String},Float64}()))
+    function ssfr(vals)
+        t = deepcopy(base)
+        gput!(t, "S_COM_FR", Dict(k => get(vals, k[2], v) for (k, v) in stg_v(t, "S_COM_FR")))
+        return stg_v(stages_stc!(t), "RCS_SSFR")
+    end
+    u12, u14 = ssfr(Dict{String,Float64}()), ssfr(Dict("2020" => 1.4, "2030" => 1.4, "2050" => 1.4))
+    mx = ssfr(Dict("2020" => 1.2, "2030" => 1.3, "2050" => 1.4))
+    @test u12 == stg_v(tm, "RCS_SSFR") && length(u14) == 8 && all(k -> k[6] == "0", keys(u14)) && length(mx) == 24
+    @test all(mx[k] == v for (k, v) in u14) && u14[("REG1", "DTCAR", "SD", "S", "3", "0")] ≈ 0.16 && !any(k -> k[6] == "2050", keys(mx))
+    @test all(isapprox(mx[(k[1:5]..., "2020")], u12[k] - u14[k]; rtol=1e-9) for k in keys(u14)) &&
+          all(abs(mx[(k[1:5]..., "2030")]) < abs(mx[(k[1:5]..., "2020")]) for k in keys(u14))
     # L214-232 on an assembled state: the chain above (it reaches ppm), with S_FLO_FUNC and RP_FFSGG put back as
     # prep_ext.stc leaves them on the full case (the state just before ppm_ext, which stops on RP_FFSGG until
     # change 71b). GAMS's RTP_FFCS: the activity side moved to the primary group, 1.1 less 1, for SOW 1 in the
