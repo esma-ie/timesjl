@@ -60,7 +60,9 @@ src/model/gams_data.jl): most parameters are written again, or only looked up by
 reads their records in order. The dictionary is stored as given, as before. The sort at the first
 read is the one this function ran (the same vector, the same stable `gams_sort!`, the same ranks:
 a label's rank does not change once it has one), so `.keys` reads as before. A label outside the
-unique-element list raises at that first read, not here (James, 29 Dec 2026). A vector of 0 or 1
+unique-element list raises at that first read, not here (James, 29 Dec 2026). So an unknown label
+in a parameter whose keys are never read no longer raises an error: before the change the sort raised
+it at the write; now the sort happens only when `.keys` is read (James, 30 Dec 2026). A vector of 0 or 1
 keys needs no sort, as in `gams_sort!`. A set is sorted here as before: its `members` are built from
 the sorted keys.
 """

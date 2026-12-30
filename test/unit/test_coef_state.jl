@@ -88,6 +88,74 @@ end
     @test getfield(w2, :pending)[] === d2
     @test w2.keys == want && getfield(w, :pending)[] === d && w.keys == want
     # a set is sorted at the write, as before
-    s = TIMES.gput!(tm, "X_SET", Set(keys(tie)))
-    @test getfield(s, :keys) == want
+    # (compared with a sort of that same Set object: `tie` has keys of equal rank, and a Set need not
+    # iterate in the order of the dictionary `want` was collected from)
+    st = Set(keys(tie))
+    s = TIMES.gput!(tm, "X_SET", st)
+    @test getfield(s, :keys) == TIMES.gams_sort!(collect(st), d)
+    @test Set(getfield(s, :keys)) == Set(want) && length(getfield(s, :keys)) == length(want)
+end
+
+@testset "gput! of a parameter: the label list grows between the write and the first read (speed change 21)" begin
+    # What the code does (no GAMS statement is cited for it): the sort at the first read of `.keys` ranks
+    # each label by the unique-element list as it is at the read. A label added in between
+    # (`register_uel!`: after every known label) changes no known label's rank, so the known keys come
+    # out as a sort at the write gave them, and a key holding the late label sorts after them.
+    tm = TIMES.TimesModel(joinpath(@__DIR__, "..", "fixtures", "demo12_off_input"))
+    d = tm.data
+    src = TIMES.gparam(tm, "NCAP_COST")
+    n0 = length(d.uelorder)
+    # an unrelated label is registered between the write and the read: the same keys as a sort at the write
+    vals = Dict(k => src.values[k] for k in reverse(src.keys))
+    atwrite = TIMES.gams_sort!(collect(keys(vals)), d)
+    p = TIMES.gput!(tm, "X_GROW", vals)
+    TIMES.register_uel!(d, "late label one")
+    @test length(d.uelorder) == n0 + 1 && getfield(p, :pending)[] === d
+    @test p.keys == atwrite == src.keys
+    # a label of the parameter itself is registered between the write and the read: at the write it was
+    # outside the list (a sort then raises); at the read it has the last rank and its key sorts last
+    late = "late label two"
+    k1 = first(src.keys)
+    newkey = (late, k1[2:end]...)
+    vals2 = Dict(k => src.values[k] for k in reverse(src.keys)); vals2[newkey] = 1.0
+    @test_throws ArgumentError TIMES.gams_sort!(collect(keys(vals2)), d)
+    q = TIMES.gput!(tm, "X_GROW2", vals2)
+    TIMES.register_uel!(d, late)
+    @test TIMES.gams_rank(d, late) == length(d.uelorder) == n0 + 2
+    @test q.keys == TIMES.gams_sort!(collect(keys(vals2)), d)        # the labels as they are at the read
+    @test q.keys == [src.keys; newkey]                                # the known keys as before, the late one last
+end
+
+@testset "GamsParam: ==, and deepcopy of a parameter with a sort pending, as they are (speed change 21)" begin
+    # These pin what the code does since speed change 21 (GamsParam's docstring); no method is defined.
+    tm = TIMES.TimesModel(joinpath(@__DIR__, "..", "fixtures", "demo12_off_input"))
+    d = tm.data
+    src = TIMES.gparam(tm, "NCAP_COST")
+    # == is Base's identity comparison: two wrappers over the same vector and dictionary are not equal
+    k = [("a",), ("b",)]; v = Dict(("a",) => 1.0, ("b",) => 2.0)
+    a = TIMES.GamsParam{1}("X", k, v); b = TIMES.GamsParam{1}("X", k, v)
+    @test a == a && isequal(a, a)
+    @test a != b && !isequal(a, b)
+    @test a.keys === b.keys && a.values === b.values                  # content is compared through the fields
+    # comparing settles nothing
+    vals = Dict(kk => src.values[kk] for kk in reverse(src.keys))
+    p = TIMES.gput!(tm, "X_EQ", vals)
+    p2 = TIMES.gput!(tm, "X_EQ2", vals)
+    @test p == p && p != p2
+    @test getfield(p, :pending)[] === d && getfield(p2, :pending)[] === d
+    # deepcopy of one pending parameter: the DumpData is copied with it, the original stays pending,
+    # and the copy sorts by its own copy of the label order
+    c = deepcopy(p)
+    dc = getfield(c, :pending)[]
+    @test dc isa TIMES.DumpData && dc !== d && dc.params["X_EQ"] === c
+    @test getfield(p, :pending)[] === d
+    @test c.keys == src.keys && getfield(c, :pending)[] === nothing && getfield(p, :pending)[] === d
+    @test p.keys == src.keys && p != c
+    # a label registered in the original after the copy is unknown to the copy
+    bad = Dict(k1 => 1.0 for k1 in src.keys[1:2]); bad[("late label", src.keys[1][2:end]...)] = 2.0
+    u = TIMES.gput!(tm, "X_LATE", bad)
+    uc = deepcopy(u)
+    TIMES.register_uel!(d, "late label")
+    @test u.keys == TIMES.gams_sort!(collect(keys(bad)), d)
+    @test_throws ArgumentError uc.keys
 end
