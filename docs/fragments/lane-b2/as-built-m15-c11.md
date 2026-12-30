@@ -60,4 +60,12 @@ four). CI: `test/unit/test_m15_objann.jl`, on the rows of demo12_objann as
 run kept in `test/fixtures/demo12_objann_annrows.json` (43 rows, 2,787
 coefficients), built from the pre-solve fixture of demo12_objinv.
 
+A third case, demo12_objannsal (demo12_scapin with OBJANN YES), reaches the retirement
+salvage term of EQ_OBJANN (eqobjann.tm L27-28), which demo12_objannret does not: layers 1
+to 3 pass on it too (8,775 rows, 9,789 columns, 32,815 coefficients and 3,313, 4,605,
+19,799).
+
+The MI_DMAS refusal is wider than the term of eqobjcst.tm L59-61 (a run with MI_DMAS and
+no MI_ESUB has no such term and is refused all the same).
+
 What no case reaches is in U19.

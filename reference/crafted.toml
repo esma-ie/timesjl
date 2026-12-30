@@ -1617,7 +1617,7 @@ idirs = ["{times_demo}/model", "{crafted}/demo12_objinv", "{crafted}/demo12_obja
 # demo12_objann + demo12_refit/refit.dd (30 Dec 2026; M1.5 change 11): OBJANN YES with early
 # retirement (VNRET): the credit for retired capacity in EQ_ANNFIX (eqobjcst.tm L39: prepret.dsc OBJFIX
 # with T controlled by the row). The salvage term of EQ_OBJANN (eqobjann.tm L27-28) is not reached: no
-# retirable vintage of the case has an OBJ_SUMS record (U19).
+# retirable vintage of the case has an OBJ_SUMS record (demo12_objannsal reaches it).
 [[model]]
 name = "TIMES_Demo-demo12_objannret"
 threads = 6
