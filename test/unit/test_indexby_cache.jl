@@ -40,9 +40,11 @@ ibkeys(n) = [(string("r", i % 3), string("p", i % 11), string("c", i)) for i in 
         @test indexby(c, (1, 2)) !== a && same_map(indexby(c, (1, 2)), a)
         # an empty set is not remembered and gets a new empty map at each call, as before
         e = ibset(NTuple{3,String}[])
+        GC.enable(false)                                            # no entry may go between the two counts
         n0 = length(INDEXBY_CACHE)
         @test isempty(indexby(e, (1,))) && indexby(e, (1,)) !== indexby(e, (1,))
         @test length(INDEXBY_CACHE) == n0
+        GC.enable(true)
         # the backstop: keys changed in place (no code does it) with another length or another end
         u = ibset(ibkeys(40))
         m1 = indexby(u, (1,))
@@ -56,6 +58,7 @@ ibkeys(n) = [(string("r", i % 3), string("p", i % 11), string("c", i)) for i in 
         @test haskey(indexby(u, (1,)), ("r7",))
         @test indexby(u, (1,)) === indexby(u, (1,))
     finally
+        GC.enable(true)
         indexby_mode!(IB_MODE)
     end
 end
@@ -98,6 +101,7 @@ end
         q = d2.params["NCAP_COST"]
         @test indexby(q, (1, 3)) !== mp2 && same_map(indexby(q, (1, 3)), mp2)
     finally
+        GC.enable(true)
         indexby_mode!(IB_MODE)
     end
 end
@@ -116,7 +120,10 @@ end
         @test isempty(INDEXBY_CACHE)                                # indexby_mode! forgets the maps held
         keep = ibset(ibkeys(30))
         mk = indexby(keep, (1,))
-        @test ib_make_and_drop(60) == 61
+        GC.enable(false)                                            # count before any collection takes an entry
+        made = ib_make_and_drop(60)
+        GC.enable(true)
+        @test made == 61
         for _ in 1:5
             GC.gc(true)
             length(INDEXBY_CACHE) == 1 && break
@@ -140,6 +147,7 @@ end
         @test_throws ErrorException indexby(w, (1,))
         @test_throws ArgumentError indexby_mode!(:other)
     finally
+        GC.enable(true)
         indexby_mode!(IB_MODE)
     end
 end
