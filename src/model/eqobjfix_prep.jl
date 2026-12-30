@@ -25,10 +25,13 @@ eqobjfix_prep_symbols(tm) = ["OBJ_FCUR", "OBJ_YES", "OBJ_DIVIV", "RTP_SHAPE", "R
 """
     eqobsalv_prep_symbols(tm) -> Vector{String}
 
-The sets and parameters eqobsalv.mod L11-82 settle.
+The sets and parameters eqobsalv.mod L11-82 settle. Under OBJANN YES
+OBJ_SUMSI is not one of them: eqobjann.tm L37 and L100 clear it
+(`eqobjann_prep_symbols`).
 """
-eqobsalv_prep_symbols(tm) = ["OBJ_SALI", "OBJ_SUMS", "OBJ_SUMS3", "OBJ_SUMSI", "SALV_INV", "OBJ_DCEOH", "OBJSCC",
-                             "OBJ_IAD", "COR_SALVD", "OBJ_CRFD", "SALV_DEC"]
+eqobsalv_prep_symbols(tm) = filter(n -> n != "OBJ_SUMSI" || !objann_on(tm),   # eqobjann.tm L37, L100
+                                   ["OBJ_SALI", "OBJ_SUMS", "OBJ_SUMS3", "OBJ_SUMSI", "SALV_INV", "OBJ_DCEOH", "OBJSCC",
+                                    "OBJ_IAD", "COR_SALVD", "OBJ_CRFD", "SALV_DEC"])
 
 """
     eqobjfix_prep!(tm) -> tm

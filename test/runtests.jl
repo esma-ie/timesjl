@@ -221,6 +221,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "The cumulative equations under OBJ LIN: eqcumflo.mod L21, L24, L35 and eqcumcom.mod L20, L23 against GAMS's rows of demo12_cumlin (M1.5)" begin
         include("unit/test_cum_lin.jl")
     end
+    @testset "OBJANN YES, the annualised objective: eqobjann.tm and eqobjcst.tm against GAMS's rows of demo12_objann (M1.5 change 11)" begin
+        include("unit/test_m15_objann.jl")
+    end
     @testset "Commodity bounds above the tracked level: eqbndcom.mod on demo12_bndc (M1.3)" begin
         include("unit/test_eqbndcom.jl")
     end

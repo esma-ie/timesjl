@@ -63,6 +63,7 @@ const PRESOLVE_STEPS = Tuple{String,String,Function}[
     ("coef", "eqobjinv_prep", eqobjinv_prep!),      # eqmain.mod L34: eqobj.mod L14-39, eqobjinv.mod L18-274
     ("coef", "eqobjfix_prep", eqobjfix_prep!),      # eqobj.mod L54: eqobjfix.mod L19-175 (coef_alt.lin FIX)
     ("coef", "eqobsalv_prep", eqobsalv_prep!),      # eqobj.mod L65: eqobsalv.mod L11-82
+    ("coef", "eqobjann_prep", eqobjann_prep!),      # eqobj.mod L70: eqobjann.tm L16-17, L37-100 (%OBJANN% YES)
     ("coef", "eqmain_prep", eqmain_prep!),          # eqmain.mod L65-226, equ_ext.vda L76-90
     ("coef", "bnd_data", bnd_data!),                # maindrv.mod L92: bndmain.mod data statements
     ("coef", "pp_qack_data", pp_qack_data!),        # L97: pp_qack.mod data statements

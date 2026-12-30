@@ -41,9 +41,11 @@ coef_alt.lin FIX rebuild KAGE, INVSTEP, INVSPRED, OBJ_JD and OBJ_YES, and the
 salvage step OBJ_SUMS3). RTP is one of them unless NO_RVP has entries (with
 PRC_SIMV, ppmain.mod L590): pp_qack.mod L54 then takes them out of RTP. Those
 of prepret.dsc EQOBJ (eqobj.mod L39) are added under early retirement
-(`prepret_eqobj_symbols`).
+(`prepret_eqobj_symbols`). Under OBJANN YES SUM_OBJ is not one of them:
+eqobjann.tm L17 zeroes SUM_OBJ('OBJSAL','OBJSAL') (`eqobjann_prep_symbols`).
 """
-eqobjinv_prep_symbols(tm) = vcat(filter(n -> n != "RTP" || isempty(gset_opt(tm.data, "NO_RVP", 3)),
+eqobjinv_prep_symbols(tm) = vcat(filter(n -> (n != "RTP" || isempty(gset_opt(tm.data, "NO_RVP", 3))) &&
+                                             (n != "SUM_OBJ" || !objann_on(tm)),   # eqobjann.tm L17
                                    ["K_EOH", "KTYAGE", "SUM_OBJ", "RTP", "OBJ_ICUR", "NCAP_TLIFE", "NCAP_ELIFE",
                                     "NCAP_DLIFE", "NCAP_DELIF", "COR_SALVI", "OBJ_CRF", "OBJ_PASTI", "OPYEAR", "MAXLIFE",
                                     "OBJ_1A", "OBJ_1B", "OBJ_2A", "OBJ_2B", "OBJ_SUMII", "OBJ_SUMIII", "OBJ_DIVI",

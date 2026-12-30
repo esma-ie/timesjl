@@ -1,0 +1,4 @@
+kind: map-row
+---
+- | `eqobj.mod` | L26-28 (SUM_OBJ), L75-98 (EQ_OBJ) | `src/model/eqobj.jl` | M1.1 | done; K_EOH/KTYAGE (L14-23) read from the dump; the elastic demand term (L89) and EQ_OBJELS (L49, eqobjels.mod: `src/model/eqobjels.jl`) translated in M1.3 change 69; MICRO (L90), STAGES (L76), OBJANN (L70), MACRO (`eqobj.tm`) refused | demo12 reduce_off (CI), layer 2: 1 row |
++ | `eqobj.mod` | L26-28 (SUM_OBJ), L75-98 (EQ_OBJ) | `src/model/eqobj.jl` | M1.1 | done; K_EOH/KTYAGE (L14-23) read from the dump; the elastic demand term (L89) and EQ_OBJELS (L49, eqobjels.mod: `src/model/eqobjels.jl`) translated in M1.3 change 69; OBJANN (L70: `eqobjann.tm`, `src/model/eqobjann.jl`) translated in M1.5 change 11; MICRO (L90), STAGES (L76), MACRO (`eqobj.tm`) refused | demo12 reduce_off (CI), layer 2: 1 row |
