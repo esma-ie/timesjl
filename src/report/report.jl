@@ -57,3 +57,4 @@ include("gdx_labels.jl")  # M1.6 change 2: the label table of a GDX file (GAMS's
 include("rpt_state.jl")   # M1.6 change 2: ReportState, the state the reports read and write; RPT_STEPS, run_reports!
 include("layer4.jl")      # M1.6 change 2: layer 4, the state after the reports against GAMS's final/
 include("vdfiles.jl")     # M1.6 change 2: the .vd, .vde, .vds files parsed and compared
+include("rptlite.jl")     # M1.6 change 4: rptlite.rpt L10-134, what is held for all reports (rptlite!, RPTLITE_STEP)
