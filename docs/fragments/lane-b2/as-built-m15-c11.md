@@ -23,12 +23,12 @@ the `$IF %1==N $GOTO COEF` of L14 is false: G80).
   `eq_objinv!`, `eq_objfix!`, `eq_objvar!` and `eq_objsalv!`: mod_equa.mod
   L31 takes EQ_OBJINV, EQ_OBJFIX, EQ_OBJVAR and EQ_OBJSALV out of the model
   and L49 adds the four families): EQ_OBJANN(OBVANN,R,CUR) (eqobjann.tm
-  L25-29), EQ_ANNINV, EQ_ANNFIX and EQ_ANNVAR(R,T,CUR) (eqobjcst.tm L17-23,
-  L32-44, L49-62), with the variable VAR_ANNCST(OBV,R,ALLYEAR,CUR), positive
+  L25-29), EQ_ANNINV, EQ_ANNFIX and EQ_ANNVAR(R,T,CUR) (eqobjcst.tm L17-26,
+  L32-43, L49-63), with the variable VAR_ANNCST(OBV,R,ALLYEAR,CUR), positive
   (eqobjann.tm L18).
 - **The two included bodies.** EQ_ANNVAR is the body of eqobjvar.mod with
   T controlled by the row (`$BATINCLUDE eqobjvar.mod mod *`, L51; G81), and
-  EQ_ANNFIX includes prepret.dsc OBJFIX the same way (L41). Both are the
+  EQ_ANNFIX includes prepret.dsc OBJFIX the same way (L39). Both are the
   existing translations with one new keyword argument each:
   `eq_objvar!(tm; rows=...)` hands its body to the caller, which calls it
   once per period, and `objfix_ret!(...; period=t)` keeps the terms of one
