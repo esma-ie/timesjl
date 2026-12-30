@@ -8,6 +8,30 @@
 "Whether eqdamage.mod is included: DAM_COST has data (`\$IF DEFINED DAM_COST`, G35)."
 damage_on(tm) = hasdata(tm, "DAM_COST", 4)
 
+"""
+    damage_no(tm) -> Bool
+
+Whether the run sets %DAMAGE% to NO: eqdamage.mod is still included when DAM_COST is DEFINED
+(eqmain.mod L262) and runs its data statements (L11-69) and FINISH (L158-161), but
+
+    \$IF %DAMAGE%==NO SUM_OBJ('OBJDAM',ITEM)=0;                                                    (L73)
+    \$IF %DAMAGE%==NO \$GOTO FINISH                                                                (L75)
+
+take the damage component out of the objective (eqobj.mod L86 sums over `SUM_OBJ(ITEM,OBV)`) and jump
+over EQ_DAMAGE (L79-87), EQ_OBJDAM (L93-110), the DAM_NUM assignment (L140) and every bound of VAR_DAM
+(L141-146); the MODEL statement leaves the two equations out:
+
+    \$IF DEFINED DAM_COST
+    \$IF NOT %DAMAGE%==NO  %EQ%_DAMAGE, %EQ%_OBJDAM                                (mod_equa.mod L209-210)
+
+`SET OBV / OBJDAM /` (L72) is compiled before L75, so OBV holds OBJDAM as without NO. The tests are
+`\$IF`, not `\$IFI`: the value is compared as written, so `No` or `no` is not NO and builds the linear
+form. An unset DAMAGE leaves the text `%DAMAGE%`, which is not NO.
+
+GAMS: eqdamage.mod L72-75, L158; mod_equa.mod L209-210, v4.9.8.
+"""
+damage_no(tm) = gswitch(tm, "DAMAGE", "") == "NO"
+
 function damage_unported(tm)
     damage_on(tm) || return nothing
     sw = uppercase(strip(gswitch(tm, "DAMAGE", ""), ['\'', '"']))
@@ -92,7 +116,14 @@ The data statements of eqdamage.mod (eqmain.mod L262), in order:
 
 BD is LO, UP and FX (BND_TYPE), BDNEQ LO and UP. The bounds of VAR_DAM (L138-142) are `bnd_dam!`.
 
-GAMS: eqdamage.mod L11-60, L135-142, L157-161, v4.9.7.
+With %DAMAGE% NO (`damage_no`; M1.5 change 9, line numbers of v4.9.8): everything above runs but the
+DAM_NUM line, which is behind the `\$GOTO FINISH` of L75 (L140 in v4.9.8), and before it
+
+    \$IF %DAMAGE%==NO SUM_OBJ('OBJDAM',ITEM)=0;                                                    (v4.9.8 L73)
+
+removes the OBJDAM records of SUM_OBJ.
+
+GAMS: eqdamage.mod L11-60, L135-142, L157-161, v4.9.7; with %DAMAGE% NO eqdamage.mod L73, L75, L140, L158, v4.9.8.
 """
 function dam_prep!(tm)
     damage_on(tm) || return tm
@@ -230,11 +261,20 @@ function dam_prep!(tm)
     gput!(tm, "DAM_STEP", step)
     # L60: RTDAM
     gput!(tm, "RTDAM", Set((k..., "1") for k in rxx))
-    # L137: DAM_NUM(TRACKC(R,C),J+(DAM_STEP(R,C,BD)-1),BD)
+    # v4.9.8 L73: $IF %DAMAGE%==NO SUM_OBJ('OBJDAM',ITEM)=0;  (SUM_OBJ is eqobj.mod L26-28's, `eqobjinv_prep!`)
+    if damage_no(tm)
+        so = gvalues(tm, "SUM_OBJ", 2)
+        filter!(((k, _),) -> k[1] != "OBJDAM", so)
+        gput!(tm, "SUM_OBJ", so)
+    end
+    # L137 (v4.9.8 L140): DAM_NUM(TRACKC(R,C),J+(DAM_STEP(R,C,BD)-1),BD); not reached with %DAMAGE% NO
+    # (v4.9.8 L75: $IF %DAMAGE%==NO $GOTO FINISH), which leaves DAM_NUM as declared (L15)
     dam_num = gmembers(tm, "DAM_NUM", 4)
-    for (r, c) in trackc, bd in bds
-        n = round(Int, stepv(r, c, bd).v)
-        1 <= n <= length(jl) && push!(dam_num, (r, c, jl[n], bd))
+    if !damage_no(tm)
+        for (r, c) in trackc, bd in bds
+            n = round(Int, stepv(r, c, bd).v)
+            1 <= n <= length(jl) && push!(dam_num, (r, c, jl[n], bd))
+        end
     end
     gput!(tm, "DAM_NUM", dam_num)
     # L159-161
@@ -289,12 +329,21 @@ function dam_ub(tm)
     end::Dict{NTuple{5,String},Float64}
 end
 
-"bnd_dam!(bt, tm): the VAR_DAM upper bounds of eqdamage.mod L138-142 (`dam_ub`), for the columns the equations created."
+"""
+    bnd_dam!(bt, tm) -> bt
+
+The VAR_DAM upper bounds of eqdamage.mod L138-142 (v4.9.7; L139-146 in v4.9.8) (`dam_ub`), for the
+columns the equations created. None with %DAMAGE% NO (`damage_no`): the `\$GOTO FINISH` of v4.9.8 L75
+jumps over the BOUND label (L137-147).
+
+GAMS: eqdamage.mod L75, L137-147, v4.9.8.
+"""
 function bnd_dam!(bt, tm)
     # %VAR%_DAM.UP(RTC(R,T,C),BD,J %SOW%)$(..$RTDAM(RTC%SWX%)) (eqdamage.mod L141-146): VAS_DAM(..,SOW) in a
     # stochastic run, the bound of (R,T,C,BD,J) for each SOW (the RTDAM test per SOW is change 74)
     var = vartag(tm, "VAR_DAM")
     (damage_on(tm) && haskey(tm.vars.families, var)) || return bt
+    damage_no(tm) && return bt                                   # v4.9.8 L75: $IF %DAMAGE%==NO $GOTO FINISH
     ub = dam_ub(tm)
     recs = get!(() -> Dict{Tuple,Tuple{Float64,Float64}}(), bt.recs, var)
     for k in tm.vars.families[var].keys
@@ -338,10 +387,15 @@ over SW_TSW(SOW,T,WW) (`at = t` here); the other branch of that sum (WWDAM),
 S_DAM_COST (L107) and VAR_DAM.UP per SOW are change 74. The line numbers of
 this note are those of eqdamage.mod at d9a6a25.
 
-GAMS: eqdamage.mod L67-94, v4.9.7.
+With %DAMAGE% NO (`damage_no`; M1.5 change 9) there is no row: v4.9.8 L75 jumps over both
+definitions and mod_equa.mod L209-210 keeps both equations out of the model. The columns of VAR_DAM
+are created by these rows alone, so there is none either.
+
+GAMS: eqdamage.mod L67-94, v4.9.7; with %DAMAGE% NO eqdamage.mod L75 and mod_equa.mod L209-210, v4.9.8.
 """
 function eq_damage!(tm::TimesModel)
     damage_on(tm) || return 0
+    damage_no(tm) && return 0        # eqdamage.mod L75 ($GOTO FINISH); mod_equa.mod L209-210, v4.9.8
     S(n) = gset(tm, n)
     P(n) = gparam(tm, n)
     cost, rtdam, rdcur, rtc = P("DAM_COST"), S("RTDAM"), S("RDCUR"), S("RTC")
