@@ -91,7 +91,13 @@ SUM_OBJ(ITEM,ITEM), the summation weights of the objective components:
     SUM_OBJ(R,'OBJELS') = 1\$SUM(RCJ(R,C,J,BD),1);
 
 In the second statement OBV controls both positions, so only
-SUM_OBJ('OBJSAL','OBJSAL') becomes -1. GAMS: eqobj.mod L26-28, v4.9.7.
+SUM_OBJ('OBJSAL','OBJSAL') becomes -1. With DAM_COST DEFINED and %DAMAGE% NO
+(`damage_on`, `damage_no`, src/model/eqdamage.jl) the OBJDAM records are
+removed, as eqdamage.mod does after eqobj.mod (eqmain.mod L262):
+
+    \$IF %DAMAGE%==NO SUM_OBJ('OBJDAM',ITEM)=0;
+
+GAMS: eqobj.mod L26-28, v4.9.7; eqdamage.mod L73, v4.9.8.
 """
 function sum_obj(tm::TimesModel)
     get!(tm.cache, "SUM_OBJ") do

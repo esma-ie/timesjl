@@ -43,5 +43,17 @@ fixture: the model is the one without NO less the rows of EQ_DAMAGE and
 EQ_OBJDAM and the columns of VAR_DAM, every other row but EQ_OBJ the same;
 and the chain from demo12_dam's input dump with DAMAGE NO differs from
 demo12_dam's own dumps in DAM_NUM and SUM_OBJ('OBJDAM','OBJDAM') alone,
-both variants. Layers 1 to 3 against GAMS wait for the reference of
-demo12_damno.
+both variants. Against GAMS, on demo12_damno (reference made on `w1`,
+30 Dec 2026): layers 1 to 3 PASS, REDUCE off and as run, from the input
+dump and from the DD files (`scripts/m13_gate.jl --solve`).
+
+The switch is the one `run_switches` reads from the run file, with either
+kind of quote taken off. A run file's own `$SETLOCAL DAMAGE NO`, which
+GAMS's included files do not see (G62), is read as NO: change 18's gap
+for every switch (U17).
+
+Found on the way, a harness fault: from the input dump `scripts/m13_gate.jl`
+built its model without `reduce`, so under `--solve` an as_run variant was
+generated unreduced and failed layers 2 and 3 (seen on `main` 594f6e1 with
+demo12_dam). Fixed in its own commit; the chain and `--from-dd` were not
+affected.
