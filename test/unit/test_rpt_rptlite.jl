@@ -25,7 +25,7 @@
 using Test, JSON, TOML
 using TIMES: ReportState, postsolve_state, postsolve_run, run_reports!, layer4, worklist, mismatches, rpt_set, rpt_param,
              rpt_records, rpt_put!, GamsSet, GamsParam, rptlite!, rptlite_opt!, rptlite_rnglim!, rptlite_salv!,
-             rptlite_vflo!, rptlite_sysinv!, rptlite_ioset!, rpt_ctst, rpt_spelling, RPTLITE_STEP, compile_run,
+             rptlite_vflo!, rptlite_sysinv!, rptlite_ioset!, rpt_ctst, rpt_sensis, rpt_spelling, RPTLITE_STEP, compile_run,
              grecords, times_demo_dir
 using TIMES.Reference: SV_EPS, read_symbol, load_dump
 
@@ -199,8 +199,11 @@ end
     dir = rptlite_dump(mktempdir())
     untouched = Dict(("REG1", "1990", "P1", "2010") => 0.7, ("REG2", "2010", "P2", "2010") => 0.9,
                      ("REG1", "1990", "P2", "1990") => 0.6, ("REG1", "1985", "P1", "1985") => 0.8)
-    # %CTST% empty (OBJ AUTO or STD without OBLONG): the factor is 1
-    for sw in (Dict{String,String}(), Dict("OBJ" => "STD"), Dict("OBJ" => "auto", "OBLONG" => "NO"))
+    # %CTST% empty (OBJ AUTO or STD without OBLONG): the factor is 1. Also OBJ MOD with the run
+    # file's own OBLONG NO: initmty.mod L427 sets the global OBLONG, and L429 reads the run
+    # file's scoped value before it (G62, G85), so the entries are rescaled and kept
+    for sw in (Dict{String,String}(), Dict("OBJ" => "STD"), Dict("OBJ" => "auto", "OBLONG" => "NO"),
+               Dict("OBJ" => "MOD", "OBLONG" => "NO"), Dict("OBJ" => "mod", "OBLONG" => "no"))
         st = rptlite_state(dir; switches=sw)
         @test rpt_ctst(st) == ""
         rptlite_salv!(st)
@@ -209,7 +212,10 @@ end
                                                               ("REG2", "2000", "P2", "2000") => 0.4 * (1.0 / 2.0) + 0.4 * (1.0 / 4.0)))
     end
     # %CTST% `**0` or `**EPS`: 1-0**0 = 1-0**EPS = 0, every entry assigned is removed
-    for (sw, c) in ((Dict("OBJ" => "MOD"), "**0"), (Dict("OBLONG" => "yes"), "**0"), (Dict("OBJ" => "ALT"), "**EPS"),
+    # (OBJ MOD with OBLONG unset: L429 reads the global YES of L427)
+    for (sw, c) in ((Dict("OBJ" => "MOD"), "**0"), (Dict("OBJ" => "mod"), "**0"), (Dict("OBJ" => "MOD", "OBLONG" => "Yes"), "**0"),
+                    (Dict("OBLONG" => "yes"), "**0"), (Dict("OBJ" => "ALT"), "**EPS"),
+                    (Dict("OBJ" => "ALT", "OBLONG" => "NO"), "**EPS"),
                     (Dict("OBJ" => "LIN"), "**EPS"), (Dict("OBJ" => "ALT", "OBLONG" => "YES"), "**0"),
                     (Dict("OBJ" => "LIN", "OBLONG" => "YES"), "**EPS"))
         st = rptlite_state(dir; switches=sw)
@@ -250,10 +256,19 @@ end
     @test RPTLITE_STEP[3] === rptlite! && occursin("rptlite.rpt", RPTLITE_STEP[2])
     # L131: SENSIS YES includes solsetv.v3 here, which this change does not translate
     @test_throws "rptlite.rpt L131" rptlite!(rptlite_state(dir; switches=Dict("SENSIS" => "yes")))
+    @test_throws "rptlite.rpt L131" rptlite!(rptlite_state(dir; switches=Dict("SENSIS" => "YES", "STAGES" => "YES")))
+    # maindrv.mod L35-36: under SPINES YES, SENSIS is NO where L131 reads it
+    @test rpt_sensis(rptlite_state(dir; switches=Dict("SENSIS" => "YES")))
+    @test rpt_sensis(rptlite_state(dir; switches=Dict("SENSIS" => "YES", "SPINES" => "NO")))
+    @test !rpt_sensis(rptlite_state(dir; switches=Dict("SENSIS" => "YES", "SPINES" => "yes")))
+    @test !rpt_sensis(rptlite_state(dir; switches=Dict("SPINES" => "YES")))
+    @test !rpt_sensis(rptlite_state(dir))
+    @test "COEF_RTP" in rptlite!(rptlite_state(dir; switches=Dict("SENSIS" => "YES", "SPINES" => "YES"))).written
 end
 
 # What rptlite.rpt L12-120 declare (v4.9.8), with %1 and %2 empty (L10 shifts the arguments away
-# unless the run file sets SOLVEDA to 1): L12-13 (solsysd.v3 L9), L15, L23-47, L49-56, L58-59,
+# unless the %SOLVEDA% seen inside rptlite.rpt is 1; rptmain.mod L17's `$SETLOCAL` is not seen
+# there, G7 and G62, so for rptmain.mod L26 it is the run file's own value): L12-13 (solsysd.v3 L9), L15, L23-47, L49-56, L58-59,
 # L62-94, L97-120. RPT_OPT (L16) is declared by initmty.mod L353.
 const RPTLITE_DECLARED = split("""
     SYSUC SYSUCMAP WW RPT_OPT
@@ -301,15 +316,17 @@ if haskey(ENV, "TIMESJL_LAYER4_REFERENCE")
                 (s.kind == :scalar ? :parameter : s.kind) == info.kind || push!(bad, "$k: kind")
                 dom = isempty(s.domain) ? fill("*", s.dim) : uppercase.(s.domain)
                 (s.dim == info.dimension && dom == target.(info.domain)) || push!(bad, "$k: domain")
-                k == "RPT_OPT" && continue        # its records: coef_obj.mod L31 assigns OBJ.2 before the solve (ANNCOST LEV)
                 ks, vs = grecords(g, s)
                 r = read_symbol(d, k)
-                if ks != [collect(x) for x in r.keys]
+                # RPT_OPT: its data (L16, the DD files) is compared too, but for OBJ.2, which
+                # coef_obj.mod L31 assigns before the solve (ANNCOST LEV): an executed statement
+                keep = [i for i in eachindex(r.keys) if !(k == "RPT_OPT" && uppercase.(collect(r.keys[i])) == ["OBJ", "2"])]
+                if ks != [collect(r.keys[i]) for i in keep]
                     push!(bad, "$k: keys")
                 elseif info.kind === :set
                     vs == r.text || push!(bad, "$k: text")
                 else
-                    v, sp = r.values["value"], r.special["value"]
+                    v, sp = r.values["value"][keep], r.special["value"][keep]
                     all(i -> (vs[i][2] === :eps) == (sp[i] == SV_EPS) && (vs[i][2] === :eps || vs[i][1] == v[i]), eachindex(vs)) ||
                         push!(bad, "$k: values")
                 end

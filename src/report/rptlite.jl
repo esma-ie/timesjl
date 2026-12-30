@@ -3,16 +3,23 @@
 # (costs, auxiliary flows, past investments), with RPT_OPT and RPT_FLOTS read.
 #
 # Who includes rptlite.rpt (grep of the v4.9.8 source), with the arguments as written:
-#   rptmain.mod L26          S WW, "'1',"       when %SOLVEDA% is 1 (L17 sets it under VDA YES)
+#   rptmain.mod L26          S WW, "'1',"       when %SOLVEDA% is 1 there (L17, a $SETLOCAL under VDA YES)
 #   rptmain.stc L24, L115    S WW,
 #   rptmain.stc L123         S WW, "'1'," NO
 #   solve.stc L14            S WW,              unless %STAGES% is YES; ahead of its solves (L52, L84)
 #   solve.stc L56, L86, L125 S WW, ALLSOW, NO
 #   solve.msa L168, rpt_ext.ecb L69   '' '' '' NO
 #   rptmain.tm L18, rpt_ext.msa L17, rpt_ext.mlf L10   no argument
-# This change is checked on the first only (a deterministic run with VDA YES). L10-11 decide from
-# %SOLVEDA% and the fourth argument whether L12-134 are read at all (`$GOTO REPORT`); that was
-# not traced for the other callers.
+# This change is checked on the first only (a deterministic run with VDA YES).
+# L10 (`$IF NOT %SOLVEDA%==1 $SHIFT SHIFT SHIFT`) tests the %SOLVEDA% that is visible inside
+# rptlite.rpt. rptmain.mod L17 is a `$SETLOCAL`, which the included file does not see (G7, G62):
+# for the call of rptmain.mod L26, rptlite.rpt sees the run file's own SOLVEDA (YES in demo12),
+# shifts the three arguments away, and `%1`, `%2`, `%3` are empty. The callers that keep their
+# arguments set SOLVEDA with `$SET`, which the included file does see: solve.stc L12, rptmain.stc
+# L18 and L23, solve.msa L167, rptmain.tm L17, rpt_ext.ecb L68, rpt_ext.msa L16, rpt_ext.mlf L9.
+# L11 (`$IF '%4'=='NO' $GOTO REPORT`) jumps over L12-134 for the callers whose fourth argument
+# is NO. `rptlite!` has no guard for that, nor for rptmain.mod L20-26 (MACRO, VAR_NTX, STAGES,
+# %SOLVEDA%): whether and when it runs is the caller's, the wiring of M1.6 change 18.
 #
 # What is compile time and what is execution time. GAMS compiles the whole run before it runs any
 # statement, so everything L10-134 declare, and the data their data statements hold, is in GAMS's
@@ -38,15 +45,19 @@
 #   L128       rptlite_sysinv!   SYSINV
 #   L130       rptlite_ioset!    F_IOSET: the auxiliary flows of trade processes
 #   L132       OPTION CLEAR=COEF_RTP
-# None of them reads `%1`, `%2` or `%3` (the SOW arguments L10 shifts away unless the run file
-# sets SOLVEDA to 1), so they are the same for a deterministic and a SOW-indexed report.
+# None of them reads `%1`, `%2` or `%3` (the SOW arguments L10 shifts away unless the %SOLVEDA%
+# seen inside rptlite.rpt is 1), so they are the same for a deterministic and a SOW-indexed
+# report.
 # L131 (`$IFI %SENSIS%==YES $BATINCLUDE solsetv.v3`) is not translated here: solsetv.v3 is M1.6
 # change 3, and a SENSIS run has no `postsolve/` (the reference's `postsolve_skipped`: "STAGES,
-# SENSIS or SPINES"); `rptlite!` stops on SENSIS YES.
+# SENSIS or SPINES"); `rptlite!` stops when the %SENSIS% that L131 sees is YES (`rpt_sensis`:
+# maindrv.mod L33-36 set it to NO under SPINES YES).
 # L10-11 and L134 are compile-time control flow (`$SHIFT`, `$GOTO REPORT`, `$EXIT`).
 #
 # GAMS semantics relied on (docs/discrepancies.md): G3 (EPS is true in a `$`-condition), G6 (EPS
-# arithmetic), G8 and G27 (a subset or an alias of one used as an index filters), G13 and G23
+# arithmetic), G7 and G62 (`$SETLOCAL` is not seen in an included file, `$SET` is; a scoped value
+# is read before the global one, and `$SETGLOBAL` does not replace it), G85 (the same for OBLONG
+# under OBJ MOD, initmty.mod L427-429), G12 (`EPS = 0` is true in a comparison), G8 and G27 (a subset or an alias of one used as an index filters), G13 and G23
 # (`0**0 = 0**EPS = 1`), G24 (`$=`; an assignment of 0 removes the record), G26 and G45
 # (`OPTION a < b`), G34 (a division by EPS is an execution error), G41 (a set assigned `$=` from a
 # parameter), G44 (a set assigned a zero loses the member; L130 assigns the membership of another
@@ -80,21 +91,68 @@ end
 """
     rpt_ctst(st) -> String
 
-`%CTST%` of the run (initmty.mod L426-430, v4.9.8), from the run file's switches: `**EPS` for OBJ
-ALT or LIN, `**0` when OBLONG is YES (OBJ MOD sets OBLONG, L427), empty otherwise; the last line
-that applies wins (`\$IFI`: case ignored). The same rule as `ctst(tm)` (src/coef/coef_cpt.jl),
-which reads a `TimesModel`.
+`%CTST%` of the run, from the run file's switches, as GAMS resolves initmty.mod L426-430:
+
+```
+L426  \$SETGLOBAL CTST
+L427  \$IFI %OBJ%==MOD \$SETGLOBAL OBLONG YES
+L428  \$IFI %OBJ%==ALT \$SETGLOBAL CTST **EPS
+L429  \$IFI %OBLONG%==YES \$SETGLOBAL CTST **0
+L430  \$IFI %OBJ%==LIN \$SETGLOBAL CTST **EPS
+```
+
+`**EPS` for OBJ ALT or LIN, `**0` when the %OBLONG% that L429 reads is YES, empty otherwise; the
+last line that applies wins (`\$IFI`: case ignored).
+
+The %OBLONG% of L429: L427 sets the *global* OBLONG under OBJ MOD. A run file's own
+`\$SET OBLONG ...` is a scoped value, which a `\$SETGLOBAL` does not replace and which is read
+before the global one (G62), so it decides L429 whatever OBJ is: with `\$SET OBJ MOD` and
+`\$SET OBLONG NO`, %OBLONG% is NO and %CTST% stays empty (G85, GAMS 54.6.1). Only when the run
+file does not set OBLONG does L429 read the global: YES under OBJ MOD, unset otherwise.
+
+Two limits. (1) The state's switches (`run_switches`, src/run.jl) do not tell a `\$SET` from a
+`\$SETGLOBAL` or a `\$SETLOCAL`: every OBLONG of the run file is taken as a `\$SET`, the usual
+form. A run file with `\$SETGLOBAL OBLONG NO` and OBJ MOD would get `**0` in GAMS (L427 replaces
+the global) and an empty value here. (2) This differs from `ctst(tm)` (src/coef/coef_cpt.jl),
+which takes OBJ MOD as OBLONG YES whatever the run file says, until that function is corrected
+by its own change; the two agree unless the run file sets both OBJ MOD and an OBLONG other than
+YES.
 
 # GAMS: initmty.mod L426-430, v4.9.8
 """
 function rpt_ctst(st::ReportState)
     obj = uppercase(get(st.switches, "OBJ", ""))
-    oblong = uppercase(get(st.switches, "OBLONG", "")) == "YES" || obj == "MOD"   # L427
+    # %OBLONG% at L429: the run file's scoped value if it has one, else the global of L427
+    oblong = haskey(st.switches, "OBLONG") ? uppercase(st.switches["OBLONG"]) == "YES" : obj == "MOD"
     c = ""                                                                         # L426
     obj == "ALT" && (c = "**EPS")                                                  # L428
     oblong && (c = "**0")                                                          # L429
     obj == "LIN" && (c = "**EPS")                                                  # L430
     return c
+end
+
+"""
+    rpt_sensis(st) -> Bool
+
+Whether the %SENSIS% that rptlite.rpt L131 sees is YES (`\$IFI`: case ignored). maindrv.mod, which
+includes every report file, changes the run file's value first:
+
+```
+L33  \$   IFI %STAGES% == YES \$SET STAGES YES
+L34  \$   IFI %SENSIS% == YES \$SET STAGES Yes
+L35  \$   IFI %SPINES% == YES \$SET STAGES YES
+L36  \$   IF  %STAGES% == YES \$SET SENSIS 'NO' SET OBJANN NO
+```
+
+L36 is a `\$IF`, which compares as written: after L34 STAGES is `Yes` and L36 does not apply,
+so SENSIS stays YES; under SPINES YES L35 writes `YES` after it and L36 sets SENSIS to NO (a
+`\$SET` in maindrv.mod, seen by the files it includes and read there before the run file's:
+G62). So: SENSIS YES and SPINES not YES, both from the run file's switches.
+
+# GAMS: maindrv.mod L33-36, v4.9.8
+"""
+function rpt_sensis(st::ReportState)
+    return uppercase(get(st.switches, "SENSIS", "")) == "YES" && uppercase(get(st.switches, "SPINES", "")) != "YES"
 end
 
 """
@@ -111,8 +169,8 @@ L19    RPT_OPT('FLO','1')\$RPT_OPT('FLO','3')=1;
 - L17: `\$IF`, not `\$IFI`: the value is compared as written, so only `COM` in upper case sets
   the option; an unset RPT_FLOTS leaves `%RPT_FLOTS%` as text and the test fails (G47).
 - L18: an entry whose value is 0 can only be an EPS record (a plain 0 is not stored); assigning
-  it 0 removes it (G24). ITEM is the universe; J filters the second index. That `EPS = 0` holds
-  in the comparison is not confirmed on GAMS by this change (U21).
+  it 0 removes it (G24). ITEM is the universe; J filters the second index. `EPS = 0` is true in
+  a numeric comparison (G12).
 - L19: a `\$`-condition on a parameter: true for a nonzero entry (after L18 no EPS is left).
 
 L16 (`\$IF SET RPT_OPT PARAMETER RPT_OPT / %RPT_OPT% /;`) is a data statement: compile time
@@ -319,13 +377,16 @@ The statements of rptlite.rpt L10-134 that run (the file header lists them), in 
 (COEF_RTP is the scratch parameter rpt_obj.rpt L29 fills next).
 
 L131, `\$IFI %SENSIS%==YES \$BATINCLUDE solsetv.v3`, is not translated here (solsetv.v3 is M1.6
-change 3; rptmain.mod L18 skips its own include of rptlite.rpt under SENSIS): a state whose run
-file sets SENSIS to YES is refused.
+change 3; rptmain.mod L18 skips its own include of rptlite.rpt under SENSIS): a state for which
+the %SENSIS% seen there is YES (`rpt_sensis`) is refused.
+
+No guard here for the callers that jump over L12-134 (a fourth argument NO, L11) or for
+rptmain.mod L20-26: the caller decides whether this runs (M1.6 change 18; the file header).
 
 # GAMS: rptlite.rpt L10-134, v4.9.8
 """
 function rptlite!(st::ReportState)
-    uppercase(get(st.switches, "SENSIS", "")) == "YES" &&
+    rpt_sensis(st) &&
         throw(ArgumentError("rptlite.rpt L131 (SENSIS YES: solsetv.v3 is included here) is not translated"))
     rptlite_opt!(st)                 # L17-19
     rptlite_rnglim!(st)              # L57
