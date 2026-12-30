@@ -48,6 +48,28 @@ speed change 21:
 | **The gate.** The order fingerprints and `p2_identity.jl` compare every coefficient bit for bit. May a later change be checked at 1e-9 instead, with the same rows, columns and order? | Not needed by the pilot, which keeps today's order and today's exact check. Any later change that moves term order, column order or last digits needs its own yes. Asked on 30 Dec 2026 whether 1e-12 should replace the exact check on the generated LP: no, it stays bit for bit. So I-01 has to keep today's term order and order of addition, or ask again with evidence. | James, 30 Dec 2026, by voice in the claude.ai project chat: keep bit for bit |
 | **Tolerance for new preprocessing code** (id to come from the managing session). May preprocessing be rewritten on new data structures instead of keeping the faithful loops, and how closely must it match? | James: yes, now that the strict version is kept under a tag; hold 1e-12 everywhere, with no exceptions named in advance, and see what breaks. This is tighter than today's 1e-9 against GAMS and looser than the bit-for-bit check on speed changes. It does not cover the generated LP, which stays bit for bit (the row above). **How the two fit together** (James's choice of two options): each stage is checked separately. (1) Preprocessing: against the strict version at 1e-12. (2) Generation: bit for bit, from one fixed pre-solve state (`p2_identity.jl --from presolve`). (3) The full run from the input dump: 1e-12 on the coefficients, with the same rows, columns and order. A change that does not use the 1e-12 rule keeps today's exact check from the input dump too. The pilot (p2-q14) keeps its exact check. | James, 30 Dec 2026, by voice in the claude.ai project chat. Rule-level: to be confirmed in the managing session's chat before anything relies on it |
 
+## Block timers: the work (I-19)
+
+1. **Rank first, with no source change.** Run `p2_profile.jl --from input
+   --data all` on `phase2-speed` as it is now, on OTUS9r, OTCGEN and TIMES-NZ,
+   and add its samples up by GAMS block from the line comments. The ranking
+   must come from `phase2-speed`, not from the release branch, which has none
+   of the speed changes; the 1e-12 baseline (I-18) runs on the release branch.
+2. **Time the blocks of the top steps only.** From the profiles in
+   `phase2-notes.md` of 26 Dec 2026, by seconds less collection: `pp_prelv`,
+   `pp_qack_data`, `ppmain_life`, `ppmain_reduce` and `coef_cpt` on OTUS9r;
+   `pp_prelv`, `ppmain_flofs`, `coef_ptr`, `pp_qack_data` and `ppmain_reduce`
+   on OTCGEN. These are older than speed change 21, so step 1 may reorder them.
+3. **A switch, off by default**, on for development runs. The headline timing
+   (p2-q12) runs with the timers off, or their cost is measured and stated.
+4. **Checks:** the LP and the state bit for bit with the timers on and off.
+5. **31 Jan 2027:** James decides whether they stay.
+
+`coef_ext` led in October (413 s of a 1,163 s coefficient stage on OTUS9r,
+`docs/timings.md`, 31 Oct 2026), before the speed changes. The whole
+coefficient stage was 43.9 s there under the profiler on 22 Dec 2026, so the
+October figure must not set the order of work.
+
 ## Ideas
 
 | Id | Idea | Evidence | Changes the LP? | Status |
@@ -70,6 +92,7 @@ speed change 21:
 | I-16 | **Drop technologies with no path to a demand.** | Temoa's source trace. Compare with REDUCE. | **Yes** | outside the Phase 2 lane, which keeps the LP identical |
 | I-17 | **Measure with row and column names off.** | Strömer (JuMP-dev 2023, captions): garbage collection from text names was a real problem. `phase2-notes.md` puts names under 1%, but without their share of collection. | Names only | idea (added 30 Dec 2026); a measurement with a trial change that is not kept. Parity checks need the names |
 | I-18 | **Report the size of every miss, not only pass or fail:** for each symbol, the worst relative and the worst absolute difference, with its key. A rounding wobble (about 1e-13) then looks different from a logic error (about 1e-3). | `compare_symbol` (`src/reference/compare.jl`) already takes `rtol` and `atol`; the defaults are 1e-9 and 0. Run today's strict code against GAMS at 1e-12 first: whatever fails there is not caused by new code. Values that cancel to near zero may need a small `atol` (1e-15 suggested, not decided); EPS against absent stays exact. | No | idea (James, 30 Dec 2026); a change to the checking tools only |
+| I-19 | **Block timers inside the slow steps**, one level below today's step timings: seconds, bytes and collection time for each GAMS block, named by the line range already in the code's comments (`# L27-33: ...`). Never inside a per-row loop. | `p2_timing.jl --from input` already times each step of `PRESOLVE_STEPS` and each statement of `generate!`, and `p2_profile.jl` samples line by line. What is missing is time and bytes per block within a step. GAMS's side comes from the profile of its pre-solve run, which calls no solver. | No | wanted by James (30 Dec 2026): on for development runs until 31 Jan 2027, then decide whether to remove them. Needs a change number and file claims from the managing session |
 
 ## Suggested order
 
@@ -163,3 +186,5 @@ in our own words, with the talk named.
   effect on the 1e-12 rule for preprocessing noted.
 - 30 Dec 2026, 12:46: James chose to check each stage separately (1e-12 for
   preprocessing and the full run, bit for bit for generation).
+- 30 Dec 2026, 13:03: I-19 added (block timers, on for development runs until
+  31 Jan 2027).
