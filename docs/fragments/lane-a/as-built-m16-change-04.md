@@ -26,7 +26,7 @@ of two kinds, and only one needed new code.
   F_IOSET) and L132 (COEF_RTP cleared). None of them reads the SOW arguments
   L10 shifts away, so they are the same for a SOW-indexed report. L131
   (solsetv.v3 under SENSIS) is not translated: `rptlite!` stops on SENSIS
-  YES (a SENSIS run has no `postsolve/`, m16-q9).
+  YES (a SENSIS run has no `postsolve/`: the reference's `postsolve_skipped`).
 - **Not registered.** `RPTLITE_STEP` is the entry for `RPT_STEPS`; the file
   does not push it, because `rpt_state.jl` and `test/unit/test_rpt_layer4.jl`
   (which tests that `RPT_STEPS` is empty and runs it on a hand-made dump)
