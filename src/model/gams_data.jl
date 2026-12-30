@@ -337,13 +337,157 @@ Precomputed incidence map of a set over the index positions `dims`: the
 members that share those labels, in GAMS record order. This is how
 `\$`-controlled sums are written as explicit sparse lookups instead of
 filters inside constraint bodies.
+
+Phase 2, speed change 31 (one shared lookup map): the map of a keys vector over `dims` is built once
+and returned to every later call with the same vector and the same `dims`, where each call built its
+own before (the generators ask for the same maps again and again: RTPCS_VARF by (r,t,p,c) five
+times in one generation). The map a call gets is the object `indexby_build` returns, built by the
+loop this function had, so its contents, its layout and the order of every list are those of a map
+built at the call. What makes that hold:
+
+- The maps are **read only**: no caller adds to one, deletes from one or changes one of its lists
+  (checked at every call site, 30 Dec 2026). A caller that needs a map of its own to change must
+  `copy` it, lists included.
+- A map belongs to the **keys vector** (the object, not the set's name: `eq_capact!` builds several
+  sets named AFS). A set or parameter written again has a new vector (`gput!`, `gput_filter!`,
+  src/coef/state.jl: `collect`), and so has a copy (`deepcopy`), so each gets a map of its own. A
+  parameter whose sort is pending (speed change 21) is sorted by the read of `s.keys` below, before
+  its vector is looked up or walked; no map can exist for it sooner, since every call comes through
+  that read.
+- A keys vector is **not changed in place** once a set or parameter holds it (no code in `src/` does:
+  the vectors are built, sorted, then wrapped). As a backstop only, a vector whose length, first or
+  last key differs from what it had when its maps were built gets new maps; a change that keeps all
+  three would not be seen.
+- An empty vector is not remembered (`gset_opt` makes a new one at each call; its map costs nothing).
+
+The table holds the vector weakly (`WeakRef`), under its `objectid`, and the vector's finalizer
+takes the entry out, so the maps go when the set or parameter does (one collection finds the vector
+dead and runs the finalizer, the next frees the maps). An entry is used only if its weak reference
+is that very vector, so an address used again by another vector never finds old maps. Calls are
+serialised by a lock; the finalizer never waits for it (it puts itself back if the lock is taken,
+as Julia's manual does for finalizers that need a lock).
+
+`ENV["TIMESJL_INDEXBY"]`, read at the first call: `off` builds a map per call, as before the change;
+`check` builds a second map at every call that finds one and stops if the two differ in content or
+order (the proof run of the change; slow); anything else shares. `indexby_mode!` sets it in a session.
 """
 function indexby(s::Union{GamsSet{N},GamsParam{N}}, dims::NTuple{M,Int}) where {N,M}
+    ks = s.keys                                   # a parameter's pending sort happens here (speed change 21)
+    mode = INDEXBY_MODE[]
+    mode < 0 && (mode = indexby_mode_env!())
+    (mode == 0 || isempty(ks)) && return indexby_build(ks, dims)
+    lock(INDEXBY_LOCK)
+    try
+        maps = indexby_entry!(ks).maps
+        for i in 1:2:length(maps)
+            if maps[i] === dims
+                m = maps[i+1]::Dict{NTuple{M,String},Vector{NTuple{N,String}}}
+                mode == 2 && indexby_check(m, ks, dims, s.name)
+                return m
+            end
+        end
+        m = indexby_build(ks, dims)
+        push!(maps, dims, m)
+        return m
+    finally
+        unlock(INDEXBY_LOCK)
+    end
+end
+
+"The incidence map of the keys `ks` over the positions `dims`, built new (`indexby`)."
+function indexby_build(ks::Vector{NTuple{N,String}}, dims::NTuple{M,Int}) where {N,M}
     out = Dict{NTuple{M,String},Vector{NTuple{N,String}}}()
-    for k in s.keys
+    for k in ks
         push!(get!(() -> NTuple{N,String}[], out, ntuple(i -> k[dims[i]], Val(M))), k)
     end
     return out
+end
+
+"The maps built from one keys vector (`indexby`): the vector held weakly, its length and ends when they were built, then `dims, map` pairs."
+struct IndexbyEntry
+    keys::WeakRef
+    n::Int
+    first::Any
+    last::Any
+    maps::Vector{Any}
+end
+
+const INDEXBY_CACHE = Dict{UInt,IndexbyEntry}()
+const INDEXBY_LOCK = ReentrantLock()
+const INDEXBY_MODE = Ref(-1)                      # -1 not read yet, 0 off, 1 shared, 2 shared and checked
+
+"Read `ENV[\"TIMESJL_INDEXBY\"]` (see `indexby`); at the first call, not when the package is compiled."
+function indexby_mode_env!()
+    v = lowercase(strip(get(ENV, "TIMESJL_INDEXBY", "")))
+    return INDEXBY_MODE[] = v == "off" ? 0 : v == "check" ? 2 : 1
+end
+
+"How `indexby` works now: `:off`, `:shared` or `:check` (`indexby_mode!`; the environment is read if no call has yet)."
+function indexby_mode()
+    m = INDEXBY_MODE[]
+    m < 0 && (m = indexby_mode_env!())
+    return m == 0 ? :off : m == 2 ? :check : :shared
+end
+
+"""
+    indexby_mode!(mode) -> mode
+
+How `indexby` works from now on in this session: `:off` (a map per call), `:shared` (the default) or
+`:check` (shared, and every map found is compared with one built new). The maps held are forgotten.
+"""
+function indexby_mode!(mode::Symbol)
+    mode in (:off, :shared, :check) || throw(ArgumentError("indexby_mode!: :off, :shared or :check, not :$mode"))
+    @lock INDEXBY_LOCK begin
+        empty!(INDEXBY_CACHE)
+        INDEXBY_MODE[] = mode === :off ? 0 : mode === :check ? 2 : 1
+    end
+    return mode
+end
+
+"The entry of the keys vector `ks`, new if it has none or if the one found is not its own or is out of date. Called with the lock held."
+function indexby_entry!(ks::Vector)
+    id = objectid(ks)
+    e = get(INDEXBY_CACHE, id, nothing)
+    n = length(ks)
+    mine = e !== nothing && e.keys.value === ks
+    mine && e.n == n && e.first === @inbounds(ks[1]) && e.last === @inbounds(ks[n]) && return e
+    e = IndexbyEntry(WeakRef(ks), n, ks[1], ks[n], Any[])
+    INDEXBY_CACHE[id] = e
+    mine || finalizer(indexby_forget, ks)         # once per vector: an entry of its own already has one
+    return e
+end
+
+"Finalizer of a keys vector that has maps: its entry goes. Never waits for the lock (it runs again later instead)."
+function indexby_forget(ks)
+    if islocked(INDEXBY_LOCK) || !trylock(INDEXBY_LOCK)
+        finalizer(indexby_forget, ks)
+        return nothing
+    end
+    try
+        id = objectid(ks)
+        e = get(INDEXBY_CACHE, id, nothing)
+        if e !== nothing
+            v = e.keys.value
+            (v === ks || v === nothing) && delete!(INDEXBY_CACHE, id)
+        end
+    finally
+        unlock(INDEXBY_LOCK)
+    end
+    return nothing
+end
+
+"`check` mode: the map found must be the map a new build gives, pair by pair in iteration order, list by list."
+function indexby_check(m::Dict, ks::Vector, dims, name)
+    f = indexby_build(ks, dims)
+    same = length(f) == length(m)
+    if same
+        for (a, b) in zip(f, m)
+            (a.first == b.first && a.second == b.second) || (same = false; break)
+        end
+    end
+    same || error("indexby: the shared map of $name over $dims is not the map its keys give now: " *
+                  "a caller changed the map, or the keys were changed in place after it was built")
+    return nothing
 end
 
 const NO_MEMBERS = Tuple{}[]

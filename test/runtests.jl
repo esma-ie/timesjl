@@ -70,6 +70,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "Coefficients: GAMS assignment semantics (M1.2)" begin
         include("unit/test_coef_state.jl")
     end
+    @testset "Phase 2: one shared lookup map (indexby, speed change 31)" begin
+        include("unit/test_indexby_cache.jl")
+    end
     @testset "Parity on openly licensed models (layers 1-3)" begin
         include("unit/test_public_parity.jl")
     end
