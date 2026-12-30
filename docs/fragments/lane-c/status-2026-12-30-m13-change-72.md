@@ -9,4 +9,4 @@ kind: status
   the ppm -> coef segment: `coef_cpt!` calls it in the place of
   coefmain.mod L11 (maindrv.mod L65), and its refusal of STAGES is gone. A STAGES run is still refused at init_ext.vda L133 and in the
   model (change 74); demo12_stcmx still stops at ppm_ext.vda L76-83 on
-  TIMES.jl's own steps (change 71b). G89 to G91, D64, D65, U25, U26.
+  TIMES.jl's own steps (change 71b). G89 to G92, D64, D65, U25, U26.

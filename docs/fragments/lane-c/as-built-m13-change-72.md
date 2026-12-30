@@ -23,7 +23,10 @@ checkpoint. A run without the switch is not touched.
   SW_CPMAP, SW_REV, SW_PROB, SW_T, SW_TSW, SW_TPROB and SW_MAP.
 - L177-178 (`sw_uct_stc!`): SW_UCT.
 - L181-187 (`cumflo_stc!`): S_FLO_CUM moved from BOH and EOH, RPC_CUMFLO,
-  SUPERYR.
+  SUPERYR. Where a record at BOH or EOH and one at the year land on the
+  same target, the later one in the order of BOHYEAR, then EOHYEAR, gives
+  the value (G92; found by the second reader, who ran the GAMS test: the
+  first form wrote them in the order of a Dict).
 - L189-206: fillsow.stc. A multiplier (COM_PROJ, NCAP_COST, FLO_FUNC,
   NCAP_AFS, COM_FR) keeps its stage, gets a flag at year '0' and is copied
   to the branches of a copied parent (SW_CPMAP). An absolute attribute
@@ -45,7 +48,8 @@ checkpoint. A run without the switch is not touched.
 Three readings of GAMS were needed and are confirmed by the dumps: a quoted
 text compares with a bare word without its quotes (G89); a set with a lag
 as its index binds both names (G90); many years written to the one flag
-record at year '0' leave the last year's value (G91).
+record at year '0' leave the last year's value (G91). A fourth was run by
+GAMS on a test file (G92, above).
 
 The call (claim granted by the managing session, 30 Dec 2026):
 `coef_cpt!` (`src/coef/coef_cpt.jl`) calls `stages_stc!` in the place of
@@ -78,7 +82,14 @@ at ppm_ext.vda L76-83 as before (change 71b). Unit tests
 (`test/unit/test_stc_stages.jl`, CI): GAMS's coef values on demo12_stc,
 stc3, tradeoff and sensis from their input fixtures and on demo12_stcmx
 without its S_FLO_FUNC record; the branches no crafted case reaches on
-states set by hand (U25). L214-232 (RTP_FFCS from S_FLO_FUNC) has no test in
-CI until change 71b lets demo12_stcmx reach ppm: it is checked by the
-reference run only (demo12_stcmx, both variants).
+states set by hand (U25). L214-232 (RTP_FFCS from S_FLO_FUNC): demo12_stcmx
+cannot reach ppm through TIMES.jl's own steps until change 71b, so CI
+checks GAMS's RTP_FFCS on an assembled state (the chain without
+S_FLO_FUNC, then S_FLO_FUNC and RP_FFSGG as prep_ext leaves them), and the
+reference run checks the real one (demo12_stcmx, both variants).
+
+Two things found on the way are outside the lane's files and are asked as
+follow-up changes: the same order question in `shift!`
+(`src/prep/ppmain_cum.jl`, ppmain.mod L1007, L1014, L1018), and %SENSIS%
+after maindrv.mod L36 at coef_ext.vda L75 (`src/coef/coef_ext.jl`).
 
