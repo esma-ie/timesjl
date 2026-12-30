@@ -29,13 +29,20 @@
 # UP. A one-dimensional set with a lag as its index in a loop's control or on a left side
 # (`JJ(J-1)`, `W(WW-1)`, `SOW(ALLSOW)`) binds both names: JJ is J-1 where that element exists and is in
 # the set (G90). Leads and lags on J and ALLSOW follow their 1*n order; on T they move along the
-# milestones (G38). `T--ORD(T)` and `LL--ORD(LL)` are the last element of the set (G31).
+# milestones (G38). `LL--ORD(LL)` is the last element of ALLYEAR, '0' (G31, checked there for LL);
+# `T--ORD(T)` (L221) is read by the same rule as the last milestone year, without a check of its own:
+# it only fills an index of UNCD7 that L222 drops.
 #
 # GAMS semantics used: comparisons treat EPS as 0 (G12); `$x` and a loop's condition hold for EPS (G3);
-# `NOT x` is false for EPS (G25); `IF(EPS, ...)` takes the true branch (G31); `$=` assigns where the right
-# side is nonzero or EPS (G24); an assignment of 0 removes the record; a statement reads the values from
-# before it (G11); a loop runs its statements in order, each reading what the one before left;
-# `OPTION a < b` and `a <= b` are G26, G34, G45 and G52; `NOT a*b` is `NOT (a*b)` (ppmain.mod L1015, the
+# `NOT x` is false for EPS (G25); `$=` assigns where the right side is nonzero or EPS, and an assignment
+# of 0 removes the record (G24); a statement reads the values from before it (G11); a loop runs its
+# statements in order, each reading what the one before left. G31 is one row that holds three of the
+# facts used here: `IF(EPS, ...)` takes the true branch (L78), SMAX over nothing is -INF (L28-29, L32),
+# and the circular lag above. `OPTION p < s` counts the members per projected tuple (G34, L22);
+# `OPTION a <= b` matches the indexes from the left and `a < b` from the right (G26, G52: L139, L219),
+# by their declared domains (G45, L271).
+# Many right-side records written to one target: the last in GAMS order gives the value (G91 for the
+# year flags of fillsow.stc L27 and L269 here; G92 for L181). `NOT a*b` is `NOT (a*b)` (ppmain.mod L1015, the
 # same text, `ppmain_cum!`).
 
 """
@@ -470,7 +477,7 @@ function sw_tree_stc!(tm, sc)
         else
             for w in ks
                 haskey(sprob, (j, w)) && continue        # NOT SW_SPROB(J,WW): false for EPS (G25)
-                CNT - MY_F == 0 && error("stages.stc L125: division by zero (SW_SUBS($jj,$a) = $CNT children, $MY_F with a probability)")
+                CNT - MY_F == 0 && throw(DomainError((jj, a), "stages.stc L125: division by zero (GAMS: an execution error): SW_SUBS($jj,$a) = $CNT children, $MY_F of them with a probability"))
                 gassign!(sprob, (j, w), GNum(max(0.0, 1 - Z) / (CNT - MY_F)))
             end
         end
@@ -498,7 +505,7 @@ function sw_tree_stc!(tm, sc)
         Z = j1 === nothing ? 0.0 : sum((get(sprob, (j1, w), 0.0) for w in ks); init=0.0)
         (Z != 1 && j1 !== nothing) || continue
         for w in ks
-            Z == 0 && error("stages.stc L134: division by zero (the children of SOW $a at stage $j have no probability)")
+            Z == 0 && throw(DomainError((j, a), "stages.stc L134: division by zero (GAMS: an execution error): the children of SOW $a at stage $j have no probability"))
             haskey(sprob, (j1, w)) && gassign!(sprob, (j1, w), gv(sprob, (j1, w)) / GNum(Z))
         end
     end
@@ -633,8 +640,9 @@ end
     cumflo_stc!(tm, tr) -> tr
 
 stages.stc L181-187: the uncertain cumulative flow limits S_FLO_CUM moved from the BOH and EOH labels
-to the first and last years (as ppmain.mod L1014-1015 does for FLO_CUM, `ppmain_cum!`), those left at
-a label removed, and RPC_CUMFLO marked; then SUPERYR(T,LL), the years of each period with the years
+to the first and last years (as ppmain.mod L1014-1015 does for FLO_CUM, `ppmain_cum!`; where two
+records land on one target the later one in the order of BOHYEAR, then EOHYEAR, gives the value, G92),
+those left at a label removed, and RPC_CUMFLO marked; then SUPERYR(T,LL), the years of each period with the years
 after the last period (MIYR_VL) added to the last one, which fillsow.stc reads for the cumulative
 limits and L206 clears. Returns `tr` with SUPERYR.
 
@@ -653,13 +661,17 @@ function cumflo_stc!(tm, tr)
     ok(k) = k[1] in reg && k[2] in prc && k[3] in com && k[4] in bohset && k[5] in eohset && k[6] in bd &&
             k[7] in tr.jset && k[8] in tr.sowset
     # L181: S_FLO_CUM(R,P,C,BOHYEAR+BEOH(BOHYEAR),EOHYEAR+BEOH(EOHYEAR),BD,J,SOW) $= S_FLO_CUM(R,P,C,BOHYEAR,EOHYEAR,BD,J,SOW)
-    put = Pair{NTuple{8,String},Float64}[]
+    #   Two records can land on one target (a limit at BOH and one at the first year): the records of the right side
+    #   are taken in GAMS order, the position in BOHYEAR and then in EOHYEAR (BOH is the first start, EOH the last
+    #   end), and the last one gives the target its value (G92). The values are those from before the statement (G11).
+    put = Tuple{Int,Int,NTuple{8,String},Float64}[]
     for (k, v) in x
         ok(k) || continue
         b, e = sb(k[4]), se(k[5])
-        (b === nothing || e === nothing) || push!(put, (k[1], k[2], k[3], b, e, k[6], k[7], k[8]) => v)
+        (b === nothing || e === nothing) || push!(put, (bax.pos[k[4]], eax.pos[k[5]], (k[1], k[2], k[3], b, e, k[6], k[7], k[8]), v))
     end
-    foreach(((k, v),) -> (x[k] = v), put)
+    sort!(put; by=q -> (q[1], q[2]))
+    foreach(q -> (x[q[3]] = q[4]), put)
     # L182: S_FLO_CUM(R,P,C,BOHYEAR,EOHYEAR,BD,J,SOW)$(NOT LL(BOHYEAR)*LL(EOHYEAR)) = 0
     filter!(((k, _),) -> !(ok(k) && !(k[4] in tr.allyear && k[5] in tr.allyear)), x)
     gput!(tm, "S_FLO_CUM", x)
@@ -709,7 +721,9 @@ stages.stc L210-272, after the attributes are on the tree:
 - L238-248 (S_NCAP_AFS with records): RTP_SAFS(R,T,P,S,SOW), the uncertain availability of the last
   stage that gives one, over the deterministic NCAP_AF, NCAP_AFS or NCAP_AFA, less 1, rounded to 8
   decimals; S_NCAP_AFS cleared.
-- L250-271 (S_COM_FR with records): T0 and SW_T2W; the fraction multipliers filled down and summed
+- L250-271 (S_COM_FR with records; `\$IF NOT DEFINED S_COM_FR \$GOTO DIDCOMFR` is read as S_COM_FR having
+  no record, G35, U10 and U26: with an empty data statement and no record GAMS would still write T0
+  and SW_T2W at L251, TIMES.jl does not; the same reading decides L214 and L238): T0 and SW_T2W; the fraction multipliers filled down and summed
   up the timeslice tree; S_COM_FR(R,T,C,S,'1',SOW), each timeslice's multiplier over ANNUAL's less
   1; RCS_SSFR(R,C,S,TS,SOW,LL), the change of RTCS_FRMX it gives, at year '0' the value of the last
   period of stage 2 and in those periods the difference from it.
@@ -1004,7 +1018,8 @@ function post_stc!(tm, tr, sc, def)
             end
             foreach(((k, x),) -> gassign!(sfr, k, x), put)
         end
-        sc["Z"] = GZERO                                  # the FOR ends below its last value
+        sc["Z"] = GZERO                                  # the FOR variable after its last pass (Z=1), taken as one step on, 0:
+                                                         #   read, not confirmed from a GAMS run (U25); the files after assign Z first
         # L265: S_COM_FR(R,T,C,S,'1',W)$RTCSW(R,T,C,S,W) = (1+RTCS_SFR(R,T,C,S,W,S))/(1+RTCS_SFR(R,T,C,'ANNUAL',W,'ANNUAL'))-1
         for (r, t, c, s, w) in marked
             gassign!(cfr, (r, t, c, s, "1", w), (GNum(1.0) + diag(r, t, c, s, w)) / (GNum(1.0) + diag(r, t, c, "ANNUAL", w)) - GNum(1.0))

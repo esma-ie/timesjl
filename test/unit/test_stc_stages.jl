@@ -165,6 +165,19 @@ end
                    ("REG1", "DTCAR", "SN", "ANNUAL", "3", "0") => -0.05181898846495135, ("REG1", "DTCAR", "SN", "S", "3", "0") => -0.09486166007905161,
                    ("REG1", "DTCAR", "WD", "ANNUAL", "3", "0") => -0.04772801569140252, ("REG1", "DTCAR", "WN", "ANNUAL", "3", "0") => -0.043909774436090315))
     @test length(stg_v(tm, "RCS_SSFR")) == 8 && isempty(stg_m(tm, "RTCSW")) && isempty(stg_v(tm, "RTCS_SFR"))
+    # L214-232 on an assembled state: the chain above (it reaches ppm), with S_FLO_FUNC and RP_FFSGG put back as
+    # prep_ext.stc leaves them on the full case (the state just before ppm_ext, which stops on RP_FFSGG until
+    # change 71b). GAMS's RTP_FFCS: the activity side moved to the primary group, 1.1 less 1, for SOW 1 in the
+    # periods of stage 2.
+    a = stg_state("stcmx"; upto="ppm_ext")
+    @test stg_m(a, "RP_FFSGG") == Set([("REG1", "FTE-INDGAS", "ACT", "GAS")]) && length(stg_v(a, "S_FLO_FUNC")) == 6
+    b = stg_state("stcmx"; before=tm -> gput!(tm, "S_FLO_FUNC", Dict{NTuple{7,String},Float64}()))
+    gput!(b, "S_FLO_FUNC", copy(stg_v(a, "S_FLO_FUNC")))
+    gput!(b, "RP_FFSGG", copy(stg_m(a, "RP_FFSGG")))
+    stages_stc!(b)
+    @test stg_v(b, "RTP_FFCS") == Dict(("REG1", t, "FTE-INDGAS", "INDGAS", "GAS", "1") => 0.10000000000000009 for t in ("2020", "2030", "2050"))
+    @test isempty(stg_v(b, "S_FLO_FUNC")) && isempty(stg_m(b, "RP_FFSGG")) && isempty(stg_m(b, "RP_FFSGGM")) && isempty(stg_m(b, "TRACKP")) &&
+          isempty(stg_m(b, "RTPW")) && stg_v(b, "RTP_SAFS") == stg_v(tm, "RTP_SAFS") && stg_v(b, "RCS_SSFR") == stg_v(tm, "RCS_SSFR")
 end
 
 @testset "the event tree on states set by hand (branches no crafted case reaches)" begin
@@ -234,6 +247,15 @@ end
     stg_add!(tm, "UC_DYNDIR", 3, ("REG2", au, "RHS"))
     # L181-182: a cumulative flow limit by SOW from BOH to EOH
     stg_put!(tm, "S_FLO_CUM", 8, ("REG1", "MINCOA1", "ACT", "BOH", "EOH", "LO", "2", "2") => 5.0)
+    # L181 (G92): two records that land on one target; the later one in the order of BOHYEAR, then EOHYEAR, gives the
+    # value (BOH is the first start, EOH the last end). Each for the three SOWs, so that a hash order cannot pass.
+    by, ey = gset(tm, "BOHYEAR").keys[2][1], gset(tm, "EOHYEAR").keys[end-1][1]
+    cf(p, b, e, bd, w) = ("REG1", p, "ACT", b, e, bd, "2", w)
+    for w in ("1", "2", "3")
+        stg_put!(tm, "S_FLO_CUM", 8, cf("MINCOA1", "BOH", "EOH", "FX", w) => 5.0, cf("MINCOA1", by, ey, "FX", w) => 7.0,       # the year record is later
+                 cf("MINGAS3", "BOH", "2030", "LO", w) => 5.0, cf("MINGAS3", by, "2030", "LO", w) => 7.0,                        # the year record is later
+                 cf("MINGAS3", "2010", ey, "FX", w) => 7.0, cf("MINGAS3", "2010", "EOH", "FX", w) => 5.0)                        # the EOH record is later
+    end
     # fillsow.stc without a year index, with data by SOW and a deterministic limit (L204)
     stg_put!(tm, "UC_RHS", 2, (au, "UP") => 3.0)
     stg_put!(tm, "S_UC_RHS", 4, (au, "UP", "2", "2") => 7.0, (au, "LO", "1", "3") => 9.0, (rnw, "LO", "2", "3") => 1.0)
@@ -260,6 +282,9 @@ end
     @test f[("REG1", "MINCOA1", "ACT", bfirst, elast, "LO", "2", "2")] == 5.0 && !any(k -> k[4] == "BOH", keys(f))
     @test f[("REG1", "MINCOA1", "ACT", bfirst, elast, "LO", "1", "2")] == 5.0 && !haskey(f, ("REG1", "MINCOA1", "ACT", bfirst, elast, "LO", "1", "1"))
     @test ("REG1", "MINCOA1", "ACT", bfirst, elast) in stg_m(tm, "RPC_CUMFLO")
+    @test all(f[cf("MINCOA1", by, ey, "FX", w)] == 7.0 && f[cf("MINGAS3", by, "2030", "LO", w)] == 7.0 && f[cf("MINGAS3", "2010", ey, "FX", w)] == 5.0
+              for w in ("1", "2", "3"))
+    @test !any(k -> k[4] == "BOH" || k[5] == "EOH", keys(f))
     # S_UC_RHS: the stage-1 record of SOW 3 is removed (L24); the deterministic limit to stage 1, SOW 1 (L39), then to every
     # SOW (L43, stage 1), then SOW 2's own (stage 2); a limit only SOW 3 has stays SOW 3's
     r = stg_v(tm, "S_UC_RHS")

@@ -54,6 +54,14 @@ F as L28 leaves it (CARD of the attribute).
   holds the year.
 - L47: with LL, the flags at '0' are removed.
 
+Only the forms stages.stc L189-205 call are translated: %4 T with %6 `SW_T(T,WW)` (`period=:sw_t`), %4
+LL with %6 `SUPERYR(T,LL)` (`:superyr`), and no year with %6 YES (`:yes`); any other pair of %4 and %6
+on an absolute attribute stops with an `ArgumentError`. The refusal is wider than stages.stc needs, and it
+matters for the file's other callers in the climate module, which are not translated: coef_ext.cli
+L114 (CM_CONST, no year, %6 YES) and L202 (CM_MAXC, LL with `SUPERYR(T,LL)`) are among the three forms,
+but L115 calls it for DAM_COST with the year index TT and %6 YES, which `fillsow_stc!` stops on
+(`year` is T, LL or empty). Whoever translates coef_ext.cli adds that form here first.
+
 GAMS: fillsow.stc L18-47, v4.9.8.
 """
 function fillsow_stc!(tm, tr, name::AbstractString, pre::AbstractString, post::AbstractString, year::AbstractString,
