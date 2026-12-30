@@ -50,7 +50,7 @@ using TIMES: DumpData, layer1, init_ext!, ppmain_head!, ppmain_head_symbols, ppm
              ppmain_ucmap!, ppmain_ucmap_symbols, ppmain_blend!, ppmain_blend_symbols,
              ppmain_reduce!, ppmain_reduce_symbols, ppm_ext_actef!, ppm_ext_actef_symbols, ppm_ext!, ppm_ext_symbols,
              prepret_decl!, prepret_decl_symbols, eqobjinv_prep!, eqobjinv_prep_symbols,
-             eqobjfix_prep!, eqobjfix_prep_symbols, eqobsalv_prep!, eqobsalv_prep_symbols,
+             eqobjfix_prep!, eqobjfix_prep_symbols, eqobsalv_prep!, eqobsalv_prep_symbols, eqobjann_prep!, eqobjann_prep_symbols,
              eqmain_prep!, eqmain_prep_symbols, bnd_data!, pp_qack_data!, pp_clean!, qack_prep_symbols
 using TIMES.Reference: ispass
 
@@ -98,6 +98,7 @@ const STEP_SYMBOLS = Dict{String,Function}(
     "eqobjinv_prep" => eqobjinv_prep_symbols,
     "eqobjfix_prep" => eqobjfix_prep_symbols,
     "eqobsalv_prep" => eqobsalv_prep_symbols,
+    "eqobjann_prep" => eqobjann_prep_symbols,
     "eqmain_prep" => eqmain_prep_symbols,
     "bnd_data" => (tm -> String[]),
     "pp_qack_data" => (tm -> String[]),
