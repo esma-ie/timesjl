@@ -32,7 +32,10 @@
 #
 # Not translated, refused with a message (`objann_unported`):
 # - DAM_COST data: eqobjcst.tm L55-56 (the damage costs in EQ_ANNVAR);
-# - %TIMESED% YES with a demand aggregate (MI_DMAS): eqobjcst.tm L57-61;
+# - %TIMESED% YES with a demand aggregate (MI_DMAS): eqobjcst.tm L57-61. The
+#   refusal is wider than the term of L59-61, which needs MI_ESUB(R,T,COM)
+#   and so MI_AGC (bnd_elas.mod L30): a run with MI_DMAS records and no
+#   MI_ESUB has no such term and is refused all the same;
 # - a stepped run (TIMESTEP): the rows are over R,T (not %R_T%) and solve.stp
 #   does not include eqobjann.tm again;
 # - SENSIS YES (above).
@@ -69,6 +72,19 @@ end
 
 What a run with OBJANN YES would need that is not translated (the file
 header lists each with its GAMS lines). Empty without OBJANN YES.
+
+The test on MI_DMAS is wider than the term of eqobjcst.tm L59-61: that term
+needs MI_ESUB(R,T,COM) (and MI_AGC, bnd_elas.mod L30), so a TIMESED YES run
+with MI_DMAS records and no MI_ESUB has none and is refused all the same.
+
+The test on DAM_COST reads the data as they stand when it is called.
+eqdamage.mod L28 removes the EPS records of DAM_COST at eqmain.mod L262,
+after eqobj.mod. So with a DAM_COST that holds only EPS records,
+`eqobjann_prep!` (run from the DD files, before that line) refuses, and
+`eq_objann!` on a pre-solve dump (written after it) does not.
+
+GAMS: eqobjcst.tm L55-56, L57-61; maindrv.mod L34, L36; solve.stp L127;
+bnd_elas.mod L30; eqdamage.mod L28 (eqmain.mod L262), v4.9.8.
 """
 function objann_unported(tm::TimesModel)
     out = String[]
@@ -81,7 +97,7 @@ function objann_unported(tm::TimesModel)
     hasdata(tm, "DAM_COST", 4) &&
         push!(out, "OBJANN YES with damage costs (eqobjcst.tm L55-56: eqdamage.mod E in EQ_ANNVAR)")
     (timesed_on(tm) && !isempty(gset_opt(d, "MI_DMAS", 3))) &&
-        push!(out, "OBJANN YES with elastic demand aggregates (eqobjcst.tm L57-61: the MI_DMAS term of EQ_ANNVAR)")
+        push!(out, "OBJANN YES with elastic demand aggregates (eqobjcst.tm L57-61: the MI_DMAS term of EQ_ANNVAR; refused on any MI_DMAS record, also where no MI_ESUB makes the term empty)")
     return out
 end
 
@@ -414,7 +430,7 @@ the place of EQ_OBJINV, EQ_OBJFIX, EQ_OBJSALV and EQ_OBJVAR under OBJANN YES
 
 In EQ_ANNVAR the second argument `*` comments out L22 and L113 of
 eqobjvar.mod (its row header and its right-hand side), so the left-hand side
-is the body of EQ_OBJVAR (eqobjvar.mod L25-109) with T controlled by the row:
+is the body of EQ_OBJVAR (eqobjvar.mod L25-107) with T controlled by the row:
 every sum of that body over T has the row's period only. `eq_objvar!` builds
 it, with its `rows` argument. The same holds for prepret.dsc OBJFIX
 (L134-156) in EQ_ANNFIX (`objfix_ret!` with its `period` argument). The
