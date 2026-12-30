@@ -681,23 +681,27 @@ The design, and why. The cache sits behind `indexby` itself, keyed by the keys v
   collection finds the vector dead, the next frees the maps); the finalizer never waits for the lock.
 A set or parameter written again (`gput!`, `gput_filter!`) or copied (`deepcopy`, as
 scripts/m13_gate.jl copies the data) has a new vector, so a new map; the stepped run's
-re-preparation writes through `gput!`. A parameter whose sort is pending (speed change 21) is sorted
+re-preparation writes through `gput!` (src/model/solve_stp.jl L251-712; the only writes into the
+model's tables in `src/` are those of `gput!` and `gput_filter!`, src/coef/state.jl L73, L80, L111),
+and the stepped tests (test_stepped.jl, test_solve_stp.jl, test_solve_stp2.jl, test_solve_stplin.jl,
+test_solve_stp3.jl) ran under the `check` mode below. A parameter whose sort is pending (speed change 21) is sorted
 by the read of `.keys` at the top of `indexby`, before the vector is looked up. The map itself is
 built by the loop `indexby` had (`indexby_build`), with no size hint, so its layout and the order of
 every list are those of a map built at the call.
 
 What the sharing rests on, and how it was checked:
-- No caller changes a map or one of its lists. A scan of all 427 call sites in 57 files (the name
+- No caller changes a map or one of its lists. A scan of all 426 calls in 57 files (the name
   each map is bound to, then every changing call on that name, on a list taken from it, or on the
   name in another file; seven planted changes were all caught by the scan; its hits in other files
-  are sets of the same name from `gmembers`), and the four calls with no name (`ire_flosum_index`,
+  are sets of the same name from `gmembers`), and the two calls with no name (`ire_flosum_index`,
   `uc_nested`) read by hand. No test or script calls `indexby`.
 - No keys vector is changed in place once wrapped: the places in `src/` that wrap a vector
   (`GamsSet(r)`, `GamsParam(r)`, `gput!` twice, `gput_filter!`, `afs_capact`, `afs_solve` twice,
   `afsv_solve`, equserco.jl L77, the report state) build, sort, then wrap. The report state's
   records are changed in place by one test; no report code calls `indexby`.
 - `TIMESJL_INDEXBY=check` builds a second map at every call that finds one and stops if the two
-  differ in content or order: the whole unit suite passes under it (37,540 of 37,540), and so does
+  differ in content or order (so it sees a change only at a later call for the same map): the whole
+  unit suite passes under it (37,540 of 37,540), and so does
   an OTCGEN build from the input dump, whose LP and state are bit for bit those of a build with
   `TIMESJL_INDEXBY=off`.
 As a backstop only, a vector whose length, first or last key has changed gets new maps.
@@ -712,18 +716,24 @@ machine: light measurements, not timings of record; off is `TIMESJL_INDEXBY=off`
 | OTCGEN `generate!`, 1 repeat | 50.1 s (collection 21.1 s) | 46.9 s (21.0 s) |
 | OTCGEN `generate!`, 3 repeats | 42.0, 45.3, 53.7 s (14.2, 17.3, 25.3 s) | 46.0, 44.5, 48.3 s (20.2, 17.4, 21.3 s) |
 | OTCGEN `generate!`, bytes allocated | 15.42 GiB | 11.65 GiB |
-| OTCGEN peak memory of the process, 1 repeat | 13.6 GB | 16.5 GB |
-| OTCGEN peak memory of the process, 3 repeats | 19.6 GB | 24.1 GB |
+| OTCGEN peak memory of the process, warm-up build and 1 repeat | 13.6 GB | 16.5 GB |
+| OTCGEN peak memory of the process, warm-up build and 3 repeats | 19.6 GB | 24.1 GB |
+| OTCGEN peak memory, one build and its fingerprint (`p2_identity.jl`, no warm-up build) | 9.5 GB | 9.4 GB (`check`: 10.0 GB) |
 
 Preprocessing and coefficients do not move (their repeats are small). On OTCGEN the time outside
 collection falls by about 1.5 s of 28 (27.7 to 29.0 s off, 25.8 to 27.1 s shared), a quarter less
-is allocated, and the collection time does not fall: the shared maps stay alive for the whole
-generation, where each generator's maps died with it, so every full collection has more to walk.
-That is also the cost: about 2.9 GB more at the peak (a fifth). The wall-clock gain on OTCGEN is
-inside the spread of these runs; the quiet-window timings decide whether the change pays. The 10 s
-the counting run charged to OTCGEN's repeated builds was mostly collections landing on them.
-The maps of a model go when the model goes: three demo12 builds in one process leave the entries of
-the last build only (47 after each full collection, not 47, 94, 141).
+is allocated, and the collection time does not fall. The wall-clock gain on OTCGEN is inside the
+spread of these runs; the quiet-window timings decide whether the change pays. The 10 s the counting
+run charged to OTCGEN's repeated builds was mostly collections landing on them.
+
+Memory: about 2.9 GB more at the peak (a fifth) in the timing runs, which build the model once to
+warm up and then again; none in a process that builds it once (the last row; its peak may sit in the
+fingerprinting). The cause is not established. What is known: the maps of a build are now alive
+together until the build's sets go, where each generator's maps went with it; and a dropped model's
+maps are freed one full collection after the collection that finds the model dead (the finalizer
+runs first), so a second build can overlap the first one's maps. Four demo12 builds in one process:
+after each model is dropped, one full collection leaves no entry in the table and the model is gone,
+with the sharing on as with it off, so the table neither piles up nor keeps a model alive.
 
 ## Multi-threaded equation generation (P2-3, 31 Oct 2026)
 
