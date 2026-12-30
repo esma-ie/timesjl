@@ -103,6 +103,8 @@ function sum_obj(tm::TimesModel)
         for (r, _, _, _) in gset_opt(tm.data, "RCJ", 4)
             s[(r, "OBJELS")] = 1.0
         end
+        # eqdamage.mod L73, v4.9.8 (eqmain.mod L262, with DAM_COST DEFINED): $IF %DAMAGE%==NO SUM_OBJ('OBJDAM',ITEM)=0;
+        (damage_on(tm) && damage_no(tm)) && filter!(((k, _),) -> k[1] != "OBJDAM", s)
         s
     end::Dict{Tuple{String,String},Float64}
 end

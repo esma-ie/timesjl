@@ -71,6 +71,12 @@ end
     @test Set(keys(rb)) == Set(n for n in keys(ra) if !dam(n))
     # every row but EQ_OBJ is the same (EQ_OBJ loses VAR_OBJ(R,'OBJDAM',CUR): eqdamage.mod L73, in sum_obj)
     @test all(n -> n == "EQ_OBJ" || rb[n] == ra[n], keys(rb))
+    # eqdamage.mod L73 with eqobj.mod L86: EQ_OBJ is the one without NO less its two VAR_OBJ(R,'OBJDAM',CUR) terms,
+    # and those columns, which no other row reads once EQ_OBJDAM is gone, are not in the model
+    ta, tb = ra["EQ_OBJ"][1], rb["EQ_OBJ"][1]
+    @test count(n -> occursin("OBJDAM", n), keys(ta)) == 2 && all(n -> ta[n] == 1.0, [n for n in keys(ta) if occursin("OBJDAM", n)])
+    @test tb == filter(((n, _),) -> !occursin("OBJDAM", n), ta) && rb["EQ_OBJ"][2:3] == ra["EQ_OBJ"][2:3]
+    @test !any(n -> startswith(n, "VAR_OBJ(") && occursin("OBJDAM", n), keys(cb))
     # the columns: those without NO, less VAR_DAM and VAR_OBJ(R,'OBJDAM',CUR), with the same bounds
     objdam(n) = startswith(n, "VAR_OBJ(") && occursin("OBJDAM", n)
     @test count(objdam, keys(ca)) == 2
@@ -132,4 +138,5 @@ end
     @test !any(k -> k[1] == "OBJDAM", keys(gparam(tm, "SUM_OBJ").values))
     @test !isempty(gset(tm, "RTDAM").keys) && !isempty(gparam(tm, "DAM_SIZE").values)
     @test any(k -> k[3] == "TOTCO2", tm.eqs.families["EQE_COMBAL"].keys)
+    @test !any(k -> k[2] == "OBJDAM", tm.vars.families["VAR_OBJ"].keys)      # L73 in EQ_OBJ (sum_obj)
 end
