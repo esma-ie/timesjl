@@ -657,6 +657,74 @@ less (4%). `generate!` from the pre-solve dump, where no parameter is pending, s
 and the larger struct show: 116.1, 116.4, 115.0 ms before and 116.5, 123.8, 114.7 ms after (no
 difference beyond the spread; the 123.8 came with the nightly batch starting).
 
+## Lane P: one shared lookup map (I-12, speed change 31, 30 Dec 2026)
+
+`indexby(set, dims)` (src/model/gams_data.jl) now returns the map built at the first call with that
+keys vector and those index positions; before, every call built its own. No call site changes.
+
+How often the same map was asked for (a counting copy of `indexby`, one warm build from the input
+dump, `--data all`, one thread, `w1`, other work on the machine): demo12, 126 calls in `generate!`
+for 84 different maps (42 repeats), 50 calls in preprocessing and coefficients for 39 (11 repeats);
+OTCGEN-gc_ref, 156 calls in `generate!` for 92 different maps (64 repeats), 44 before it for 35. The
+repeats that weigh are few: RTPCS_VARF by (r,t,p,c) is built five times in one generation (3.6 M
+records on OTCGEN), AFS by (r,t,p,bd) five times, RPCS_VAR by (r,p,c) ten times, RTP_VINTYR by
+(r,t,p) eight times. The largest single builds, COEF_PTRAN's three maps (3.4 M records), are asked
+for once each and gain nothing.
+
+The design, and why. The cache sits behind `indexby` itself, keyed by the keys vector as an object
+(its `objectid`, used only when a weak reference in the entry is that very vector) and `dims`:
+- not by name: `eq_capact!` builds several different sets named AFS;
+- not on the model (`tm.cache`): `indexby` has no model, and every call site would change;
+- not a field of the set or parameter: `GamsParam` is closed to this change;
+- not `WeakKeyDict`: it hashes a vector by its contents, millions of keys at every lookup;
+- the vector's finalizer takes the entry out, so the maps go with the set or parameter (a full
+  collection finds the vector dead, the next frees the maps); the finalizer never waits for the lock.
+A set or parameter written again (`gput!`, `gput_filter!`) or copied (`deepcopy`, as
+scripts/m13_gate.jl copies the data) has a new vector, so a new map; the stepped run's
+re-preparation writes through `gput!`. A parameter whose sort is pending (speed change 21) is sorted
+by the read of `.keys` at the top of `indexby`, before the vector is looked up. The map itself is
+built by the loop `indexby` had (`indexby_build`), with no size hint, so its layout and the order of
+every list are those of a map built at the call.
+
+What the sharing rests on, and how it was checked:
+- No caller changes a map or one of its lists. A scan of all 427 call sites in 57 files (the name
+  each map is bound to, then every changing call on that name, on a list taken from it, or on the
+  name in another file; seven planted changes were all caught by the scan; its hits in other files
+  are sets of the same name from `gmembers`), and the four calls with no name (`ire_flosum_index`,
+  `uc_nested`) read by hand. No test or script calls `indexby`.
+- No keys vector is changed in place once wrapped: the places in `src/` that wrap a vector
+  (`GamsSet(r)`, `GamsParam(r)`, `gput!` twice, `gput_filter!`, `afs_capact`, `afs_solve` twice,
+  `afsv_solve`, equserco.jl L77, the report state) build, sort, then wrap. The report state's
+  records are changed in place by one test; no report code calls `indexby`.
+- `TIMESJL_INDEXBY=check` builds a second map at every call that finds one and stops if the two
+  differ in content or order: the whole unit suite passes under it (37,540 of 37,540), and so does
+  an OTCGEN build from the input dump, whose LP and state are bit for bit those of a build with
+  `TIMESJL_INDEXBY=off`.
+As a backstop only, a vector whose length, first or last key has changed gets new maps.
+
+Measured (`w1`, Ubuntu, one thread, `p2_timing.jl --from input --data all`, other work on the
+machine: light measurements, not timings of record; off is `TIMESJL_INDEXBY=off` on the same commit):
+
+| | off | shared |
+| --- | --- | --- |
+| demo12 `generate!`, median of 7 warm repeats, two runs each | 86 and 109 ms | 80 and 77 ms |
+| demo12 `generate!`, bytes allocated | 74.9 MB | 59.8 MB |
+| OTCGEN `generate!`, 1 repeat | 50.1 s (collection 21.1 s) | 46.9 s (21.0 s) |
+| OTCGEN `generate!`, 3 repeats | 42.0, 45.3, 53.7 s (14.2, 17.3, 25.3 s) | 46.0, 44.5, 48.3 s (20.2, 17.4, 21.3 s) |
+| OTCGEN `generate!`, bytes allocated | 15.42 GiB | 11.65 GiB |
+| OTCGEN peak memory of the process, 1 repeat | 13.6 GB | 16.5 GB |
+| OTCGEN peak memory of the process, 3 repeats | 19.6 GB | 24.1 GB |
+
+Preprocessing and coefficients do not move (their repeats are small). On OTCGEN the time outside
+collection falls by about 1.5 s of 28 (27.7 to 29.0 s off, 25.8 to 27.1 s shared), a quarter less
+is allocated, and the collection time does not fall: the shared maps stay alive for the whole
+generation, where each generator's maps died with it, so every full collection has more to walk.
+That is also the cost: about 2.9 GB more at the peak (a fifth). The wall-clock gain on OTCGEN is
+inside the spread of these runs; the quiet-window timings decide whether the change pays. The 10 s
+the counting run charged to OTCGEN's repeated builds was mostly collections landing on them.
+The maps of a model go when the model goes: three demo12 builds in one process leave the entries of
+the last build only (47 after each full collection, not 47, 94, 141).
+
 ## Multi-threaded equation generation (P2-3, 31 Oct 2026)
 
 What can run in parallel:
