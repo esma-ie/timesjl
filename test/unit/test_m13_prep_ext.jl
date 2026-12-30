@@ -89,7 +89,7 @@ end
     fx = only(filter(f -> f["prefix"] == "demo12_off", TOML.parsefile(joinpath(FIXTURES, "public_fixtures.toml"))["fixture"]))
     tm = TimesModel(joinpath(FIXTURES, "demo12_off_init"); switches=fx["switches"])
     @test isempty(prep_ext_unported(tm))
-    for (sw, line) in (("STAGES", "L214"), ("WAVER", "L63"), ("ETL", "ETL"))
+    for (sw, line) in (("WAVER", "L63"), ("ETL", "ETL"))   # STAGES: translated (M1.3 change 71, test_stc_prep_ext.jl)
         t = TimesModel(joinpath(FIXTURES, "demo12_off_init"); switches=merge(fx["switches"], Dict(sw => "YES")))
         @test any(s -> occursin(line, s), prep_ext_unported(t))
     end

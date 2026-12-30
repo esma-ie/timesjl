@@ -332,27 +332,12 @@ solver_opt_override_dir = "{solver_opts_local}/TIM-mitigation_cb2024-300mt-myopi
 # handled like TIM: neutral scenario names, redistribute = "private", nothing derived
 # from them committed or published. On publication: pinned to the repository commit,
 # redistribute = "public". Milestone tier.
-[[model]]
-name = "OTAI-s3"
-tier = "milestone"
-source_repo = "esma-ie/otai"
-licence_url = "https://github.com/esma-ie/otai/blob/main/LICENSE-CC-BY-SA"
-licence_checked = "2026-11-26"
-licence = "CC-BY-SA-4.0"
-redistribute = "private"
-kind = "run"
-run_file = "{otai}/dd/s3/s3.run"
-idirs = ["{otai}/dd/s3"]
-solver_opt_dir = "{otai}/dd/s3"
-solver_opt_override_dir = "{solver_opts_local}/OTAI-s3"
-solvers = ["CPLEX"]
-
-# The OTAI set from 2 Dec 2026 (James): one scenario per time resolution and method, re-imported on
-# 2 Dec 2026 from his current files under neutral names, with the rules of OTAI-s3. s1, s3 and s6
-# keep their names (s3 and s6 with newer files); s8 and s9 are new; s10 is s1 with TIMESTEP 4 in its
-# run file, a stepped (myopic) run made for this harness, which reads s1's DD files. s2, s4, s5 and
-# s7 (in the suite from 29 and 30 Nov 2026) left it: out of date, or a second case of a kind the set
-# already has. A dropped name is not used again.
+# The OTAI set from 24 Dec 2026 (James; otai-q1, 22 Dec): twelve scenarios s1-s12 from his export of
+# 23-24 Dec 2026 under neutral names, one per rung of the time-slice ladder and method, imported with
+# the rules of 26 Nov. Every name takes a new case: no result made before 24 Dec compares. otai-q1
+# lifts the 2 Dec rule "a dropped name is not used again" for this one import; from 24 Dec 2026 a name
+# is fixed and not reused. s2 is s1 with TIMESTEP 4 in its run file (a stepped run made for this
+# harness), which reads s1's DD files. The 2 Dec set is retired locally.
 [[model]]
 name = "OTAI-s1"
 tier = "milestone"
@@ -369,6 +354,66 @@ solver_opt_override_dir = "{solver_opts_local}/OTAI-s1"
 solvers = ["CPLEX"]
 
 [[model]]
+name = "OTAI-s2"
+tier = "milestone"
+source_repo = "esma-ie/otai"
+licence_url = "https://github.com/esma-ie/otai/blob/main/LICENSE-CC-BY-SA"
+licence_checked = "2026-11-26"
+licence = "CC-BY-SA-4.0"
+redistribute = "private"
+kind = "run"
+run_file = "{otai}/dd/s2/s2.run"
+idirs = ["{otai}/dd/s2", "{otai}/dd/s1"]
+solver_opt_dir = "{otai}/dd/s2"
+solver_opt_override_dir = "{solver_opts_local}/OTAI-s2"
+solvers = ["CPLEX"]
+
+[[model]]
+name = "OTAI-s3"
+tier = "milestone"
+source_repo = "esma-ie/otai"
+licence_url = "https://github.com/esma-ie/otai/blob/main/LICENSE-CC-BY-SA"
+licence_checked = "2026-11-26"
+licence = "CC-BY-SA-4.0"
+redistribute = "private"
+kind = "run"
+run_file = "{otai}/dd/s3/s3.run"
+idirs = ["{otai}/dd/s3"]
+solver_opt_dir = "{otai}/dd/s3"
+solver_opt_override_dir = "{solver_opts_local}/OTAI-s3"
+solvers = ["CPLEX"]
+
+[[model]]
+name = "OTAI-s4"
+tier = "milestone"
+source_repo = "esma-ie/otai"
+licence_url = "https://github.com/esma-ie/otai/blob/main/LICENSE-CC-BY-SA"
+licence_checked = "2026-11-26"
+licence = "CC-BY-SA-4.0"
+redistribute = "private"
+kind = "run"
+run_file = "{otai}/dd/s4/s4.run"
+idirs = ["{otai}/dd/s4"]
+solver_opt_dir = "{otai}/dd/s4"
+solver_opt_override_dir = "{solver_opts_local}/OTAI-s4"
+solvers = ["CPLEX"]
+
+[[model]]
+name = "OTAI-s5"
+tier = "milestone"
+source_repo = "esma-ie/otai"
+licence_url = "https://github.com/esma-ie/otai/blob/main/LICENSE-CC-BY-SA"
+licence_checked = "2026-11-26"
+licence = "CC-BY-SA-4.0"
+redistribute = "private"
+kind = "run"
+run_file = "{otai}/dd/s5/s5.run"
+idirs = ["{otai}/dd/s5"]
+solver_opt_dir = "{otai}/dd/s5"
+solver_opt_override_dir = "{solver_opts_local}/OTAI-s5"
+solvers = ["CPLEX"]
+
+[[model]]
 name = "OTAI-s6"
 tier = "milestone"
 source_repo = "esma-ie/otai"
@@ -381,6 +426,21 @@ run_file = "{otai}/dd/s6/s6.run"
 idirs = ["{otai}/dd/s6"]
 solver_opt_dir = "{otai}/dd/s6"
 solver_opt_override_dir = "{solver_opts_local}/OTAI-s6"
+solvers = ["CPLEX"]
+
+[[model]]
+name = "OTAI-s7"
+tier = "milestone"
+source_repo = "esma-ie/otai"
+licence_url = "https://github.com/esma-ie/otai/blob/main/LICENSE-CC-BY-SA"
+licence_checked = "2026-11-26"
+licence = "CC-BY-SA-4.0"
+redistribute = "private"
+kind = "run"
+run_file = "{otai}/dd/s7/s7.run"
+idirs = ["{otai}/dd/s7"]
+solver_opt_dir = "{otai}/dd/s7"
+solver_opt_override_dir = "{solver_opts_local}/OTAI-s7"
 solvers = ["CPLEX"]
 
 [[model]]
@@ -423,9 +483,39 @@ licence = "CC-BY-SA-4.0"
 redistribute = "private"
 kind = "run"
 run_file = "{otai}/dd/s10/s10.run"
-idirs = ["{otai}/dd/s10", "{otai}/dd/s1"]
+idirs = ["{otai}/dd/s10"]
 solver_opt_dir = "{otai}/dd/s10"
 solver_opt_override_dir = "{solver_opts_local}/OTAI-s10"
+solvers = ["CPLEX"]
+
+[[model]]
+name = "OTAI-s11"
+tier = "milestone"
+source_repo = "esma-ie/otai"
+licence_url = "https://github.com/esma-ie/otai/blob/main/LICENSE-CC-BY-SA"
+licence_checked = "2026-11-26"
+licence = "CC-BY-SA-4.0"
+redistribute = "private"
+kind = "run"
+run_file = "{otai}/dd/s11/s11.run"
+idirs = ["{otai}/dd/s11"]
+solver_opt_dir = "{otai}/dd/s11"
+solver_opt_override_dir = "{solver_opts_local}/OTAI-s11"
+solvers = ["CPLEX"]
+
+[[model]]
+name = "OTAI-s12"
+tier = "milestone"
+source_repo = "esma-ie/otai"
+licence_url = "https://github.com/esma-ie/otai/blob/main/LICENSE-CC-BY-SA"
+licence_checked = "2026-11-26"
+licence = "CC-BY-SA-4.0"
+redistribute = "private"
+kind = "run"
+run_file = "{otai}/dd/s12/s12.run"
+idirs = ["{otai}/dd/s12"]
+solver_opt_dir = "{otai}/dd/s12"
+solver_opt_override_dir = "{solver_opts_local}/OTAI-s12"
 solvers = ["CPLEX"]
 
 # JRC-EU-TIMES, PSI WIMBY version (James, 29 Oct 2026: one scenario for now).

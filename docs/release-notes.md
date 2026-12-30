@@ -97,6 +97,16 @@ carries no variable or equation types; K3, the GAMS licence level is a run optio
 (`licencelevel`), 0 by default; K4, the base prices of elastic demand are read and
 written as Arrow folders, not GDX files. Any other difference is a parity failure.
 
+### Known issues
+
+- A run file that sets a switch with `$SETGLOBAL` where GAMS resets it can give a
+  different model from GAMS. Found by reading both codes (28 Dec 2026), not yet seen
+  in a run: setglobs.gms L339 sets `TIMESED` to 0 as a global (included at
+  maindrv.mod L23), so `$SETGLOBAL TIMESED YES` in a run file builds no elastic
+  demand in GAMS, while TIMES.jl's `run_model` reads the line and builds it
+  (`src/run.jl`). Set `TIMESED` with `$SET` in the run file until a later change
+  reads the switches as GAMS compiles them (James, 28 Dec 2026).
+
 ## What TIMES.jl refuses
 
 A run that needs a GAMS code path TIMES.jl has not translated yet stops with
@@ -176,6 +186,22 @@ Every `UnportedError` with a message written in the source, and every message of
 | `src/dd/compile.jl` | `gdomain_filter!` | … …: a label outside its domain set in a one-dimensional symbol: GAMS keeps the record, because TIMES's GDX filter loads no one-dimensional symbol again (gdxfilter.gms L11) |
 | `src/dd/compile.jl` | `gdomain_filter!` | … …: a label outside its domain set where the record is given, and in the set by the end of the data: GAMS keeps the record (gdxfilter.gms L12-16) |
 | `src/dd/compile.jl` | `run_exec!` | executable statement at … L…: … |
+| `src/dd/controls.jl` | `controls_unported` | cal_ire.mod L30 (IREAUXBAL set by the run file's own $SET, which hides the global of powerflo.vda L221 (G62): GAMS pastes the run's text into the trade balance) |
+| `src/dd/controls.jl` | `controls_unported` | cal_ire.mod L30 (IREAUXBAL set by the run with $SETGLOBAL on a model where GAMS does not include powerflo.vda DECL (mod_vars.mod L95: PRC_REACT not DEFINED, POWERFLO not YES), so nothing replaces it at powerflo.vda L221: GAMS pastes the run's text into the trade balance) |
+| `src/dd/controls.jl` | `controls_unported` | eqmain.mod L23, uc_cap.mod L36 (VDA is … where GAMS reads it, not YES: GAMS leaves out the VDA equations (L23, $IFI) and the rest of uc_cap.mod (L36-50: the ON-line capacity and reserve-flow terms of a user constraint); TIMES.jl follows VDA YES, initmty.vda L8) |
+| `src/dd/controls.jl` | `controls_unported` | eqmain.mod L23, uc_cap.mod L36 (VDA is … where GAMS reads it, not exactly YES: GAMS includes the VDA equations (L23, $IFI) but jumps over the rest of uc_cap.mod (L36, case-exact): the ON-line capacity term of a user constraint with UC_ATTR ONLINE (L37-43) and, under ABS YES, its reserve-flow term (L44-50); TIMES.jl follows VDA YES, initmty.vda L8) |
+| `src/dd/controls.jl` | `controls_unported` | err_stat.mod L47, L65 (ERR_ABORT NO: GAMS goes on after an error where TIMES.jl stops; #223 d2) |
+| `src/dd/controls.jl` | `controls_unported` | init_ext.vda L134-135 (POWERFLO set by the run to a value that is not YES in any case, on a model with grid data: GAMS then leaves out powerflo.vda PREP (prep_ext.vda L37), the include at pp_prelv.vda L114 and the grid equations (mod_ext.vda L45-46, equ_ext.vda L101), while it still includes powerflo.vda DECL when PRC_REACT is defined (mod_vars.mod L95); TIMES.jl turns POWERFLO on from the data) |
+| `src/dd/controls.jl` | `controls_unported` | maindrv.mod L50, solve.mod L44 (GAMS_CGI WWW: the user's files www_in.cgi and www_out.cgi) |
+| `src/dd/controls.jl` | `controls_unported` | maindrv.mod L83, L112-113 (MERGE YES: solve.mrg, and clears.mrg of spoint.mod L36, are not in the TIMES source; #223 d4) |
+| `src/dd/controls.jl` | `controls_unported` | pp_qack.mod L212-213 (the extended QA checks: GAMS … them, with VDA, XTQA and DEBUG as its files see them (VDA is YES from initmty.vda L8 unless the run file's own $SET hides it); TIMES.jl … them, reading the three from the run file's own $SET lines. A run file without `$SET VDA YES` is the usual cause) |
+| `src/dd/controls.jl` | `controls_unported` | setglobs.gms L13, L21 (DATAGDXI YES, with DATAGDX YES where setglobs.gms reads it: a second GAMS run writes the interpolated data to %RUN_NAME%_iedata.gdx; initmty.mod L489 sets the global DATAGDX YES when DATAGDXI is YES there) |
+| `src/dd/controls.jl` | `controls_unported` | solve.mod L24, L32 (MIXLP … set by the run: L32 makes the method …, not LP, for the solve GAMS runs unless SOLVE_NOW NO skips it (L22); refused until the mixed-integer features are translated) |
+| `src/dd/controls.jl` | `controls_unported` | solve.mod L25, L32 (NONLP … set by the run: L32 makes the method …, not LP, for the solve GAMS runs unless SOLVE_NOW NO skips it (L22); refused until after the M1.7 release) |
+| `src/dd/controls.jl` | `controls_unported` | solve.mod L31 (SOLMIP YES: L31 makes the method a MIP for the solve GAMS runs unless SOLVE_NOW NO skips it (L22); refused until the mixed-integer features are translated) |
+| `src/dd/controls.jl` | `gcontrol_include!` | initmty.mod L473, L476 (the extension … named as an argument of $BATINCLUDE initmty.mod: main_ext.mod L19-20 includes … at their stages; TIMES.jl does not) |
+| `src/dd/controls.jl` | `gcontrol_include!` | initmty.mod L492-506 (DATAGDX: the data loaded from %RUN_NAME%~data.gdx or _dd_.gdx) |
+| `src/dd/controls.jl` | `gcontrol_set!` | … (%…% set by … L…: …; the DD reader stops when the run sets one, #223 d3) |
 | `src/ext/dsc/init_ext.jl` | `init_ext_dsc_unported` | init_ext.dsc L12-20 (… has data: discrete/semi-continuous capacity, DSC extension) |
 | `src/ext/dsc/prepret.jl` | `eq_ret!` | EQ_DSCRET: retirements in blocks (RCAP_BLK, prepret.dsc L92-95) |
 | `src/ext/dsc/prepret.jl` | `prepret_unported` | prepret.dsc L16-18 (RETIRE …: only YES is translated) |
@@ -198,7 +224,6 @@ Every `UnportedError` with a message written in the source, and every message of
 | `src/ext/vda/prep_ext.jl` | `prep_ext_unported` | prep_ext.tm/.mlf (MACRO set) |
 | `src/ext/vda/prep_ext.jl` | `prep_ext_unported` | prep_ext.vda L42-43 (VINTOPT 1: fillvint.gms with arguments) |
 | `src/ext/vda/prep_ext.jl` | `prep_ext_unported` | prep_ext.vda L63 (WAVER YES) |
-| `src/ext/vda/prep_ext.jl` | `prep_ext_unported` | preppm.mod L214 (STAGES YES: prep_ext.stc) |
 | `src/model/bndmain.jl` | `bounds_unported` | %R_T% = RT_PP(R,T) (REG_FIXT, maindrv.mod L41) |
 | `src/model/bndmain.jl` | `bounds_unported` | bnd_ire.vda (VDA fixed trade before PREMILE) |
 | `src/model/bndmain.jl` | `bounds_unported` | bnd_macro.tm (MACRO) |
@@ -253,22 +278,31 @@ From the M1.5 inventory of TIMES's control variables (`scripts/m15_controls.toml
 | --- | --- | --- |
 | ABS | outside | — |
 | CLI | outside | init_ext.vda L129 |
+| DATAGDXI | outside | initmty.mod L489; setglobs.gms L21; setglobs.gms L13; setglobs.gms L13, L21 |
 | DUC | outside | eqlducs.vda L128-175; eqactups.vda L106-109 |
+| ECB | outside | initmty.mod L461; ppm_ext.ecb; equ_ext.ecb; mod_ext.vda L52; initmty.mod; initmty.mod L473; ppm_ext.ecb L16; initmty.mod L473, L476 |
 | ETL | outside | — |
 | FIXBOH | refused | initmty.mod L444-445; solve.stp |
+| GAMS_CGI | refused | initsys.mod L175-176; www_in.cgi; maindrv.mod L50; www_out.cgi; solve.mod L44 |
 | GDX_IPRIC | refused | init_ext.vda L146-150; bnd_ire.vda L37-39 |
 | GDX_IREBND | refused | init_ext.vda L139-145; bnd_ire.vda |
 | INTEXT_ONLY | outside | preppm.mod L10 |
+| IREAUXBAL | refused | cal_ire.mod L30; powerflo.vda L221; powerflo.vda; mod_vars.mod L95 |
 | LPOINT | refused | spoint.mod |
 | MACRO | outside | — |
 | MCA | outside | initmty.mod L470; sensis.stc L8; solve.stc L13, L128; stages.stc L207; main_ext.mod |
 | MCA1 | outside | solve.stc L13 |
+| MERGE | refused | maindrv.mod L83; solve.mrg; clears.mrg; spoint.mod L36; mod_equa.tm L12-13; rptmain.tm L81; maindrv.mod L83, L112-113 |
 | MICRO | outside | — |
+| MIXLP | outside | solve.mod L24; solve.mod L24, L32 |
+| NONLP | outside | solve.mod L25; equ_ext.mlf L88, L179; mod_equa.tm L50; rpt_ext.mlf L15; solve.mod L27-29; solve.mod L25, L32 |
 | OBJANN | refused | eqobjann.tm; eqobj.mod L70 |
+| OBMAC | refused | initmty.mod L21; eqlducs.vda L9; mod_ext.vda L33-37; coef_obj.mod L98, L156; timslice.mod L32-40; setglobs.gms L212 |
 | PEAKCHP | outside | prep_ext.ier L21; eqpeak.mod L49 |
 | PREP_ANS | outside | preppm.mod L12-13 |
 | RPOINT | refused | spoint.mod; maindrv.mod L105; initmty.mod L441 |
 | SENSIS | refused | maindrv.mod L33-36; initmty.mod L435 |
+| SOLMIP | outside | solve.mod L31; prepret.dsc L10, L45, L120; gasgrids.vda L61-62, L106; powerflo.vda L165, L229; mod_ext.dsc L9; init_ext.dsc L19-20; gasgrids.vda L30; eqlducs.vda L129; prepret.dsc L39-40; prepret.dsc L39; init_ext.dsc; initmty.mod |
 | SPINES | refused | maindrv.mod L33-36; initmty.mod L436 |
 | SPOINT | refused | spoint.mod; maindrv.mod L104, L123; initmty.mod L442 |
 | STAGES | refused | init_ext.vda L133 |
@@ -281,22 +315,13 @@ Read by GAMS and not refused by TIMES.jl in every case yet (an open item of the 
 | Option | Class | GAMS |
 | --- | --- | --- |
 | BENCOST | refused | rpt_objc.rpt L20-21, L90-126; timesrng.inc; pp_clean.mod L24-26 |
-| DATAGDXI | outside | initmty.mod L489; setglobs.gms L21 |
 | DUMPSOL | refused | rptmain.mod L14-15; dumpsol.mod; dumpsol1.mod; dumpsolv.mod |
-| ECB | outside | initmty.mod L461; ppm_ext.ecb; equ_ext.ecb; mod_ext.vda L52 |
-| GAMS_CGI | refused | initsys.mod L175-176; www_in.cgi; maindrv.mod L50; www_out.cgi; solve.mod L44 |
-| IREAUXBAL | refused | cal_ire.mod L30; powerflo.vda L221 |
-| MERGE | refused | maindrv.mod L83; solve.mrg; clears.mrg; spoint.mod L36; mod_equa.tm L12-13; rptmain.tm L81 |
-| MIXLP | outside | solve.mod L24 |
-| NONLP | outside | solve.mod L25; equ_ext.mlf L88, L179; mod_equa.tm L50; rpt_ext.mlf L15; solve.mod L27-29 |
-| OBMAC | refused | initmty.mod L21; eqlducs.vda L9; mod_ext.vda L33-37; coef_obj.mod L98, L156; timslice.mod L32-40; setglobs.gms L212 |
 | SOLANS | refused | rptmain.mod L47; solputta.ans; rptmisc.rpt L195 |
-| SOLMIP | outside | solve.mod L31; prepret.dsc L10, L45, L120; gasgrids.vda L61-62, L106; powerflo.vda L165, L229; mod_ext.dsc L9 |
 | SOLVEDA | refused | rptlite.rpt; rpt_dam.mod L11; solsetv.v3 L15-16; recurrin.stc L96, L163; rptmain.rpt; rptmain.mod L25; rptmain.mod L17 |
 
 ### Citation debt
 
-The baseline is TIMES v4.9.8, but 365 lines in 98 files of `src/` still name v4.9.7, 301 of them on a `GAMS:` citation line. Most are citations written before the move to v4.9.8; their line numbers are those of v4.9.7.
+The baseline is TIMES v4.9.8, but 372 lines in 100 files of `src/` still name v4.9.7, 301 of them on a `GAMS:` citation line. Most are citations written before the move to v4.9.8; their line numbers are those of v4.9.7.
 
 <!-- END generated by scripts/release_refusals.jl -->
 

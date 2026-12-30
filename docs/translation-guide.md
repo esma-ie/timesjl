@@ -1295,3 +1295,60 @@ those checks, their figures and their crafted cases are not published
   a stepped run with a demand aggregate (MI_DMAS) and one with damage
   costs (change 77c). New crafted case demo12_steped; its GAMS reference and
   per-step gate are to come.
+- 26 Dec 2026: TIMES.Reference's comparison (`compare_symbol`, `compare_dumps`;
+  src/reference/compare.jl) no longer skips a value column it cannot compare.
+  The columns checked are every value column of the symbol's kind and any
+  other column either side has, or those `columns` names; a column a side
+  with records lacks is a difference, by name (`:column_missing_left` /
+  `:column_missing_right`, or `:column_missing` when both sides lack it). A
+  parameter compared with a variable of the same name used to pass and now
+  fails. `columns=()` compares the keys alone, for every kind. No stored open
+  dump or fixture lacks a value column (schema scan), so nothing was hidden.
+- 26 Dec 2026: M1.3 change 71: the stochastic preprocessing, prep_ext.stc
+  L1-56 (preppm.mod L216) and recurrin.stc MXPAR (L13-50, the MX macros),
+  v4.9.8 (`src/ext/stc/prep_ext.jl`, `src/ext/stc/recurrin.jl`), with the
+  UC_DYNBND filter of equcrtp.vda L61 and L66-69 (G65) and RTCS_FRMX at
+  ppmain.mod L742. Layer 1 from GAMS's init dump on the eight stochastic
+  crafted cases, both variants: PASS at prep; PASS at ppm for seven,
+  demo12_stcmx refused at ppm_ext.vda L76-83 until change 71b (after 72).
+  A STAGES run is still refused at init_ext.vda L133 and in the model until
+  change 74.
+- 26 Dec 2026: lane C (harness item pfts-lists): with %POWERFLO% YES the
+  probe's ppmain_tslvl step no longer compares PRC_MAP at prelv, and with
+  %POWERFLO% YES and GR_PTDF data its ppmain_life step no longer compares
+  NCAP_BND (`ppmain_tslvl_symbols`, src/prep/ppmain_prelv.jl;
+  `ppmain_life_symbols`, src/prep/ppmain_life.jl). powerflo.vda, included at
+  pp_prelv.vda L114, adds PRC_MAP(R,'DISTR',P) at L55 for a line within a
+  region and sets NCAP_BND(GR_CANDID,'UP') = MAX(EPS,...) at L180 (inside
+  `IF(DFUNC`, L172; DFUNC from GR_PTDF, L44-45); the pp_prelv step compares
+  both at prelv. The translation was right and is unchanged. Probe on the
+  crafted v4.9.8 references, the nightly's 18 pf-ts cases plus demo12_pfd,
+  demo12_pfdf and demo12_pfx, both variants: 0 FAIL (1470 step lines, all
+  PASS); the 12 FAIL lines of probe-crafted-pf-ts (22-25 Dec) are gone.
+- 27 Dec 2026: ref-q1, a harness rule: the gate's CPLEX check of TIMES.jl's
+  LP may read a TIMES.jl-side option file
+  (`reference/tjl-solver-opts/<model>/<variant>/cplex.opt`, with its reason)
+  where the reference's does not bring TIMES.jl's LP to status 1/1; its log
+  line names the file, what it replaces, what changed and why. First use
+  TIMES-NZ-shift-v308 `reduce_off` (`scaind -1`). Unit tests pass; the live
+  check waits for its run.
+- 26 Dec 2026: M1.6 change 2: the layer 4 tool. `postsolve/` loaded as the
+  state the reports start from (`postsolve_state`, without loss), the
+  translated reports run on it, the result compared with `final/` at 1e-6
+  (`layer4`), the record order included, in GAMS's label order from the
+  reference's pre-solve GDX file (m16-q13 (b), G71); the Veda files parsed and compared (`read_veda`,
+  `compare_veda`); the command `scripts/layer4.jl`. With no report
+  translated, the work list on demo12 is 70 symbols (`reduce_off`) and 72
+  (`as_run`).
+- 27 Dec 2026 (split 28 Dec 2026): M1.5 change 8: the DD reader refuses the run options of
+  #223 d1 to d4 (`src/dd/controls.jl`): the 17 names the source sets with
+  `$SETGLOBAL` and leaves open to the run, set by the run (d3); MERGE YES (d4);
+  ERR_ABORT NO (d2); a solve method other than LP, SOLMIP YES, GAMS_CGI WWW,
+  DATAGDXI YES with DATAGDX YES, the data loaded from a GDX file, POWERFLO and
+  IREAUXBAL set by the run, VDA not YES, an extension argument of initmty.mod
+  with stage files (d1). Each is exact where GAMS reads its switch, but four
+  cases the lane's switch table names (SOLMIP after a run file's `$SET DSC YES`;
+  MIXLP, NONLP, SOLMIP under SOLVE_NOW NO; VDA `Yes`; d3). An option set
+  in a form `run_switches` reads otherwise than GAMS moved to M1.5 change 18 (James,
+  28 Dec 2026). Unit tests on demo12 (CI). The M1.5 inventory has 56 lines to
+  settle, from 88.

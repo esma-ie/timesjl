@@ -13,7 +13,10 @@
 # Options as in the GAMS/CPLEX reference run (reference/python/make_reference.py, find_solver_opts and
 # prepare_workdir): the cplex.opt the reference solve read (scripts/ref_optfile.jl: its manifest's
 # record, else the suite's `solver_opt_override_dir` then `solver_opt_dir`), every `threads` line set
-# to the run limit (runlimits.py, limit_threads), and GAMS's own threads= at the same limit.
+# to the run limit (runlimits.py, limit_threads), and GAMS's own threads= at the same limit. One
+# exception (ref-q1, James, 27 Dec 2026): where that file does not bring TIMES.jl's form of the LP to a
+# clean optimum, a TIMES.jl-side file (reference/tjl-solver-opts/<model>/<variant>/cplex.opt, with its
+# reason) is given here instead; scripts/m13_gate.jl's CPLEX line says which file was used and why.
 #
 # Times: GAMS reports the solver's own time as the model attribute etSolver, the measure of the
 # GAMS/CPLEX reference runs (manifest.json, solveinfo etsolver; dashboard slide 12, "solve"). GAMS.jl

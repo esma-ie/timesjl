@@ -1,0 +1,23 @@
+# cuOpt layer 3: failures that are known and do not turn the nightly red.
+#
+# A check of a run and method listed here is still solved and reported, as
+# "expected fail" in the job summary, but it does not count as a gating
+# failure, so the scheduled run stays green while everything else passes.
+# If a listed case passes, the summary says so: then take it off the list.
+# Read by scripts/cuopt/cuopt_layer3.jl (--expected-failures; "none" reads
+# no list). Each entry needs run, method and reason.
+#
+# James, 28 Dec 2026: list the two known PDLP failures as expected (they were
+# the only gating failures of every scheduled night from 27 Nov 2026 on).
+
+[[expected]]
+run = "demo12_bndcst"
+method = "pdlp"
+reason = "PDLP + crossover ends with NUMERICAL_ERROR on the T4 (issue #100)"
+since = "2026-11-27"
+
+[[expected]]
+run = "demo12_tsoff_gg2"
+method = "pdlp"
+reason = "PDLP + crossover ends with NUMERICAL_ERROR on the T4 (issue #100)"
+since = "2026-11-27"

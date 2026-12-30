@@ -77,12 +77,12 @@ core tier, REDUCE off and as run.
 | 2 | The layer 4 tool: load `postsolve/` as the state the reports start from (levels, marginals, sets and parameters), run the report code, compare with `final/`; a parser of `.vd`, `.vde`, `.vds` and their comparison at 1e-6 (m16-q3, q8); demo12 fixtures | none | the tool reports every symbol of `final/` that differs from `postsolve/` as "not yet translated": that list is the work list of changes 3 to 14, and it is empty at the gate |
 | 3 | The flat sets and descriptions for Veda | rptmain.mod L10-23; solsetv.v3 L9-194 | layer 4: the sets solsetv.v3 fills |
 | 4 | Declarations and what is held for all reports (costs, auxiliary flows, past investments); RPT_OPT and RPT_FLOTS read | rptlite.rpt L10-134; solsysd.v3 | layer 4: the symbols L122-133 assign |
-| 5 | Flow levels and marginals, flows substituted by REDUCE put back; trade flows and their auxiliaries: PAR_FLO, PAR_FLOM, PAR_IRE, PAR_IREM | sol_flo.red (43 lines, included twice, rptlite.rpt L142-143); sol_ire.rpt (20) | layer 4; REDUCE off against as run on every model. Unblocks GDX_IREBND (M1.5) |
+| 5 | Flow levels and marginals, flows substituted by REDUCE put back; trade flows and their auxiliaries: PAR_FLO, PAR_FLOM, PAR_IRE, PAR_IREM | sol_flo.red (43 lines, included twice, rptlite.rpt L142-143); sol_ire.rpt (20) | layer 4; REDUCE off against as run on every model. Needed by change 22 (GDX_IREBND, criterion 11) |
 | 6 | The objective by component, investment and fixed costs, lump-sum investments with DISCSHIFT | rpt_obj.rpt L1-127 | layer 4 |
 | 7 | The objective's variable costs and elastic demand costs | eqobjvar.rpt (181, as included at rpt_obj.rpt L128); rpt_obj.rpt L129-149 | layer 4; demo12_ed for the elastic part |
 | 8 | The objective coefficients of VAR_NCAP. The BENCOST part (L90-126) refused (m16-q6) | rpt_objc.rpt L1-89 (rpt_obj.rpt L151) | layer 4 |
 | 9 | Annual costs: investment, taxes and subsidies, decommissioning, fixed costs. The ETL lines (L65-73) refused | cost_ann.rpt L18-123 | layer 4; demo12_lev and demo12_levstd for ANNCOST LEV |
-| 10 | Marginal costs of trade: PAR_IPRIC | cost_ann.rpt L124-161 | layer 4; demo12_mrkx (trade between regions). Unblocks GDX_IPRIC (M1.5) |
+| 10 | Marginal costs of trade: PAR_IPRIC | cost_ann.rpt L124-161 | layer 4; demo12_mrkx (trade between regions). Needed by change 23 (GDX_IPRIC, criterion 11) |
 | 11 | Annual variable costs, elastic demand costs by year, regional annual costs (REG_ACOST), salvage values | cost_ann.rpt L163-209; eqobjvar.rpt as included at L167; eqobjels.rpt (36) | layer 4. With it, wrtbprice.mod L30 (SOL_ACFR from REG_ACOST, the base prices under ANNCOST LEV) is translated in `src/prep/elastic.jl` and its refusal removed: a crafted elastic-demand base run with ANNCOST LEV, its base prices against GAMS's |
 | 12 | Activities, commodities, process flows, the timeslice options of RPT_OPT, cumulative flows, marginals of dynamic bounds | rptmisc.rpt L13-163 | layer 4; a crafted case with RPT_OPT set |
 | 13 | User-constraint levels and marginals, UCMAX | rptmisc.rpt L164-192 | layer 4; the demo12 cases with user constraints |
@@ -93,6 +93,8 @@ core tier, REDUCE off and as run.
 | 18 | The reports as default output of `run_model`: Arrow v1 report parameters and the Veda files; the refusals (rptmain.rpt, DUMPSOL, SOLANS, BENCOST, the MACRO, ETL and extension reports) raised before the solve | rptmain.mod L15, L25, L29-36, L47 | gate criteria 5 and 7 |
 | 19 | The report of a stepped run (m16-g2, a) | solve.stp, the statements after its last solve (v4.9.7: L299-301, L325-330), then the reports | demo12_step, step2, step3 against `final/` and `vd/` at 1e-6 |
 | 20 | par_uc.rpt, with VAR_UC not YES; after M1.5 translates that option | par_uc.rpt (29; rptlite.rpt L161-164) | layer 4 on M1.5's crafted case |
+| 22 | GDX_IREBND: an earlier run's PAR_IRE loaded as trade bounds (moved from M1.5, plan-q26) | init_ext.vda L137-152 (the PAR_IRE part); bnd_ire.vda (39) | criterion 11 (a) and (b) on a crafted base run and follow-up run |
+| 23 | GDX_IPRIC: an earlier run's PAR_IPRIC loaded as trade prices (moved from M1.5, plan-q26) | init_ext.vda L137-152 (the PAR_IPRIC part); equ_ext.vda L67 | criterion 11 (a) and (b) on the same pair or its own |
 | 21 | Gate close-out: the core and milestone tiers, timings, the evidence table | | the criteria below |
 
 About four crafted cases for the report options (m16-q4) are made with the
@@ -181,6 +183,122 @@ demo12_step from its DD files writes three step folders, each with its
 step's rows, columns and objective (GAMS/CPLEX's of that step at 1e-6), and
 nothing with `write_solution=false`.
 
+## Change 2 as built (26 Dec 2026)
+
+The layer 4 tool. It translates no GAMS code.
+
+- **The state the reports start from** (`src/report/rpt_state.jl`).
+  `postsolve_state(refdir)` reads every symbol of a reference's
+  `postsolve/` into a `ReportState`, without loss: each set, parameter,
+  variable and equation with its records in GAMS's order, every value column
+  with its special-value code, a set's element text, and the manifest entry
+  of each symbol, aliases included. It adds what a GDX file does not hold:
+  the model and solve status of the run that wrote `postsolve/` (the manifest
+  run whose command has `--TJL_POSTSOLVE=1`, its `solveinfo`), which
+  rptmisc.rpt L168 reads (`%MODEL_NAME%.MODELSTAT`, the only model attribute
+  the report files read), and the `$SET` values of that run's run file
+  (`raw/tjl_<run>.run`). The report code reads the state with `rpt_set`,
+  `rpt_text`, `rpt_param` and `rpt_attr` (`.L`, `.M`, `.LO`, `.UP`,
+  `.SCALE`), with GAMS semantics (`GamsSet`, `GamsParam`), and writes it with
+  `rpt_put!`, `rpt_put_attr!` and `rpt_clear!`, which sort the records and
+  mark the symbol written. They sort in GAMS's label order (m16-q13 (b)),
+  which the dump does not hold (G68): the label table of the reference's
+  `raw/tjl_presolve.gdx`, read with GAMS's GDX library (`gdx_label_table`),
+  then the 84 labels the report files add, in the order `postsolve/`'s
+  records first use them, then the harness's 11 labels (`gams_label_rank`,
+  G71): the order as built, the harness's labels last in it. A label of
+  `postsolve/`'s label list (`uels.arrow`) in none of these, and a label the
+  report code adds (`rpt_label!`), rank after the order as built, outside
+  GAMS's order. A reference without that file, or a machine without GAMS, is
+  refused. A
+  symbol keeps its dimension and domain, so a SOW index (rptmain.stc) is one
+  more key column. `RPT_STEPS` lists the translated report code in GAMS's
+  order and `run_reports!` runs it; it is empty until change 3.
+- **The comparison** (`src/report/layer4.jl`). `layer4(st, finaldir)`
+  compares the state after the reports with `final/`, every symbol, and gives
+  each a status: `unchanged` (not written, equal), `not_translated` (not
+  written, different: the work list of changes 3 to 14, plan row 2), `pass` (written,
+  equal), `mismatch` (written, different) or `harness` (`TJL_SOLVEINFO`,
+  which the harness sets after the reports; not compared). Equal: the same
+  records, the same special values, numbers within 1e-6 relative
+  (|x - y| <= rtol * max(|x|, |y|), as layer 1 and the gate scripts; `rtol`
+  and `atol` are keywords); an absent parameter entry equal to 0, not to EPS;
+  a variable or equation record missing on one side equal to one at its
+  type's defaults (G70); every value column of the kind on each side with
+  records (a column one side or both lack is a difference); set element
+  text equal; an alias aliasing the same set; the records in the same
+  order (m16-q13 (b)): each pair of records next to each other in `final/`
+  that the state has the other way round is a difference (`:order`), and so
+  is a written symbol in another order than `final/`'s that is not sorted in
+  the state's label order. Apart from the
+  symbols, every pair of records next to each other in `final/` is checked
+  against the label order; a pair against it fails the run (`rank_against`),
+  and so does a record of `final/` (but `TJL_SOLVEINFO`'s) with a label the
+  order as built by `postsolve_state` lacks (`rank_unranked`, `new_labels`),
+  a label of `uels.arrow` that no record of `postsolve/` uses and one the
+  report code added with `rpt_label!` included, even one at its
+  defaults in a symbol that compares equal: GAMS's place for it is not
+  known.
+  `TJL_SOLVEINFO` alone is the harness's.
+- **The Veda files** (`src/report/vdfiles.jl`). `read_veda(dir)` parses the
+  `.vd`, `.vde` and `.vds` files `gdx2veda` writes (separator and delimiter
+  from the `.vd` header; text as UTF-8, else Latin-1: demo12's `.vde` holds
+  the byte 0xA4). `compare_veda(a, b)` compares two runs' files (m16-q3,
+  m16-q8): the `.vd` header lines but `ImportID`, its records by attribute and
+  every index label (a record on one side only is a difference, whatever its
+  value), the values at 1e-6 relative; the `.vde` descriptions and the `.vds`
+  memberships as text.
+- **The command** (`scripts/layer4.jl`):
+  `julia --project=test scripts/layer4.jl <ref>/<model>/<variant> ...`
+  loads `postsolve/` (`--check-load`: without loss), runs the reports,
+  prints the work list and the mismatches (also with an exact comparison),
+  reads `vd/`, and with `--worklist FILE` writes the work list; `--veda
+  <dir>` compares TIMES.jl's Veda files with `vd/` (from change 17), and
+  `--veda-compare A B` two folders; `--order-proof` measures the label
+  order against every symbol of `final/` (`order_proof`). Exit status 1 on
+  a mismatch (record order included), a pair of `final/` against the label
+  order or a label of `final/` it lacks, a load that is not lossless, Veda files that differ, `--veda` on a
+  run without `vd/`, or (`--order-proof`) a pair against the label order, a
+  label it lacks or a symbol `rpt_sort!` would not leave in `final/`'s order; with `--gate` also on a work list that is not
+  empty.
+
+The work list on demo12 with no report translated: 70 symbols in
+`reduce_off`, 72 in `as_run` (also `PAR_FLOM` and `VAR_ACT`), the same at
+1e-6 and exact. They are the report parameters (`PAR_*`, `CST_*`, `REG_*`,
+`CAP_NEW`, `F_IN`, `F_OUT`, `AGG_OUT`, ...), the sets the reports fill
+(`ELE`, `DMD`, `PRE`, `RS`, `NCAP_YES`, ...), what they clear (`AFS`,
+`RTPC`, `COEF_VNT`, `RTP_VNTBYR`, `OBJ_YES`, `UNCD1`), four variables
+(`VAR_CAP` marginals, `VAR_COMNET`, `VAR_UC` SOLVE_STATUS, `VAR_ACT` in
+`as_run`) and the scratch symbols the reports change (`F`, `Z`, `MY_F`,
+`FIL`, `FIL2`, `MY_ARRAY`, `MY_TS`, `R_DF`, `OBJVAL_1`, `OBJVAL_2`, ...),
+which criterion 1 counts too (m16-g3). The two points flagged above are
+settled: `final/` does not show a symbol the reports fill and clear again
+(G69: 39 of the 58 symbols the report files on demo12's path clear with
+`OPTION CLEAR`, 38 in `as_run`, are empty in both `postsolve/` and `final/`;
+the other 19, 20 in `as_run`, are on the work list), so those are checked
+only through what they feed; and the model status is the one statement that
+reads a model attribute (rptmisc.rpt L168), taken from the manifest.
+
+Checks (`test/unit/test_rpt_layer4.jl`, on hand-made dumps; with
+`TIMESJL_LAYER4_REFERENCE` also on GAMS's dumps, w1, 26 Dec 2026):
+`postsolve/` of demo12 `reduce_off` and `as_run` read back exactly (1,150
+symbols, 128,211 and 108,498 records), directly from the files and through
+the report functions, but for 12 scalars whose plain 0 reads as absent (the
+same value); a copy of `final/` with one value changed by 1e-5 is reported
+(on the work list for a symbol not written, a mismatch for one written), by
+1e-7 it is not; the same for a copy of a `.vd` file; GAMS's Veda files
+compared with themselves have no difference, and their records equal those
+`reference/python/vdparse.py` reads. The label order: the GDX table equals
+`gdxdump`'s listing; on the ten core runs (`scripts/layer4.jl --check-load
+--order-proof`) every record of `postsolve/` and `final/` is in it and
+`rpt_sort!` leaves every symbol of `final/` in its order, so the report
+code, which writes through `rpt_sort!`, writes GAMS's order; OTHCOM written
+from `final/`'s members passes on OTCGEN gc_ref (CUR before CELC), OTNYC
+s1_nyc_ref (CUR before ELC) and OTUS9r reference (USD05 before RNWELC), and
+fails (`:order`, and a pair against the label order, for each pair of
+records) against a copy of `final/` with its records in reverse order. `scripts/layer4.jl`'s `main`
+is tested for its exit status.
+
 ## Gate
 
 **Criteria agreed by James on 2 Dec 2026 ("m15-g1 to g5 and m16-g1 to g5
@@ -198,7 +316,9 @@ several optima cannot fail the check for that reason.
 1. **Report parameters, 1e-6.** From `postsolve/`, TIMES.jl's report code
    gives every symbol that `final/` has and `postsolve/` has not, and every
    symbol the reports change or clear: the same records, values within
-   1e-6. On every core-tier run with a `postsolve/`, REDUCE off and as run,
+   1e-6, in GAMS's order (the label order of the pre-solve GDX's label
+   table, with the post-solve records for labels it lacks; a symbol in
+   another order fails: m16-q13, 26 Dec 2026). On every core-tier run with a `postsolve/`, REDUCE off and as run,
    and on every crafted case with one.
 2. **Veda files, 1e-6.** TIMES.jl writes `.vd`, `.vde` and `.vds` from its
    report parameters as `times2veda.vdd` defines them. Parsed and compared
@@ -212,7 +332,8 @@ several optima cannot fail the check for that reason.
    translated that option. The report parameters a later run reads are
    among them: PAR_IPRIC (cost_ann.rpt L126-152) and PAR_IRE (sol_ire.rpt L13-14), which
    GDX_IPRIC and GDX_IREBND load (init_ext.vda L139-150), and REG_ACOST,
-   which wrtbprice.mod L30 reads. The inventory of M1.5's criterion 1 names every
+   which wrtbprice.mod L30 reads (the runs that read them: criterion 11).
+   The inventory of M1.5's criterion 1 names every
    control variable the report files test; none is silently ignored.
 4. **Stepped runs.** A stepped run has no `postsolve/` (solve.stp changes
    levels and marginals after its last solve). Its report is checked on
@@ -241,6 +362,21 @@ several optima cannot fail the check for that reason.
     TIMES's report parameters or VEDA files yet" removed). The report
     stage is timed against GAMS on runs that call no Restricted Solver
     (GAMS/HiGHS); no figure from a CPLEX run enters this repository.
+11. **The M1.5 options that read a report parameter** (moved here from the
+    M1.5 gate: plan-q26, James, 27 Dec 2026; m15-g4). GDX_IREBND and
+    GDX_IPRIC (init_ext.vda L137-152: `$LOAD` of PAR_IRE and PAR_IPRIC
+    with RPC_IREIO and MILESTONYR; bnd_ire.vda; equ_ext.vda L67) are
+    translated (changes 22 and 23) and their refusal removed. On a crafted
+    base run and a follow-up run that reads it, each with a GAMS
+    reference, they are checked as M1.5's criterion 4 says: (a) fed GAMS's
+    base run, converted by the harness, the follow-up run's data and LP
+    equal GAMS's follow-up run at 1e-9; (b) on TIMES.jl's own chain, base
+    run then follow-up run, the follow-up objective equals GAMS's at 1e-6.
+    The base prices under ANNCOST LEV (wrtbprice.mod L30, SOL_ACFR from
+    REG_ACOST) are translated with change 11 and their refusal removed: on
+    a crafted elastic-demand base run with ANNCOST LEV, TIMES.jl fed
+    GAMS's solution writes GAMS's base-price file exactly (as K4 checks
+    demo12_edbase), and the run that reads them passes layers 1 to 3.
 
 ### Not in this gate
 

@@ -1,0 +1,312 @@
+# M1.5 change 8: the run's control variables that TIMES.jl refuses where the DD reader compiles a run
+# file (src/dd/compile.jl calls the three hooks below). Decided by James on 19 Dec 2026 (#223 d1 to
+# d4; docs/decisions.md): d1, a refusal with a message for each run option the M1.5 inventory found
+# read by GAMS and neither translated nor refused (scripts/m15_controls.toml); d2, ERR_ABORT NO
+# refused; d3, the names the TIMES source sets for itself with $SETGLOBAL and leaves open to the run: the
+# reader stops when a file of the run's own sets one; d4, MERGE YES refused.
+#
+# Every check mirrors the GAMS test it stands for: `$IF a==b` is case-exact, `$IFI` is not, and
+# `$IF SET` is any value. A refusal wider than the GAMS test would stop a run GAMS runs unchanged.
+#
+# The checks read the compiled state, as the GAMS files that test the names see it: where the run
+# file reaches `$BATINCLUDE maindrv.mod`, a name is the run file's scoped value (`$SET`), else its
+# global (`$SETGLOBAL`); the run file's own `$SETLOCAL` values are not seen by maindrv.mod and the
+# files it includes, and a `$SET` inside an included DD file is gone when that file ends (G62). They
+# run where TIMES.jl compiles DD files (`compile_run`: `run_model` and `scripts/m13_gate.jl
+# --from-dd`). A model built from a GAMS dump with switches given by hand (`TimesModel(dir;
+# switches)`) does not pass through them.
+#
+# GAMS: setglobs.gms L341-374 (the 14 names GAMS guards itself); the lines each check cites, v4.9.8.
+
+"""
+    UNGUARDED_GLOBALS
+
+#223 d3: the 17 names the TIMES source sets for itself with `\$SETGLOBAL` and leaves open to the run, with
+the lines that set them (v4.9.8). Sixteen are not guarded at all. CTST is one of the 14 names setglobs.gms
+L341-374 guards, but its guard stops only a run file's own `\$SET` (L367-368, `\$ControlAbort: CTST`): a
+`\$SETGLOBAL` made after initmty.mod is saved at L367 and put back at L369. By G62 a run file's own `\$SET`
+of one hides the source's global in every file the run file includes, and a `\$SETGLOBAL` in the run
+file or a DD file after the source's own replaces it; the translated code has the source's value as a
+constant. As #223 d3 words it, the DD reader stops when a file of the run's own (the run file, a DD file,
+any file that is not TIMES's) sets one, in any form that is compiled, naming it and the GAMS lines
+(`gcontrol_set!`). Some of those forms never reach GAMS's files (a `\$SETLOCAL` of the run file, a `\$SET`
+inside a DD file, a `\$SETGLOBAL` the source sets again later): they are stopped too, and the message
+says only that the run sets a name the source sets itself (for CTST, what setglobs.gms L367-369 does). The list is the header of
+scripts/m15_controls.toml; test/unit/test_m15_controls.jl checks each line in the TIMES source.
+"""
+const UNGUARDED_GLOBALS = Dict{String,Vector{Pair{String,Int}}}(
+    "CAL_RED" => ["pp_reduce.red" => 13, "pp_reduce.red" => 59],
+    "CL" => ["setglobs.gms" => 316, "setglobs.gms" => 317],
+    "CTST" => ["initmty.mod" => 426, "initmty.mod" => 428, "initmty.mod" => 429, "initmty.mod" => 430,
+               "setglobs.gms" => 367, "setglobs.gms" => 369],
+    "DECLIF" => ["eqobjinv.mod" => 24],
+    "DFLBL" => ["initmty.mod" => 367],
+    "EXTEND" => ["initmty.mod" => 458; ["initmty.mod" => l for l in 461:470]; "initmty.mod" => 473],
+    "G2X6" => ["initmty.mod" => 20, "initmty.mod" => 22],
+    "GG_WN" => ["gasgrids.vda" => 10],
+    "INVLIF" => ["eqobjinv.mod" => 23],
+    "OBMAC" => ["initmty.mod" => 21],
+    "PL" => ["setglobs.gms" => 316, "setglobs.gms" => 317],
+    "PRF" => ["initmty.mod" => 417],
+    "RL" => ["setglobs.gms" => 316, "setglobs.gms" => 317],
+    "RTS" => ["timslice.mod" => 31, "timslice.mod" => 33],
+    "SEMICONT" => ["mod_vars.dsc" => 13],
+    "SYSPREFIX" => ["initmty.mod" => 417],
+    "UPSCAPS" => ["coef_ext.vda" => 30],
+)
+
+"`file Lm, Ln; file2 Lp` for a list of (file => line)."
+function cite_lines(c::Vector{Pair{String,Int}})
+    files = unique(first.(c))
+    join((f * " " * join(("L$(l)" for (g, l) in c if g == f), ", ") for f in files), "; ")
+end
+
+"""
+The arguments of `\$BATINCLUDE initmty.mod` TIMES.jl takes (initmty.mod L473 adds them to %EXTEND%;
+L476 and maindrv.mod L55-84 then load `<stage>.<name>` at every stage, main_ext.mod): VDA, loaded in
+every run anyway (initmty.vda L8, initmty.mod L468); DSC when the run's switches load it too
+(`dsc_loaded`); and TJLREF, the reference harness's hooks (reference/gams/*.tjlref,
+reference/python/runfile.py), which write dumps and change no data.
+"""
+const INITMTY_ARGS = Set(["VDA", "DSC", "TJLREF"])
+
+"""
+The stages main_ext.mod is called for, `\$BATINCLUDE main_ext.mod <stage> %EXTEND%` (v4.9.8: initmty.mod L476;
+maindrv.mod L55, L58, L73, L78, L80, L84; preppm.mod L217; ppmain.mod L617; eqobj.mod L95; rptmain.mod L43).
+main_ext.mod L19-20 includes `<stage>.<extension>` for each extension named, where the file exists.
+"""
+const MAIN_EXT_STAGES = ("initmty", "init_ext", "prep_ext", "pp_prelv", "ppm_ext", "coef_ext", "mod_vars", "equ_ext",
+                         "obj_ext", "mod_ext", "rpt_ext")
+
+"""
+    times_file(path)
+
+Whether a file is one of TIMES's own: read in source mode (not a `.run` or `.dd` file) and in a folder
+that holds maindrv.mod (the TIMES source, `times_source()`). Any other file is the run's own.
+"""
+times_file(path::AbstractString) = gsource(path) && isfile(joinpath(dirname(path), "maindrv.mod"))
+
+"""
+    gcontrol_set!(g, cmd, name, file, line)
+
+Called by the reader for every `\$SET`, `\$SETGLOBAL`, `\$SETLOCAL` and `\$EVAL...` (src/dd/compile.jl
+`gdollar!`), with its name upper-cased and the file and line that hold it, before the value is set.
+Records who set each global last (`g.setby`), and stops when a file of the run's own sets a name of
+`UNGUARDED_GLOBALS` (#223 d3). A `\$SET` behind a false `\$IF` never reaches it.
+"""
+function gcontrol_set!(g, cmd::AbstractString, k::AbstractString, file, line)
+    unguarded = haskey(UNGUARDED_GLOBALS, k)
+    (cmd == "SETGLOBAL" || unguarded) || return nothing
+    own = !times_file(file)
+    cmd == "SETGLOBAL" && (g.setby[k] = own)
+    own && unguarded || return nothing
+    why = k == "CTST" ?
+        "a name the TIMES source sets itself at these lines; setglobs.gms L367-368 stops a run file's own \$SET CTST, " *
+        "and keeps a \$SETGLOBAL made after initmty.mod (L367 saves it, L369 puts it back)" :
+        "a name the TIMES source sets itself at these lines and does not guard"
+    throw(UnportedError("$(cite_lines(UNGUARDED_GLOBALS[k])) (%$k% set by $(basename(file)) L$line: $why; " *
+                        "the DD reader stops when the run sets one, #223 d3)"))
+    return nothing
+end
+
+"""
+    gvisible(g, name) -> (value or nothing, origin, scoped)
+
+The value of a name as a file included from the current one sees it (GAMS: scoped variables of every
+enclosing level, then the global; not the current file's `\$SETLOCAL`, G62). `origin` is `:run` (set by a
+file of the run's own), `:times` (by a TIMES file), `:given` (a global set before the compile, as
+GAMS's `--name=value`), or `:none`; `scoped` is true for a `\$SET` value.
+"""
+function gvisible(g, k::AbstractString)
+    for l in Iterators.reverse(g.stack)
+        haskey(l.scoped, k) && return (l.scoped[k], times_file(l.file) ? :times : :run, true)
+    end
+    haskey(g.globals, k) || return (nothing, :none, false)
+    s = get(g.setby, k, nothing)
+    return (g.globals[k], s === nothing ? :given : s ? :run : :times, false)
+end
+
+"""
+    stages_at_init_ext(g)
+
+%STAGES% as init_ext.vda L133 reads it: maindrv.mod L33-35 set it in maindrv.mod's own scope (`\$SET`), before
+its L55 includes init_ext.vda: YES when the run's STAGES is YES in any case (L33), then `Yes` when SENSIS is
+(L34), then YES when SPINES is (L35); else the value the run gives it.
+"""
+function stages_at_init_ext(g)
+    s = first(gvisible(g, "STAGES"))
+    yesi(k) = (x = first(gvisible(g, k)); x !== nothing && uppercase(x) == "YES")
+    yesi("STAGES") && (s = "YES")
+    yesi("SENSIS") && (s = "Yes")
+    yesi("SPINES") && (s = "YES")
+    return s
+end
+
+"""
+    powerflo_gams(g, file, line) -> (; on, grid, react, scoped_run)
+
+%POWERFLO% as the files after init_ext.vda read it (prep_ext.vda L37, pp_prelv.vda L114, mod_ext.vda L45,
+equ_ext.vda L101: all `\$IFI`, so `on` is YES in any case). init_ext.vda L134-135 set the global YES on a
+model with grid data (`grid`: PRC_REACT DEFINED, or `CARD(GR_PTDF)+CARD(GG_KGF)` above 0, GG_KGF cleared
+when L133 finds %STAGES% exactly YES); a scoped `\$SET` of the run file hides that global (G62), and
+nothing else in the source sets POWERFLO. `react`: PRC_REACT DEFINED. The data are those compiled where
+the run reaches maindrv.mod (U15).
+"""
+function powerflo_gams(g, file, line)
+    pv, po, ps = gvisible(g, "POWERFLO")
+    react = first(gcondition1(g, "DEFINED PRC_REACT", false, file, line))
+    kgf = stages_at_init_ext(g) == "YES" ? 0 : gevalexpr(g, "CARD(GG_KGF)", file, line)        # init_ext.vda L133
+    grid = react || gevalexpr(g, "CARD(GR_PTDF)", file, line) + kgf > 0                       # L134-135
+    v = ps ? pv : grid ? "YES" : pv
+    return (on=v !== nothing && uppercase(v) == "YES", grid=grid, react=react, scoped_run=ps && po === :run)
+end
+
+"""
+    controls_unported(g, file, line) -> Vector{String}
+
+The run options TIMES.jl refuses, read from the compiled state where the run reaches `\$BATINCLUDE
+maindrv.mod` (`gcontrol_include!`), each with the GAMS lines that read it (#223 d1, d2, d4). Empty when
+the run uses none. Each check is exact at that line only for a name the source does not set again
+after it, or whose later setting the check models (POWERFLO: init_ext.vda L134-135; IREAUXBAL:
+powerflo.vda L221; XTQA: pp_qack.mod L212); the switch table of lane B's change 8 handoff (28 Dec 2026)
+lists, for each name, the source lines that set it and the guards that read it. Not exact: SOLMIP, whose
+global the source sets again at five places after maindrv.mod (all refused on their own data but prepret.dsc
+L39, which any DSC YES that reaches it past init_ext.dsc L23's global NO reaches: a run file's own `\$SET DSC YES`,
+or a `\$SETGLOBAL DSC YES` after `\$BATINCLUDE initmty.mod` where the DSC extension was not loaded there (L467), so
+that init_ext.dsc does not run; change 18); and MIXLP, NONLP and SOLMIP are wider than
+GAMS under the run's own SOLVE_NOW NO (solve.mod L22), which the compile cannot tell from run_model's line; and
+VDA set YES in another case (`Yes`) is refused on every model, deliberately wider than GAMS, which differs from
+YES only at uc_cap.mod L36-50 and rpt_ext.ier L9. A name the translated code takes from
+`run_switches` set in a form GAMS reads otherwise is M1.5 change 18's.
+"""
+function controls_unported(g, file, line)
+    out = String[]
+    val(k) = first(gvisible(g, k))
+    is(k, v) = val(k) == v                                     # `$IF %K%==v`: case-exact
+    isi(k, v) = (x = val(k); x !== nothing && uppercase(x) == uppercase(v))   # `$IFI`
+    lit(k) = something(val(k), "%$k%")                         # an unset name stays as its text in GAMS
+
+    # d4. maindrv.mod L83 ($IFI): the MODEL statement is skipped; L112-113: solve.mrg, not in the source
+    isi("MERGE", "YES") &&
+        push!(out, "maindrv.mod L83, L112-113 (MERGE YES: solve.mrg, and clears.mrg of spoint.mod L36, are not in the TIMES source; #223 d4)")
+    # d2. err_stat.mod L47 ($IF, case-exact): no abort on an input or compile error; L65: none after a bad solve
+    is("ERR_ABORT", "NO") &&
+        push!(out, "err_stat.mod L47, L65 (ERR_ABORT NO: GAMS goes on after an error where TIMES.jl stops; #223 d2)")
+    # d1. the solve type: solve.mod L24-25 keep the run's MIXLP and NONLP (else ''), L32 makes the method
+    # '%MIXLP%%NONLP%P', L33 turns P into LP. Only a method other than LP is refused (L27-31 force NL or MI
+    # under DAMAGE NLP, MICRO, MACRO, ETL and SOLMIP YES, which are refused on their own)
+    mx, nl = something(val("MIXLP"), ""), something(val("NONLP"), "")
+    method = strip(mx * nl * "P")
+    if !(uppercase(method) in ("P", "LP"))
+        isempty(strip(mx)) ||
+            push!(out, "solve.mod L24, L32 (MIXLP $(repr(mx)) set by the run: L32 makes the method $method, not LP, for the solve " *
+                       "GAMS runs unless SOLVE_NOW NO skips it (L22); refused until the mixed-integer features are translated)")
+        isempty(strip(nl)) ||
+            push!(out, "solve.mod L25, L32 (NONLP $(repr(nl)) set by the run: L32 makes the method $method, not LP, for the solve " *
+                       "GAMS runs unless SOLVE_NOW NO skips it (L22); refused until after the M1.7 release)")
+    end
+    is("SOLMIP", "YES") &&
+        push!(out, "solve.mod L31 (SOLMIP YES: L31 makes the method a MIP for the solve GAMS runs unless SOLVE_NOW NO skips it (L22); " *
+                   "refused until the mixed-integer features are translated)")
+    # d1. the user's hooks: www_in.cgi before the preprocessing, www_out.cgi after every SOLVE
+    is("GAMS_CGI", "WWW") &&
+        push!(out, "maindrv.mod L50, solve.mod L44 (GAMS_CGI WWW: the user's files www_in.cgi and www_out.cgi)")
+    # d1. setglobs.gms (maindrv.mod L23) L13: `$IF NOT %DATAGDX%==YES $GOTO SYSD`, case-exact; only past it does
+    # L21 (`$IF %DATAGDXI%==YES`, case-exact) start a second GAMS run that writes %RUN_NAME%_iedata.gdx.
+    # initmty.mod L489 sets the global DATAGDX YES when DATAGDXI is YES there; a run file's own $SET hides it
+    is("DATAGDX", "YES") && is("DATAGDXI", "YES") &&
+        push!(out, "setglobs.gms L13, L21 (DATAGDXI YES, with DATAGDX YES where setglobs.gms reads it: a second GAMS run writes " *
+                   "the interpolated data to %RUN_NAME%_iedata.gdx; initmty.mod L489 sets the global DATAGDX YES when DATAGDXI is YES there)")
+    # d1. VDA: initmty.vda L8 sets the global YES; a run file's own $SET hides it (G62). eqmain.mod L23 ($IFI)
+    # declares the VDA equations, uc_cap.mod L36 (case-exact) adds the ON-line capacity term of a user constraint.
+    # A VDA YES in another case (Yes) is refused on every model, deliberately wider than GAMS: GAMS differs from YES
+    # only at uc_cap.mod L36-50 (UC_ATTR ONLINE, ABS reserve flows) and rpt_ext.ier L9 (IER reports)
+    v = val("VDA")
+    if v !== nothing && v != "YES" && uppercase(v) == "YES"
+        push!(out, "eqmain.mod L23, uc_cap.mod L36 (VDA is $(repr(v)) where GAMS reads it, not exactly YES: GAMS includes the VDA " *
+                   "equations (L23, \$IFI) but jumps over the rest of uc_cap.mod (L36, case-exact): the ON-line capacity term of a " *
+                   "user constraint with UC_ATTR ONLINE (L37-43) and, under ABS YES, its reserve-flow term (L44-50); TIMES.jl follows " *
+                   "VDA YES, initmty.vda L8)")
+    elseif v !== nothing && v != "YES"
+        push!(out, "eqmain.mod L23, uc_cap.mod L36 (VDA is $(repr(v)) where GAMS reads it, not YES: GAMS leaves out the VDA " *
+                   "equations (L23, \$IFI) and the rest of uc_cap.mod (L36-50: the ON-line capacity and reserve-flow terms of a user " *
+                   "constraint); TIMES.jl follows VDA YES, initmty.vda L8)")
+    end
+    # d1. pp_qack.mod L212 ($IFI '%DEBUG%'==YES $SET XTQA YES), L213 ($IFI NOT '%VDA%%XTQA%'==YESYES $GOTO FINISH):
+    # the extended QA checks. TIMES.jl takes the three from the run file's own $SET lines (src/model/qack_prep.jl
+    # L317-318). Nothing else sets them after maindrv.mod; initmty.vda L8 sets the global VDA YES before it
+    sw = run_file_switches(g)
+    jyes(k) = uppercase(get(sw, k, "")) == "YES"     # as qack_prep.jl L317-318 compare run_switches' raw value (src/run.jl L84 strips ' only)
+    gx = uppercase(lit("VDA") * (isi("DEBUG", "YES") ? "YES" : lit("XTQA"))) == "YESYES"
+    jx = jyes("VDA") && (jyes("XTQA") || jyes("DEBUG"))
+    gx != jx &&
+        push!(out, "pp_qack.mod L212-213 (the extended QA checks: GAMS $(gx ? "runs" : "skips") them, with VDA, XTQA and DEBUG as its " *
+                   "files see them (VDA is YES from initmty.vda L8 unless the run file's own \$SET hides it); TIMES.jl " *
+                   "$(jx ? "runs" : "skips") them, reading the three from the run file's own \$SET lines. A run file " *
+                   "without `\$SET VDA YES` is the usual cause)")
+    # d1. init_ext.vda L134-135: with grid data the source sets the global POWERFLO YES, which a run file's
+    # own $SET hides (G62); TIMES.jl turns POWERFLO on from the data (data_switches!, src/model/equations.jl).
+    # GAMS still includes powerflo.vda DECL where PRC_REACT is DEFINED (mod_vars.mod L95; G72)
+    pf = nothing
+    pfg() = (pf === nothing && (pf = powerflo_gams(g, file, line)); pf)
+    if gvisible(g, "POWERFLO")[3]
+        p = pfg()
+        p.scoped_run && p.grid && !p.on &&
+            push!(out, "init_ext.vda L134-135 (POWERFLO set by the run to a value that is not YES in any case, on a model with grid data: " *
+                       "GAMS then leaves out powerflo.vda PREP (prep_ext.vda L37), the include at pp_prelv.vda L114 and the " *
+                       "grid equations (mod_ext.vda L45-46, equ_ext.vda L101), while it still includes powerflo.vda DECL " *
+                       "when PRC_REACT is defined (mod_vars.mod L95); TIMES.jl turns POWERFLO on from the data)")
+    end
+    # d1. cal_ire.mod L30 (`$IF SET IREAUXBAL %IREAUXBAL% %2 %5`): GAMS pastes the run's text into the trade
+    # balance unless powerflo.vda L221 replaced it with its own global. L221 is in DECL, included where PRC_REACT
+    # is DEFINED (mod_vars.mod L95): by data, or by powerflo.vda PREP's assignment (L191-192, G35), which runs under
+    # POWERFLO (prep_ext.vda L37). A scoped $SET of the run file hides L221's global (G62). TIMES.jl never pastes
+    # the run's text (src/model/eqcombal.jl L40 refuses it without POWERFLO, ireaux! builds L221's)
+    iv, io, iscoped = gvisible(g, "IREAUXBAL")
+    if iv !== nothing && io in (:run, :given)
+        if iscoped
+            push!(out, "cal_ire.mod L30 (IREAUXBAL set by the run file's own \$SET, which hides the global of powerflo.vda L221 (G62): " *
+                       "GAMS pastes the run's text into the trade balance)")
+        elseif !(pfg().react || pfg().on)
+            push!(out, "cal_ire.mod L30 (IREAUXBAL set by the run with \$SETGLOBAL on a model where GAMS does not include powerflo.vda DECL " *
+                       "(mod_vars.mod L95: PRC_REACT not DEFINED, POWERFLO not YES), so nothing replaces it at powerflo.vda L221: " *
+                       "GAMS pastes the run's text into the trade balance)")
+        end
+    end
+    return out
+end
+
+"The run file's own `\$SET` lines as `run_switches` (src/run.jl) reads them: the file at the bottom of the include stack."
+run_file_switches(g) = isempty(g.stack) || !isfile(g.stack[1].file) ? Dict{String,String}() : run_switches(g.stack[1].file)
+
+"""
+    gcontrol_include!(g, parts, file, line)
+
+Called by the reader for every `\$BATINCLUDE` and `\$INCLUDE` (`parts`: the file and its arguments),
+before the file is looked for. Stops the run with an `UnportedError`:
+- at `maindrv.mod`, when the run uses an option of `controls_unported`;
+- at `initmty.mod`, for an argument TIMES.jl does not take (`INITMTY_ARGS`; initmty.mod L473, L476);
+- at initmty.mod L502, the `\$INCLUDE _dd_.dd` of the data loaded from a GDX file (DATAGDX, L492-506).
+"""
+function gcontrol_include!(g, parts, file, line)
+    f = lowercase(basename(parts[1]))
+    if f == "maindrv.mod"
+        u = controls_unported(g, file, line)
+        isempty(u) || throw(UnportedError(join(u, "; ")))
+    elseif f in ("initmty.mod", "initmty")
+        # initmty.mod L453 ($IF, case-exact) and L467 ($IFI): the DSC extension is loaded by the switches
+        dsc = isi_visible(g, "DSC", "YES") || first(gvisible(g, "DSCAUTO")) == "YES"
+        # an argument whose stage files exist nowhere is added to %EXTEND% and includes nothing (main_ext.mod L20)
+        found(a) = [basename(p) for p in (gfind(g, "$s.$(lowercase(a))", file) for s in MAIN_EXT_STAGES) if p !== nothing]
+        bad = [(a, found(a)) for a in parts[2:end] if !isempty(a) && !(uppercase(a) in INITMTY_ARGS && (uppercase(a) != "DSC" || dsc))]
+        filter!(b -> !isempty(b[2]), bad)
+        isempty(bad) || throw(UnportedError(
+            "initmty.mod L473, L476 (the extension $(join(first.(bad), ", ")) named as an argument of \$BATINCLUDE initmty.mod: " *
+            "main_ext.mod L19-20 includes $(join(unique(vcat(last.(bad)...)), ", ")) at their stages; TIMES.jl does not)"))
+    elseif f == "_dd_.dd" && lowercase(basename(file)) == "initmty.mod"
+        throw(UnportedError("initmty.mod L492-506 (DATAGDX: the data loaded from %RUN_NAME%~data.gdx or _dd_.gdx)"))
+    end
+    return nothing
+end
+
+isi_visible(g, k, v) = (x = first(gvisible(g, k)); x !== nothing && uppercase(x) == uppercase(v))

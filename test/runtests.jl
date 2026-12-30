@@ -22,6 +22,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "M1.4: TIMES source download; demo12 from its DD files" begin
         include("unit/test_ddsource.jl")
     end
+    @testset "M1.5 change 8: the run options the DD reader refuses (#223 d1 to d4)" begin
+        include("unit/test_m15_controls.jl")
+    end
     @testset "run_model: demo12 from its DD files to the optimum (README Quick start)" begin
         include("unit/test_run_model.jl")
     end
@@ -42,6 +45,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     end
     @testset "Reference: layer 1 comparison" begin
         include("unit/test_compare.jl")
+    end
+    @testset "Reference: a value column that cannot be compared is a difference" begin
+        include("unit/test_compare_columns.jl")
     end
     @testset "Reference: layer 2-3 canonical LP" begin
         include("unit/test_lp.jl")
@@ -72,6 +78,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     end
     @testset "M1.6 change 1: the Arrow v1 solution read back, single solve and every step of a stepped run" begin
         include("unit/test_rpt_solution.jl")
+    end
+    @testset "M1.6 change 2: layer 4, the reports' state from postsolve/ against final/; the Veda files parsed and compared" begin
+        include("unit/test_rpt_layer4.jl")
     end
     @testset "#221 d4: the equation store after holdfixed! (dynslite.vda L114) lists the rows of the model" begin
         include("unit/test_holdfixed_store.jl")
@@ -114,6 +123,7 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     end
     @testset "Preprocessing: preppm.mod L213-217, prep_ext.vda (M1.3)" begin
         include("unit/test_m13_prep_ext.jl")
+        include("unit/test_stc_prep_ext.jl")
     end
     @testset "Preprocessing: preppm.mod L218-252, ppmain.mod L249-328 (M1.3)" begin
         include("unit/test_m13_ppmain_topo.jl")

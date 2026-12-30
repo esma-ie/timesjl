@@ -17,6 +17,8 @@
 #                    cuOpt's default "concurrent" is not offered: it returns whichever
 #                    method finishes first, so two nights would not be comparable.
 #   --gate m1,m2     methods whose failures set the exit code (default: barrier)
+#   --expected-failures f   known failures that do not gate (default
+#                    scripts/cuopt/expected_failures.toml; none: no list)
 #   --pdlp-tol x     PDLP's six stopping tolerances (default 1e-6; cuOpt's own is 1e-4)
 #   --time-limit s   per solve (default 3600)
 #   --summary f.md   also write a Markdown table (the nightly workflow's job summary)
@@ -38,6 +40,7 @@
 # attach or publish its JSON.
 
 import cuOpt, Printf
+include(joinpath(@__DIR__, "expected.jl"))              # read_expected, apply_expected!
 include(joinpath(@__DIR__, "..", "parity_report.jl"))   # REPO, SUITE, points_from_solution, points_from_manifest,
                                                           # runfile_of, run_switches, suite_switches, parse_probe_args
 const MOI = JuMP.MOI
@@ -53,6 +56,7 @@ Base.@kwdef struct Settings
     time_limit::Float64 = 3600.0
     threads::Int = parse(Int, get(ENV, "TIMESJL_THREADS", "12"))
     quiet::Bool = false
+    expected::String = EXPECTED_FILE
 end
 
 on_gpu(m) = m != "dual_simplex"   # barrier and PDLP solve on the GPU, the dual simplex on the CPU
@@ -273,11 +277,17 @@ function write_summary(io, out)
             "; CPU threads: no limit for GPU methods, ", m["threads"], " for a CPU solve); commit `", m["commit"], "`, Julia ", m["julia"], ", ",
             m["date"], " UTC. Methods: ", join(label.(m["methods"]), ", "), "; gating: ",
             isempty(m["gate"]) ? "none" : join(m["gate"], ", "), ". Pass = objective within 1e-6 of GAMS's and ",
-            "cuOpt's optimum feasible in GAMS's matrix (1e-6).\n")
+            "cuOpt's optimum feasible in GAMS's matrix (1e-6). Known failures (", m["expected_failures"],
+            ") are reported as expected and do not gate.\n")
+    for (r, mth) in get(out, "expected_now_pass", Any[])
+        println(io, "**", r, " ", mth, " passes now: take it off `scripts/cuopt/expected_failures.toml`.**\n")
+    end
     println(io, "| Run | GAMS | cuOpt method | Status | Rel. diff | Ours in GAMS | cuOpt s | Wall s |")
     println(io, "| --- | --- | --- | --- | --- | --- | --- | --- |")
     for c in out["checks"]
-        st = c["status"] == "pass" ? "✅ pass" : c["status"] == "fail" ? (get(c, "gate", false) ? "❌ fail" : "⚠️ fail") : "➖ " * c["status"]
+        st = c["status"] == "pass" ? "✅ pass" :
+             c["status"] == "fail" ? (get(c, "gate", false) ? "❌ fail" : get(c, "expected", false) ? "⚠️ expected fail" : "⚠️ fail") :
+             "➖ " * c["status"]
         println(io, "| ", c["run"], " | ", get(c, "gams_solver", "–"), " | ", get(c, "method", "–"), " | ", st, " | ",
                 fmt(get(c, "rel_diff", NaN)), " | ", fmt(get(c, "mine_in_gams_violation", NaN)), " | ",
                 secs(get(c, "cuopt_seconds", NaN)), " | ", secs(get(c, "solve_seconds", NaN)), " |")
@@ -293,7 +303,8 @@ end
 
 function parse_args(args)
     isempty(args) && error("usage: cuopt_layer3.jl <out.json> [--fixtures [--only p1,p2] | --ref <dir> [--root n=p ...] <model> ...] " *
-                           "[--method m ...] [--gate m1,m2] [--pdlp-tol x] [--time-limit s] [--summary f.md] [--quiet]")
+                           "[--method m ...] [--gate m1,m2] [--expected-failures f|none] [--pdlp-tol x] [--time-limit s] " *
+                           "[--summary f.md] [--quiet]")
     outfile, rest = args[1], String[]
     methods, gate, kw = String[], nothing, Dict{Symbol,Any}()
     summary, only = nothing, nothing
@@ -307,6 +318,8 @@ function parse_args(args)
             push!(methods, m); i += 2
         elseif a == "--gate"
             gate = Set(filter(!isempty, split(val(), ","))); i += 2
+        elseif a == "--expected-failures"
+            kw[:expected] = val(); i += 2
         elseif a == "--pdlp-tol"
             kw[:pdlp_tol] = parse(Float64, val()); i += 2
         elseif a == "--time-limit"
@@ -325,6 +338,7 @@ function parse_args(args)
     gate === nothing || (kw[:gate] = Set{String}(gate))
     s = Settings(; kw...)
     all(g -> haskey(METHODS, g), s.gate) || error("--gate: unknown method in $(join(s.gate, ","))")
+    read_expected(s.expected; methods=keys(METHODS))   # a bad list stops the run before any solve
     return outfile, rest, s, summary, only
 end
 
@@ -337,6 +351,8 @@ function cuopt_main(args)
                                                       "times_version" => "4.9.7 @ d9a6a25", "threads" => s.threads,
                                                       "cuopt_version" => version, "gpu" => gpu_info(),
                                                       "methods" => s.methods, "gate" => sort!(collect(s.gate)),
+                                                      "expected_failures" => s.expected == "none" ? "none" :
+                                                                             relpath(s.expected, REPO),
                                                       "pdlp_tol" => s.pdlp_tol, "time_limit" => s.time_limit,
                                                       "gpu_share" => parse(Int, get(ENV, "TIMESJL_GPU_SHARE", "100")),
                                                       "mps" => get(ENV, "TIMESJL_MPS", "off"),
@@ -351,13 +367,16 @@ function cuopt_main(args)
     else
         error("unknown option $(rest[1])")
     end
+    now_pass = apply_expected!(out["checks"], read_expected(s.expected; methods=keys(METHODS)))
+    out["expected_now_pass"] = [collect(k) for k in now_pass]
+    nexp = count(c -> get(c, "expected", false), out["checks"])
     open(io -> JSON.print(io, finite(out), 1), outfile, "w")
     summary === nothing || open(io -> write_summary(io, out), summary, "w")
     write_summary(stdout, out)
     bad = [c for c in out["checks"] if c["status"] == "fail" && get(c, "gate", false)]
     npass = count(c -> c["status"] == "pass", out["checks"])
     println("wrote ", outfile, ": ", length(out["runs"]), " runs, ", npass, " of ", length(out["checks"]), " checks pass, ",
-            length(bad), " gating failures")
+            length(bad), " gating failures, ", nexp, " expected failures")
     return isempty(bad) && !isempty(out["checks"]) ? 0 : 1
 end
 

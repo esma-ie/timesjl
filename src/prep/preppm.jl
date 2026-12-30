@@ -44,6 +44,7 @@ with %POWERFLO% YES (powerflo.vda), and the scratch (UNCD7, MY_ARRAY, MY_FIL2,
 TRACKP and the scalars), which prep_ext.vda uses again. PRC_CAP when
 NCAP_OLIFE has data (prepret.dsc L29 clears it); INT_DEFAULT with G_NOINTERP
 (prepparm.gms L25). With currency conversion, what `curex_symbols` lists.
+Under %STAGES% YES, not the symbols prep_ext.stc writes (`prep_ext_stc_writes`).
 """
 function preppm_symbols(tm)
     d = tm.data
@@ -55,6 +56,8 @@ function preppm_symbols(tm)
     hasdata(tm, "NCAP_OLIFE", 3) && push!(out, "PRC_CAP")
     iszero(gscalar(tm, "G_NOINTERP")) || push!(out, "INT_DEFAULT")
     append!(out, curex_symbols(tm))
+    # %STAGES% YES: prep_ext.stc (preppm.mod L216, v4.9.8) changes these again later in the segment (M1.3 change 71)
+    stages_on_stc(tm) && setdiff!(out, prep_ext_stc_writes())
     return unique!(out)
 end
 
