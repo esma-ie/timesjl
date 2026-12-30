@@ -21,12 +21,22 @@ of two kinds, and only one needed new code.
   `rptlite_opt!` (L17-19: RPT_FLOTS COM sets RPT_OPT FLO.1, the EPS entries
   are removed, FLO.3 gives FLO.1), `rptlite_rnglim!` (L57: RNGLIM, the
   projection of RNGMAP), `rptlite_salv!` (L124: SALV_INV of the past
-  investments, with `rpt_ctst` for `(1-0%CTST%)`), `rptlite_vflo!`
+  investments, with `rpt_ctst` for `(1-0%CTST%)`: initmty.mod L426-430 as
+  GAMS resolves them, a run file's own `$SET OBLONG` read before the global
+  that L427 sets under OBJ MOD, G85; `ctst(tm)` of the coefficients still
+  takes OBJ MOD as OBLONG YES, to be corrected by its own change),
+  `rptlite_vflo!`
   (L126-127: OBJ_VFLO), `rptlite_sysinv!` (L128), `rptlite_ioset!` (L130:
   F_IOSET) and L132 (COEF_RTP cleared). None of them reads the SOW arguments
-  L10 shifts away, so they are the same for a SOW-indexed report. L131
-  (solsetv.v3 under SENSIS) is not translated: `rptlite!` stops on SENSIS
-  YES (a SENSIS run has no `postsolve/`: the reference's `postsolve_skipped`).
+  L10 shifts away, so they are the same for a SOW-indexed report (L10 tests
+  the %SOLVEDA% seen inside rptlite.rpt: rptmain.mod L17's `$SETLOCAL` is
+  not seen there, G7 and G62; the callers that keep their arguments set it
+  with `$SET`). L131 (solsetv.v3 under SENSIS) is not translated:
+  `rptlite!` stops when the %SENSIS% seen there is YES (SENSIS YES and
+  SPINES not YES, maindrv.mod L33-36; a SENSIS run has no `postsolve/`: the
+  reference's `postsolve_skipped`). `rptlite!` has no guard for the callers
+  that jump over L12-134 (a fourth argument NO, L11) or for rptmain.mod
+  L20-26: that is change 18's wiring.
 - **Not registered.** `RPTLITE_STEP` is the entry for `RPT_STEPS`; the file
   does not push it, because `rpt_state.jl` and `test/unit/test_rpt_layer4.jl`
   (which tests that `RPT_STEPS` is empty and runs it on a hand-made dump)
@@ -46,8 +56,18 @@ solve run's run file have the kind, dimension, domain and records of
 demo12_levstd, demo12_alt).
 Hand-made dumps (CI): every branch of the seven statements.
 
+L17-19 have two crafted cases of their own, made for this change
+(`reference/dd/demo12_rptflots/`: RPT_FLOTS COM and two RPT_OPT entries
+entered as 0 under `$ONEPS`; `reference/dd/demo12_rptopt/`:
+`$SET RPT_OPT 'FLO.3 1'`), references made on w1 (Linux), 30 Dec 2026.
+On both variants of each, `postsolve/` holds RPT_OPT as the data statements
+leave it (ACT.9 and FLO.1 EPS; FLO.3 = 1), `rptlite_opt!` gives FLO.1 = 1
+alone and FLO.1 = 1 with FLO.3 = 1, and both equal `final/` exactly: L17
+and L18 (an EPS entry is removed, G12) on the first, L16 and L19 on the
+second. Layer 4 on the four runs: no mismatch, RPT_OPT leaves the work list.
+
 Not exercised by any demo12 reference, so proved by the hand-made dumps
-only: L17-19 (no run sets RPT_FLOTS or has an EPS or FLO.3 entry of RPT_OPT;
-crafted case asked for, U21), L124 (OBJ_SUMS has no PASTMILE year in demo12,
+only: L124 (OBJ_SUMS has no PASTMILE year in demo12,
 so the statement assigns nothing there; U22), the removals of L126 and L130,
-and L132 on a COEF_RTP that is not empty.
+L132 on a COEF_RTP that is not empty, and `rpt_ctst` with a run file that
+sets OBLONG (no reference run file does; G85 is from a small GAMS program).

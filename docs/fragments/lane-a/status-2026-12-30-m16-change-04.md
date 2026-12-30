@@ -5,5 +5,6 @@ kind: status
   SYSINV, F_IOSET, COEF_RTP). Layer 4 at 1e-6 on 156 runs of demo12 and the
   crafted cases, both variants: no mismatch, RNGLIM and SYSINV off the
   work list everywhere. The declarations of L12-120 are `compile_run`'s and
-  equal `postsolve/`. The step is not yet in `RPT_STEPS`; L17-19 and L124
-  are checked on hand-made dumps only (U21, U22).
+  equal `postsolve/`. L17-19 pass on the two crafted cases made for them
+  (demo12_rptflots, demo12_rptopt). The step is not yet in `RPT_STEPS`;
+  L124 is checked on hand-made dumps only (U22).
