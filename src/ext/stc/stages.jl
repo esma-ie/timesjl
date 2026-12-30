@@ -684,7 +684,13 @@ function cumflo_stc!(tm, tr)
     return merge(tr, (; superyr))
 end
 
-"GAMS's ROUND(x,8): to 8 decimals, halves away from zero."
+"""
+    ground8_stc(x)
+
+GAMS's `ROUND(x,8)`: to 8 decimals, halves taken away from zero (read, not run on a tie: U25).
+
+GAMS: stages.stc L246, v4.9.8.
+"""
 ground8_stc(x::Float64) = round(x * 1e8, RoundNearestTiesAway) / 1e8
 
 """

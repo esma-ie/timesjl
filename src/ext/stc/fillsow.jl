@@ -18,7 +18,13 @@
 # (G11); `$=` assigns where the right side is nonzero or EPS (G24); `NOT x` is false for EPS (G25); a
 # controlling index filters by its set (G8, G27).
 
-"The members of the set a control index of fillsow.stc names (an alias resolved); `nothing` for the universe."
+"""
+    ctl_stc(tm, name)
+
+The members of the set a control index of fillsow.stc names (an alias resolved); `nothing` for the universe.
+
+GAMS: fillsow.stc L24-47 (the indexes of %2 and %3, as stages.stc L189-205 pass them), v4.9.8.
+"""
 function ctl_stc(tm, name::AbstractString)
     info = tm.data.dump.symbols[uppercase(name)]
     target = info.kind == :alias ? info.alias_with : info.name
@@ -62,6 +68,7 @@ function fillsow_stc!(tm, tr, name::AbstractString, pre::AbstractString, post::A
                          yi, year, absolute, period, baseline)
 end
 
+# GAMS: fillsow.stc L24-47, v4.9.8: the statements of `fillsow_stc!`, typed on the attribute's dimension.
 function _fillsow_stc!(tm, tr, name, x::Dict{K,Float64}, fs, yi, year, absolute, period, baseline) where {N,K<:NTuple{N,String}}
     jp, wp = N - 1, N                                    # J and the SOW
     jset, wset, sowset, tset = tr.jset, tr.wset, tr.sowset, tr.tset

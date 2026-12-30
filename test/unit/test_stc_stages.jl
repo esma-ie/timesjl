@@ -237,7 +237,14 @@ end
     stg_put!(tm, "DAM_COST", 4, ("REG1", "2030", "TRACO2", "MEuro05") => 2.0, ("REG1", "2050", "TRACO2", "MEuro05") => 2.0,
              ("REG1", "2015", "TRACO2", "MEuro05") => 2.0)
     stg_put!(tm, "S_DAM_COST", 6, ("REG1", "2030", "TRACO2", "MEuro05", "2", "1") => 7.0)
+    # L211: a tax at stage 1 in a period where only SOW 1 is alive
+    tx(t, w) = ("REG1", t, "TRACO2", "ANNUAL", "NET", "MEuro05", "1", w)
+    stg_put!(tm, "S_COM_TAX", 8, tx("2015", "1") => 0.01)
     stages_stc!(tm)
+    # S_COM_TAX: SOWs 2 and 3 share SOW 1 in 2015 (SW_TSW) and take its tax there; from 2020 each has its own
+    x = stg_v(tm, "S_COM_TAX")
+    @test x[tx("2015", "1")] == 0.01 && x[tx("2015", "2")] == 0.01 && x[tx("2015", "3")] == 0.01 && x[tx("2020", "2")] == 0.05 &&
+          !haskey(x, tx("2020", "1")) && !haskey(x, tx("2010", "2"))
     # SUC_L: 1 for the active LHS constraint, none for the RHS one, the count of periods for the one not in UC_ON (G34)
     @test stg_v(tm, "SUC_L") == Dict(("REG1", au) => 1.0, ("REG1", rnw) => 2.0)
     # SW_UCT (UC_ON is not asked): REG2's RHS constraint in its period for the SOW alive there (2010: SOW 1); an LHS one
