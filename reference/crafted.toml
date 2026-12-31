@@ -1695,27 +1695,10 @@ kind = "run"
 run_file = "{crafted}/demo12_objannsal/demo12_objannsal.run"
 idirs = ["{times_demo}/model", "{crafted}/demo12_scapin", "{crafted}/demo12_objannsal"]
 
-# demo12_dam's run file with the control switch OBJANN YES (31 Dec 2026; M1.5 change 22 a): the
-# damage costs under the annualised objective (eqobjcst.tm L55-56: `$BATINCLUDE eqdamage.mod E * $EXIT`
-# in EQ_ANNVAR). Made to settle by a GAMS run whether GAMS compiles the combination at all (U35) and,
-# if it does, whether the damage costs are counted twice (D58). TIMES.jl refuses it. No DD file of its own.
-[[model]]
-name = "TIMES_Demo-demo12_objanndam"
-threads = 6
-tier = "crafted"
-source_repo = "etsap-TIMES/TIMES_Demo"
-licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
-licence_checked = "2026-10-27"
-licence = "CC-BY-4.0"
-redistribute = "public"
-kind = "run"
-run_file = "{crafted}/demo12_objanndam/demo12_objanndam.run"
-idirs = ["{times_demo}/model", "{crafted}/demo12_dam", "{crafted}/demo12_objanndam"]
-
 # demo12_edagg's run file with the control switch OBJANN YES (31 Dec 2026; M1.5 change 22 b): elastic
 # demand with a demand aggregate under the annualised objective (eqobjcst.tm L57-61: the MI_DMAS term
 # of EQ_ANNVAR, with MI_AGC of bnd_elas.mod L30-31). The base prices of demo12_edbase, as for
-# demo12_edagg. TIMES.jl refuses it until the term is translated. No DD file of its own.
+# demo12_edagg. Translated by `annvar_dmas!` (src/model/eqobjann.jl). No DD file of its own.
 [[model]]
 name = "TIMES_Demo-demo12_objannagg"
 threads = 6

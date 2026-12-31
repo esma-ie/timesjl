@@ -1,7 +1,13 @@
-* TIMES.jl crafted case demo12_objanndam (reference/crafted.toml): the run file of demo12_dam
+* TIMES.jl crafted run file demo12_objanndam: the run file of demo12_dam
 * (TIMES_Demo demo12.run, etsap-TIMES/TIMES_Demo @ 962db86, CC BY 4.0, with the include of
 * demo12_dam/dam.dd) unchanged but for the control switch OBJANN YES after OBJ MOD
 * (31 Dec 2026; M1.5 change 22 a: eqobjcst.tm L55-56, the damage terms of eqdamage.mod in EQ_ANNVAR).
+* GAMS does not compile this run (G107, docs/discrepancies.md): eqobjcst.tm L56 includes eqdamage.mod
+* from its label LPDAM, before the declarations of eqdamage.mod L14-18 (GAMS 54.6.1, 31 Dec 2026:
+* errors 120, 340 and 140 at eqdamage.mod L96 and L98). The file is kept as the record of that run.
+* It is not a case of reference/crafted.toml: the harness's expect_abort describes an abort of an
+* executed run, not a compile failure. Run it by hand, with the include folders TIMES_Demo's model
+* folder and reference/dd/demo12_dam.
 $TITLE  TIMES -- VERSION 4.1.0
 OPTION RESLIM=50000, PROFILE=1, SOLVEOPT=REPLACE;
 OPTION ITERLIM=999999, LIMROW=0, LIMCOL=0, SOLPRINT=OFF;
