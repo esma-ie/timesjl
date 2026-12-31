@@ -519,6 +519,38 @@ end
     cost_ann_ire!(st)
     @test ci_val(st, "PAR_IPRIC")[("R1", "2030", "D", "K", "W", "EXP")] == -Inf
     @test ci_val(st, "PRC_YMAX")[("R1", "D")] == -Inf && !haskey(ci_val(st, "CST_IREC"), ("R1", "2030", "2030", "D", "K"))
+    # The order of the terms (GAMS 54.6.1 adds them as the sum's sets are written: L148 by C, IE, V, T, S; L160 by S,
+    # then IE). L148: the price of 2040 is 6 (L141), that of 2030 is -INF. Vintage 2030 has a flow of 2 in 2040 (12),
+    # vintages 2040 and 2050 have flows 3 and -5 in 2030 (-INF, +INF). By V: 12, -INF, +INF is 0: no entry (the other
+    # way round, +INF and -INF are 0 and the 12 stays).
+    st = CI.base(vcat(exp_in, [CI.changed(b, "RPCS_VAR"; add=[("R1", "D", "K", CIA)]),
+                               CI.mchanged(b, "EQ_IRE"; add=[("R1", "2040", "D", "K", "EXP", CIA) => 6.0]),
+                               CI.changed(b, "RTP_VINTYR"; add=[("R1", "2030", "2040", "D"), ("R1", "2040", "2030", "D"), ("R1", "2050", "2030", "D")]),
+                               CI.changed(b, "PAR_IRE"; add=[("R1", "2030", "2040", "D", "K", CIA, "EXP") => 2.0, flow("2040", 3.0), flow("2050", -5.0)])]))
+    cost_ann_ire!(st)
+    @test ci_val(st, "PAR_IPRIC")[k30] == -Inf && ci_val(st, "PAR_IPRIC")[k40] == 6.0 / 4
+    @test !haskey(ci_val(st, "PRC_YMAX"), ("R1", "D")) && ci_val(st, "REG_IREC")[("R1",)] == 30.0
+    # L160: K is also imported by D ('IN'), with a price of 4/2 in ANNUAL and a flow of 10 (20); the export has -INF in
+    # ANNUAL and in W with flows 3 and -5. By S, then IE: 20 (ANNUAL, IMP), -INF (ANNUAL, EXP), +INF (W, EXP) is 0: no
+    # entry (the other way round the 20 stays).
+    st = CI.base([CI.changed(b, "RPC_IREIO"; add=[("R1", "D", "K", "EXP", "IN"), ("R1", "D", "K", "IMP", "IN")]),
+                  CI.changed(b, "RTPCS_VARF"; add=[("R1", "2030", "D", "K", CIA), ("R1", "2030", "D", "K", "W")]),
+                  CI.changed(b, "RPC"; add=[("R1", "D", "K")]), CI.changed(b, "RTP_VINTYR"; add=[("R1", "2030", "2030", "D")]),
+                  CI.mchanged(b, "EQ_IRE"; add=[("R1", "2030", "D", "K", "IMP", CIA) => -4.0]),
+                  CI.changed(b, "PAR_IRE"; add=[("R1", "2030", "2030", "D", "K", CIA, "IMP") => 10.0, flow("2030", 3.0),
+                                                ("R1", "2030", "2030", "D", "K", "W", "EXP") => -5.0])])
+    cost_ann_ire!(st)
+    @test ci_val(st, "PAR_IPRIC")[("R1", "2030", "D", "K", CIA, "IMP")] == 4.0 / 2 && ci_val(st, "PAR_IPRIC")[k30] == -Inf
+    @test !haskey(ci_val(st, "CST_IREC"), ("R1", "2030", "2030", "D", "K"))
+    # L141 with a record of EQ_IRE whose marginal is an exact 0, not EPS: `$=` assigns nothing and the -INF stays.
+    # (The helper writes 0.0 as EPS, so the record is changed after the state is built.)
+    st = CI.base(vcat(exp_in, [CI.mchanged(b, "EQ_IRE"; add=[("R1", "2030", "D", "K", "EXP", CIA) => 0.0])]))
+    r = rpt_records(st, "EQ_IRE")
+    i = findfirst(==(("R1", "2030", "D", "K", "EXP", CIA)), r.keys)
+    r.values["marginal"][i] = 0.0
+    r.special["marginal"][i] = TIMES.Reference.SV_NONE
+    cost_ann_ire!(st)
+    @test ci_val(st, "PAR_IPRIC")[k30] == -Inf
     # no stop where a condition of the sum keeps the member out: D is not in RP_IRE
     st = CI.base(vcat(two, [CI.changed(b, "RP_IRE"; drop=[("R1", "D")])]))
     cost_ann_ire!(st)
