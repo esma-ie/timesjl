@@ -174,7 +174,7 @@ global the source sets again at five places after maindrv.mod (all refused on th
 L39, which any DSC YES that reaches it past init_ext.dsc L23's global NO reaches: a run file's own `\$SET DSC YES`,
 or a `\$SETGLOBAL DSC YES` after `\$BATINCLUDE initmty.mod` where the DSC extension was not loaded there (L467), so
 that init_ext.dsc does not run; change 18); and MIXLP, NONLP and SOLMIP are wider than
-GAMS under the run's own SOLVE_NOW NO (solve.mod L22, which jumps over L24-37): this check does not read SOLVE_NOW,
+GAMS under the run's own SOLVE_NOW NO (solve.mod L22, which jumps to L46, over L24-37): this check does not read SOLVE_NOW,
 which is `run_model`'s own NO where maindrv.mod is included. Since M1.5 change 10 `run_model` keeps the run's own
 value beside it (`run_solve_now`, src/run.jl) and does not solve such a run; the three refusals were left as wide; and
 VDA set YES in another case (`Yes`) is refused on every model, deliberately wider than GAMS, which differs from

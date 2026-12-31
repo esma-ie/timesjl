@@ -90,8 +90,11 @@ end
     SOLVE_NOW_INC, SOLVE_NOW_INC_TEXT
 
 M1.5 change 10. The file `run_model` writes to `out` and includes, in its copy of the run file, just
-before its own `\$SET SOLVE_NOW NO` and `\$BATINCLUDE maindrv.mod`. Its one line keeps the run's own
-SOLVE_NOW in the global TJL_RUN_SOLVE_NOW, which nothing else reads. An included file sees what
+before its own `\$SET SOLVE_NOW NO` and `\$BATINCLUDE maindrv.mod`. It keeps the run's own SOLVE_NOW
+in the global TJL_RUN_SOLVE_NOW. Its first line sets that global empty, as initmty.mod L426 does with
+CTST, so a TJL_RUN_SOLVE_NOW the run set itself is not followed (the DD reader has no
+`\$DROPGLOBAL`: `G_NOEFFECT`, src/dd/compile.jl); the second line sets it to the run's SOLVE_NOW
+where that is set. Only `run_solve_now` reads it. An included file sees what
 maindrv.mod, included from the same place, sees: the run file's `\$SET` value, else the global
 (`\$SETGLOBAL`, from the run file or a DD file), and not the run file's `\$SETLOCAL` (G62). A
 `\$SET` inside a DD file is gone when that file ends, and one behind a false `\$IF` is never made.
@@ -100,6 +103,7 @@ maindrv.mod, included from the same place, sees: the run file's `\$SET` value, e
 """
 const SOLVE_NOW_INC = "tjl_solve_now.inc"
 const SOLVE_NOW_INC_TEXT = "* TIMES.jl (run_model): the run's own SOLVE_NOW, as maindrv.mod sees it (src/run.jl)\n" *
+                           "\$SETGLOBAL TJL_RUN_SOLVE_NOW\n" *
                            "\$IF SET SOLVE_NOW \$SETGLOBAL TJL_RUN_SOLVE_NOW '%SOLVE_NOW%'\n"
 
 """
@@ -133,7 +137,8 @@ end
 The run's own SOLVE_NOW after `compile_run` of `run_model`'s copy of the run file: the value
 maindrv.mod L114 (`\$IF %SOLVE_NOW% == NO \$GOTO SKIPTOEND`) and solve.mod L22
 (`\$IF '%SOLVE_NOW%'==NO \$GOTO NO_SOLVE`) would test in GAMS, had `run_model` not set NO itself
-(`SOLVE_NOW_INC`); `nothing` when the run sets none. Both tests are `\$IF`, case-exact: only `NO`
+(`SOLVE_NOW_INC`); empty when the run sets none, or sets an empty one (`nothing` after a compile that
+did not include `SOLVE_NOW_INC`). Both tests are `\$IF`, case-exact: only `NO`
 skips the solve and the reports. Without a setting of the run's, `%SOLVE_NOW%` is not set where
 maindrv.mod is included (initsys.mod L178 is a `\$SET` inside initsys.mod, gone when that file ends:
 G62), the text `%SOLVE_NOW%` is not `NO`, and GAMS solves. Nothing else in the source sets
@@ -178,7 +183,15 @@ step 3 with `status = :generated` (a stepped run: `:stepped`) and `ok = true`; t
 `out/solution/` and no base price folder. The test is GAMS's: `\$IF %SOLVE_NOW% == NO`, case-exact,
 so `No` or `no` is not NO and the run is solved; so is a run that does not set it (initsys.mod L178
 sets YES in its own file only). TIMES.jl generates the model under NO, which GAMS does not (it
-generates a model at a SOLVE statement only): the model is the one a solve would get.
+generates a model at a SOLVE statement only): the model is the one a solve would get. Except a
+stepped run: it returns before any model is generated, and `pp_clean!` is not run there, where
+solve.mod L12 runs pp_clean.mod in every step; nothing is written from that state.
+
+Under NO, TIMES.jl stops in two places where GAMS does not. The option file is looked for and read
+before the run's SOLVE_NOW is known: an `optfile` path that does not exist throws, the notes on
+`highs.opt` are printed, and the result carries `optfile` and `solver_options`; GAMS under NO never
+opens the file. And a stop raised while the model is generated (`generate!`) ends the run, where
+GAMS under NO generates nothing.
 
 A stepped (myopic) run (`TIMESTEP`) has no single model: with `solve=true` it is solved step by step
 (`solve_stepped!`); with `write_solution=true` the solution of each step, as that step's SOLVE leaves

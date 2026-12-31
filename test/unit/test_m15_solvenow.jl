@@ -4,7 +4,7 @@
 #
 # No GAMS run is behind this file: it shows what TIMES.jl does, on TIMES_Demo demo12 (CC BY 4.0).
 # 1. `run_solve_now`: the run's own SOLVE_NOW as maindrv.mod would see it, for each form a run can
-#    set it in (compiled up to `$BATINCLUDE maindrv.mod`, no model).
+#    set it in (compiled up to `$BATINCLUDE maindrv.mod`, no model); empty when the run sets none.
 # 2. `run_model` on the crafted case demo12_solvenow (demo12.run with SOLVE_NOW NO): no solve, no
 #    solution, the model of plain demo12 (fixture demo12_red: demo12.run as run, REDUCE YES).
 # 3. `SOLVE_NOW No` is not NO for GAMS's case-exact `$IF`: the run is solved.
@@ -40,22 +40,27 @@ let demo = times_demo_dir(), base = read(joinpath(demo, "demo12.run"), String),
     extra(text) = replace(text, "\$BATINCLUDE base.dd" => "\$BATINCLUDE tjl_extra.dd\n\$BATINCLUDE base.dd")
     @test seen(base) == "YES"
     @test seen(with("\$   SET SOLVE_NOW             NO")) == "NO"
-    @test seen(with("")) === nothing                            # not set: initsys.mod L178 is gone with its file
+    @test seen(with("")) == ""                                  # not set: initsys.mod L178 is gone with its file
     @test seen(with("\$   SET SOLVE_NOW             No")) == "No"   # `$IF`, case-exact: not NO
     @test seen(with("\$   SET SOLVE_NOW             no")) == "no"
     @test seen(with("\$SETGLOBAL SOLVE_NOW NO")) == "NO"
-    @test seen(with("\$SETLOCAL SOLVE_NOW NO")) === nothing     # a local of the run file: maindrv.mod does not see it (G62)
+    @test seen(with("\$SETLOCAL SOLVE_NOW NO")) == ""           # a local of the run file: maindrv.mod does not see it (G62)
     @test seen(with("\$SET SOLVE_NOW YES\n\$SETLOCAL SOLVE_NOW NO")) == "YES"
     @test seen(with("\$SETGLOBAL SOLVE_NOW NO\n\$SET SOLVE_NOW YES")) == "YES"   # the scoped value hides the global (G62)
     @test seen(with("\$SET SOLVE_NOW NO\n\$SETGLOBAL SOLVE_NOW YES")) == "NO"
-    @test seen(with("\$IF SET TJL_NO_SUCH_NAME \$SET SOLVE_NOW NO")) === nothing   # behind a false $IF: never made
+    @test seen(with("\$IF SET TJL_NO_SUCH_NAME \$SET SOLVE_NOW NO")) == ""         # behind a false $IF: never made
     @test seen(with("\$IF NOT SET TJL_NO_SUCH_NAME \$SET SOLVE_NOW NO")) == "NO"
-    @test seen(extra(with("")); dd="\$SET SOLVE_NOW NO\n") === nothing       # a $SET in a DD file ends with that file
+    @test seen(extra(with("")); dd="\$SET SOLVE_NOW NO\n") == ""             # a $SET in a DD file ends with that file
     @test seen(extra(with("")); dd="\$SETGLOBAL SOLVE_NOW NO\n") == "NO"
     @test seen(extra(base); dd="\$SETGLOBAL SOLVE_NOW NO\n") == "YES"        # demo12.run's own $SET YES hides it
-    # the DD reader takes the quotes off a quoted value; what GAMS's `$IF %SOLVE_NOW% == NO` makes of
-    # `$SET SOLVE_NOW 'NO'` is not confirmed (U31)
+    # the DD reader takes the quotes off a quoted value, as GAMS's `$SET` does by reading: solve.stp L16
+    # (`$SET TIMESTEP '999'`) with L43 (`YR_VL = %TIMESTEP%;`), maindrv.mod L36 (`$SET SENSIS 'NO'`) and
+    # L39 (`$SET R_T 'R,T'`). Not run in GAMS for this name (U31)
     @test seen(with("\$SET SOLVE_NOW 'NO'")) == "NO"
+    # a TJL_RUN_SOLVE_NOW of the run's own is not followed: the included file sets the name empty first
+    @test seen(replace(base, "\$SET BOTIME 1960" => "\$SETGLOBAL TJL_RUN_SOLVE_NOW NO\n\$SET BOTIME 1960")) == "YES"
+    @test seen(replace(with(""), "\$SET BOTIME 1960" => "\$SETGLOBAL TJL_RUN_SOLVE_NOW NO\n\$SET BOTIME 1960")) == ""
+    @test seen(with("\$SET SOLVE_NOW ''")) == ""                # set, and empty: not NO
 
     # 2. the crafted case: generated, not solved, although solve=true
     out = mktempdir()

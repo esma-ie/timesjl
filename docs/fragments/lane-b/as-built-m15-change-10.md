@@ -30,7 +30,8 @@ L114 skips.
 How TIMES.jl reads the run's value. `run_model` has always compiled a
 copy of the run file with its own `$SET SOLVE_NOW NO` before maindrv.mod,
 which hides the run's own. The copy (`solve_now_copy`) now includes a
-one-line file first, `tjl_solve_now.inc`, written to the output folder:
+small file first, `tjl_solve_now.inc`, written to the output folder. It
+sets the global TJL_RUN_SOLVE_NOW empty, then:
 `$IF SET SOLVE_NOW $SETGLOBAL TJL_RUN_SOLVE_NOW '%SOLVE_NOW%'`. An included
 file sees what maindrv.mod, included from the same place, sees: the run
 file's `$SET`, else a global, and not the run file's `$SETLOCAL` (G62).
@@ -55,6 +56,9 @@ Left as it was:
   not read the run's own value.
 - A run with SOLVE_NOW NO whose STAGES is not exactly YES (SENSIS sets
   `Yes`): GAMS stops at compile time, TIMES.jl generates the model (U32).
+- Under NO the option file is still looked for and read, and a stop raised
+  while the model is generated still ends the run; GAMS under NO does
+  neither. A stepped run returns before any model is generated.
 
 The documentation (Part III, Table 11, "Debug Switches") says of SOLVE_NOW
 NO: "Only check the input data and compile the source code, but do not
@@ -65,7 +69,7 @@ The crafted case is `demo12_solvenow`: demo12.run with `SOLVE_NOW NO` in
 place of `SOLVE_NOW YES`.
 
 Check: unit tests (`test/unit/test_m15_solvenow.jl`). They read the run's
-value in sixteen forms; run the crafted case (generated, not solved, no
+value in nineteen forms; run the crafted case (generated, not solved, no
 solution folder, the rows and columns of fixture demo12_red, the same row
 and column names and the same QA log as demo12 run with `solve=false`);
 run demo12 with `SOLVE_NOW No` (solved, to demo12's optimum); and run a
