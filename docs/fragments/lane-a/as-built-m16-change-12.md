@@ -38,8 +38,10 @@ rptmisc.rpt L11-108 (`src/report/rptmisc.jl`, `rptmisc_part1!`, step
 - **The retirement lines** (L36): `$IF DEFINED VNRET` guards both
   statements of its line. They are run when VAR_SCAP has a level or
   PRC_RCAP a member (U40).
-- **A new stop.** L18: a timeslice of a storage level with no timeslice
-  below it (`SMIN` over no member) is refused with an error.
+- **Two new stops.** L18: a timeslice of a storage level with no timeslice
+  below it (`SMIN` over no member) is refused with an error. The state of
+  a stochastic run (SW_UNPB declared, rptmain.stc L16) is refused: there
+  rptmisc.rpt is included with the prefix S and a SOW index.
 - **Divisions** (L17, L18, L44) stop with a `DomainError` where the
   divisor is zero, absent or EPS (U40).
 - **Lines no reference exercises**: U40.
