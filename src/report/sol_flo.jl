@@ -128,9 +128,9 @@ after the solve of a small model made for it, the same for each of the three lin
 The report state cannot tell the last three rows apart: a column with every attribute at its
 default has no record in a dump. So TIMES.jl stops in every row but the first. It is never
 laxer than GAMS; it is stricter in the fourth row only. ppmain.mod L608-610 give PRC_ACTFLO a
-value (1 by default) wherever it is absent for a commodity of the primary group (RTP x RPC_PG),
-so the preprocessing leaves no entry absent there; an EPS entry can only be one the model's
-data holds.
+value (1 by default) wherever it is absent for a commodity of the primary group (RTP x RPC_PG).
+Whether a later line can still leave an entry of these domains absent or zero was not traced
+in full (pp_chp.mod L39-42 recompute it for CHP processes).
 
 # GAMS: sol_flo.red L22, L25, L26, v4.9.8
 """
