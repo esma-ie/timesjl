@@ -7,6 +7,10 @@
 # With TIMESJL_LAYER4_REFERENCE (reference run folders, `;` between them, as test_rpt_layer4.jl
 # reads it) also against GAMS: CAP_NEW and the two OBJVAL scalars equal `final/`, and each pair of
 # OBJVAL_1 and OBJVAL_2 agrees, as L78 and L115 display it.
+#
+# No row tells apart the J, V and CUR filters of L81 or the V filter of L87, because no input can:
+# RTP_OBJ is cleared at L45 and then written only at L50, L60 and L69-70, with keys already in those
+# sets, and a PASTSUM for a year outside V is never read (L118 clears it).
 
 using Test
 using TIMES
@@ -486,8 +490,8 @@ end
                                                                  ("R1", "OBJFIX", RO_E, "1") => 4.0, ("R1", "OBJINV", RO_E, "2") => 1000.0))]
     st = ROH.base(stc)
     disp = Any[]
-    rpt_obj!(st; ro_std(stages=true)..., prefix="S", index2="1", index3="1", sow="1", var="VAS", display=disp)   # rptmain.stc L85: S SOW, ,SOW
-    # %SIC%: the cost of P2 times 1 + PASTSUM, PASTSUM = OBJ_SIC of the SOW's SW_TSW entries (0.5); the taxes not
+    rpt_obj!(st; ro_std(stages=true)..., prefix="S", index2="1", index3="1", sow=["1"], var="VAS", display=disp)   # rptmain.stc L85: S SOW, ,SOW
+    # %SIC%: the cost of P2 times 1 + PASTSUM, PASTSUM = OBJ_SIC of the SW_TSW entries of the loop's SOW (0.5); the taxes not
     cap = ro_vals(st, "SCAP_NEW")
     @test cap[("1", "R1", "2010", "P2", "2010", "INSTCAP")] == 8.0
     @test cap[("1", "R1", "2010", "P2", "2010", "LUMPINV")] ≈ 30.0 * 1.5 * 4.0 * 1.1 / 2.0 rtol = 1e-14
@@ -546,19 +550,6 @@ end
     rpt_obj!(st; ro_std()..., prefix="S", index2="1", index3="1")
     @test ro_scalar(st, "OBJVAL_2") == 0.0 && isempty(ro_vals(st, "OBJVAL_2"))
 
-    # rptmain.stc L123 (`S WW, "'1'," NO`, after the loop over SOW, %SOW% empty): %2 = '1', %3 empty, and no loop
-    # controls SOW, so L18 sums OBJ_SIC over the SW_TSW entries of every SOW: 0.5 + 9
-    stc = ["SW_TSW" => (["ALLSOW", "ALLYEAR", "ALLSOW"], [("1", "2010", "1"), ("2", "2010", "2")]),
-           "OBJ_SIC" => (["R", "ALLYEAR", "P", "ALLSOW"], Dict(("R1", "2010", "P2", "1") => 0.5, ("R1", "2010", "P2", "2") => 9.0))]
-    st = ROH.base(vcat(stc, sdecl))
-    rpt_obj!(st; ro_std(stages=true)..., prefix="S", index2="1")
-    @test ro_vals(st, "SCAP_NEW")[("1", "R1", "2010", "P2", "2010", "LUMPINV")] ≈ 30.0 * 10.5 * 4.0 * 1.1 / 2.0 rtol = 1e-14
-    @test ro_scalar(st, "OBJVAL_2") == 44.0
-    # the same with the loop's SOW given: only its entries
-    st = ROH.base(vcat(stc, sdecl))
-    rpt_obj!(st; ro_std(stages=true)..., prefix="S", index2="1", sow="2")
-    @test ro_vals(st, "SCAP_NEW")[("1", "R1", "2010", "P2", "2010", "LUMPINV")] ≈ 30.0 * 10.0 * 4.0 * 1.1 / 2.0 rtol = 1e-14
-
     # L43: `%1CAP_NEW(%2R,T,P,TT,%P1%)` is read under %2 only: an INSTCAP record another SOW left (here at another
     # commissioning year) gives no record under '1', and stays as it was
     other = ("9", "R1", "2010", "P2", "2020", "INSTCAP")
@@ -576,6 +567,53 @@ end
     @test ro_vals(st, "CAP_NEW")[("R1", "2010", "P2", "2010", "XINSTCAP")] == 8.0
     @test ro_keys(st, "SYSINV") == Set([("INV",), ("INV+",)])
     @test haskey(ro_vals(st, "CST_PVP"), ("FIX", "R1", "P2"))
+end
+
+@testset "rpt_obj.rpt L18: the members of the set SOW, by caller" begin
+    # PASTSUM(NCAP_YES(R,T,P)) = SUM(SW_TSW(SOW,T,WW),OBJ_SIC(R,T,P,WW)). The expected PASTSUM values (`past`) are
+    # GAMS-run: a GAMS 54.6.1 program with this statement, the data below and the callers' assignments to SOW. The
+    # lump sum of P2, 30 * (1 + PASTSUM) * 4 * 1.1 / 2 (L36-41), shows the factor; PASTSUM itself is cleared (L118).
+    sdecl = ["SCAP_NEW" => (["ALLSOW", "R", "ALLYEAR", "P", "T", "SYSUC"], ROH.none(6)),
+             "SREG_WOBJ" => (["ALLSOW", "REG", "ITEM", "CUR"], ROH.none(4)), "SCST_PVP" => (["ALLSOW", "SYSUC", "R", "P"], ROH.none(4))]
+    tsw(k) = "SW_TSW" => (["ALLSOW", "ALLYEAR", "ALLSOW"], k)
+    osic(d) = "OBJ_SIC" => (["R", "ALLYEAR", "P", "ALLSOW"], Dict(("R1", "2010", "P2", w) => x for (w, x) in d))
+    function lumpinv(data, sow; index2="1")
+        st = ROH.base(vcat(data, sdecl))
+        rpt_obj!(st; ro_std(stages=true)..., prefix="S", index2, sow)
+        @test ro_scalar(st, "OBJVAL_2") == 44.0                            # %3 empty: VAR_OBJ.L(R,OBV,CUR)
+        return ro_vals(st, "SCAP_NEW")[(index2, "R1", "2010", "P2", "2010", "LUMPINV")]
+    end
+    lump(past) = 30.0 * (1.0 + past) * 4.0 * 1.1 / 2.0
+    # two SOWs, each its own unique SOW in 2010
+    two = [tsw([("1", "2010", "1"), ("2", "2010", "2")]), osic(["1" => 0.5, "2" => 9.0])]
+    # three SOWs; SOWs 1 and 2 share the unique SOW 1 in 2010
+    three = [tsw([("1", "2010", "1"), ("2", "2010", "1"), ("3", "2010", "3")]), osic(["1" => 0.5, "3" => 0.25])]
+    for (what, data, index2, sow, past) in (
+            ("rptmain.stc L123: L122 SOW(W)=AUXSOW(W), AUXSOW /1/, SOW 1 and 2 before", two, "1", ["1"], 0.5),
+            ("a loop over SOW (rptmain.stc L33) at 1", two, "1", ["1"], 0.5),
+            ("a loop over SOW (rptmain.stc L33) at 2", two, "2", ["2"], 9.0),
+            ("no loop, SOW holds both", two, "1", ["1", "2"], 9.5),
+            ("no loop, SOW is empty", two, "1", String[], 0.0),
+            ("rptmain.stc L123: AUXSOW 1 and 3, SOW 1 to 3 before", three, "1", ["1", "3"], 0.75),
+            ("rptmain.stc L123: AUXSOW 1, SOW 1 to 3 before", three, "1", ["1"], 0.5),
+            ("no loop, SOW holds all three", three, "1", ["1", "2", "3"], 1.25),
+            ("solve.stc L49 and L82, ALLSOW 1: SW_TSW(WW,2010,'1') holds 1 and 2", three, "1", ["1", "2"], 1.0),   # 0.5 twice
+            ("solve.stc L49 and L82, ALLSOW 3", three, "3", ["3"], 0.25),
+            ("solve.stc L125: L117 SOW is ALLSOW alone, 2", three, "2", ["2"], 0.5))
+        @testset "$what" begin
+            @test lumpinv(data, sow; index2) ≈ lump(past) rtol = 1e-14
+            @test lumpinv(data, Set(sow); index2) ≈ lump(past) rtol = 1e-14
+        end
+    end
+    # `nothing`: no stages, L17-18 are not compiled (`$IFI`): factor 1, and `sow` is not read
+    for sow in (nothing, ["1", "3"])
+        st = ROH.base(three)
+        rpt_obj!(st; ro_std()..., sow)
+        @test ro_vals(st, "CAP_NEW")[("R1", "2010", "P2", "2010", "LUMPINV")] ≈ lump(0.0) rtol = 1e-14
+    end
+    # with stages the members are needed, and one label is given as a collection too
+    @test_throws TypeError lumpinv(three, nothing)
+    @test_throws TypeError lumpinv(three, "1")
 end
 
 @testset "rpt_obj.rpt: single conditions, one row each" begin

@@ -25,17 +25,45 @@
 # - A run file with `$SET SOLVEDA 1`: no shift. %1 is S and %2 is `'1',`, while %3 (%SOW%) is
 #   still empty in a run without stages: SCAP_NEW('1',...), SREG_WOBJ('1',...), SCST_PVP('1',...),
 #   `%VAR%_OBJ.L(R,OBV,CUR)` with no SOW index, no display (rpt_dam.mod L11 expects the case).
-# - rptmain.stc L123 (`S WW, "'1'," NO`, after the loop over SOW, with %SOW% set empty at
-#   L120): %1 is S, %2 is `'1',`, %3 is empty, and no loop controls SOW, so L18's
-#   `SUM(SW_TSW(SOW,T,WW),...)` runs over every SOW. (rptmain.stc L24 and L115, `S WW,`, leave
-#   rptlite.rpt at its L134, before the include.)
-# - solve.stc L56, L86 and L125 (`S WW, ALLSOW, NO`, without stages): each is inside a loop over
-#   ALLSOW (L35, L80, L116), so %2 puts the member that loop is at first.
-# - rptmain.stc L85 itself: %2 and %3 are both the SOW the loop is at.
+# - rptmain.stc L123 (`S WW, "'1'," NO`, with %SOW% set empty at L120): %1 is S, %2 is `'1',`, %3
+#   is empty. (rptmain.stc L24 and L115, `S WW,`, leave rptlite.rpt at its L134, before the include.)
+# - solve.stc L56, L86 and L125 (`S WW, ALLSOW, NO`): each is inside a loop over ALLSOW (L35, L80,
+#   L116), so %2 puts the member that loop is at first; %3 is empty.
+# - rpt_ext.ecb L68-69 and solve.msa L167-168 (`$SET SOLVEDA 1`, then `rptlite.rpt '' '' '' NO`): no
+#   shift; %1 and %2 are empty, %3 is %SOW%.
+# rptmain.stc L85, which does not go through rptlite.rpt: %2 and %3 are both the SOW the loop is at.
+#
+# The set SOW (L18). `SUM(SW_TSW(SOW,T,WW),OBJ_SIC(R,T,P,WW))` reads the set SOW, a dynamic subset of
+# ALLSOW (initsys.mod L109; W is its alias, L110; WW is an alias of ALLSOW, initmty.stc L22). Where
+# no loop controls SOW the sum runs over the members the set has at that moment, not over every first
+# label of SW_TSW; inside a loop over SOW it takes the member the loop is at. Each (SOW,T,WW) counts,
+# so two members of SOW with the same WW add its OBJ_SIC twice. L17-18 are compiled for %STAGES% YES
+# in any case (`$IFI`): that includes the `Yes` of a sensitivity run (maindrv.mod L34).
+# The caller passes those members as `sow`, a collection of labels:
+# - rptmain.stc L85: the one member its loop over SOW (L33) is at.
+# - rptmain.stc L123: the members of SOW that are also in AUXSOW. L122 `SOW(W)=AUXSOW(W)` runs over
+#   W, which is SOW itself, so it takes members out and adds none. AUXSOW is declared as /1/
+#   (stages.stc L17); solve.stc L47, L73 and L99 change it (rptmain.stc L106 does too, but L107 then
+#   jumps over L109-123). This is the other compile path of rptmain.stc (L20 `$GOTO DETERRED`): the
+#   loop of L33 is not in it.
+# - solve.stc L56 and L86: every WW with SW_TSW(WW,t,ALLSOW), t the year of MIYR_1 and ALLSOW the
+#   member the loop is at (L49, L82: assignments over WW, which replace the whole set). This is not
+#   `index2`, which is that ALLSOW alone.
+# - solve.stc L125: the one ALLSOW the loop is at (L117 clears SOW and adds it).
+# - rpt_ext.ecb L69 and solve.msa L168: no loop over SOW and no assignment to it in either file. Where
+#   L17-18 are compiled there, the members that the statements before have left. The same for
+#   rpt_ext.mlf L27 (its L12 declares SOW again, as /1/) and solprep.msa L21. rptmain.tm L38 never has
+#   L17-18: stages.stc L9 stops a run with stages and MACRO YES.
+# The three calls of solve.stc are compiled only when %STAGES% is not exactly YES (L54, L85, L124 jump
+# over them), which in solve.stc is the `Yes` above: they need `stages=true`.
+# `sow` is `nothing` only where L17-18 are not compiled (no stages).
+#
 # Here: `prefix` (%1), `index2` (the label %2 puts first, or nothing), `index3` (the SOW label %3
-# puts last in %VAR%_OBJ.L, or nothing), `sow` (the SOW a loop of the caller is at, or nothing
-# when none controls it: L18), `var` (%VAR%). Only the first case is checked against GAMS
-# references; the others on hand-made states.
+# puts last in %VAR%_OBJ.L, or nothing), `sow` (the members of the set SOW, above), `var` (%VAR%).
+# Only the default call (the run file's SOLVEDA not 1, no stages) is checked against GAMS references.
+# The other calls are on hand-made states at most; for L18 the expected PASTSUM values come from a
+# small GAMS 54.6.1 program with L18 and the callers' assignments to SOW. `rpt_obj!` is not in
+# `RPT_STEPS` yet, so no caller passes these arguments.
 #
 # The compile-time facts. Which text GAMS compiles depends on controls this file does not read
 # from a run file: the caller gives each one as an argument of `rpt_obj!` (how a run's controls
@@ -65,7 +93,11 @@
 # so that L13's `$RPT_OPT('CAP','9')`, read here as "has an entry", holds only for a value), L124
 # (SALV_INV of the past investments), L128 (`SYSINV(SYSUC)$=SYSONE(SYSUC)`, read at L81) and L132
 # (`OPTION CLEAR=COEF_RTP`; L29 assigns COEF_RTP only for processes of PRC_CAP). They are not
-# repeated here.
+# repeated here. A call of rptlite.rpt with NO as its fourth argument jumps over L12-134 (L11 `$GOTO
+# REPORT`), so what those lines leave comes from an earlier call without NO: rptmain.stc L115 for
+# L123; solve.stc L14 for L56, L86 and L125; rpt_ext.msa L17 for solve.msa L168; for rpt_ext.ecb L69
+# the run's own report call (rptmain.mod L26 in a run without stages). rptmain.stc L85 includes this
+# file directly, after its L24.
 #
 # Index names. T and TT are MILESTONYR, V is MODLYEAR, K is EACHYEAR, LL and YEAR are ALLYEAR,
 # JOT and LIFE are AGE, JJ is J, C is COM, R is REG, P is PRC; Y, Y_EOH and K_EOH are sets of
@@ -189,9 +221,12 @@ factors), `sysprefix` (%SYSPREFIX%, L27), and the include's arguments: `prefix` 
 `index2` (the label %2 puts first in CAP_NEW, REG_WOBJ and CST_PVP: a SOW or '1'; `nothing` for
 an empty %2), `index3` (the SOW label %3 puts last in %VAR%_OBJ.L; `nothing` for an empty %3),
 `label_prefix` (%4, L80 and L117) and `var` (%VAR%). %2 and %3 are independent: the head of this
-file lists the callers. `sow` is the SOW a loop of the caller is at, for L18's SW_TSW; with
-`nothing` L18 sums over every SOW. `display`, a vector, receives what L78 and L115 display when
-%1 is not S: `(line, OBJVAL_1, OBJVAL_2)`.
+file lists the callers. `sow` holds the members of the set SOW as the caller has them when it
+includes this file, for L18: a vector or set of labels, one label for a loop over SOW, none for an
+empty set (the head of this file gives the rule for each caller). It is needed with `stages`;
+`nothing` is only for a run without stages, where L17-18 are not compiled and `sow` is not read.
+`display`, a vector, receives what L78 and L115 display when %1 is not S: `(line, OBJVAL_1,
+OBJVAL_2)`.
 
 What each line does:
 
@@ -201,7 +236,8 @@ What each line does:
   whose RTP_CAPVL is not 0 and is above Z, or above 0 where NCAP_PASTI has an entry.
 - L15: MY_F = ROUND(RPT_OPT('OBJ','1')).
 - L16-18: %SIC% is empty; with `stages` it is `*(1+PASTSUM(R,V,P))`, PASTSUM(NCAP_YES(R,T,P)) is
-  the sum of OBJ_SIC(R,T,P,WW) over SW_TSW(SOW,T,WW), and MY_F becomes EPS if it was not 0.
+  the sum of OBJ_SIC(R,T,P,WW) over SW_TSW(SOW,T,WW) for the members of SOW (`sow`), and MY_F
+  becomes EPS if it was not 0.
 - L21-23: the hurdle-rate share COEF_CRF of each (r,v,p,cur) of OBJ_ICUR in NCAP_YES with
   NCAP_DRATE above 0; other entries of COEF_CRF stay.
 - L27-32: F = RPT_OPT('NCAP','7') > 0. COEF_RTP of each milestone RTP of PRC_CAP: the new
@@ -241,7 +277,7 @@ GAMS: rpt_obj.rpt L11-127, v4.9.8.
 function rpt_obj!(st::ReportState; discshift::Real, stages::Bool, etl::Bool, vnret::Bool, capjd::Bool, capwd::Bool,
                   sysprefix::AbstractString="", label_prefix::AbstractString=sysprefix, prefix::AbstractString="",
                   index2::Union{Nothing,AbstractString}=nothing, index3::Union{Nothing,AbstractString}=nothing,
-                  sow::Union{Nothing,AbstractString}=nothing,
+                  sow::Union{Nothing,AbstractVector{<:AbstractString},AbstractSet{<:AbstractString}}=nothing,
                   var::AbstractString="VAR", display::Union{Nothing,AbstractVector}=nothing)
     labels = _ro_labels(st)
     lab(s) = get(labels, label_key(s), String(s))
@@ -298,9 +334,10 @@ function rpt_obj!(st::ReportState; discshift::Real, stages::Bool, etl::Bool, vnr
     pastsum = copy(D("PASTSUM"))
     if stages
         obj_sic = D("OBJ_SIC")
+        in_sow = Set{String}(sow::Union{AbstractVector,AbstractSet})     # the members of SOW; `nothing` is an error here
         ww_of = Dict{String,Vector{String}}()
         for (s, t, ww) in S("SW_TSW")
-            (sow === nothing || s == sow) && push!(get!(() -> String[], ww_of, t), ww)
+            s in in_sow && push!(get!(() -> String[], ww_of, t), ww)
         end
         for (r, t, p) in ncap_yes
             inT(t) || continue
