@@ -1,0 +1,5 @@
+kind: plan-row
+target: docs/m16-plan.md
+---
+- | 5 | Flow levels and marginals, flows substituted by REDUCE put back; trade flows and their auxiliaries: PAR_FLO, PAR_FLOM, PAR_IRE, PAR_IREM | sol_flo.red (43 lines, included twice, rptlite.rpt L142-143); sol_ire.rpt (20) | layer 4; REDUCE off against as run on every model. Needed by change 22 (GDX_IREBND, criterion 11) |
++ | 5 | Built, 31 Dec 2026 ("Change 5 as built", below); its step is not yet in `RPT_STEPS`. Flow levels and marginals, flows substituted by REDUCE put back; trade flows and their auxiliaries: PAR_FLO, PAR_FLOM, PAR_IRE, PAR_IREM, and VAR_ACT of the processes without an activity variable, F_INOUTS | rptlite.rpt L141-144; sol_flo.red (43 lines, included twice, rptlite.rpt L142-143); sol_ire.rpt (20) | layer 4, REDUCE off and as run, on demo12 and the crafted cases; the core tier is still to run. PAR_FLO is complete only with rptmisc.rpt L84, and F_INOUTS is cleared by rptmisc.rpt L108. Needed by change 22 (GDX_IREBND, criterion 11) |

@@ -1,0 +1,3 @@
+kind: gams-semantics
+---
++ | G96 | PAR_FLOM holds no marginal of a flow variable. rptlite.rpt L143 includes sol_flo.red with `%2` = `M`, so L18 (`$IF '%2'=='' %1(R,V,T,P,C,S) $= %V%_FLO%3(R,V,T,P,C,S);`) is skipped, and L31 (`$IF '%3'=='.M' $EXIT`) ends the file before the substituted flows: only L22 fills PAR_FLOM, with VAR_ACT.M divided by PRC_ACTFLO for the commodities of RPC_ACT of a process in RP_PGACT. With REDUCE off RPC_ACT is empty and PAR_FLOM has no record in `final/` (87 runs of TIMES_Demo demo12 and its crafted cases, 31 Dec 2026, GAMS 54.6.1, TIMES v4.9.8); as run (the other 87 runs) it has 289 to 483 records, all written by L22. | `sol_flo!` (`src/report/sol_flo.jl`; M1.6 change 5). |

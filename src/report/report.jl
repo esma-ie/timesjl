@@ -60,3 +60,5 @@ include("vdfiles.jl")     # M1.6 change 2: the .vd, .vde, .vds files parsed and 
 include("rptlite.jl")     # M1.6 change 4: rptlite.rpt L10-134, what is held for all reports (rptlite!, RPTLITE_STEP)
 include("rpt_obj.jl")     # M1.6 change 6: the objective by component, investment and fixed costs, lump-sum investments (rpt_obj.rpt L1-127)
 include("cost_ann_ire.jl") # M1.6 change 10: cost_ann.rpt L124-161, the marginal costs of trade: PAR_IPRIC, REG_IREC, CST_IREC (cost_ann_ire!)
+include("sol_flo.jl")     # M1.6 change 5: sol_flo.red, the flow levels and marginals, substituted flows put back (sol_flo!)
+include("sol_ire.jl")     # M1.6 change 5: sol_ire.rpt, the trade flows and their auxiliary flows (sol_ire!)
