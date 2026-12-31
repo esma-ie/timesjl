@@ -292,6 +292,14 @@ end
     @test qa(c18_table(c18_run(; subst=[xn], after="\$SET XTQA \"YES\""))) == false          # after maindrv.mod: not seen
 end
 
+@testset "a file that never includes maindrv.mod is read to its end" begin
+    dir = mktempdir()
+    f = joinpath(dir, "t.run")
+    write(f, "\$SET VDA YES\n* \$SET NOT THIS\n\$ SETGLOBAL SYSPREFIX ''\n\$SETLOCAL DAMAGE NO\n\$SET OBJ \"LIN\"\n\$BATINCLUDE none.dd\n")
+    sw = run_switches(f)
+    @test sw == Dict("VDA" => "YES", "SYSPREFIX" => "", "OBJ" => "LIN")
+end
+
 @testset "an extension named as an argument of initmty.mod" begin
     run = c18_run(; subst=[C18_INITMTY => "\$BATINCLUDE initmty.mod STC\n"])
     @test_throws ArgumentError c18_table(run)                         # initmty.stc L10 sets the global STAGES: the table stops

@@ -89,8 +89,10 @@ an empty file, so that the table can be made for a run file kept without its dat
 folder's `raw/tjl_<run>.run`): a control a DD file sets with `\$SETGLOBAL` is then not seen, and
 neither is data a `\$IF` line of the run file tests (U28). With the DD files at hand the table is GAMS's.
 
-A run file that includes initmty.tm (MACRO YES) stops with the DD reader's `UnportedError`, and one
-that does not reach maindrv.mod with its `DDSyntaxError`.
+A run file that never includes maindrv.mod is read to its end (the table an include on a last line
+would see). One that includes initmty.tm (MACRO YES) stops with the DD reader's `UnportedError`, and
+one that names an extension as an argument of initmty.mod with an `ArgumentError`: its file sets
+globals the table does not hold (`SOURCE_GLOBALS`).
 
 # GAMS: the run file; initsys.mod L35-36, initmty.mod L138, L415-490, initmty.*, setglobs.gms L339, v4.9.8
 """
@@ -100,6 +102,7 @@ function run_switches(path::AbstractString; dirs=String[], licence_level::Intege
     datafile(f) = lowercase(splitext(f)[2]) in (".dd", ".dds") && !isabspath(f) && !occursin("..", f)
     missing_dd(e) = (m = e isa DDSyntaxError ? match(r"^\$(?:BAT)?INCLUDE: (.+) not found$", e.msg) : nothing;
                      m !== nothing && datafile(m[1]) ? String(m[1]) : nothing)
+    no_maindrv(e) = e isa DDSyntaxError && occursin("does not reach \$BATINCLUDE maindrv.mod", e.msg)
     function table(runfile, dd)
         g = GamsCompile(; dirs=[times_source(); dd], licencelevel=Int(licence_level), full=false)
         g.snap = ControlSnap(true)
@@ -111,28 +114,49 @@ function run_switches(path::AbstractString; dirs=String[], licence_level::Intege
         end
         throw(ArgumentError("run_switches: $run was compiled without reaching \$BATINCLUDE maindrv.mod"))
     end
-    # with every DD file at hand: the run as it is
+    # a copy of the run file in a folder of its own, with the line that ends the table when the file has none
+    function copy_of(runfile, last)
+        dir = mktempdir()
+        c = joinpath(dir, basename(run))
+        write(c, read(runfile, String) * (last ? "\n\$BATINCLUDE maindrv.mod mod\n" : ""))
+        return c
+    end
+    dd = abspath.(String.(dirs))
+    file, where = run, dd
+    # with every DD file at hand: the run as it is. A file that never includes maindrv.mod is read to its end
     try
-        return table(run, abspath.(String.(dirs)))
+        return table(file, where)
     catch e
-        missing_dd(e) === nothing && rethrow()
+        if no_maindrv(e)
+            file, where = copy_of(run, true), [dirname(run); dd]
+            try
+                return table(file, where)
+            catch e2
+                missing_dd(e2) === nothing && rethrow()
+            end
+        elseif missing_dd(e) === nothing
+            rethrow()
+        end
     end
     # a DD file is not at hand: the run file alone, in a folder of its own, with every DD file read as empty
     # (some of them without the others would be data without its sets)
-    alone = mktempdir()
-    copy = joinpath(alone, basename(run))
-    cp(run, copy)
-    stub!(f) = (mkpath(joinpath(alone, dirname(f))); write(joinpath(alone, f), "* a DD file read as empty by run_switches\n"))
+    alone = file == run ? copy_of(run, false) : file
+    stub!(f) = (mkpath(joinpath(dirname(alone), dirname(f))); write(joinpath(dirname(alone), f), "* a DD file read as empty by run_switches\n"))
     for ln in eachline(run)
         m = match(r"^\$\s*(?:bat)?include\s+['\"]?([^\s'\"]+)"i, ln)
         m === nothing || !datafile(m[1]) || stub!(m[1])
     end
     for _ in 1:1000
         try
-            return table(copy, String[])
+            return table(alone, String[])
         catch e
+            if no_maindrv(e) && file == run           # no include of maindrv.mod: read to the end
+                file = alone
+                write(alone, read(alone, String) * "\n\$BATINCLUDE maindrv.mod mod\n")
+                continue
+            end
             f = missing_dd(e)
-            (f === nothing || isfile(joinpath(alone, f))) && rethrow()
+            (f === nothing || isfile(joinpath(dirname(alone), f))) && rethrow()
             stub!(f)
         end
     end

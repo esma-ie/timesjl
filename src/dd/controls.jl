@@ -283,10 +283,11 @@ function controls_unported(g, file, line)
     # `'ACT'` from L138 unless the run set it): `retire_switch` (src/ext/dsc/prepret.jl L24-27) takes RETIRE as YES
     # when PGPRIM is ACT in any case, else as the run's value. GAMS reads %RETIRE% with `$IFI` (prepret.dsc L16, L18,
     # L39-40) and `$IF SET` (preppm.mod L57): the global of L454 unless the run file's own `$SET RETIRE` hides it
-    pgj = uppercase(strip(something(val("PGPRIM"), "'ACT'"), ['\'', '"']))
+    # (PGPRIM is set in every run that includes initmty.mod, L138; a compile without it is not checked)
+    pgj = uppercase(strip(something(val("PGPRIM"), ""), ['\'', '"']))
     rg = uppercase(something(val("RETIRE"), ""))
     rj = pgj == "ACT" ? "YES" : rg
-    rj != rg &&
+    val("PGPRIM") !== nothing && rj != rg &&
         push!(out, "initmty.mod L454 (RETIRE is $(repr(lit("RETIRE"))) where GAMS reads it, with PGPRIM $(repr(lit("PGPRIM"))): L454 sets " *
                    "the global RETIRE YES when PGPRIM is exactly ACT, and the run file's own \$SET RETIRE hides it; TIMES.jl takes " *
                    "RETIRE as YES whenever PGPRIM is ACT in any case)")
