@@ -1,0 +1,3 @@
+kind: gams-semantics
+---
++ | G115 | `ROUND(x,7)` gives the same double as Julia's `round(x, RoundNearestTiesAway; digits=7)` on every record seen. Seen on data, not run as a GAMS test of its own: rptmisc.rpt L21 (`PAR_ACTM = ROUND(VAR_ACT.M*R_DF,7)$Z`); PAR_ACTM compares exactly (a tolerance of 0) with `final/` on the 174 runs of TIMES_Demo demo12 and its crafted cases (GAMS 54.6.1, TIMES v4.9.8; 31 Dec 2026), and a marginal whose product rounds to 0 leaves no record. Not seen on data: a value exactly on a half at the eighth decimal (taken as rounded away from zero, as a lead by a half is, G29: not checked for `ROUND` with a second argument). | rptmisc.rpt L21 (`rptmisc_act!`, src/report/rptmisc.jl). |
