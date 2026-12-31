@@ -26,6 +26,9 @@
 #   it, and declare UC_RHSMAP(REG,T,UC_N,UC_NUMBER,S) under YES and
 #   UC_RHSMAP(REG,T,UC_N,UC_NUMBER,S,BD) otherwise: so the test is the dimension of UC_RHSMAP
 #   (`rptmisc_var_uc`). Like L166 it is case-exact (`yes` is not YES, G112).
+#   This holds for a state read from a GAMS dump. TIMES.jl's own UC_RHSMAP has five indices whatever
+#   %VAR_UC% is (`uc_setup`, src/model/equserco.jl): a state made from a TIMES.jl solve must be given
+#   GAMS's form, or the test must change with it (U49).
 #   Not YES: L168-190 are not compiled and only the filter of L192 is run. Nothing before it in
 #   the reports writes PAR_UCSL, so PAR_UCSL stays empty there; the marginals then come from
 #   par_uc.rpt (rptlite.rpt L161-164, M1.6 change 20).
@@ -253,6 +256,7 @@ L192  Z=RPT_OPT('UCN','9'); IF(Z>0,PAR_UCSL(UCN,R,T,ITEM)\$((ABS(PAR_UCSL(UCN,R,
 
 - Only the entries of a region and a milestone year are filtered: 'NONE' is in neither R nor T, so
   the levels of L169-171 and L173 (the model status among them) stay whatever their size.
+- ITEM is an alias of the universe (initsys.mod L33): 'NONE' and every timeslice are in it.
 - An EPS record is below any positive Z and is removed.
 - UCN is a member of UC_GRPTYPE (initsys.mod L150-151), so rptmisc.rpt L90 (`rptmisc_filter!`) has
   already removed an option above 0.1: only 0 < RPT_OPT('UCN','9') <= 0.1 filters anything.

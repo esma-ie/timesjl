@@ -16,7 +16,8 @@ rptmisc.rpt L164-192 (`src/report/rptmisc_uc.jl`, `rptmisc_uc!`, step
   run file alone does not tell: a stepped run, a demo licence (K3) and
   data in UC_TIME or UC_UCN also set it. When it is not YES only the
   filter of L192 is run, on an empty PAR_UCSL; the marginals then come from
-  par_uc.rpt (row 20). No refusal is needed.
+  par_uc.rpt (row 20). TIMES.jl's own UC_RHSMAP always has five indices,
+  so a state from a TIMES.jl solve (row 18) must carry the switch (U49).
 - **EQG_UCMAX (L186)** is DEFINED when it was in the solved model (G131),
   which is when ucbet.vda was included: the state then has UC_GMAX.
 - **The model status (L168)** becomes the level of VAR_UC('SOLVE_STATUS')
