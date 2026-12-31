@@ -27,7 +27,7 @@ L431-432; ppmain.mod L159; eqobj.mod L59; coef_alt.lin L43-44, L80, L148).
 - The run file sets OBLONG itself (`\$SET OBLONG ...`): that value, in every file the run file
   includes. initmty.mod L427 (`\$IFI %OBJ%==MOD \$SETGLOBAL OBLONG YES`) sets the global only, and a
   run file's own `\$SET` hides a global of the same name (G62). So `\$SET OBJ MOD` with
-  `\$SET OBLONG NO` keeps OBLONG NO (G111; M1.5 change 21).
+  `\$SET OBLONG NO` keeps OBLONG NO (G85, G111; M1.5 change 21).
 - The run file does not set it: YES when OBJ is MOD (L427), else not set.
 
 Two limits, both `run_switches`'s (M1.5 change 18). A run file's `\$SETGLOBAL OBLONG NO` before

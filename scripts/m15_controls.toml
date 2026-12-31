@@ -80,7 +80,8 @@ note = "AUTO, MOD, ALT, LIN, STD: initmty.mod L421-432, eqobj.mod L59 (objective
 pending = "OBJ STD has never been compared with GAMS: no crafted case (m15-g5)"
 [OBLONG]
 class = "translated"
-note = "initmty.mod L427-432; coef_alt.lin"
+note = "initmty.mod L427-432; coef_alt.lin; ppmain.mod L159. One rule, oblong_yes (src/coef/coef_cpt.jl): the run file's own OBLONG if it has one, else YES under OBJ MOD (G85, G111)"
+pending = "reference pending: OBJ MOD with the run file's own OBLONG NO (crafted case demo12_oblno) is not yet compared with GAMS"
 [VARCOST]
 class = "translated"
 note = "LIN: coef_obj.mod L136, eqobjvar.mod L17, eqbndcst.mod L86-87"
