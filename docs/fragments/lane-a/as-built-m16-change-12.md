@@ -40,8 +40,12 @@ rptmisc.rpt L11-108 (`src/report/rptmisc.jl`, `rptmisc_part1!`, step
   PRC_RCAP a member (U40).
 - **Two new stops.** L18: a timeslice of a storage level with no timeslice
   below it (`SMIN` over no member) is refused with an error. The state of
-  a stochastic run (SW_UNPB declared, rptmain.stc L16) is refused: there
-  rptmisc.rpt is included with the prefix S and a SOW index.
-- **Divisions** (L17, L18, L44) stop with a `DomainError` where the
-  divisor is zero, absent or EPS (U40).
+  a run with %STAGES% YES (SW_UNPB declared, rptmain.stc L16) is refused:
+  there rptmisc.rpt is included with the prefix S and a SOW index. The
+  call of solve.stc L14 in a run without %STAGES% YES (prefix S, without
+  rptmain.stc) is not known by that: whether the step runs there is left to the wiring (change 18).
+- **Divisions.** L17 and L18 stop with a `DomainError` where the divisor
+  is zero, absent or EPS. L44 divides only where the product of the
+  marginal and COEF_OBJINV is not zero, and stops where COEF_OBJINV is
+  EPS there. Where GAMS evaluates such divisions is open (U40).
 - **Lines no reference exercises**: U40.

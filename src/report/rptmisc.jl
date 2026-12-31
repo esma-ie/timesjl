@@ -13,7 +13,7 @@
 # L26, where rptlite.rpt's own `%1` and `%3` are empty (the header of src/report/rptlite.jl): so
 # here `%1` (the prefix of the parameter names), `%2` (the SOW index) and `%3` are empty. `%VAR%`
 # is `VAR` (setglobs.gms L348). The form of rptmain.stc L95 (a prefix S and a SOW index) is not
-# translated: `rptmisc_part1!` refuses the state of a stochastic run.
+# translated: `rptmisc_part1!` refuses the state of a run with %STAGES% YES.
 #
 # Where it stands in the reports: rptlite.rpt L156, after L141-144 (`rptlite_flows!`), L148
 # (`OPTION CLEAR=COEF_OBJINV`), L149 (rpt_obj.rpt, which includes eqobjvar.rpt and rpt_objc.rpt)
@@ -728,9 +728,12 @@ What it leaves for L109-163 (part 2): PAR_COMPRDL (L128, L133, L144, L147), PAR_
 VAR_COMNET.L (L145-148), and, when a timeslice option is set (RCS not empty, L113-116), F_IN and
 F_OUT (L118-127).
 
-Refused: the state of a stochastic run, where rptmisc.rpt is included with the prefix S and a SOW
-index (rptmain.stc L95, and rptlite.rpt L156 from rptmain.stc L24, L115, L123). It is known by
-SW_UNPB, which only rptmain.stc declares (L16).
+Refused: the state of a run with %STAGES% YES, where rptmisc.rpt is included with the prefix S
+(rptmain.stc L95 with a SOW index, and rptlite.rpt L156 from rptmain.stc L24, L115, L123). It is
+known by SW_UNPB, which only rptmain.stc declares (L16; rptmain.mod L32 includes rptmain.stc under
+%STAGES% YES). Not known by it: the calls of solve.stc in a run without %STAGES% YES (solve.stc L14,
+`\$IF NOT %STAGES%==YES`: the prefix S without rptmain.stc); whether this step runs there is the
+caller's, as for `rptlite!`.
 
 # GAMS: rptmisc.rpt L11-108, v4.9.8
 """

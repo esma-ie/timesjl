@@ -344,7 +344,7 @@ rm_set(st, n) = Set(rpt_set(st, n).keys)
     @test issubset(["PAR_ACTL", "PAR_ACTM", "PAR_CAPL", "PAR_FLO", "F_IN", "F_OUT", "F_INOUTS", "VAR_CAP"], st.written)
     # L18: a timeslice with no member of RS_BELOW (SMIN over no member) is refused
     @test_throws "rptmisc.rpt L18" rptmisc_part1!(rm_state(rptmisc_dump(mktempdir(); below=[])))
-    # a state of a stochastic run (SW_UNPB is declared, rptmain.stc L16) is refused
+    # the state of a run with %STAGES% YES (SW_UNPB is declared, rptmain.stc L16) is refused
     @test_throws "rptmain.stc" rptmisc_part1!(rm_state(rptmisc_dump(mktempdir(); extra=[("SW_UNPB", :parameter, ["LL", "*"], [])])))
 end
 
