@@ -183,7 +183,7 @@ end
         generate!(tm)
         r, c = dno_rows(tm), dno_cols(tm)
         @test !haskey(tm.eqs.families, "EQ_DAMAGE") && !haskey(tm.eqs.families, "EQ_OBJDAM")
-        @test isempty(tm.vars.families["VAR_DAM"].keys)
+        @test !haskey(tm.vars.families, "VAR_DAM") || isempty(tm.vars.families["VAR_DAM"].keys)
         @test !any(objdam, keys(c))                                      # the two columns the second reading found
         @test r["EQ_OBJ"][1] == filter(((n, _),) -> !occursin("OBJDAM", n), r0["EQ_OBJ"][1]) && r["EQ_OBJ"][2:3] == r0["EQ_OBJ"][2:3]
     end
@@ -215,4 +215,40 @@ end
     @test !isempty(gset(tm, "RTDAM").keys) && !isempty(gparam(tm, "DAM_SIZE").values)
     @test any(k -> k[3] == "TOTCO2", tm.eqs.families["EQE_COMBAL"].keys)
     @test !any(k -> k[2] == "OBJDAM", tm.vars.families["VAR_OBJ"].keys)      # L73 in EQ_OBJ (dam_prep!; sum_obj reads it)
+end
+
+@testset "demo12_dameps and demo12_damepsno from their DD files, TIMES.jl alone (no solve): plain demo12's model but for ppmain.mod L1039" begin
+    # DAM_COST EPS in the DD files (dameps.dd): the records reach eqdamage.mod (DEFINED, eqmain.mod L262), L28 removes
+    # them, and L68 (L73 with NO) takes OBJDAM out of SUM_OBJ. RXX is empty, so no other statement of the file writes
+    # anything the model reads: nothing of eqdamage.mod is in the model. Both cases generate plain demo12's rows and
+    # columns and, from a line outside eqdamage.mod that reads the damage data whatever DAM_COST holds,
+    #   $IF DEFINED DAM_ELAST RHS_COMPRD(RTCS_VARC(R,T,C,S))$DAM_ELAST(R,C,'N') = YES;        (ppmain.mod L1039, v4.9.8)
+    # the rows EQE_COMPRD and the columns VAR_COMPRD of REG2's TOTCO2 (dameps.dd keeps dam.dd's DAM_ELAST 'N').
+    # What GAMS's matrix shows is the gate's, on the two references.
+    demo = times_demo_dir()
+    eps_dir = joinpath(DNO_CRAFTED, "demo12_dameps")
+    @test !haskey(run_switches(joinpath(eps_dir, "demo12_dameps.run")), "DAMAGE")
+    @test run_switches(joinpath(DNO_CRAFTED, "demo12_damepsno", "demo12_damepsno.run"))["DAMAGE"] == "NO"
+    plain = run_model(joinpath(demo, "demo12.run"); dd=[demo], out=mktempdir(), solve=false, verbose=false).model
+    rp, cp = dno_rows(plain), dno_cols(plain)
+    @test !(("OBJDAM",) in gset(plain, "OBV"))
+    comprd(n) = (startswith(n, "EQE_COMPRD(REG2,") || startswith(n, "VAR_COMPRD(REG2,")) && occursin(",TOTCO2,", n)
+    @test !any(comprd, keys(rp)) && !any(comprd, keys(cp))
+    models = Dict{String,Any}()
+    for (case, dd) in (("demo12_dameps", [demo, eps_dir]), ("demo12_damepsno", [demo, joinpath(DNO_CRAFTED, "demo12_damepsno"), eps_dir]))
+        tm = run_model(joinpath(DNO_CRAFTED, case, case * ".run"); dd=dd, out=mktempdir(), solve=false, verbose=false).model
+        @test damage_no(tm) == (case == "demo12_damepsno")
+        @test ("OBJDAM",) in gset(tm, "OBV")                                    # eqdamage.mod was compiled (L72)
+        @test isempty(gparam(tm, "DAM_COST").values) && !damage_on(tm)          # L28
+        @test !any(k -> k[1] == "OBJDAM", keys(gparam(tm, "SUM_OBJ").values))   # L68, L73
+        @test !isempty(gparam(tm, "DAM_TQTY").values)                           # L21-22 ran: the file's data statements
+        @test isempty(gset(tm, "RTDAM").keys) && isempty(gset(tm, "DAM_NUM").keys)
+        @test !haskey(tm.eqs.families, "EQ_DAMAGE") && !haskey(tm.eqs.families, "EQ_OBJDAM")
+        @test !any(k -> k[2] == "OBJDAM", tm.vars.families["VAR_OBJ"].keys)
+        r, c = dno_rows(tm), dno_cols(tm)
+        @test count(comprd, keys(r)) == 6 && count(comprd, keys(c)) == 6       # one per milestone year, at ANNUAL
+        @test filter(((n, _),) -> !comprd(n), r) == rp && filter(((n, _),) -> !comprd(n), c) == cp
+        models[case] = (r, c)
+    end
+    @test models["demo12_dameps"] == models["demo12_damepsno"]                # NO changes nothing once L68 has run
 end
