@@ -1695,6 +1695,23 @@ kind = "run"
 run_file = "{crafted}/demo12_objannsal/demo12_objannsal.run"
 idirs = ["{times_demo}/model", "{crafted}/demo12_scapin", "{crafted}/demo12_objannsal"]
 
+# demo12_dam's run file with the control switch OBJANN YES (31 Dec 2026; M1.5 change 22 a): the
+# damage costs under the annualised objective (eqobjcst.tm L55-56: `$BATINCLUDE eqdamage.mod E * $EXIT`
+# in EQ_ANNVAR). Made to settle by a GAMS run whether GAMS compiles the combination at all (U35) and,
+# if it does, whether the damage costs are counted twice (D58). TIMES.jl refuses it. No DD file of its own.
+[[model]]
+name = "TIMES_Demo-demo12_objanndam"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_objanndam/demo12_objanndam.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_dam", "{crafted}/demo12_objanndam"]
+
 # TIMES_Demo demo12 with RPT_FLOTS COM + rptflots.dd (30 Dec 2026): M1.6 change 4, rptlite.rpt
 # L17 (RPT_FLOTS COM sets RPT_OPT FLO.1 to 1) and L18 (the EPS entries of RPT_OPT, entered as 0
 # under $ONEPS, are removed).
