@@ -80,24 +80,33 @@ const MAIN_EXT_STAGES = ("initmty", "init_ext", "prep_ext", "pp_prelv", "ppm_ext
 
 """
     times_file(path)
+    times_file(g, path)
 
 Whether a file is one of TIMES's own: read in source mode (not a `.run` or `.dd` file) and in a folder
-that holds maindrv.mod (the TIMES source, `times_source()`). Any other file is the run's own.
+that holds maindrv.mod (the TIMES source, `times_source()`). Any other file is the run's own. With the
+compile `g`: the run file given to the reader (the first file of the compile) is the run's own whatever
+its name and folder (a `model.gms` beside maindrv.mod; M1.5 change 18).
+
+# GAMS: maindrv.mod (the file that marks the folder of the TIMES source), v4.9.8
 """
 times_file(path::AbstractString) = gsource(path) && isfile(joinpath(dirname(path), "maindrv.mod"))
+times_file(g, path::AbstractString) = !(!isempty(g.stack) && g.stack[1].file == path) && times_file(path)
 
 """
     gcontrol_set!(g, cmd, name, file, line)
 
 Called by the reader for every `\$SET`, `\$SETGLOBAL`, `\$SETLOCAL` and `\$EVAL...` (src/dd/compile.jl
 `gdollar!`), with its name upper-cased and the file and line that hold it, before the value is set.
-Records who set each global last (`g.setby`), and stops when a file of the run's own sets a name of
-`UNGUARDED_GLOBALS` (#223 d3). A `\$SET` behind a false `\$IF` never reaches it.
+Records who set each global last (`g.setby`) and the globals a file of the run's own set (`ControlSnap`,
+M1.5 change 18), and stops when a file of the run's own sets a name of `UNGUARDED_GLOBALS` (#223 d3). A
+`\$SET` behind a false `\$IF` never reaches it.
+
+# GAMS: the lines of `UNGUARDED_GLOBALS`; setglobs.gms L341-374, v4.9.8
 """
 function gcontrol_set!(g, cmd::AbstractString, k::AbstractString, file, line)
     unguarded = haskey(UNGUARDED_GLOBALS, k)
     (cmd == "SETGLOBAL" || unguarded) || return nothing
-    own = !times_file(file)
+    own = !times_file(g, file)
     cmd == "SETGLOBAL" && (g.setby[k] = own)
     cmd == "SETGLOBAL" && own && push!(gsnap(g).runset, k)       # M1.5 change 18: `maindrv_switches`
     own && unguarded || return nothing
@@ -112,6 +121,44 @@ function gcontrol_set!(g, cmd::AbstractString, k::AbstractString, file, line)
 end
 
 """
+    gcontrol_drop!(g, cmd, name, file, line)
+
+Called by the reader for every `\$DROP`, `\$DROPGLOBAL` and `\$DROPLOCAL` (src/dd/compile.jl `gdollar!`),
+before the value is taken away (M1.5 change 18, G120). A global the run's own file drops is no longer one
+the run set (`ControlSnap.runset`). Stops when a file of the run's own drops, with `\$DROPGLOBAL`, a global
+that a TIMES file set last: the files after it then read the name as not set (VDA of initmty.vda L8,
+PGPRIM of initmty.mod L138, RETIRE of L454, CTST of L426-430, ...), where the translated code has the
+source's value. A compile made for the table alone (`run_switches`) does not stop.
+
+# GAMS: the `\$SETGLOBAL` lines of the source before maindrv.mod (`SOURCE_GLOBALS` and its docstring), v4.9.8
+"""
+function gcontrol_drop!(g, cmd::AbstractString, k::AbstractString, file, line)
+    cmd == "DROPGLOBAL" || return nothing
+    s = gsnap(g)
+    own = !times_file(g, file)
+    if own && haskey(g.globals, k) && get(g.setby, k, nothing) === false && !s.only
+        throw(UnportedError("\$DROPGLOBAL $k at $(basename(file)) L$line (the run drops a global the TIMES source set itself: the files " *
+                            "after it read %$k% as not set, where TIMES.jl takes the source's value)"))
+    end
+    delete!(s.runset, k)
+    return nothing
+end
+
+"""
+    gif_equal(text, v; ci=false) -> Bool
+
+`\$IF text==v` (`ci`: `\$IFI`) as GAMS compares it, `text` being what stands on the left once the `%name%`
+are replaced (a name that is not set stays as `%NAME%`): `gcompare` of the DD reader, so a value that
+carries its own quotes loses one pair (`'YES'` equals YES; `'YES'` kept in double quotes by the run's
+`\$SET X "'YES'"` is the value `'YES'` and equals YES too; G119). False for a text GAMS could not read as
+one side of a comparison (a blank inside it).
+
+# GAMS: maindrv.mod L25-26, L33-36; the `\$IF` lines `controls_unported` cites, v4.9.8
+"""
+gif_equal(text::AbstractString, v::AbstractString; ci::Bool=false) =
+    (r = gcompare(string(text, "==", v), ci); r !== nothing && first(r))
+
+"""
     gvisible(g, name) -> (value or nothing, origin, scoped)
 
 The value of a name as a file included from the current one sees it (GAMS: scoped variables of every
@@ -121,7 +168,7 @@ GAMS's `--name=value`), or `:none`; `scoped` is true for a `\$SET` value.
 """
 function gvisible(g, k::AbstractString)
     for l in Iterators.reverse(g.stack)
-        haskey(l.scoped, k) && return (l.scoped[k], times_file(l.file) ? :times : :run, true)
+        haskey(l.scoped, k) && return (l.scoped[k], times_file(g, l.file) ? :times : :run, true)
     end
     haskey(g.globals, k) || return (nothing, :none, false)
     s = get(g.setby, k, nothing)
@@ -137,7 +184,7 @@ its L55 includes init_ext.vda: YES when the run's STAGES is YES in any case (L33
 """
 function stages_at_init_ext(g)
     s = first(gvisible(g, "STAGES"))
-    yesi(k) = (x = first(gvisible(g, k)); x !== nothing && uppercase(x) == "YES")
+    yesi(k) = (x = first(gvisible(g, k)); x !== nothing && gif_equal(x, "YES"; ci=true))
     yesi("STAGES") && (s = "YES")
     yesi("SENSIS") && (s = "Yes")
     yesi("SPINES") && (s = "YES")
@@ -182,17 +229,30 @@ YES only at uc_cap.mod L36-50 and rpt_ext.ier L9.
 
 M1.5 change 18: the translated code takes every control from the table kept at this same place
 (`maindrv_switches`), so a form GAMS reads otherwise (a `\$SETLOCAL`, a `\$SETGLOBAL` behind a `\$SET`,
-quotes, a `\$IF`) no longer gives it another value. Three checks stop the runs in which a line of the
-source that the translated code applies itself would not have its usual effect in GAMS, because a
-scoped `\$SET` of the run file hides the source's global (G93, G95): OBLONG under OBJ MOD (initmty.mod L427),
-RETIRE under PGPRIM ACT (L454), the loading of the DSC extension (L453, L467), and DSC after init_ext.dsc L23.
+quotes, a `\$IF`) no longer gives it another value. Six checks stop the runs in which the table at this
+line does not give the translated code what GAMS reads elsewhere (G93, G95, G119):
+- OBLONG (initmty.mod L427): the translated code's reading (`oblong_yes`, src/coef/coef_cpt.jl) against
+  the value GAMS has here;
+- %CTST% (initmty.mod L426-430): GAMS fixes it inside initmty.mod; `ctst` works it out from OBJ and OBLONG
+  as they are here. They differ when OBJ or OBLONG is set after initmty.mod or in a DD file;
+- RETIRE under PGPRIM ACT (L454);
+- the loading of the DSC extension (L453, L467);
+- DSC after init_ext.dsc L23;
+- a value that keeps quotes of its own (`\$SET X "'YES'"`), for a name the source tests in a `\$IF`: GAMS
+  takes one pair off where it compares `%X%` and cannot compile a test written `'%X%'`; the translated
+  readers compare the value as written. PGPRIM is the exception: its value is meant to carry quotes
+  (initmty.mod L138) and its readers take them off.
+
+# GAMS: maindrv.mod L50, L83, L112-113; err_stat.mod L47, L65; solve.mod L22-33, L44; setglobs.gms L13, L21;
+# eqmain.mod L23, L30; uc_cap.mod L36; init_ext.vda L134-135; cal_ire.mod L30; initmty.mod L426-430, L453-454,
+# L467; init_ext.dsc L15-23, v4.9.8
 """
 function controls_unported(g, file, line)
     out = String[]
     val(k) = first(gvisible(g, k))
-    is(k, v) = val(k) == v                                     # `$IF %K%==v`: case-exact
-    isi(k, v) = (x = val(k); x !== nothing && uppercase(x) == uppercase(v))   # `$IFI`
     lit(k) = something(val(k), "%$k%")                         # an unset name stays as its text in GAMS
+    is(k, v) = gif_equal(lit(k), v)                            # `$IF %K%==v`: case-exact, one pair of quotes off (G119)
+    isi(k, v) = gif_equal(lit(k), v; ci=true)                  # `$IFI`
 
     # d4. maindrv.mod L83 ($IFI): the MODEL statement is skipped; L112-113: solve.mrg, not in the source
     isi("MERGE", "YES") &&
@@ -272,32 +332,50 @@ function controls_unported(g, file, line)
                        "GAMS pastes the run's text into the trade balance)")
         end
     end
-    # M1.5 change 18 (G93). initmty.mod L427 (`$IFI %OBJ%==MOD $SETGLOBAL OBLONG YES`): the translated code takes
-    # OBLONG as YES under OBJ MOD (`... || obj == "MOD"`: src/prep/ppmain.jl L352, src/coef/coef_cpt.jl L31,
-    # coef_obj.jl L53, coef_alt.jl L45, L411, src/model/eqobj.jl L62). GAMS reads the global of L427 only where no
-    # scoped `$SET OBLONG` of the run file hides it, and a `$SETGLOBAL OBLONG` after initmty.mod replaces it
-    isi("OBJ", "MOD") && !isi("OBLONG", "YES") &&
-        push!(out, "initmty.mod L427 (OBJ MOD with OBLONG $(repr(lit("OBLONG"))) where GAMS reads it: L427 sets the global OBLONG YES " *
-                   "under OBJ MOD, but the run's own \$SET OBLONG hides it, or a \$SETGLOBAL OBLONG after initmty.mod replaces it, " *
-                   "so GAMS runs OBJ MOD without OBLONG (L429 leaves %CTST% empty); TIMES.jl takes OBLONG as YES under OBJ MOD)")
+    # M1.5 change 18 (G93). initmty.mod L427 (`$IFI %OBJ%==MOD $SETGLOBAL OBLONG YES`). The translated code reads
+    # OBLONG with `oblong_yes` (src/coef/coef_cpt.jl) from the table kept at this line. GAMS reads %OBLONG% with
+    # `$IFI` (ppmain.mod L159, eqobj.mod L59, coef_alt.lin L43): the global of L427 unless a scoped `$SET OBLONG` of
+    # the run file hides it or a `$SETGLOBAL OBLONG` after initmty.mod replaced it; and L427 did nothing when
+    # OBJ became MOD only after initmty.mod. Stop when the two readings differ
+    sw = switch_table(gvisible_all(g), gsnap(g).runset)
+    ojl, ogams = oblong_yes(sw), isi("OBLONG", "YES")
+    ojl != ogams &&
+        push!(out, "initmty.mod L427 (OBLONG is $(repr(lit("OBLONG"))) and OBJ $(repr(lit("OBJ"))) where the run reaches maindrv.mod, so " *
+                   "the GAMS files after it read OBLONG as $(ogams ? "" : "not ")YES; TIMES.jl reads it as $(ojl ? "" : "not ")YES. " *
+                   "L427 sets the global OBLONG YES under OBJ MOD, as OBJ is inside initmty.mod; the run file's own \$SET OBLONG hides " *
+                   "that global, a \$SETGLOBAL OBLONG after initmty.mod replaces it, and an OBJ MOD set after initmty.mod does not set it)")
+    # M1.5 change 18. initmty.mod L426-430 fix the global %CTST% from OBJ and OBLONG as they are inside initmty.mod
+    # (`**EPS` under OBJ ALT or LIN, `**0` under OBLONG YES); nothing sets it afterwards (a run's own setting is
+    # stopped: `gcontrol_set!`). `ctst` (src/coef/coef_cpt.jl) works it out from OBJ and OBLONG of the table, which
+    # are their values at this line: different when one was set after initmty.mod or with `$SETGLOBAL` in a DD
+    # file. (A compile without initmty.mod has no global CTST and is not checked)
+    if haskey(g.globals, "CTST")
+        cg, cj = something(val("CTST"), ""), ctst(sw)
+        cg != cj &&
+            push!(out, "initmty.mod L426-430 (%CTST% is $(repr(cg)) in GAMS, fixed inside initmty.mod from OBJ and OBLONG as they are there; " *
+                       "TIMES.jl works out $(repr(cj)) from OBJ $(repr(lit("OBJ"))) and OBLONG $(repr(lit("OBLONG"))) as they are where the " *
+                       "run reaches maindrv.mod: OBJ or OBLONG was set after \$BATINCLUDE initmty.mod, or with \$SETGLOBAL in a DD file, " *
+                       "or the run's own \$SET OBLONG hides the global of L427)")
+    end
     # M1.5 change 18 (G93). initmty.mod L454 (`$IF %PGPRIM%==ACT $SETGLOBAL RETIRE 'YES'`, case-exact, PGPRIM being
     # `'ACT'` from L138 unless the run set it): `retire_switch` (src/ext/dsc/prepret.jl L24-27) takes RETIRE as YES
     # when PGPRIM is ACT in any case, else as the run's value. GAMS reads %RETIRE% with `$IFI` (prepret.dsc L16, L18,
     # L39-40) and `$IF SET` (preppm.mod L57): the global of L454 unless the run file's own `$SET RETIRE` hides it
+    # or a `$SETGLOBAL RETIRE` after initmty.mod replaced it
     # (PGPRIM is set in every run that includes initmty.mod, L138; a compile without it is not checked)
     pgj = uppercase(strip(something(val("PGPRIM"), ""), ['\'', '"']))
     rg = uppercase(something(val("RETIRE"), ""))
     rj = pgj == "ACT" ? "YES" : rg
     val("PGPRIM") !== nothing && rj != rg &&
         push!(out, "initmty.mod L454 (RETIRE is $(repr(lit("RETIRE"))) where GAMS reads it, with PGPRIM $(repr(lit("PGPRIM"))): L454 sets " *
-                   "the global RETIRE YES when PGPRIM is exactly ACT, and the run file's own \$SET RETIRE hides it; TIMES.jl takes " *
-                   "RETIRE as YES whenever PGPRIM is ACT in any case)")
+                   "the global RETIRE YES when PGPRIM is exactly ACT; the run file's own \$SET RETIRE hides it, and a \$SETGLOBAL " *
+                   "RETIRE after initmty.mod replaces it; TIMES.jl takes RETIRE as YES whenever PGPRIM is ACT in any case)")
     # M1.5 change 18 (G95). The DSC extension. initmty.mod L453 (`$IF %DSCAUTO%==YES $SETGLOBAL DSC YES`, case-exact)
     # and L467 (`$IFI '%DSC%' == YES`: DSC joins %EXTEND%, whose files main_ext.mod then includes at every stage);
     # `dsc_loaded` (src/ext/dsc/init_ext.jl L60) decides the same from DSC and DSCAUTO as they are here. The two
     # differ when a value was set or hidden between L453 and this line
     ext = "DSC" in split(uppercase(something(val("EXTEND"), "")))
-    jl = isi("DSC", "YES") || is("DSCAUTO", "YES")
+    jl = uppercase(something(val("DSC"), "")) == "YES" || val("DSCAUTO") == "YES"       # `dsc_loaded`: the values as written
     ext != jl &&
         push!(out, "initmty.mod L453, L467 (the DSC extension: GAMS $(ext ? "loaded" : "did not load") it at initmty.mod L467-476 " *
                    "(%EXTEND% is $(repr(lit("EXTEND")))), while DSC is $(repr(lit("DSC"))) and DSCAUTO $(repr(lit("DSCAUTO"))) where the run " *
@@ -311,7 +389,45 @@ function controls_unported(g, file, line)
         push!(out, "init_ext.dsc L15-23 (DSC set YES by the run file's own \$SET on a model without PRC_DSCNCAP: L23 sets the global " *
                    "DSC NO, which the run's \$SET hides (G62), so prep_ext.dsc L12, ppm_ext.dsc L12, equ_ext.dsc L11, mod_ext.dsc L9 " *
                    "and prepret.dsc L39 read YES in GAMS; TIMES.jl follows the global NO. \$SET DSCAUTO YES loads the extension without this)")
+    # M1.5 change 18 (G119). A value of the run that keeps quotes of its own (`$SET SPINES "'YES'"`: the value is
+    # 'YES' with its single quotes). GAMS's `$IF %X%==YES` takes one pair of quotes off the text, so it is true;
+    # a test written `'%X%'==YES` (eqmain.mod L30 SPINES, solve.mod L27 DAMAGE, ...) is then `''YES''==YES`,
+    # which GAMS cannot compile (error 409). The translated readers compare the value as written. PGPRIM is
+    # meant to carry quotes (initmty.mod L138) and its readers take them off
+    for (k, (v, origin, _)) in sort!(collect(gvisible_all(g)); by=first)
+        origin === :run && k != "PGPRIM" && !isempty(v) && v[1] in ('\'', '"') || continue
+        src = gfind(g, "maindrv.mod", file)
+        src !== nothing && k in if_tested_names(dirname(src)) || continue
+        push!(out, "the \$IF lines that test %$k% ($k is $(repr(v)) where the run reaches maindrv.mod, a value that keeps quotes of its " *
+                   "own: GAMS takes one pair of quotes off where it compares %$k%, and cannot compile a test written '%$k%'; " *
+                   "TIMES.jl compares the value as written. Write the value without the inner quotes)")
+    end
     return out
+end
+
+const IF_TESTED = Dict{String,Set{String}}()
+
+"""
+    if_tested_names(dir) -> Set{String}
+
+The names the TIMES source in `dir` tests in a `\$IF`, `\$IFI` or `\$IFE` line (every `%NAME%` on such a
+line), upper-cased; read once per folder. For the check of `controls_unported` on values that keep quotes
+of their own (M1.5 change 18, G119).
+
+# GAMS: every `\$IF` line of the source, v4.9.8
+"""
+function if_tested_names(dir::AbstractString)
+    get!(IF_TESTED, String(dir)) do
+        names = Set{String}()
+        for f in readdir(dir; join=true)
+            isfile(f) || continue
+            for ln in eachline(f)
+                isvalid(ln) && occursin(r"^\$\s*if[ie]?\s"i, ln) || continue
+                foreach(m -> push!(names, uppercase(m[1])), eachmatch(r"%(\w+)%", ln))
+            end
+        end
+        names
+    end
 end
 
 # ---- M1.5 change 18: the controls as GAMS compiles them -----------------------------------------
@@ -330,6 +446,8 @@ What the reader keeps of the run's control variables (`g.snap`, made by `gsnap`)
   source set again afterwards (`gcontrol_set!`);
 - `only`: a compile made for the table alone (`run_switches`): it refuses nothing and ends at the include
   of maindrv.mod (`ControlsDone`).
+
+# GAMS: maindrv.mod L23-45 (what the files it includes see); setglobs.gms L339, v4.9.8
 """
 mutable struct ControlSnap
     only::Bool
@@ -341,13 +459,26 @@ mutable struct ControlSnap
 end
 ControlSnap(only::Bool=false) = ControlSnap(only, nothing, "", 0, nothing, Set{String}())
 
-"Thrown at the include of maindrv.mod by a compile made for the table of controls alone (`run_switches`)."
+"""
+Thrown at the include of maindrv.mod by a compile made for the table of controls alone (`run_switches`).
+
+# GAMS: the run file's `\$BATINCLUDE maindrv.mod` line (no line of the source), v4.9.8
+"""
 struct ControlsDone <: Exception end
 
-"The compile's `ControlSnap`, made on first use."
+"""
+The compile's `ControlSnap`, made on first use.
+
+# GAMS: none (the reader's own record), v4.9.8
+"""
 gsnap(g) = (g.snap === nothing && (g.snap = ControlSnap()); g.snap::ControlSnap)
 
-"Every name with a value a file included from the current one sees, as `gvisible` gives it."
+"""
+Every name with a value a file included from the current one sees, as `gvisible` gives it: the scoped
+values (`\$SET`) of every file open at this line, then the globals; no `\$SETLOCAL` (G62, G119).
+
+# GAMS: the scoping of `\$SET`, `\$SETGLOBAL` and `\$SETLOCAL` (e.g. initmty.mod L435-437 with initmty.stc L10), v4.9.8
+"""
 function gvisible_all(g)
     names = Set{String}(keys(g.globals))
     foreach(l -> union!(names, keys(l.scoped)), g.stack)
@@ -374,13 +505,17 @@ Every other global the source sets before maindrv.mod is left out of the table, 
 the translated code has it as a constant or works it out itself, and some readers test whether a name is
 set at all (STEPPED and RPOINT in src/model/bndmain.jl L136-139; MACRO, `N` from initmty.mod L485, in
 src/ext/vda/prep_ext.jl L41 and src/coef/coef_ext.jl L57). They are: initsys.mod L35-36 BOTIME and
-EOTIME (the readers' defaults), initmty.mod L20-22 G2X6 and OBMAC, L138 PGPRIM (the readers' default), L367
+EOTIME (the readers' defaults), L107 MAXSOW (96), initmty.mod L20-22 G2X6 and OBMAC, L138 PGPRIM (the readers' default), L367
 DFLBL, L415-417 GDXPATH, SYSPREFIX and PRF, L426-430 CTST (`ctst`, src/coef/coef_alt.jl), L441 RPOINT,
 L445-446 STEPPED (`stepped`), L454 RETIRE and DSCAUTO (`retire_switch`, src/ext/dsc/prepret.jl), L458-473
 EXTEND, L485 MACRO; and the globals the extension files set when they are named as arguments of
 `\$BATINCLUDE initmty.mod` or loaded by a switch: initmty.stc L10 STAGES (also under SENSIS and SPINES,
 initmty.mod L435-437, where the translated code works STAGES out from the run's three values as maindrv.mod
 L33-35 do), initmty.mlf L9-10 and initmty.tm L8 MACRO and SPOINT, initmty.abs L8 ABS, initmty.cli L10 CLI.
+Checked against GAMS 54.6.1 on 31 Dec 2026: the table equals GAMS's values at the maindrv.mod line on 62
+run files (G119).
+
+# GAMS: initmty.vda L8; initmty.mod L427, L431, L447-448, L453, L489; initmty.dsc L8; the lines named above, v4.9.8
 """
 const SOURCE_GLOBALS = Dict{String,Vector{Pair{String,Int}}}(
     "VDA" => ["initmty.vda" => 8],
@@ -402,8 +537,9 @@ files initmty.* and the DD files to that line as GAMS does, so (G62, G93, G94):
 - a `\$SETLOCAL` of the run file is not seen, and a `\$SET` inside an included file is gone when it ends;
 - a `\$SETGLOBAL` of the run (the run file or a DD file) is seen unless hidden, with its last value, or
   with the source's value when the source set the name again after it;
-- a line behind a false `\$IF` or jumped over by a `\$GOTO` is not read; quotes of either kind are taken
-  off; a line after the include of maindrv.mod is not seen by it.
+- a line behind a false `\$IF` or jumped over by a `\$GOTO` is not read; one pair of quotes of either kind
+  is taken off a value; a line after the include of maindrv.mod is not seen by it;
+- a `\$DROP`, `\$DROPGLOBAL` or `\$DROPLOCAL` takes the value away (G120).
 
 Of the globals the TIMES source sets itself, the table holds the six of `SOURCE_GLOBALS`, and any other
 name the run also set with `\$SETGLOBAL` before the source set it again, with the source's value, which is
@@ -424,9 +560,15 @@ init_ext.vda L134-135, stages.stc L20). `maindrv_controls` applies L25-26 and L3
 function maindrv_switches(g)
     s = gsnap(g)
     s.at === nothing && throw(ArgumentError("maindrv_switches: the compile did not reach \$BATINCLUDE maindrv.mod"))
+    return switch_table(s.at, s.runset)
+end
+
+# the table of `maindrv_switches` from the names visible at the maindrv.mod line (`gvisible_all`) and the
+# globals the run set (`ControlSnap.runset`)
+function switch_table(at, runset)
     sw = Dict{String,String}()
-    for (k, (v, origin, scoped)) in s.at
-        (origin === :run || (origin === :times && (haskey(SOURCE_GLOBALS, k) || k in s.runset))) || continue
+    for (k, (v, origin, scoped)) in at
+        (origin === :run || (origin === :times && (haskey(SOURCE_GLOBALS, k) || k in runset))) || continue
         k == "TIMESED" && !scoped && (v = "0")                                     # setglobs.gms L339
         sw[k] = v
     end
@@ -444,7 +586,10 @@ every file it includes afterwards reads these values (ppmain.mod at L56 to rptma
 - L33 `\$IFI %STAGES% == YES \$SET STAGES YES`, L34 `\$IFI %SENSIS% == YES \$SET STAGES Yes`,
   L35 `\$IFI %SPINES% == YES \$SET STAGES YES`;
 - L36 `\$IF %STAGES% == YES \$SET SENSIS 'NO' SET OBJANN NO` (case-exact: not after L34's `Yes`).
-A name that is not set is in GAMS its own text (`%MICRO%`), which equals no value tested here.
+A name that is not set is in GAMS its own text (`%MICRO%`), which equals no value tested here. Each test
+is GAMS's comparison (`gif_equal`): a value that keeps quotes of its own loses one pair, so the run's
+`\$SET SENSIS "'YES'"` gives STAGES `Yes` at L34 and its `\$SET STAGES "'YES'"` gives STAGES YES, SENSIS NO
+and OBJANN NO (G119).
 
 # GAMS: maindrv.mod L25-26, L33-36, setglobs.gms L339, v4.9.8
 """
@@ -452,23 +597,27 @@ function maindrv_controls(switches::AbstractDict)
     c = Dict{String,String}(uppercase(String(k)) => String(v) for (k, v) in switches)
     haskey(c, "TIMESED") || (c["TIMESED"] = "0")                                  # setglobs.gms L339
     lit(k) = get(c, k, "%$k%")
-    isi(k) = uppercase(lit(k)) == "YES"
-    uppercase(lit("MICRO") * lit("TIMESED")) == "YES0" && (c["TIMESED"] = "YES")   # L25
+    isi(k) = gif_equal(lit(k), "YES"; ci=true)
+    gif_equal(lit("MICRO") * lit("TIMESED"), "YES0"; ci=true) && (c["TIMESED"] = "YES")   # L25
     isi("MACRO") && (c["MACRO"] = "YES"; c["TIMESED"] = "0")                       # L26
     isi("STAGES") && (c["STAGES"] = "YES")                                         # L33
     isi("SENSIS") && (c["STAGES"] = "Yes")                                         # L34
     isi("SPINES") && (c["STAGES"] = "YES")                                         # L35
-    lit("STAGES") == "YES" && (c["SENSIS"] = "NO"; c["OBJANN"] = "NO")             # L36
+    gif_equal(lit("STAGES"), "YES") && (c["SENSIS"] = "NO"; c["OBJANN"] = "NO")    # L36
     return c
 end
 
 """
     REPORT_CONTROLS
 
-The controls rptmain.mod L14-22 and solsetv.v3 read at compile time: STAGES (rptmain.mod L14, L22 and
-solsetv.v3 L11: `\$IF`, case-exact), VDA (rptmain.mod L17, `\$IFI`), SENSIS (L18, `\$IFI`), MACRO (L20, `\$IFI`),
-PGPRIM (solsetv.v3 L178-179, pasted as text), PUNITS (L183, `\$IFI`); and SPINES, which decides STAGES at
-maindrv.mod L35.
+Seven of the controls rptmain.mod and solsetv.v3 read at compile time, the ones plan-q42 names: STAGES
+(rptmain.mod L14, L22 and solsetv.v3 L11: `\$IF`, case-exact), VDA (rptmain.mod L17, `\$IFI`), SENSIS (L18,
+`\$IFI`), MACRO (L20, `\$IFI`), PGPRIM (solsetv.v3 L178-179, pasted as text), PUNITS (L183, `\$IFI`); and
+SPINES, which decides STAGES at maindrv.mod L35. A chosen subset: the report files read more controls,
+left out here and read from the table by their own readers: DUMPSOL (rptmain.mod L15), SOLVEDA (L19;
+solsetv.v3 L15-16), CLI (solsetv.v3 L14), RPT_TOP (solsetv.v3 L204).
+
+# GAMS: rptmain.mod L14-22; solsetv.v3 L11, L14-16, L178-179, L183, L204, v4.9.8
 """
 const REPORT_CONTROLS = ("VDA", "STAGES", "SENSIS", "SPINES", "MACRO", "PUNITS", "PGPRIM")
 
@@ -479,13 +628,20 @@ The seven `REPORT_CONTROLS` as rptmain.mod (maindrv.mod L120) and solsetv.v3 (rp
 the table `switches` (`maindrv_switches`, `run_switches`, a model's `tm.switches`) after maindrv.mod
 L25-26 and L33-36 (`maindrv_controls`); `nothing` for a name that is not set (GAMS then compares the
 text `%NAME%`). Nothing in the source sets one of the seven between maindrv.mod L36 and L120 in a scope
-rptmain.mod sees (readbprice.mod L20 and rpt_ext.mlf set MACRO and TIMESED in their own scope). VDA is YES
-from initmty.vda L8 and PGPRIM `'ACT'` from initmty.mod L138 unless the run set them.
+rptmain.mod sees (readbprice.mod L20 and rpt_ext.mlf set MACRO and TIMESED in their own scope). Two names
+are never unset in GAMS, and the table leaves the source's own setting of them out (`SOURCE_GLOBALS`), so
+they get GAMS's value here when the table has none: PGPRIM is `'ACT'`, with its single quotes (initmty.mod
+L138, `\$IF NOT SET PGPRIM \$SETGLOBAL PGPRIM "'ACT'"`), and MACRO is `N` (L485, `\$IF NOT SET MACRO
+\$SETGLOBAL MACRO N`). VDA is YES from initmty.vda L8 in a compiled table; a table written by hand
+without VDA gives `nothing`.
 
-# GAMS: rptmain.mod L14-22, solsetv.v3 L11, L178-179, L183, maindrv.mod L25-26, L33-36, L120, v4.9.8
+# GAMS: rptmain.mod L14-22, solsetv.v3 L11, L178-179, L183, maindrv.mod L25-26, L33-36, L120,
+# initmty.mod L138, L485, v4.9.8
 """
 function report_controls(switches::AbstractDict)
     c = maindrv_controls(switches)
+    haskey(c, "PGPRIM") || (c["PGPRIM"] = "'ACT'")                                 # initmty.mod L138
+    haskey(c, "MACRO") || (c["MACRO"] = "N")                                       # initmty.mod L485
     return Dict{String,Union{String,Nothing}}(k => get(c, k, nothing) for k in REPORT_CONTROLS)
 end
 
@@ -498,6 +654,8 @@ before the file is looked for. Stops the run with an `UnportedError`:
   controls (`ControlSnap`, `maindrv_switches`; M1.5 change 18);
 - at `initmty.mod`, for an argument TIMES.jl does not take (`INITMTY_ARGS`; initmty.mod L473, L476);
 - at initmty.mod L502, the `\$INCLUDE _dd_.dd` of the data loaded from a GDX file (DATAGDX, L492-506).
+
+# GAMS: maindrv.mod L23-45; initmty.mod L453, L467, L473, L476, L492-506; main_ext.mod L19-20, v4.9.8
 """
 function gcontrol_include!(g, parts, file, line)
     f = lowercase(basename(parts[1]))
@@ -537,4 +695,4 @@ function gcontrol_include!(g, parts, file, line)
     return nothing
 end
 
-isi_visible(g, k, v) = (x = first(gvisible(g, k)); x !== nothing && uppercase(x) == uppercase(v))
+isi_visible(g, k, v) = (x = first(gvisible(g, k)); x !== nothing && gif_equal(x, v; ci=true))

@@ -541,6 +541,24 @@ function gdollar!(g::GamsCompile, s::AbstractString, file, line)
         # then the global one; $SETGLOBAL clears neither of the others (discrepancies G62: STAGES under SENSIS,
         # initmty.mod L435, initmty.stc L10, maindrv.mod L34)
         isempty(more) || return gdollar!(g, more, file, line)
+    elseif cmd in ("DROP", "DROPGLOBAL", "DROPLOCAL")
+        # M1.5 change 18 (G120): $DROP name takes away the scoped value ($SET) that is seen here, so that the
+        # global of the same name shows again; $DROPGLOBAL the global; $DROPLOCAL the local of this file
+        # (readbprice.mod L16). A name that is not set is left as it is.
+        nm = match(r"^(\S+)\s*(.*)$"s, rest)
+        nm === nothing && compile_error(file, line, "\$$cmd without a name")
+        k = uppercase(nm[1])
+        gcontrol_drop!(g, cmd, k, file, line)     # src/dd/controls.jl
+        if cmd == "DROPGLOBAL"
+            delete!(g.globals, k)
+            delete!(g.setby, k)
+        elseif cmd == "DROPLOCAL"
+            delete!(g.stack[end].locals, k)
+        else
+            i = findlast(l -> haskey(l.scoped, k), g.stack)
+            i === nothing || delete!(g.stack[i].scoped, k)
+        end
+        isempty(strip(nm[2])) || return gdollar!(g, nm[2], file, line)
     elseif cmd in ("IF", "IFI")
         ok, tail = gcondition(g, rest, cmd == "IFI", file, line)
         return gtail!(g, ok, tail, file, line)
@@ -677,8 +695,8 @@ end
 const G_NOEFFECT = Set(["OFFLISTING", "ONLISTING", "TITLE", "STITLE", "PHANTOM", "ONSYMLIST", "OFFSYMLIST",
     "ONUELLIST", "OFFUELLIST", "ONMIXED", "USE999", "SETENV", "ECHO", "ECHON", "ONRECURSE",
     "OFFRECURSE", "ONUNI", "OFFUNI", "HIDDEN", "OFFINCLUDE", "ONINCLUDE", "OFFUPPER", "ONUPPER", "LOG", "SHOW",
-    "STARS", "SINGLE", "DOUBLE", "EJECT", "LINES", "ONDOLLAR", "OFFDOLLAR", "ONGLOBAL", "OFFGLOBAL", "DROP",
-    "DROPLOCAL", "DROPGLOBAL", "ONVERBATIM", "OFFVERBATIM", "ONECHO", "OFFECHO",
+    "STARS", "SINGLE", "DOUBLE", "EJECT", "LINES", "ONDOLLAR", "OFFDOLLAR", "ONGLOBAL", "OFFGLOBAL",
+    "ONVERBATIM", "OFFVERBATIM", "ONECHO", "OFFECHO",
     # error 141 on or off (the harness's SENSIS pre-solve run, runfile.py); the implied .L of variables in
     # executable code (the report writer that solve.stc L7 compiles under SENSIS, rptlite.rpt L171)
     "ONIMPLICITASSIGN", "OFFIMPLICITASSIGN", "ONDOTL", "OFFDOTL"])
@@ -874,14 +892,32 @@ function gcondition1(g::GamsCompile, s::AbstractString, ci::Bool, file, line)
     elseif (m = match(r"^errorfree\s*(.*)$"is, s)) !== nothing
         return (g.errors == 0, m[1])
     end
+    r = gcompare(s, ci)
+    r === nothing && compile_error(file, line, "a \$IF condition outside what TIMES.jl reads: $s")
+    return r
+end
+
+"""
+    gcompare(s, ci) -> (true/false, the rest of the line), or nothing
+
+The comparison of `\$IF a==b` (`ci`: `\$IFI`, any case) on the text `s` in which the `%name%` are already
+replaced: each side is a quoted text, which loses that one pair of quotes, or a run of non-blank
+characters. So `'ACT'==ACT` and `'YES' == YES` are true and `"'ACT'"==ACT` is false (the left side is then
+`'ACT'` with its single quotes). `nothing` when the text is not of that form. The one comparison of the DD
+reader, of `maindrv_controls` and of `controls_unported` (`gif_equal`, src/dd/controls.jl). Checked with
+GAMS 54.6.1 on 31 Dec 2026 (G119).
+
+# GAMS: the `\$IF` and `\$IFI` lines of the source, e.g. maindrv.mod L25-26, L33-36, initmty.mod L454, v4.9.8
+"""
+function gcompare(s::AbstractString, ci::Bool)
     # a == b: each side quoted, or a run of non-blank characters
     tok = r"^\s*('([^']*)'|\"([^\"]*)\"|([^\s=]*))\s*==\s*('([^']*)'|\"([^\"]*)\"|(\S*))\s*(.*)$"s
     m = match(tok, s)
-    m === nothing && compile_error(file, line, "a \$IF condition outside what TIMES.jl reads: $s")
+    m === nothing && return nothing
     a = something(m[2], m[3], m[4], "")
     b = something(m[6], m[7], m[8], "")
     ok = ci ? lowercase(a) == lowercase(b) : a == b
-    (ok, m[9])
+    return (ok, m[9])
 end
 
 # main_ext.mod L1-23: include `<stage>.<ext>` (when the file exists) for each extension named after the

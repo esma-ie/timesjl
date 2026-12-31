@@ -78,7 +78,8 @@ The control variables of a run file (upper-case names) as GAMS has them where th
 (OBJ, REDUCE, TIMESTEP, ...). It is the table `run_model` uses (`maindrv_switches`), made the same
 way: the DD reader compiles the run file, initsys.mod, initmty.mod and the files they include up to
 that line (`gdollar!`, src/dd/compile.jl), so `\$SET`, `\$SETGLOBAL` and `\$SETLOCAL`, `\$IF` lines,
-`\$GOTO`, quotes and the names the TIMES source sets itself are read as GAMS reads them (G62, G93).
+`\$GOTO`, `\$DROP`, quotes and the names the TIMES source sets itself are read as GAMS reads them (G62,
+G93, G119, G120). The run file given here is the run's own whatever its name (`times_file`).
 Until M1.5 change 18 this was a pattern over the run file's lines that kept the last `\$SET`,
 `\$SETGLOBAL` or `\$SETLOCAL` of a name.
 
@@ -87,7 +88,9 @@ The compile is made for the table alone: it refuses nothing and ends at the incl
 (`.dd`, `.dds`) is found in none of them, the run file is compiled alone, with every DD file read as
 an empty file, so that the table can be made for a run file kept without its data (a reference
 folder's `raw/tjl_<run>.run`): a control a DD file sets with `\$SETGLOBAL` is then not seen, and
-neither is data a `\$IF` line of the run file tests (U28). With the DD files at hand the table is GAMS's.
+neither is data a `\$IF` line of the run file tests (U28). Only a DD file named by a plain relative path
+is read as empty: one named with an absolute path or with `..` in its path is not, and the compile stops
+when it is not found. With the DD files at hand the table is GAMS's.
 
 A run file that never includes maindrv.mod is read to its end (the table an include on a last line
 would see). One that includes initmty.tm (MACRO YES) stops with the DD reader's `UnportedError`, and

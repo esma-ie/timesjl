@@ -20,21 +20,43 @@
 # place.
 
 """
+    oblong_yes(switches) -> Bool
+
+Whether `%OBLONG%` is YES as the translated code takes it from a table of switches: YES in any case, or
+OBJ MOD (initmty.mod L427 sets the global OBLONG YES under OBJ MOD). `controls_unported`
+(src/dd/controls.jl, M1.5 change 18) compares it with the value GAMS has where the run reaches
+maindrv.mod, and stops the run when the two differ.
+
+# GAMS: initmty.mod L427, L429, v4.9.8
+"""
+function oblong_yes(switches::AbstractDict)
+    return uppercase(get(switches, "OBLONG", "")) == "YES" || uppercase(get(switches, "OBJ", "")) == "MOD"
+end
+
+"""
     ctst(tm) -> String
+    ctst(switches) -> String
 
 The value of `%CTST%` (initmty.mod L426-430): `'**EPS'` for OBJ ALT or LIN,
 `'**0'` when OBLONG is YES (OBJ MOD sets OBLONG, L427), `''` otherwise; the
-last applicable line wins, comparisons case-insensitive (`\$IFI`).
+last applicable line wins, comparisons case-insensitive (`\$IFI`). GAMS fixes
+%CTST% inside initmty.mod, from OBJ and OBLONG as they are there; the table of
+switches holds them as they are where the run reaches maindrv.mod, and
+`controls_unported` (src/dd/controls.jl) stops a run in which the two give
+another %CTST% (M1.5 change 18). The method on a table is for that check.
+
+# GAMS: initmty.mod L426-430, v4.9.8
 """
-function ctst(tm)
-    obj = uppercase(gswitch(tm, "OBJ", ""))
-    oblong = uppercase(gswitch(tm, "OBLONG", "")) == "YES" || obj == "MOD"
-    c = ""
-    obj == "ALT" && (c = "**EPS")
-    oblong && (c = "**0")
-    obj == "LIN" && (c = "**EPS")
+function ctst(switches::AbstractDict)
+    obj = uppercase(get(switches, "OBJ", ""))
+    oblong = oblong_yes(switches)                                      # L427, L429
+    c = ""                                                             # L426
+    obj == "ALT" && (c = "**EPS")                                      # L428
+    oblong && (c = "**0")                                              # L429
+    obj == "LIN" && (c = "**EPS")                                      # L430
     return c
 end
+ctst(tm) = ctst(tm.switches)
 
 """
     coef_cpt_unported(tm) -> Vector{String}
