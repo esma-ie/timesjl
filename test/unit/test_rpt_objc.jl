@@ -358,6 +358,7 @@ end
 end
 
 @testset "rpt_objc.rpt: the divisions GAMS evaluates stop on a zero divisor; the others divide nothing (G110)" begin
+    # each row is a state of rpt_objc.rpt L9-89 run on GAMS 54.6.1 with zero divisors (G110)
     D4, D3 = ["R", "ALLYEAR", "P", "CUR"], ["R", "ALLYEAR", "P"]
     # L13 and L26: a member of OBJ_SUMII and no OBJ_DIVI: GAMS logs a division by zero; also for EPS, and with no COR_SALVI
     for divi in (OC.none(3), Dict(oc_p1 => 0.0))
@@ -370,12 +371,36 @@ end
     rpt_objc!(st; oc_std()..., trace=tr)
     @test isempty(tr["PAR_OBJCAP@L13"])
     @test oc_vals(st, "PAR_OBJCAP")[(oc_p1..., OCE)] == 0.375 + 2.25 + 0.125
-    # a member whose year is not in K_EOH is no member
-    st = OC.base(["OBJ_DIVI" => (D3, OC.none(3)),
-                  "OBJ_SUMII" => (["R", "ALLYEAR", "P", "AGE", "ALLYEAR", "AGE"], [("R1", "2010", "P1", "2", "2016", "1")])]; cnt=0.0)
+    # a record of OBJ_SUMII whose year is not in K_EOH adds nothing to the sum, but GAMS evaluates the quotient for it:
+    # with a divisor the product is 0 and there is no record, without one GAMS logs a division by zero
+    S6 = ["R", "ALLYEAR", "P", "AGE", "ALLYEAR", "AGE"]
+    out_keoh = "OBJ_SUMII" => (S6, [("R1", "2010", "P1", "2", "2016", "1")])
+    st = OC.base([out_keoh]; cnt=0.0)
     tr = Dict{String,Any}()
     rpt_objc!(st; oc_std()..., trace=tr)
     @test isempty(tr["PAR_OBJCAP@L13"])
+    @test_throws ArgumentError rpt_objc!(OC.base(["OBJ_DIVI" => (D3, OC.none(3)), out_keoh]; cnt=0.0); oc_std()...)
+    # L13: no record of OBJ_DISC for the region: nothing is divided; one record, in any year and currency, and it is
+    DC = ["R", "ALLYEAR", "CUR"]
+    st = OC.base(["OBJ_DIVI" => (D3, OC.none(3)), "OBJ_DISC" => (DC, Dict(("R2", "2010", OCE) => 1.0))]; cnt=0.0)
+    tr = Dict{String,Any}()
+    rpt_objc!(st; oc_std()..., trace=tr)
+    @test isempty(tr["PAR_OBJCAP@L13"])
+    @test_throws ArgumentError rpt_objc!(OC.base(["OBJ_DIVI" => (D3, OC.none(3)), "OBJ_DISC" => (DC, Dict(("R1", "2016", "USD") => 1.0)),
+                                                  "LEAD" => (["ALLYEAR"], Dict(("2010",) => 2.0, ("2012",) => 2.0))]; cnt=0.0); oc_std()...)
+    # L13 with %CAPJD%: no record of OBJ_JD for the region and currency: nothing is divided (another currency does not
+    # count); one record for them, of another year and age, and it is
+    JD = ["R", "CUR", "ALLYEAR", "AGE"]
+    for jd in (OC.none(4), Dict(("R1", "USD", "2010", "1") => 2.0), Dict(("R2", OCE, "2010", "1") => 2.0))
+        st = OC.base(["OBJ_DIVI" => (D3, OC.none(3)), "OBJ_JD" => (JD, jd)]; cnt=0.0)
+        tr = Dict{String,Any}()
+        rpt_objc!(st; oc_std(capjd=true)..., trace=tr)
+        @test isempty(tr["PAR_OBJCAP@L13"])
+    end
+    @test_throws ArgumentError rpt_objc!(OC.base(["OBJ_DIVI" => (D3, OC.none(3)), "OBJ_JD" => (JD, Dict(("R1", OCE, "2014", "3") => 2.0))]; cnt=0.0);
+                                         oc_std(capjd=true)...)
+    # without %CAPJD% OBJ_JD is not read
+    @test_throws ArgumentError rpt_objc!(OC.base(["OBJ_DIVI" => (D3, OC.none(3)), "OBJ_JD" => (JD, OC.none(4))]; cnt=0.0); oc_std()...)
     # L17: SUM/LEAD is evaluated for every T, also with an empty sum
     @test_throws ArgumentError rpt_objc!(OC.base(["LEAD" => (["ALLYEAR"], Dict(("2010",) => 2.0))]; cnt=0.0); oc_std()...)
     @test_throws ArgumentError rpt_objc!(OC.base(["LEAD" => (["ALLYEAR"], Dict(("2010",) => 2.0)),
@@ -384,6 +409,20 @@ end
     # with CNT zero the statement is not run
     @test_throws ArgumentError rpt_objc!(OC.base(["OBJ_DIVIII" => (D3, OC.none(3))]); oc_std()...)
     rpt_objc!(OC.base(["OBJ_DIVIII" => (D3, OC.none(3))]; cnt=0.0); oc_std()...)
+    # L35: a record of OBJ_SUMIII whose K is not in EACHYEAR, or whose Y is not in Y, adds nothing, but GAMS evaluates
+    # the quotient for it; the `$` is at the period and in the currency (P2 has a cost in 2012 only: nothing is divided)
+    S3 = ["R", "ALLYEAR", "P", "ALLYEAR", "ALLYEAR", "ALLYEAR"]
+    for (kk, y, each, ys) in (("2016", "2013", OC.YEARS[1:7], OC.YEARS), ("2012", "2016", OC.YEARS, OC.YEARS[1:7]))
+        over = ["OBJ_SUMIII" => (S3, [("R1", "2010", "P1", "2010", kk, y)]), "EACHYEAR" => (["ALLYEAR"], [(x,) for x in each]),
+                "Y" => (["ALLYEAR"], [(x,) for x in ys])]
+        _, tr = let st = OC.base(over), tr = Dict{String,Any}()
+            rpt_objc!(st; oc_std()..., trace=tr); (st, tr)
+        end
+        @test isempty(tr["PAR_OBJSAL@L35"])
+        @test_throws ArgumentError rpt_objc!(OC.base(vcat(over, ["OBJ_DIVIII" => (D3, OC.none(3))])); oc_std()...)
+    end
+    rpt_objc!(OC.base(["OBJ_DIVIII" => (D3, OC.none(3)), "OBJ_SUMIII" => (S3, [("R1", "2010", "P2", "2010", "2012", "2013")])]); oc_std()...)
+    rpt_objc!(OC.base(["OBJ_DIVIII" => (D3, OC.none(3)), "OBJ_SUMIII" => (S3, OC.noset(6))]); oc_std()...)
     # L46 and L56: evaluated for every member of OBJ_SUMIV, also when the inner sum is empty
     @test_throws ArgumentError rpt_objc!(OC.base(["OBJ_DIVIV" => (D3, Dict(oc_p2 => 7.0))]); oc_std()...)
     @test_throws ArgumentError rpt_objc!(OC.base(["OBJ_DIVIV" => (D3, Dict(oc_p1 => 2.0))]); oc_std()...)
@@ -391,9 +430,48 @@ end
                                                   "INVSPRED" => (["ALLYEAR", "AGE", "ALLYEAR", "ALLYEAR"], OC.noset(4))]); oc_std()...)
     # the entry of 2009 is not a T: its OBJ_DIVIV is not read
     rpt_objc!(OC.base(["OBJ_DIVIV" => (D3, Dict(oc_p1 => 2.0, oc_p2 => 7.0))]); oc_std()...)
-    # L82: with RVPRL and NCAP_YES and a member of OBJ_SUMS, no RTP_CAPVL stops; without the member nothing is divided
-    @test_throws ArgumentError rpt_objc!(OC.base(["RTP_CAPVL" => (D3, OC.none(3))]; cnt=0.0); oc_std()...)
-    st = OC.base(["RTP_CAPVL" => (D3, OC.none(3)), "OBJ_SUMS" => (D3, OC.noset(3))]; cnt=0.0)
+    # L80-87. GAMS evaluates the right-hand side, the quotient of L82 with it, when one of the three sums has records
+    # for the entry: OBJ_SUMS with OBJSCC, OBJ_SUMS3 with SALV_DEC, or OBJ_SUMIVS with SALV_INV. P1 has RVPRL and
+    # NCAP_YES; `no` takes the other sums away, so that each row has one of them. Without RTP_CAPVL:
+    nocap = "RTP_CAPVL" => (D3, OC.none(3))
+    S5, SI = ["R", "ALLYEAR", "P", "ALLYEAR", "ALLYEAR"], ["R", "ALLYEAR", "P", "ALLYEAR"]
+    no_s, no_s3, no_ivs = "OBJ_SUMS" => (D3, OC.noset(3)), "OBJ_SUMS3" => (D3, OC.noset(3)), "OBJ_SUMIVS" => (S5, OC.noset(5))
+    stops(over) = @test_throws ArgumentError rpt_objc!(OC.base(vcat(Pair{String,Any}[nocap], over); cnt=0.0); oc_std()...)
+    function nothing_divided(over)
+        st = OC.base(vcat(Pair{String,Any}[nocap], over); cnt=0.0)
+        rpt_objc!(st; oc_std()...)
+        @test isempty(oc_vals(st, "PAR_OBJSAL"))
+    end
+    stops(Pair{String,Any}[])                                    # all three sums
+    # the first sum alone: in OBJ_SUMS with an OBJSCC, also one of another currency only; not without OBJSCC, and
+    # not with OBJSCC outside OBJ_SUMS
+    stops([no_s3, no_ivs])
+    stops([no_s3, no_ivs, "OBJSCC" => (D4, Dict((oc_p1..., "USD") => 0.5))])
+    nothing_divided([no_s3, no_ivs, "OBJSCC" => (D4, OC.none(4))])
+    nothing_divided([no_s, no_s3, no_ivs])
+    # the second alone: the entry is not in OBJ_SUMS and GAMS still evaluates the quotient; not without SALV_DEC
+    stops([no_s, no_ivs])
+    stops([no_s, no_ivs, "SALV_DEC" => (D4, Dict((oc_p1..., "USD") => 0.25))])
+    nothing_divided([no_s, no_ivs, "SALV_DEC" => (D4, OC.none(4))])
+    nothing_divided([no_s3, no_ivs, "OBJSCC" => (D4, OC.none(4)), "SALV_DEC" => (D4, Dict((oc_p1..., OCE) => 0.25))])
+    # the third alone: a record of OBJ_SUMIVS, also one whose K is not in EACHYEAR, with a SALV_INV of the entry, also
+    # one of another year only; not without any SALV_INV, and not with SALV_INV and no record of OBJ_SUMIVS
+    stops([no_s, no_s3])
+    stops([no_s, no_s3, "OBJ_SUMIVS" => (S5, [("R1", "2010", "P1", "2016", "2014")]), "EACHYEAR" => (["ALLYEAR"], [(y,) for y in OC.YEARS[1:7]])])
+    stops([no_s, no_s3, "SALV_INV" => (SI, Dict(("R1", "2010", "P1", "2011") => 0.25))])
+    nothing_divided([no_s, no_s3, "SALV_INV" => (SI, Dict(("R1", "2010", "P2", "2013") => 0.9))])
+    # none of the three: nothing is evaluated
+    nothing_divided([no_s, no_s3, no_ivs])
+    # evaluated, and no RVPRL or no NCAP_YES: the factor is 1 and nothing is divided (the entry not in OBJ_SUMS)
+    for off in ("RVPRL" => (D3, OC.none(3)), "NCAP_YES" => (D3, OC.noset(3)))
+        st = OC.base([nocap, no_s, off]; cnt=0.0)
+        rpt_objc!(st; oc_std()...)
+        @test oc_vals(st, "PAR_OBJSAL") == Dict((oc_p1..., OCE) => 0.25 * 0.5 + 0.0625 * 2.0 * 0.5)
+    end
+    # an EPS divisor is a division by zero too
+    @test_throws ArgumentError rpt_objc!(OC.base(["RTP_CAPVL" => (D3, Dict(oc_p1 => 0.0)), no_s]; cnt=0.0); oc_std()...)
+    # with a divisor, an entry outside OBJ_SUMS has the other two terms only
+    st = OC.base([no_s]; cnt=0.0)
     rpt_objc!(st; oc_std()...)
     @test oc_vals(st, "PAR_OBJSAL") == Dict((oc_p1..., OCE) => 0.25 * 0.5 + 0.0625 * 2.0 * 0.5)
 end
@@ -521,6 +599,11 @@ end
     st, _ = run(["OB_DLC" => (["R", "P", "CUR", "ALLYEAR"], Dict(("R1", "P1", OCE, "2010") => 3.0, ("R1", "P1", OCE, "2013") => 2.0, ("R1", "P1", OCE, "2009") => 1.0)),
                  "OBJ_SUMIVS" => (["R", "ALLYEAR", "P", "ALLYEAR", "ALLYEAR"], [("R1", "2010", "P1", "2013", "2014"), ("R1", "2009", "P1", "2013", "2014")])])
     @test !haskey(oc_vals(st, "PAR_OBJCAP"), ("R1", "2009", "P1", OCE)) && oc_vals(st, "PAR_OBJCAP")[k1] == 28.5 + 0.375 + 2.25 + 0.125
+    # L61: `RTP(R,T,P)` at a milestone year: (R1,2012,P3) is not in RTP; its cost and its member of OBJ_SUMIVS give nothing
+    st, _ = run(["OB_DLC" => (["R", "P", "CUR", "ALLYEAR"], Dict(("R1", "P1", OCE, "2010") => 3.0, ("R1", "P1", OCE, "2013") => 2.0,
+                                                                ("R1", "P3", OCE, "2012") => 1.0, ("R1", "P3", OCE, "2013") => 2.0)),
+                 "OBJ_SUMIVS" => (["R", "ALLYEAR", "P", "ALLYEAR", "ALLYEAR"], [("R1", "2010", "P1", "2013", "2014"), ("R1", "2012", "P3", "2013", "2014")])])
+    @test !haskey(oc_vals(st, "PAR_OBJCAP"), ("R1", "2012", "P3", OCE)) && oc_vals(st, "PAR_OBJCAP")[k1] == 28.5 + 0.375 + 2.25 + 0.125
     # L62, L86: the K of OBJ_SUMIVS(R,T,P,K,Y)
     st, _ = run(["EACHYEAR" => (["ALLYEAR"], [(y,) for y in OC.YEARS if y != "2013"])])
     @test oc_vals(st, "PAR_OBJCAP")[k1] == 28.5 + 0.375 + 2.25 && oc_vals(st, "PAR_OBJSAL")[k1] == 0.1875 + 0.125
@@ -588,11 +671,11 @@ let refs = filter(!isempty, split(get(ENV, "TIMESJL_LAYER4_REFERENCE", ""), ';')
                 a, b = rpt_records(st, name), TIMES.Reference.read_symbol(fd, name)
                 @test a.keys == b.keys
                 @test a.special["value"] == b.special["value"]
-                @test all(isapprox.(a.values["value"], b.values["value"]; rtol=1e-6))
+                @test a.values["value"] == b.values["value"]
             end
             a, b = rpt_records(st, "VAR_NCAP"), TIMES.Reference.read_symbol(fd, "VAR_NCAP")
             @test a.keys == b.keys && a.special["marginal"] == b.special["marginal"]
-            @test all(isapprox.(a.values["marginal"], b.values["marginal"]; rtol=1e-6))
+            @test a.values["marginal"] == b.values["marginal"]
             # PAR_OBJSAL (L80-87) is cleared before final/ (solsetv.v3 L203). cost_ann.rpt L205 and L208 make CST_SALV
             # from it: PAR_OBJSAL * VAR_NCAP.L where NCAP_YES (the set as final/ has it), summed over RDCUR. The
             # processes of TEG get one more term at L207 and are left out.
@@ -610,7 +693,7 @@ let refs = filter(!isempty, split(get(ENV, "TIMESJL_LAYER4_REFERENCE", ""), ';')
             c = TIMES.Reference.read_symbol(fd, "CST_SALV")
             theirs = Dict(k => v for (k, v) in zip(c.keys, c.values["value"]) if !(k[3] in teg))
             @test keys(mine) == keys(theirs)
-            @test all(isapprox(mine[k], theirs[k]; rtol=1e-6) for k in keys(mine) if haskey(theirs, k))
+            @test all(mine[k] == theirs[k] for k in keys(mine) if haskey(theirs, k))
         end
     end
 end

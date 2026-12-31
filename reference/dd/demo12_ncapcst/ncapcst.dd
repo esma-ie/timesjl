@@ -1,0 +1,30 @@
+* TIMES.jl crafted case demo12_ncapcst (reference/crafted.toml, 31 Dec 2026): the cost of one
+* unit of new capacity in the reports, rpt_objc.rpt L25-75 (v4.9.8; M1.6 change 8), which run
+* only with RPT_OPT('NCAP','1') not zero (set in the run file). Added to demo12_bndcst
+* (TIMES_Demo demo12, etsap-TIMES/TIMES_Demo @ 962db86, CC BY 4.0, with bndcst.dd), which
+* already has investment taxes and subsidies, taxes and subsidies on fixed costs with shapes,
+* and decommissioning costs with a lifetime and a lag on ELCTNOIL01 and ELCNNNUC01 of REG1.
+* Two things are missing there and are added here:
+* - a cost during the decommissioning lag (NCAP_DLAGC) on the same two processes, in the year
+*   and currency of their NCAP_DCOST: the sums over OBJ_SUMIVS of rpt_objc.rpt L61-62 and
+*   L86-87;
+* - a lead time (NCAP_ILED) of 3 years on ELCNNNUC01 and of 2 years on ELCTNOIL01. TIMES gives
+*   OBJ_SUMIVS members only to an investment with a lead time (eqobjfix.mod L119-123 and
+*   L143-149, the cases 2.a and 2.b of eqobjinv.mod L174 and L198); without one NCAP_DLAGC
+*   costs nothing.
+* Both enter the objective (eqobjinv.mod, eqobjfix.mod, eqobsalv.mod), so the LP differs from
+* demo12_bndcst's.
+$ONEMPTY
+$ONEPS
+$ONWARNING
+PARAMETER
+NCAP_DLAGC ' '/
+REG1.2005.ELCNNNUC01.MEuro05 5
+REG1.2005.ELCTNOIL01.MEuro05 3
+/
+
+PARAMETER
+NCAP_ILED ' '/
+REG1.2005.ELCNNNUC01 3
+REG1.2005.ELCTNOIL01 2
+/

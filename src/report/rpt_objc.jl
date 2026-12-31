@@ -73,20 +73,40 @@
 # `$`-conditions hold for it.
 #
 # Divisions (docs/discrepancies.md G110, U46). None of the divisions of L1-89 has a `$` of its
-# own. Which of them GAMS 54.6.1 evaluates was settled with programs of the same shapes:
-# - `A/B * SUM(set(i,...)$c, ...)` (L13, L26, L35) and `SUM(set(i), ...) * ... * (1+SUM(..x/y..))`
-#   (L82): the quotient is evaluated only for the i for which the sum's set has a member that
-#   passes its `$`. For the other i the product is 0 and nothing is divided, whatever A and B are.
-#   Where there is a member, a zero or EPS divisor is an execution error even when the numerator
-#   is 0 too and when the sum's value is 0.
+# own. Which of them GAMS 54.6.1 evaluates was settled by running L9-89 themselves, copied by line
+# number, on small data with zero, absent and EPS divisors. Every left-hand side is cleared just
+# before its statement (L12, L24, L34, L79); the rules hold for that case, and a rule names every
+# symbol of its statement that was seen to matter.
+# - L13, `A/B * SUM(OBJ_SUMII(R,T,P,..), ..)`: the quotient is evaluated for an entry of OBJ_ICUR
+#   when OBJ_SUMII has a record for (R,T,P), whatever its other labels, OBJ_DISC has a record for
+#   R, in any year and currency, and, with %CAPJD%, OBJ_JD has a record for (R,CUR). A record of
+#   OBJ_SUMII whose year is not in K_EOH counts, though it adds nothing to the sum. COR_SALVI,
+#   INVSPRED, SALV_INV and OBJ_SUMS do not count.
+# - L26, the same shape: where L13 is evaluated and OBJ_ICOST, OBJ_ITAX or OBJ_ISUB has a record
+#   for (R,P,CUR), in any year, or, with L30, OBJ_SIC has one for (R,T,P). The second condition
+#   is written out below, but no state can show it: without it the product is 0, and L13 has
+#   divided by the same OBJ_DIVI before.
+# - L35, `A/B * SUM(OBJ_SUMIII(R,T,P,..)$c, ..)`: evaluated when OBJ_SUMIII has a record for
+#   (R,T,P), whatever its years (a K outside EACHYEAR or a Y outside Y counts), and the sum's `$`
+#   holds: OBJ_DCOST has a record at the period, in that currency. COR_SALVD and OBJ_DISC do not
+#   count.
+# - L80-87: the right-hand side is evaluated as a whole, for every currency of RDCUR, when one of
+#   its three sums has records for (R,T,P): the entry is in OBJ_SUMS and OBJSCC has a record for
+#   it, in any currency; or it is in OBJ_SUMS3 and SALV_DEC has one, in any currency; or
+#   OBJ_SUMIVS has a record for it, whatever its years, and SALV_INV has one, in any year. The
+#   quotient of L82 is then evaluated where RVPRL has a record and NCAP_YES holds, also for an
+#   entry outside OBJ_SUMS. OBJ_DCEOH, OBJ_DLAGC and OBJ_DISC do not count.
 # - `SUM(...)/B` (L17, and L46 and L56 inside the outer sum): always evaluated, for every T (L17)
-#   and for every member of the outer sum (L46, L56), also when the sum on top is empty.
-# On an execution error GAMS logs it, stores UNDF and goes on (return code 3). TIMES.jl does not
-# go on: where GAMS would evaluate a division by zero or EPS, the function stops with an error
-# that names the entry. Where GAMS evaluates nothing, nothing is divided here and nothing stops.
-# One state of GAMS is not followed (U46): when a parameter of the statement holds an EPS record,
-# GAMS evaluates the quotient of the first shape for every i, and logs an error for each i with a
-# zero divisor that has no member. The result here is then the one without that error.
+#   and for every member of OBJ_SUMIV with its year in K_EOH (L46, L56), also when the sum on top
+#   is empty.
+# Where a quotient is evaluated, a zero, absent or EPS divisor is an execution error, also when
+# the numerator is 0 and when the sum beside it is 0. GAMS logs it, stores UNDF and goes on
+# (return code 3). TIMES.jl does not go on: the function stops with an error that names the
+# entry. Where GAMS evaluates nothing it leaves no record; nothing is divided here and nothing
+# stops. One state of GAMS is not followed (U46): after an EPS record in COR_SALVI or OBJ_DIVI
+# (L13, L26), COR_SALVD or OBJ_DIVIII (L35), RVPRL or OBJ_DCEOH (L82), GAMS evaluates the
+# statement for every entry of its left-hand side, and logs an error for each zero divisor the
+# rules above leave out. The function follows the rules above also then.
 
 "`RPT_OBJC_TPULSES`: the texts of %TPULSE% `rpt_objc!` knows (rpt_obj.rpt L121-125)."
 const RPT_OBJC_TPULSES = (:periodyr, :alt, :lin, :varcost_lin)
@@ -174,7 +194,7 @@ computed and then cleared at L128: only L91-125, which are not translated, read 
 "PAR_OBJCAP@L13" (L13-15, read by L18), "PAR_OBJSAL@L35", "PAR_OBJSAL@L43" and "PASTSUM@L66".
 It changes nothing.
 
-A division GAMS would evaluate with a zero or EPS divisor stops with an error that names the
+A division GAMS evaluates with a zero, absent or EPS divisor stops with an error that names the
 entry (the head of this file, "Divisions"; G110, U46).
 """
 function rpt_objc!(st::ReportState; capjd::Bool, capwd::Bool, tpulse::Symbol, stages::Bool,
@@ -225,17 +245,22 @@ function rpt_objc!(st::ReportState; capjd::Bool, capwd::Bool, tpulse::Symbol, st
     #        SUM(OBJ_SUMII(R,T,P,LIFE,K_EOH,JOT), %CAPJD%
     #          SUM(INVSPRED(K_EOH,JOT,Y,K), (1-SALV_INV(R,T,P,Y)$OBJ_SUMS(R,T,P)) * OBJ_DISC(R,K,CUR)));
     sumii_of = _oc_group((k for k in S("OBJ_SUMII").keys if (k[5],) in K_EOH), (1, 2, 3), (4, 5, 6))   # (r,t,p) => (life, k_eoh, jot)
+    # Where GAMS evaluates the quotient of L13 (the head of this file, "Divisions"): the records as they are,
+    # whatever their other labels: OBJ_SUMII for (r,t,p), OBJ_DISC for r and, with %CAPJD%, OBJ_JD for (r,cur)
+    sumii_rtp = Set((k[1], k[2], k[3]) for k in S("OBJ_SUMII").keys)
+    disc_r = Set(k[1] for k in keys(obj_disc))
+    jd_rcur = Set((k[1], k[2]) for k in keys(obj_jd))
+    quot13(r, t, p, cur) = (r, t, p) in sumii_rtp && r in disc_r && (!capjd || (r, cur) in jd_rcur)
     INVSPRED = S("INVSPRED")
     invspred_yk = _oc_group((k for k in INVSPRED.keys if inY(k[3]) && inK(k[4])), (1, 2), (3, 4))       # (k_eoh,jot) => (y, k)
     OBJ_SUMS = S("OBJ_SUMS")
     for k in OBJ_ICUR.keys
         (r, t, p, cur) = k
         inT(t) || continue
-        mem = get(sumii_of, (r, t, p), NO3)
-        isempty(mem) && continue                                 # the sum has no member: nothing is divided (G110)
+        quot13(r, t, p, cur) || continue                         # GAMS evaluates nothing here: no record (G110)
         sums = (r, t, p) in OBJ_SUMS
         s = GZERO
-        for (_, k_eoh, jot) in mem
+        for (_, k_eoh, jot) in get(sumii_of, (r, t, p), NO3)
             a = GZERO
             for (y, kk) in get(invspred_yk, (k_eoh, jot), NO2)
                 a += (1 - gif(_oc_g(salv_inv, (r, t, p, y)), sums)) * _oc_g(obj_disc, (r, kk, cur))
@@ -296,13 +321,17 @@ function rpt_objc!(st::ReportState; capjd::Bool, capwd::Bool, tpulse::Symbol, st
         sows = stages ? Set{String}(String(s) for s in sow) : Set{String}()
         tsw_of = stages ? _oc_group((k for k in S("SW_TSW").keys if k[1] in sows && inT(k[2])), (2,), (3,)) :
                  Dict{NTuple{1,String},Vector{NTuple{1,String}}}()                                      # t => ww, once per member of SOW
+        # GAMS evaluates the quotient where it does at L13 and a cost has a record for (r,p,cur), in any year,
+        # or, with L30, OBJ_SIC has one for (r,t,p) (the head of this file, "Divisions"). No state shows the
+        # second condition: without it the product is 0, and L13 has divided by the same OBJ_DIVI before
+        cost_rpc = Set((k[1], k[2], k[3]) for d in (ob_icost, ob_itax, ob_isub) for k in keys(d))
+        sic_rtp = Set((k[1], k[2], k[3]) for k in keys(obj_sic))
         for k in OBJ_ICUR.keys
             (r, t, p, cur) = k
             inT(t) || continue
-            mem = get(sumii_of, (r, t, p), NO3)
-            isempty(mem) && continue
+            (quot13(r, t, p, cur) && ((r, p, cur) in cost_rpc || (r, t, p) in sic_rtp)) || continue
             s = GZERO
-            for (_, k_eoh, jot) in mem
+            for (_, k_eoh, jot) in get(sumii_of, (r, t, p), NO3)
                 a = GZERO
                 for (y, kk) in get(invspred_yk, (k_eoh, jot), NO2)
                     c = icost(r, kk, p, cur) + _oc_g(ob_itax, (r, p, cur, kk)) - _oc_g(ob_isub, (r, p, cur, kk))
@@ -326,12 +355,13 @@ function rpt_objc!(st::ReportState; capjd::Bool, capwd::Bool, tpulse::Symbol, st
         #        SUM(OBJ_SUMIII(R,T,P,LL,K,Y)$OBJ_DCOST(R,T,P,CUR), OBJ_DISC(R,Y,CUR) * OBJ_DCOST(R,K,P,CUR));
         cor_salvd, obj_diviii = D("COR_SALVD"), D("OBJ_DIVIII")
         sumiii_of = _oc_group((k for k in S("OBJ_SUMIII").keys if inK(k[5]) && inY(k[6])), (1, 2, 3), (5, 6)) # (r,t,p) => (k, y)
-        for ((r, t, p), mem) in sumiii_of
+        # evaluated where OBJ_SUMIII has a record for (r,t,p), whatever its years, and the sum's `$` holds
+        for (r, t, p) in unique!([(k[1], k[2], k[3]) for k in S("OBJ_SUMIII").keys])
             ((r, t, p) in RTP && inT(t)) || continue
             for (cur,) in get(curs_of, (r,), NO1)
-                haskey(ob_dcc, (r, p, cur, t)) || continue       # the sum's `$`: no member passes, nothing is divided
+                haskey(ob_dcc, (r, p, cur, t)) || continue       # the sum's `$`: nothing is divided
                 s = GZERO
-                for (kk, y) in mem
+                for (kk, y) in get(sumiii_of, (r, t, p), NO2)
                     s += _oc_g(obj_disc, (r, y, cur)) * dcost(r, kk, p, cur)
                 end
                 q = _oc_div(_oc_g(cor_salvd, (r, t, p, cur)), _oc_g(obj_diviii, (r, t, p)),
@@ -530,25 +560,28 @@ function rpt_objc!(st::ReportState; capjd::Bool, capwd::Bool, tpulse::Symbol, st
     rtp_capvl = isempty(rvprl) ? nothing : D("RTP_CAPVL")
     scap_l = isempty(rvprl) ? nothing : rpt_attr(st, "VAR_SCAP", "level").values
     zero_ = lab("0")
+    # Where GAMS evaluates the right-hand side, all of it (the head of this file, "Divisions"): one of the three
+    # sums has records for (r,t,p), whatever their other labels: OBJ_SUMS with OBJSCC, OBJ_SUMS3 with SALV_DEC,
+    # OBJ_SUMIVS with SALV_INV
+    rtp3(ks) = Set((k[1], k[2], k[3]) for k in ks)
+    scc_rtp, dec_rtp, sinv_rtp, ivs_rtp = rtp3(keys(objscc)), rtp3(keys(salv_dec)), rtp3(keys(salv_inv)), rtp3(S("OBJ_SUMIVS").keys)
     for (r, t, p) in RTP.keys
         inT(t) || continue
         rtp = (r, t, p)
         in_s, in_s3 = rtp in OBJ_SUMS, rtp in OBJ_SUMS3
+        ((in_s && rtp in scc_rtp) || (in_s3 && rtp in dec_rtp) || (rtp in ivs_rtp && rtp in sinv_rtp)) || continue
         ivs = get(sumivs_of, rtp, NO2)
-        (in_s || in_s3 || !isempty(ivs)) || continue
         for (cur,) in get(curs_of, (r,), NO1)
-            x = GZERO
-            if in_s
-                f = GNum(1.0)
-                if haskey(rvprl, rtp)
-                    e = GZERO
-                    if rtp in NCAP_YES
-                        e += _oc_div(_oc_g(scap_l, (r, t, zero_, p)), _oc_g(rtp_capvl, rtp), () -> "VAR_SCAP.L/RTP_CAPVL$(rtp) (rpt_objc.rpt L82)") - 1
-                    end
-                    f = 1 + e
+            # the last factor of the first term is evaluated also when the entry is not in OBJ_SUMS
+            f = GNum(1.0)
+            if haskey(rvprl, rtp)
+                e = GZERO
+                if rtp in NCAP_YES
+                    e += _oc_div(_oc_g(scap_l, (r, t, zero_, p)), _oc_g(rtp_capvl, rtp), () -> "VAR_SCAP.L/RTP_CAPVL$(rtp) (rpt_objc.rpt L82)") - 1
                 end
-                x = _oc_g(objscc, (r, t, p, cur)) * _oc_g(obj_dceoh, (r, cur)) * f
+                f = 1 + e
             end
+            x = gif(_oc_g(objscc, (r, t, p, cur)), in_s) * _oc_g(obj_dceoh, (r, cur)) * f
             in_s3 && (x += _oc_g(salv_dec, (r, t, p, cur)) * _oc_g(obj_dceoh, (r, cur)))
             e = GZERO
             for (kk, y) in ivs
