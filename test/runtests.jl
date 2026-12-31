@@ -28,6 +28,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "run_model: demo12 from its DD files to the optimum (README Quick start)" begin
         include("unit/test_run_model.jl")
     end
+    @testset "M1.5 change 10: SOLVE_NOW NO, a run with no solve and no reports (#223 d1)" begin
+        include("unit/test_m15_solvenow.jl")
+    end
     @testset "run_model: the solver option file (highs.opt), as GAMS reads <solver>.opt" begin
         include("unit/test_solver_options.jl")
     end
