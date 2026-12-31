@@ -18,12 +18,18 @@ rptlite.rpt L141-144, sol_flo.red and sol_ire.rpt (`src/report/sol_flo.jl`,
   activity variable (NO_ACT) an activity level and marginal (G97).
 - **PAR_FLOM** gets the marginals of the activity flows only (L22); no
   marginal of a flow variable (G96).
-- **Divisions by PRC_ACTFLO** (sol_flo.red L22, L25, L26: `x*(1/a)`) are
-  evaluated where PRC_ACTFLO or the variable has a record, as GAMS does
-  (G113): an absent PRC_ACTFLO with no variable record is no error and
-  assigns nothing; with a record, or with an EPS PRC_ACTFLO, the step
-  stops with a `DomainError` where GAMS has an execution error.
-  sol_ire.rpt L15 (`x/a`) divides for every member under RPC_AIRE.
+- **Divisions by PRC_ACTFLO** (sol_flo.red L22, L25, L26: `x*(1/a)`): a
+  known difference from GAMS (docs/known-differences.md, the row of these
+  lines; James, 31 Dec 2026, plan-q45). The step stops with a `DomainError`
+  naming the line and the entry whenever PRC_ACTFLO is absent or EPS for a
+  member of the statement's domain, whether or not the variable has a
+  record. GAMS has an execution error there, or skips the term, by which
+  members are columns of the solved model and by an EPS entry anywhere in
+  PRC_ACTFLO (G113), which a report state does not hold. Two earlier forms
+  (a stop everywhere without the rule being stated; a skip where the dump
+  has no variable record) failed their readings and are gone.
+  sol_ire.rpt L15 (`x/a`) divides for every member under RPC_AIRE, as GAMS
+  does: not part of the difference.
 - **Two symbols are not final after this change.** rptmisc.rpt L84 adds
   the storage output flows to PAR_FLO, and rptmisc.rpt L76 adds to
   F_INOUTS before L108 clears it. Until those lines are translated, layer
