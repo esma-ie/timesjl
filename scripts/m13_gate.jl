@@ -392,8 +392,10 @@ function gate13(refdir, model; roots=Dict{String,String}(), variant="reduce_off"
     sw = rf === nothing ? suite_switches(model, m, roots) : run_switches(rf)
     ok, t_all, reached = true, 0.0, "input"
     if from_dd === nothing
-        # REDUCE YES generates the reduced model, as dd_input sets it (carry keeps it from checkpoint to checkpoint)
-        tm = TimesModel(joinpath(dir, "input"); switches=sw, reduce=uppercase(get(sw, "REDUCE", "NO")) == "YES")
+        # REDUCE YES generates the reduced model (carry keeps it from checkpoint to checkpoint). The value is compared
+        # as written, as pp_reduce.red does (L15 `$IF %REDUCE% == NO`, L58 `$IF NOT %REDUCE% == YES $GOTO REDDONE`,
+        # v4.9.8: `$IF`, not `$IFI`): only YES as written runs the reduction. dd_input (L134) still upper-cases it
+        tm = TimesModel(joinpath(dir, "input"); switches=sw, reduce=get(sw, "REDUCE", "") == "YES")
         qa_warnings!(tm, gams_warnings(joinpath(dir, "raw", "tjl_presolve.lst")))   # $IF WARNINGS, ppmain.mod L35
     else
         tm, ok = dd_input(dir, model, variant, from_dd, sw)
