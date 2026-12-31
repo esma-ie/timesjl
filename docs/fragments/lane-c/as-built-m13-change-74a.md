@@ -17,10 +17,12 @@ a stochastic run, after L66 (`$IF %STAGES%==YES $%SW_TAGS%`).
   `MOD_VARS`. `mod_vars_stc!(tm)` puts each VAS_ family in the place of its
   VAR_ family in the model's variable store, when the SOW tags are the
   stochastic ones (`tm.tags.stochastic`). A literal VAR_X of these
-  families is then not declared, as in GAMS while the model is generated
-  and solved: a builder that names one stops with a KeyError. (In GAMS's
-  report the VAR_ families are declared again: rptmain.stc L13, clearsol.stc
-  L9-12. The reports of a stochastic run are not translated.)
+  families is then not declared, as in GAMS while the equations and the
+  bounds are compiled (maindrv.mod L79, L92): a builder that names one stops
+  with a KeyError. (GAMS declares the VAR_ families again before the solve,
+  maindrv.mod L104 with spoint.mod L22 and clearsol.stc L9-12, and for the
+  report, rptmain.stc L13. The start point and the reports of a stochastic
+  run are not translated.)
 - Round 2 (31 Dec 2026, after the second reading): the tags follow %STAGES%
   as maindrv.mod L33-35 leave it, not as the run file wrote it
   (`stages_switch` in `src/model/sow_tags.jl`, the lines of `stages_stc`).
@@ -28,8 +30,28 @@ a stochastic run, after L66 (`$IF %STAGES%==YES $%SW_TAGS%`).
   YES for SPINES YES, in that order, and L66 is case-exact. So `$SET STAGES
   yes` and SPINES YES with no STAGES line give the stochastic tags and the
   VAS_ families, and SENSIS YES gives the deterministic ones, also beside
-  STAGES YES. Before, the three cases were read the other way. No run that
-  is accepted today changes: all of these are still refused.
+  STAGES YES. Before, the three cases were read the other way. Written
+  without quotes, STAGES and SPINES were still refused; a value that keeps
+  its quotes ('YES') was not. It built the deterministic model of 8,695 rows
+  before round 2 and a part-stochastic one of 17,297 rows after it, where
+  GAMS has 17,307 (demo12_stc, reduce_off).
+- Round 3 (31 Dec 2026, after the second reading's finding on that): the
+  refusals of a stochastic run read the switches through the function the
+  tags use. `switch_yes` (`src/model/sow_tags.jl`) is the test of one switch;
+  `stages_yes` is `$IFI %STAGES%==YES` after maindrv.mod L33-35. STAGES in
+  `untranslated_families`, `objective_unported` and `bounds_unported` reads
+  `stages_yes`; SPINES in `untranslated_families` and STAGES, SPINES and
+  SENSIS in `init_ext_vda_unported` read `switch_yes`. So a model with the
+  stochastic tags is refused by every one of the four. No message is new or
+  reworded. `stages_yes` also holds under SPINES alone and SENSIS alone, as
+  the GAMS lines do (eqobj.mod L75-76, L103; mod_equa.mod L23; bnd_ucv.mod
+  L37, all `$IFI`). So `generate!` now refuses a SENSIS run started from a
+  dump, which it used to build with 8,695 rows against GAMS's 8,699
+  (demo12_sensis, reduce_off); `init_ext!` refused it already.
+  Check: 125 combinations of STAGES, SPINES and SENSIS (unset, YES, yes, YES
+  with its quotes kept, NO), %STAGES% and %VAR% from a compile-only GAMS
+  54.6.1 run of each, against the tags and the four refusals
+  (`test/unit/test_stc_mod_vars.jl`).
 - The call is one line in the `TimesModel` constructor
   (`src/model/equations.jl`; claim granted by the managing session,
   31 Dec 2026), right after the tags are made. A run without the
@@ -40,7 +62,7 @@ a stochastic run, after L66 (`$IF %STAGES%==YES $%SW_TAGS%`).
   L14-15 `%VAR%_DNCAP(R,ALLYEAR,P%SWD%,UNIT)`, where the SOW is not the
   last index; `%VAR%_SNCAP`; powerflo.vda L209-211).
 
-Check (host w1, Ubuntu; v4.9.8 references made under Windows). The model
+Check (v4.9.8 references made under Windows). The model
 is generated from GAMS's pre-solve dump by every builder of `generate!` but
 the objective and the bounds, and compared with GAMS's matrix family by
 family at 1e-9, by name: the same rows, right-hand sides and coefficients,

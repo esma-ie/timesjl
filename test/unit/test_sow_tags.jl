@@ -43,6 +43,16 @@ end
     @test TIMES.sow_tags(d, Dict("SENSIS" => "YES", "SPINES" => "yes")).stochastic   # L35 after L34
     @test !TIMES.sow_tags(d, Dict("STAGES" => "NO")).stochastic
     @test !TIMES.sow_tags(d, Dict{String,String}()).stochastic
+    # what `stages_switch` returns, each row from a GAMS 54.6.1 run of L33-36 (the 125 cases are in test_stc_mod_vars.jl)
+    for (sw, s) in (("SENSIS" => "yes",) => "Yes", ("SENSIS" => "'YES'",) => "Yes",                     # L34 is $IFI
+                    ("STAGES" => "YES", "SENSIS" => "yes") => "Yes", ("STAGES" => "YES", "SENSIS" => "'YES'") => "Yes",
+                    ("SPINES" => "'YES'",) => "YES", ("STAGES" => "NO", "SPINES" => "YES") => "YES",
+                    ("STAGES" => "FOO", "SPINES" => "YES") => "YES", ("STAGES" => "FOO",) => "",
+                    ("STAGES" => "YES", "SENSIS" => "YES", "SPINES" => "YES") => "YES",
+                    ("STAGES" => "",) => "", ("STAGES" => "NO",) => "", () => "")
+        @test TIMES.stages_switch(Dict{String,String}(sw)) == s
+        @test TIMES.sow_tags(d, Dict{String,String}(sw)).stochastic == (s == "YES")
+    end
     tg = TIMES.sow_tags(d, Dict("STAGES" => "YES"))
     @test tg.stochastic && isempty(tg.sw_tsw)
     @test !isempty(tg.sw_t) && all(==(["1"]), values(tg.sw_t))

@@ -25,7 +25,9 @@
 # This file does not test the switch itself. It follows the SOW tags of the model
 # (`tm.tags.stochastic`, sow_tags.jl), so that the declarations and the tags of the equation
 # builders cannot disagree. Since round 2 of this change `sow_tags` reads %STAGES% as maindrv.mod
-# L33-35 leave it (`stages_switch`, the lines of `stages_stc`), and L66 on that value:
+# L33-35 leave it (`stages_switch`, the lines of `stages_stc`), and L66 on that value. Since
+# round 3 the refusals of a stochastic run read the switches through the same function
+# (`stages_yes`, `switch_yes`), so a quoted value is refused too:
 #
 #     run file                         %STAGES% at L66   declared here
 #     STAGES YES, yes or Yes           YES (L33)         VAS_X(..,WW)
@@ -51,6 +53,10 @@
 #   the tags it would be silent, were the builders not to stop first.
 # - `gg_ire!` (src/ext/vda/gasgrids.jl) names VAR_ACT and VAR_IRE as written, with
 #   `tagged=false`: after the call here they are not declared, so it stops with a `KeyError`.
+# - `eq_objann!` (src/model/eqobjann.jl) names VAR_NCAP, VAR_OBJ and VAR_SCAP with `tagged=false`.
+#   GAMS sets OBJANN to NO under the tags (maindrv.mod L36), and `objann_on` follows that for a
+#   value without quotes. It does not drop quotes, so a quoted STAGES or SPINES beside OBJANN YES
+#   leaves OBJANN on there; `generate!` refuses the run before it asks.
 #
 # Not here: the variables the extensions declare with the same tags, some with the SOW index
 # not last. Of the translated extensions, each with the part of change 74 that translates its
@@ -96,16 +102,18 @@ before the call is kept, and the `VAR_X` family still gives way.
 
 As in GAMS, a declaration makes no column: `addterm!` and `setbound!` make `VAS_X(key,W)` when a
 row or a bound first names it. After this call a literal `VAR_X` of these families is not
-declared; `getvar!` throws a `KeyError` for it. That is GAMS's state while the model is
-generated and solved, where such a reference would not compile. It is not GAMS's state in the
-report: rptmain.stc L13 includes clearsol.stc DEF, whose L9-12 set SW_NOTAGS, include
-mod_vars.mod and eqdeclr.mod again and so declare the VAR_ families (and the EQ_ rows) beside
-the VAS_ ones, for the report of each SOW. The reports of a stochastic run are not translated
-here. The call must come before the first column: a `VAR_X` family that already has columns
-is an error.
+declared; `getvar!` throws a `KeyError` for it. That is GAMS's state while the equations
+(maindrv.mod L79) and the bounds (L92) are compiled, where such a reference would be an error. It
+is not GAMS's state after that. maindrv.mod L104 includes spoint.mod with `1`, before the solve
+at L113, and spoint.mod L22 (`\$IF %STAGES%==YES`) includes clearsol.stc ALL, whose L9-12 set
+SW_NOTAGS and include mod_vars.mod and eqdeclr.mod again: from there the VAR_ families (and the
+EQ_ rows) are declared beside the VAS_ ones. rptmain.stc L13 does it once more (clearsol.stc DEF)
+for the report. The start point and the reports of a stochastic run are not translated here.
+The call must come before the first column: a `VAR_X` family that already has columns is an error.
 
 GAMS: mod_vars.mod L15-87 at maindrv.mod L77, after L33-35 and L66 (`\$IF %STAGES%==YES \$%SW_TAGS%`);
-stages.stc L12; rptmain.stc L13 and clearsol.stc L9-12 (the report), v4.9.8.
+stages.stc L12; maindrv.mod L79, L92, L104, L113, spoint.mod L22, rptmain.stc L13 and clearsol.stc
+L9-12 (the later declarations), v4.9.8.
 """
 function mod_vars_stc!(tm)
     tm.tags.stochastic || return tm

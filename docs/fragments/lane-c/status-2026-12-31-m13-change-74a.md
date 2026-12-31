@@ -13,4 +13,5 @@ kind: status
   right-hand side of ESG_COMBAL where the demand is uncertain (S_COM_PROJ,
   eqcombal.mod L109). Those and the uncertain data of demo12_stcmx are the
   next parts. The order of rows and columns is not compared with GAMS. A
-  STAGES run is still refused. U33.
+  STAGES run is still refused, also when the value keeps its quotes, and
+  `generate!` refuses a SENSIS run started from a dump. U33.

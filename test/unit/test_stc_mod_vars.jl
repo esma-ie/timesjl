@@ -16,6 +16,44 @@ import JuMP
 const MV_SWITCHES = Dict("OBJ" => "MOD", "VDA" => "YES", "DSCAUTO" => "YES", "REDUCE" => "YES")
 mv_model(sw...) = TimesModel(joinpath(FIXTURES, "demo12_stc_input"); switches=merge(MV_SWITCHES, Dict(sw...)))
 
+# mod_vars.mod L15-87 (v4.9.8) under SW_TAGS, taken from the text of the file and not from `MOD_VARS`:
+# line, name, POSITIVE, domain (`%SWD%` is `,WW`, stages.stc L12)
+const MV_GAMS = [
+    (19, "VAS_ACT", true, "R,ALLYEAR,ALLYEAR,P,S,WW"),
+    (20, "VAS_CAP", true, "R,ALLYEAR,P,WW"),
+    (21, "VAS_FLO", true, "R,ALLYEAR,ALLYEAR,P,C,S,WW"),
+    (22, "VAS_IRE", true, "R,ALLYEAR,ALLYEAR,P,C,S,IE,WW"),
+    (23, "VAS_NCAP", true, "R,ALLYEAR,P,WW"),
+    (28, "VAS_COMNET", true, "R,ALLYEAR,C,S,WW"),
+    (29, "VAS_COMPRD", true, "R,ALLYEAR,C,S,WW"),
+    (30, "VAS_ELAST", true, "R,ALLYEAR,C,S,J,BD,WW"),
+    (31, "VAS_DEM", true, "R,MILESTONYR,C,WW"),
+    (36, "VAS_CUMCOM", true, "R,C,COM_VAR,ALLYEAR,ALLYEAR,WW"),
+    (37, "VAS_CUMFLO", true, "R,P,C,ALLYEAR,ALLYEAR,WW"),
+    (38, "VAS_CUMCST", true, "R,ALLYEAR,ALLYEAR,COSTAGG,CUR,WW"),
+    (43, "VAS_SIN", true, "R,ALLYEAR,ALLYEAR,P,C,S,WW"),
+    (44, "VAS_SOUT", true, "R,ALLYEAR,ALLYEAR,P,C,S,WW"),
+    (49, "VAS_BLND", true, "R,ALLYEAR,COM,COM,WW"),
+    (50, "VAS_DAM", true, "R,T,C,BD,J,WW"),
+    (51, "VAS_RCAP", true, "R,ALLYEAR,LL,P,WW"),
+    (52, "VAS_SCAP", true, "R,ALLYEAR,LL,P,WW"),
+    (53, "VAS_UPS", true, "R,ALLYEAR,ALLYEAR,P,S,L,WW"),
+    (54, "VAS_UPT", true, "R,ALLYEAR,ALLYEAR,P,S,UPT,WW"),
+    (55, "VAS_UDP", true, "R,ALLYEAR,ALLYEAR,P,S,L,WW"),
+    (56, "VAS_RLD", true, "R,T,S,ITEM,WW"),
+    (65, "VAS_OBJ", true, "R,OBV,CUR,WW"),
+    (66, "VAS_OBJELS", true, "R,BD,CUR,WW"),
+    (67, "VAS_UPDEV", true, "ALLSOW"),
+    (76, "OBJZ", false, ""),
+    (77, "VAS_EXPOBJ", false, ""),
+    (82, "VAS_UC", false, "UC_N,WW"),
+    (83, "VAS_UCR", false, "UC_N,R,WW"),
+    (84, "VAS_UCT", false, "UC_N,T,WW"),
+    (85, "VAS_UCRT", false, "UC_N,R,T,WW"),
+    (86, "VAS_UCTS", false, "UC_N,T,S,WW"),
+    (87, "VAS_UCRTS", false, "UC_N,R,T,S,WW"),
+]
+
 @testset "mod_vars.mod L15-87 under SW_TAGS: the declared list" begin
     v = mod_vars_stc()
     @test length(v) == length(MOD_VARS) == 33
@@ -26,6 +64,10 @@ mv_model(sw...) = TimesModel(joinpath(FIXTURES, "demo12_stc_input"); switches=me
     for (a, b) in zip(MOD_VARS, v)
         startswith(a.name, "VAR_") || continue
         @test b.name == "VAS_" * a.name[5:end] && b.domain == vcat(a.domain, ["WW"])
+    end
+    # every line against the text of mod_vars.mod (MV_GAMS, above)
+    for (s, g) in zip(v, MV_GAMS)
+        @test (s.line, uppercase(s.name), s.positive, join(s.domain, ",")) == g
     end
     byname = Dict(s.name => s for s in v)
     @test byname["VAS_ACT"].domain == ["R", "ALLYEAR", "ALLYEAR", "P", "S", "WW"] && byname["VAS_ACT"].positive   # L19
@@ -66,6 +108,84 @@ end
         @test !any(n -> startswith(n, "VAR_"), keys(tm.vars.families)) && all(haskey(tm.vars.families, n) for n in tm.vars.order)
         @test JuMP.name(getvar!(tm, "VAS_ACT", "REG1", "2005", "2005", "IMPDEMZ", "ANNUAL", "1")) == "VAS_ACT(REG1,2005,2005,IMPDEMZ,ANNUAL,1)"
         @test_throws KeyError getvar!(tm, "VAR_ACT", "REG1", "2005", "2005", "IMPDEMZ", "ANNUAL")
+    end
+end
+
+# %STAGES% at maindrv.mod L66 for (STAGES, SPINES) => SENSIS in the order of MV_VALUES, from a compile-only
+# GAMS 54.6.1 run of each of the 125 cases: initmty.mod L435-437 with initmty.stc L10, then maindrv.mod L33-36
+# and L65-67 with stages.stc L12-16 and setglobs.gms L348 (v4.9.8). `S`: YES, %VAR% is VAS; `y`: Yes, %VAR% is
+# VAR (a SENSIS run); `-`: not YES in any case, %VAR% is VAR. "'YES'" is a value that keeps its quotes in GAMS
+# (`$SET STAGES "'YES'"`); `$SET STAGES 'YES'` gives YES there.
+const MV_VALUES = [nothing, "YES", "yes", "'YES'", "NO"]
+const MV_STAGES = [
+    (nothing, nothing) => "-yyy-",
+    (nothing, "YES") => "SSSSS",
+    (nothing, "yes") => "SSSSS",
+    (nothing, "'YES'") => "SSSSS",
+    (nothing, "NO") => "-yyy-",
+    ("YES", nothing) => "SyyyS",
+    ("YES", "YES") => "SSSSS",
+    ("YES", "yes") => "SSSSS",
+    ("YES", "'YES'") => "SSSSS",
+    ("YES", "NO") => "SyyyS",
+    ("yes", nothing) => "SyyyS",
+    ("yes", "YES") => "SSSSS",
+    ("yes", "yes") => "SSSSS",
+    ("yes", "'YES'") => "SSSSS",
+    ("yes", "NO") => "SyyyS",
+    ("'YES'", nothing) => "SyyyS",
+    ("'YES'", "YES") => "SSSSS",
+    ("'YES'", "yes") => "SSSSS",
+    ("'YES'", "'YES'") => "SSSSS",
+    ("'YES'", "NO") => "SyyyS",
+    ("NO", nothing) => "-yyy-",
+    ("NO", "YES") => "SSSSS",
+    ("NO", "yes") => "SSSSS",
+    ("NO", "'YES'") => "SSSSS",
+    ("NO", "NO") => "-yyy-",
+]
+mv_sw(st, sp, se) = Dict{String,String}(n => v for (n, v) in ("STAGES" => st, "SPINES" => sp, "SENSIS" => se) if v !== nothing)
+# the text of what `f(tm)` refuses, "" when it refuses nothing
+mv_refusal(f, tm) = try (f(tm); "") catch e; e isa TIMES.UnportedError ? sprint(showerror, e) : rethrow() end
+
+@testset "a stochastic run is tagged and refused on the same switches (125 GAMS cases)" begin
+    @test length(MV_STAGES) == 25 && allunique(first.(MV_STAGES))
+    data = TIMES.DumpData(joinpath(FIXTURES, "demo12_stc_input"))
+    on(v) = v in ("YES", "yes", "'YES'")
+    for ((st, sp), row) in MV_STAGES, (se, g) in zip(MV_VALUES, row)
+        sw = mv_sw(st, sp, se)
+        tm = TimesModel(data; switches=merge(MV_SWITCHES, sw))
+        @testset "STAGES $st, SPINES $sp, SENSIS $se" begin
+            # the tags and %STAGES% are GAMS's
+            @test tm.tags.stochastic == (g == 'S')
+            @test TIMES.stages_switch(sw) == Dict('S' => "YES", 'y' => "Yes", '-' => "")[g]
+            @test haskey(tm.vars.families, "VAS_ACT") == (g == 'S') && haskey(tm.vars.families, "VAR_ACT") == (g != 'S')
+            # the four refusals: whenever %STAGES% is YES in any case, so always under the tags, and only then
+            fams = [(x.family, x.why) for x in TIMES.untranslated_families(tm) if startswith(x.family, "(variant S")]
+            @test fams == vcat(g == '-' ? [] : [("(variant STAGES)", "switch STAGES = YES")],
+                               on(sp) ? [("(variant SPINES)", "switch SPINES = YES")] : [])
+            @test occursin("stochastic objective (STAGES)", mv_refusal(TIMES.objective_unported, tm)) == (g != '-')
+            @test occursin("stochastic bounds (STAGES)", mv_refusal(TIMES.bounds_unported, tm)) == (g != '-')
+            @test TIMES.init_ext_vda_unported(tm) ==
+                  vcat(on(st) ? ["init_ext.vda L133 (STAGES YES)"] : String[],
+                       ["maindrv.mod L33-36 ($n YES: the stochastic extension)" for (n, v) in (("SPINES", sp), ("SENSIS", se)) if on(v)])
+            # the other two copies of maindrv.mod L33-35: `stages_stc` on every value, `objann_on` (L36) on a value
+            # without quotes, which it does not drop
+            @test TIMES.stages_stc(tm) == TIMES.stages_switch(sw)
+            tm.switches["OBJANN"] = "YES"
+            "'YES'" in (st, sp, se) || @test TIMES.objann_on(tm) == (g != 'S')
+        end
+    end
+end
+
+@testset "generate! refuses a quoted STAGES or SPINES" begin
+    # "\"YES\"": what `run_switches` reads from `$SET STAGES "YES"`, which is YES in GAMS
+    for sw in (("STAGES" => "'YES'",), ("STAGES" => "\"YES\"",), ("SPINES" => "'YES'",), ("SPINES" => "\"YES\"",),
+               ("STAGES" => " YES",), ("STAGES" => "'YES'", "OBJANN" => "YES"), ("STAGES" => "NO", "SPINES" => "'yes'"))
+        tm = mv_model(sw...)
+        @test tm.tags.stochastic
+        @test occursin("(variant S", mv_refusal(TIMES.generate!, tm))
+        @test isempty(tm.eqs.order)                      # refused before the first row
     end
 end
 

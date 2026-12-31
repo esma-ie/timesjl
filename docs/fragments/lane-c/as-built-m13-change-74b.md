@@ -29,7 +29,7 @@ eqcombal.mod L109-110 and eqpeak.mod L81-82 of v4.9.8.
   differ with it, 3 with no factor. So a SENSIS model keeps the
   deterministic term, as before this change (U34).
 
-Check (host w1, Ubuntu; v4.9.8 references made under Windows): the check of
+Check (v4.9.8 references made under Windows): the check of
 74a, by family at 1e-9, now with no exception. The 9 ESG_COMBAL right-hand
 sides (14 on demo12_stc3) match GAMS's matrix on demo12_stc, stc3, stclam
 and stcext, both variants. The factor of eqpeak.mod L81 is in the code and in a unit test.
