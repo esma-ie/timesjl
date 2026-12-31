@@ -25,6 +25,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "M1.5 change 8: the run options the DD reader refuses (#223 d1 to d4)" begin
         include("unit/test_m15_controls.jl")
     end
+    @testset "M1.5 change 9: the run option DAMAGE NO on demo12_dam and demo12_damno (#223 d1)" begin
+        include("unit/test_m15_damage_no.jl")
+    end
     @testset "run_model: demo12 from its DD files to the optimum (README Quick start)" begin
         include("unit/test_run_model.jl")
     end

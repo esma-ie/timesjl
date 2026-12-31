@@ -96,7 +96,7 @@ gate_segments(tm, dir) = TIMES.stepped(tm) && isdir(joinpath(dir, "equ")) ?
 
 "Carry `tm`'s state (every symbol read or written, and the switches) into a TimesModel of `dir`."
 function carry(tm, dir)
-    nt = TimesModel(dir; switches=tm.switches)
+    nt = TimesModel(dir; switches=tm.switches, reduce=tm.reduce)
     merge!(nt.switches, tm.switches)
     merge!(nt.data.sets, tm.data.sets)
     merge!(nt.data.params, tm.data.params)
@@ -392,7 +392,12 @@ function gate13(refdir, model; roots=Dict{String,String}(), variant="reduce_off"
     sw = rf === nothing ? suite_switches(model, m, roots) : run_switches(rf)
     ok, t_all, reached = true, 0.0, "input"
     if from_dd === nothing
-        tm = TimesModel(joinpath(dir, "input"); switches=sw)
+        # REDUCE YES generates the reduced model (carry keeps it from checkpoint to checkpoint). The value is compared
+        # as written, as pp_reduce.red does (L15 `$IF %REDUCE% == NO`, L58 `$IF NOT %REDUCE% == YES $GOTO REDDONE`,
+        # v4.9.8: `$IF`, not `$IFI`): only YES as written runs the reduction of L59 on. L17-56 run for any value
+        # that is not NO as written, so a value that is neither (`yes`, `Yes`) runs L17-56 and not the rest: this
+        # boolean does not carry that case, it treats such a value as NO. dd_input (L134) still upper-cases it
+        tm = TimesModel(joinpath(dir, "input"); switches=sw, reduce=get(sw, "REDUCE", "") == "YES")
         qa_warnings!(tm, gams_warnings(joinpath(dir, "raw", "tjl_presolve.lst")))   # $IF WARNINGS, ppmain.mod L35
     else
         tm, ok = dd_input(dir, model, variant, from_dd, sw)

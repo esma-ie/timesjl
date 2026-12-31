@@ -1,12 +1,60 @@
 # M1.3 change 56: eqdamage.mod, damage costs in their linear form, included from eqmain.mod L262 as
 # `eqdamage.mod` (%1 = mod, so not the LPDAM entry of L10) whenever DAM_COST is DEFINED: the preparation
-# (L11-60), EQ_DAMAGE (L67-73), EQ_OBJDAM (LPDAM, L77-94) and the bounds of VAR_DAM (BOUND, L135-142),
-# then FINISH (L157-161). The compile-time statements (L11, L13-17, L62) are in every dump from the
+# (L11-69), EQ_DAMAGE (L79-87), EQ_OBJDAM (LPDAM, L93-110) and the bounds of VAR_DAM (BOUND, L137-146),
+# then FINISH (L158-161). The compile-time statements (L11, L13-18, L72) are in every dump from the
 # input on (OBV holds OBJDAM). Not translated: the climate terms (%CLI%, refused for the whole model),
 # the stochastic indexes (%STAGES%) and the non-linear form (%DAMAGE% NLP: NLPDAM, BDNLP), refused here.
+# With %DAMAGE% NO (M1.5 change 9, `damage_no`): L73 and the `$GOTO FINISH` of L75. eqdamage.mod is the same
+# file, line for line, in TIMES v4.9.7 and v4.9.8; the line numbers below are its own.
 
-"Whether eqdamage.mod is included: DAM_COST has data (`\$IF DEFINED DAM_COST`, G35)."
+"""
+    damage_on(tm) -> Bool
+
+Whether DAM_COST has records as the data stand when it is called. Before `dam_prep!` that is how
+TIMES.jl reads `\$IF DEFINED DAM_COST` (eqmain.mod L262, G35): eqdamage.mod is included. After
+`dam_prep!` it is not that test any more: eqdamage.mod L28 removes the EPS records, so it can be
+false in a run that included the file (see `dam_prep!` and `eq_damage!`). A DAM_COST that is DEFINED
+with no record at all is false at both times, where GAMS includes the file (U9, U39).
+"""
 damage_on(tm) = hasdata(tm, "DAM_COST", 4)
+
+"""
+    damage_no(tm) -> Bool
+
+Whether the run sets %DAMAGE% to NO: eqdamage.mod is still included when DAM_COST is DEFINED
+(eqmain.mod L262) and runs its data statements (L11-69) and FINISH (L158-161), but
+
+    \$IF %DAMAGE%==NO SUM_OBJ('OBJDAM',ITEM)=0;                                                    (L73)
+    \$IF %DAMAGE%==NO \$GOTO FINISH                                                                (L75)
+
+take the damage component out of the objective (eqobj.mod L86 sums over `SUM_OBJ(ITEM,OBV)`) and jump
+over EQ_DAMAGE (L79-87), EQ_OBJDAM (L93-110), the DAM_NUM assignment (L140) and every bound of VAR_DAM
+(L141-146); the MODEL statement leaves the two equations out:
+
+    \$IF DEFINED DAM_COST
+    \$IF NOT %DAMAGE%==NO  %EQ%_DAMAGE, %EQ%_OBJDAM                                (mod_equa.mod L209-210)
+
+`SET OBV / OBJDAM /` (L72) is compiled before L75, so OBV holds OBJDAM as without NO. The tests are
+`\$IF`, not `\$IFI`: the value is compared as written, so `No` or `no` is not NO and builds the linear
+form. An unset DAMAGE leaves the text `%DAMAGE%`, which is not NO. A value set in quotes
+(`\$SET DAMAGE 'NO'` or `"NO"`) is NO, as for the DD reader, which takes either kind of quote off a
+`\$SET` value (`gsetvalue`, src/dd/compile.jl) and off both sides of `\$IF a==b`; `run_switches`
+takes off single quotes only, so a matched pair of either kind is taken off here. Quotes that do not
+match (`'NO"`, `"NO`) are not taken off: such a value is not NO. That sentence describes TIMES.jl only:
+GAMS 54.6.1 stops with a compile error on `\$SET DAMAGE 'NO"`, `"NO` and `''NO''` (G112), so there is
+no GAMS result to follow for them. Two forms differ from GAMS, both through `run_switches`, and are
+M1.5 change 18's: `\$SET DAMAGE "'NO'"` is NO in GAMS and arrives here as `"` (not NO), and the stored
+value `"'NO'"` itself is not NO here; `\$SET DAMAGE NO'` stays `NO'` in GAMS (not NO) and arrives here
+as `NO`.
+
+The value is the one `run_switches` (src/run.jl) reads from the run file. Where that differs from what
+GAMS's files see (a run file's own `\$SETLOCAL DAMAGE NO`, which the files maindrv.mod includes do not
+see, G62; a `\$SET` behind a `\$IF` or in an included file), TIMES.jl follows `run_switches`: that
+is M1.5 change 18 for every switch, not handled here.
+
+GAMS: eqdamage.mod L72-75, L158; mod_equa.mod L209-210, v4.9.8.
+"""
+damage_no(tm) = gswitch(tm, "DAMAGE", "") in ("NO", "\"NO\"", "'NO'")
 
 function damage_unported(tm)
     damage_on(tm) || return nothing
@@ -18,20 +66,20 @@ end
 """
     dam_tvoc(tm) -> Dict{NTuple{4,String},Float64}
 
-DAM_TVOC(R,T,C,BD) as it stands at the BOUND label (L135-142), for the rows RXX(R,T,C) of RTDAM:
+DAM_TVOC(R,T,C,BD) as it stands at the BOUND label (L137-146), for the rows RXX(R,T,C) of RTDAM:
 
-    DAM_TVOC(RXX(R,T,C),BD) \$= DAM_VOC(R,C,BD);                                                    (L29)
-    DAM_TVOC(RXX(R,T,C),BD)\$(NOT DAM_TQTY(R,T,C)) = 0;                                             (L34)
-    DAM_TVOC(RXX(R,T,C),BD)\$(NOT DAM_TVOC(R,T,C,BD)) \$= (DAM_STEP(R,C,BD)+.5)*DAM_VOC(R,C,'N')*DAM_TQTY(R,T,C);   (L43)
-    DAM_TVOC(RXX(R,T,C),'LO') = MIN(DAM_TQTY(R,T,C),DAM_TVOC(R,T,C,'LO')+INF\$(NOT DAM_TVOC(R,T,C,'LO')));          (L44)
+    DAM_TVOC(RXX(R,T,C),BD) \$= DAM_VOC(R,C,BD);                                                    (L32)
+    DAM_TVOC(RXX(R,T,C),BD)\$(NOT DAM_TQTY(R,T,C)) = 0;                                             (L39)
+    DAM_TVOC(RXX(R,T,C),BD)\$(NOT DAM_TVOC(R,T,C,BD)) \$= (DAM_STEP(R,C,BD)+.5)*DAM_VOC(R,C,'N')*DAM_TQTY(R,T,C);   (L50)
+    DAM_TVOC(RXX(R,T,C),'LO') = MIN(DAM_TQTY(R,T,C),DAM_TVOC(R,T,C,'LO')+INF\$(NOT DAM_TVOC(R,T,C,'LO')));          (L51)
     DAM_TVOC(RXX(R,T,C),'UP')\$(NOT DAM_TVOC(R,T,C,'UP')) =
-      DAM_TVOC(R,T,C,'LO')*(1+((DAM_STEP(R,C,'UP')+0.5)/(DAM_STEP(R,C,'LO')+0.5)-1)\$DAM_STEP(R,C,'LO'));             (L45-46)
+      DAM_TVOC(R,T,C,'LO')*(1+((DAM_STEP(R,C,'UP')+0.5)/(DAM_STEP(R,C,'LO')+0.5)-1)\$DAM_STEP(R,C,'LO'));             (L52-53)
 
-FINISH (L159) clears DAM_TVOC before the pre-solve dump, but the bounds and EQ_OBJDAM (which reads
+FINISH (L160) clears DAM_TVOC before the pre-solve dump, but the bounds and EQ_OBJDAM (which reads
 VAR_DAM.UP) need it, so it is computed again from what the dump keeps: DAM_VOC, the final DAM_TQTY
-(L33 already applied), and DAM_STEP at LO and UP (L58 changes only FX, after L43).
+(L38 already applied), and DAM_STEP at LO and UP (L67 changes only FX, after L50).
 
-GAMS: eqdamage.mod L29, L34, L43-46, v4.9.7.
+GAMS: eqdamage.mod L32, L39, L50-53, L160, v4.9.8.
 """
 function dam_tvoc(tm)
     voc, tqty, step = gparam(tm, "DAM_VOC"), gparam(tm, "DAM_TQTY"), gparam(tm, "DAM_STEP")
@@ -57,42 +105,79 @@ end
 
 The data statements of eqdamage.mod (eqmain.mod L262), in order:
 
-    OPTION CLEAR=RXX;                                                                               (L19)
-    \$BATINCLUDE filparam DAM_TQTY 'R,' C ",'0','0','0','0'" DATAYEAR T '' '' '' "YEAR,"            (L20)
-    DAM_TQTY(R,T,C)\$(NOT DAM_TQTY(R,T,C)) \$= DAM_BQTY(R,C);                                        (L21)
-    DAM_COST(R,T,C,CUR)\$((DAM_COST(R,T,C,CUR) EQ 0)\$DAM_COST(R,T,C,CUR)) = 0;                      (L25)
-    LOOP(RDCUR(R,CUR), RXX(RTC)\$DAM_COST(RTC,CUR) = YES); LOOP(T,TRACKC(R,C)\$RXX(R,T,C) = YES);    (L27-28)
-    DAM_TVOC(RXX(R,T,C),BD) \$= DAM_VOC(R,C,BD);                                                    (L29)
-    RHS_COMBAL(RTCS_VARC(RXX(R,T,C),S))\$(NOT DAM_ELAST(R,C,'N')) = YES;                             (L30)
-    RCS_COMBAL(RHS_COMBAL(RXX(R,T,C),S),'FX') = YES;                                               (L31)
-    DAM_TQTY(RXX(R,T,C))\$(DAM_TQTY(R,T,C) LE 0) = MAX(0,DAM_TVOC(R,T,C,'LO'));                     (L33)
-    DAM_TVOC(RXX(R,T,C),BD)\$(NOT DAM_TQTY(R,T,C)) = 0;                                             (L34)
-    LOOP(T,DAM_ELAST(R,C,BD)\$((NOT DAM_TQTY(R,T,C))\$RXX(R,T,C)) = 0);                              (L35)
-    DAM_STEP(TRACKC(R,C),'FX') = 0; Z = 100;                                                       (L36)
-    DAM_STEP(TRACKC(R,C),BD)\$((NOT DAM_STEP(R,C,BD))\$DAM_ELAST(R,C,BD)) = 1;                       (L37)
-    DAM_STEP(TRACKC(R,C),BD)\$DAM_STEP(R,C,BD) = MIN(Z,ABS(ROUND(DAM_STEP(R,C,BD))));                (L38)
-    DAM_ELAST(TRACKC(R,C),'LO') = ABS(DAM_ELAST(R,C,'UP')\$(NOT DAM_ELAST(R,C,'LO'))+DAM_ELAST(R,C,'LO'));   (L40)
-    DAM_ELAST(TRACKC(R,C),'UP') = ABS(DAM_ELAST(R,C,'LO')\$(NOT DAM_ELAST(R,C,'UP'))+DAM_ELAST(R,C,'UP'));   (L41)
-    [L43-46: DAM_TVOC, `dam_tvoc`]
+    OPTION CLEAR=RXX;                                                                               (L20)
+    \$BATINCLUDE filparam DAM_TQTY 'R,' C ",'0','0','0','0'" DATAYEAR T '' '' '' "YEAR,"            (L21)
+    DAM_TQTY(R,T,C)\$(NOT DAM_TQTY(R,T,C)) \$= DAM_BQTY(R,C);                                        (L22)
+    DAM_COST(R,T,C,CUR)\$((DAM_COST(R,T,C,CUR) EQ 0)\$DAM_COST(R,T,C,CUR)) = 0;                      (L28)
+    LOOP(RDCUR(R,CUR), RXX(RTC)\$DAM_COST(RTC,CUR) = YES); LOOP(T,TRACKC(R,C)\$RXX(R,T,C) = YES);    (L30-31)
+    DAM_TVOC(RXX(R,T,C),BD) \$= DAM_VOC(R,C,BD);                                                    (L32)
+    RHS_COMBAL(RTCS_VARC(RXX(R,T,C),S))\$(NOT DAM_ELAST(R,C,'N')) = YES;                             (L34)
+    RCS_COMBAL(RHS_COMBAL(RXX(R,T,C),S),'FX') = YES;                                               (L35)
+    DAM_TQTY(RXX(R,T,C))\$(DAM_TQTY(R,T,C) LE 0) = MAX(0,DAM_TVOC(R,T,C,'LO'));                     (L38)
+    DAM_TVOC(RXX(R,T,C),BD)\$(NOT DAM_TQTY(R,T,C)) = 0;                                             (L39)
+    LOOP(T,DAM_ELAST(R,C,BD)\$((NOT DAM_TQTY(R,T,C))\$RXX(R,T,C)) = 0);                              (L40)
+    DAM_STEP(TRACKC(R,C),'FX') = 0; Z = 100;                                                       (L41)
+    DAM_STEP(TRACKC(R,C),BD)\$((NOT DAM_STEP(R,C,BD))\$DAM_ELAST(R,C,BD)) = 1;                       (L42)
+    DAM_STEP(TRACKC(R,C),BD)\$DAM_STEP(R,C,BD) = MIN(Z,ABS(ROUND(DAM_STEP(R,C,BD))));                (L43)
+    DAM_ELAST(TRACKC(R,C),'LO') = ABS(DAM_ELAST(R,C,'UP')\$(NOT DAM_ELAST(R,C,'LO'))+DAM_ELAST(R,C,'LO'));   (L46)
+    DAM_ELAST(TRACKC(R,C),'UP') = ABS(DAM_ELAST(R,C,'LO')\$(NOT DAM_ELAST(R,C,'UP'))+DAM_ELAST(R,C,'UP'));   (L47)
+    [L50-53: DAM_TVOC, `dam_tvoc`]
     LOOP(RXX(R,T,C), F = DAM_STEP(R,C,'LO'); Z = DAM_STEP(R,C,'UP');
       FIRST_VAL = DAM_TVOC(R,T,C,'LO'); LAST_VAL = DAM_TVOC(R,T,C,'UP');
       IF(F, DAM_SIZE(R,T,C,'FX') = 2*(FIRST_VAL-(FIRST_VAL*(4*Z+1)-LAST_VAL)/(1+Z*(4+1/F)));
-      ELSE  DAM_SIZE(R,T,C,'FX') = FIRST_VAL+0.5*LAST_VAL/(Z+0.5)));                              (L47-51)
-    DAM_SIZE(RXX(R,T,C),BDNEQ(BD))\$DAM_STEP(R,C,BD) = MAX(0,(DAM_TVOC(R,T,C,BD)-0.5*DAM_SIZE(R,T,C,'FX')))/DAM_STEP(R,C,BD);   (L52)
-    DAM_SIZE(RXX(R,T,C),'UP')\$(NOT DAM_STEP(R,C,'LO')) = MAX(0,DAM_TVOC(R,T,C,'UP')/(DAM_STEP(R,C,'UP')+0.5));    (L53)
-    DAM_SIZE(RXX(R,T,C),'N') = DAM_TQTY(R,T,C)-DAM_TVOC(R,T,C,'LO')+0.5*DAM_SIZE(R,T,C,'LO')\$DAM_ELAST(R,C,'N');   (L54)
-    DAM_COEF(RTCS_VARC(R,T,C,S))\$((NOT DAM_COEF(R,T,C,S))\$TRACKC(R,C)) = 1;                        (L55)
-    JSUBJ(JJ,J)\$((ORD(J) LE ORD(JJ))\$(ORD(JJ)<=100)) = YES;                                        (L56)
-    DAM_STEP(TRACKC(R,C),'FX')\$(DAM_STEP(R,C,'N') EQ 0) = 1+1\$SUM(T\$(DAM_SIZE(R,T,C,'N') GT 0),YES);  (L58)
-    IF(CARD(DAM_COST)=0,SUM_OBJ('OBJDAM',ITEM)=0);                                                  (L59)
-    RTDAM(RXX(R,T,C),'1') = YES;                                                                   (L60, %SWX% = ,'1')
-    LOOP(SAMEAS(J,'1'),DAM_NUM(TRACKC(R,C),J+(DAM_STEP(R,C,BD)-1),BD) = YES);                       (L137)
-    OPTION CLEAR=TRACKC,CLEAR=RXX,CLEAR=DAM_TVOC;                                                  (L159)
+      ELSE  DAM_SIZE(R,T,C,'FX') = FIRST_VAL+0.5*LAST_VAL/(Z+0.5)));                              (L55-59)
+    DAM_SIZE(RXX(R,T,C),BDNEQ(BD))\$DAM_STEP(R,C,BD) = MAX(0,(DAM_TVOC(R,T,C,BD)-0.5*DAM_SIZE(R,T,C,'FX')))/DAM_STEP(R,C,BD);   (L60)
+    DAM_SIZE(RXX(R,T,C),'UP')\$(NOT DAM_STEP(R,C,'LO')) = MAX(0,DAM_TVOC(R,T,C,'UP')/(DAM_STEP(R,C,'UP')+0.5));    (L61)
+    DAM_SIZE(RXX(R,T,C),'N') = DAM_TQTY(R,T,C)-DAM_TVOC(R,T,C,'LO')+0.5*DAM_SIZE(R,T,C,'LO')\$DAM_ELAST(R,C,'N');   (L62)
+    DAM_COEF(RTCS_VARC(R,T,C,S))\$((NOT DAM_COEF(R,T,C,S))\$TRACKC(R,C)) = 1;                        (L64)
+    JSUBJ(JJ,J)\$((ORD(J) LE ORD(JJ))\$(ORD(JJ)<=100)) = YES;                                        (L65)
+    DAM_STEP(TRACKC(R,C),'FX')\$(DAM_STEP(R,C,'N') EQ 0) = 1+1\$SUM(T\$(DAM_SIZE(R,T,C,'N') GT 0),YES);  (L67)
+    IF(CARD(DAM_COST)=0,SUM_OBJ('OBJDAM',ITEM)=0);                                                  (L68)
+    RTDAM(RXX(R,T,C),'1') = YES;                                                                   (L69, %SWX% = ,'1')
+    LOOP(SAMEAS(J,'1'),DAM_NUM(TRACKC(R,C),J+(DAM_STEP(R,C,BD)-1),BD) = YES);                       (L140)
+    OPTION CLEAR=TRACKC,CLEAR=RXX,CLEAR=DAM_TVOC;                                                  (L160)
     DAM_TVOC(R,T,C,'N')\$DAM_SIZE(R,T,C,'N') = ((DAM_SIZE(R,T,C,'N')/DAM_TQTY(R,T,C))**DAM_ELAST(R,C,'LO'))\$DAM_ELAST(R,C,'N');   (L161)
 
-BD is LO, UP and FX (BND_TYPE), BDNEQ LO and UP. The bounds of VAR_DAM (L138-142) are `bnd_dam!`.
+BD is LO, UP and FX (BND_TYPE), BDNEQ LO and UP. The bounds of VAR_DAM (L141-146) are `bnd_dam!`.
 
-GAMS: eqdamage.mod L11-60, L135-142, L157-161, v4.9.7.
+With %DAMAGE% NO (`damage_no`; M1.5 change 9): everything above runs but the DAM_NUM line (L140),
+which is behind the `\$GOTO FINISH` of L75, and before it
+
+    \$IF %DAMAGE%==NO SUM_OBJ('OBJDAM',ITEM)=0;                                                    (L73)
+
+removes the OBJDAM records of SUM_OBJ. L73 has no other condition than the file being included
+(eqmain.mod L262) and is translated here alone, whatever DAM_COST holds after L28: the stored SUM_OBJ
+is what layer 1 compares and what EQ_OBJ is built from (`sum_obj`, src/model/eqobj.jl, takes its OBJDAM
+record from it).
+
+L68 (M1.5 change 9, third round; it was left out of M1.3 change 56): when L28 leaves DAM_COST no
+record, every record of the data being EPS, the OBJDAM records of SUM_OBJ are removed as under NO,
+and EQ_OBJ has no VAR_OBJ(R,'OBJDAM',CUR). RXX is empty then (L30), so no statement from L30 to L69
+writes anything the model reads, and the model has no row or column of the damage costs. L28 assigns
+over R, T, C and CUR only: an EPS record outside them, at a year that is not a milestone, stays, and
+CARD counts it. CARD(DAM_COST) is read
+as L28 left it, with the one statement between that can add a record,
+
+    \$IFI %STAGES%==YES OPTION SWW<=SW_TSW; LOOP(SOW,DAM_COST(R,T,C,CUR)\$S_DAM_COST(R,T,C,CUR,'1',SOW) = DAM_COST(R,T,C,CUR)+EPS);   (L29)
+
+which is not translated (change 74): under STAGES YES (`stages_on_stc`) a S_DAM_COST record of
+stage '1' counts as a DAM_COST record for L68, so that L68 does not remove OBJDAM where L29 would
+have kept DAM_COST from being empty. This stand-in tests the stage '1' and the SOW only, not R, T, C
+and CUR, over which L29 assigns: a S_DAM_COST record of stage '1' outside them (a year that is not a
+milestone) counts here and would add nothing in GAMS. Change 74, which translates L29, replaces it.
+
+"Included" is `damage_on` when this function starts: DAM_COST has records, EPS records too, before
+L28 removes them (G35). After L28 `damage_on` can be false in a run that included the file, so nothing
+that follows this function may read it as "eqdamage.mod was included".
+
+Not reached, and different from GAMS (U39; to be fixed as M1.5 change 23): a DAM_COST that is DEFINED
+with no record at all (an empty data statement under `\$ONEMPTY`). GAMS, by reading, includes the file
+(eqmain.mod L262), has OBJDAM in OBV (L72) and so in SUM_OBJ (eqobj.mod L26), and L68 removes it: no
+VAR_OBJ(R,'OBJDAM',CUR) column and no EQ_OBJDAM row. Here `damage_on` is false, this function returns
+at once, the stored SUM_OBJ keeps OBJDAM, and EQ_OBJ keeps the two VAR_OBJ(R,'OBJDAM',CUR) columns
+(seen on demo12 with an empty DAM_COST): layer 2 would differ by two columns, the optimum not.
+
+GAMS: eqdamage.mod L11-69, L140, L158-161; with %DAMAGE% NO L73 and L75, v4.9.8.
 """
 function dam_prep!(tm)
     damage_on(tm) || return tm
@@ -101,25 +186,27 @@ function dam_prep!(tm)
     S(n) = gset(tm, n)
     tlist = [k[1] for k in S("MILESTONYR").keys]
     bds = ("LO", "UP", "FX")
-    # L20: filparam DAM_TQTY over the milestone years
+    # L21: filparam DAM_TQTY over the milestone years
     st = InterpState(tm)
     filparam!(st, "DAM_TQTY", "R,", "C", pd(",'0','0','0','0'"), [y for y in st.ax.years if y in st.datayear], tlist;
               year_in_uncd7=true)
     put_interp_scratch!(st)
     tqty = gvalues(tm, "DAM_TQTY", 3)
-    # L21
-    regs, coms = [k[1] for k in S("REG").keys], S("COM").members
+    regs, coms = [k[1] for k in S("REG").keys], S("COM").members        # R is REG, C is COM (initsys.mod L88, L99)
+    # L22
     for ((r, c), x) in gvalues(tm, "DAM_BQTY", 2)
         (r in regs && (c,) in coms) || continue
         for t in tlist
             haskey(tqty, (r, t, c)) || gassign!(tqty, (r, t, c), GNum(x, x == 0))
         end
     end
-    # L25
+    # L28: DAM_COST(R,T,C,CUR)$((DAM_COST(R,T,C,CUR) EQ 0)$DAM_COST(R,T,C,CUR)) = 0;  the assignment is over
+    # R, T (MILESTONYR), C and CUR: an EPS record outside them (a year that is not a milestone) stays, and L68 counts it
     cost = gvalues(tm, "DAM_COST", 4)
-    filter!(((_, x),) -> x != 0, cost)
+    tset, curs = Set(tlist), S("CUR").members
+    filter!(((k, x),) -> !(x == 0 && k[1] in regs && k[2] in tset && (k[3],) in coms && (k[4],) in curs), cost)
     gput!(tm, "DAM_COST", cost)
-    # L27-28
+    # L30-31
     rtc = S("RTC")
     rdcur = S("RDCUR").members
     rxx = Set{NTuple{3,String}}()
@@ -129,20 +216,20 @@ function dam_prep!(tm)
     trackc = Set((k[1], k[3]) for k in rxx)
     voc = gparam(tm, "DAM_VOC")
     elast = gvalues(tm, "DAM_ELAST", 3)
-    # L29
+    # L32
     tvoc = Dict{NTuple{4,String},Float64}()
     for (r, t, c) in rxx, bd in bds
         x = gv(voc, (r, c, bd))
         iszero(x) || gassign!(tvoc, (r, t, c, bd), x)
     end
-    # L30-31
+    # L34-35
     rhs_combal, rcs_combal = gmembers(tm, "RHS_COMBAL", 4), gmembers(tm, "RCS_COMBAL", 5)
     for (r, t, c, s) in S("RTCS_VARC").keys
         ((r, t, c) in rxx && !haskey(elast, (r, c, "N"))) && push!(rhs_combal, (r, t, c, s))
     end
     foreach(k -> (k[1], k[2], k[3]) in rxx && push!(rcs_combal, (k..., "FX")), rhs_combal)
     gput!(tm, "RHS_COMBAL", rhs_combal); gput!(tm, "RCS_COMBAL", rcs_combal)
-    # L33-35
+    # L38-40
     for k in rxx
         gv(tqty, k).v <= 0 && gassign!(tqty, k, gmax(GZERO, gv(tvoc, (k..., "LO"))))
     end
@@ -153,7 +240,7 @@ function dam_prep!(tm)
         haskey(tqty, (r, t, c)) || foreach(bd -> delete!(elast, (r, c, bd)), bds)
     end
     gput!(tm, "DAM_TQTY", tqty)
-    # L36-38
+    # L41-43
     step = gvalues(tm, "DAM_STEP", 3)
     foreach(rc -> delete!(step, (rc..., "FX")), trackc)
     for (r, c) in trackc, bd in bds
@@ -162,7 +249,7 @@ function dam_prep!(tm)
     for (r, c) in trackc, bd in bds
         haskey(step, (r, c, bd)) && gassign!(step, (r, c, bd), GNum(min(100.0, abs(round(step[(r, c, bd)], RoundNearestTiesAway)))))
     end
-    # L40-41
+    # L46-47
     for (r, c) in trackc
         lo, up = gv(elast, (r, c, "LO")), gv(elast, (r, c, "UP"))
         gassign!(elast, (r, c, "LO"), GNum(abs((gif(up, iszero(lo)) + lo).v)))
@@ -170,7 +257,7 @@ function dam_prep!(tm)
         gassign!(elast, (r, c, "UP"), GNum(abs((gif(lo, iszero(up)) + up).v)))
     end
     gput!(tm, "DAM_ELAST", elast); gput!(tm, "DAM_STEP", step)
-    # L43-46
+    # L50-53
     stepv(r, c, bd) = gv(step, (r, c, bd))
     for (r, t, c) in rxx, bd in bds
         haskey(tvoc, (r, t, c, bd)) && continue
@@ -186,7 +273,7 @@ function dam_prep!(tm)
             gassign!(tvoc, (r, t, c, "UP"), lo * (1 + f))
         end
     end
-    # L47-51
+    # L55-59
     size = gvalues(tm, "DAM_SIZE", 4)
     F = Z = FV = LV = GZERO
     for (r, t, c) in gams_sort!(collect(rxx), d)
@@ -197,7 +284,7 @@ function dam_prep!(tm)
     end
     isempty(rxx) || (gput_scalar!(tm, "F", F); gput_scalar!(tm, "Z", Z); gput_scalar!(tm, "FIRST_VAL", FV); gput_scalar!(tm, "LAST_VAL", LV))
     isempty(rxx) && gput_scalar!(tm, "Z", 100.0)
-    # L52-54
+    # L60-62
     for (r, t, c) in rxx
         for bd in ("LO", "UP")
             iszero(stepv(r, c, bd)) && continue
@@ -209,35 +296,49 @@ function dam_prep!(tm)
                                        gif(0.5 * gv(size, (r, t, c, "LO")), haskey(elast, (r, c, "N"))))
     end
     gput!(tm, "DAM_SIZE", size)
-    # L55
+    # L64
     coef = gvalues(tm, "DAM_COEF", 4)
     for (r, t, c, s) in S("RTCS_VARC").keys
         ((r, c) in trackc && !haskey(coef, (r, t, c, s))) && (coef[(r, t, c, s)] = 1.0)
     end
     gput!(tm, "DAM_COEF", coef)
-    # L56
+    # L65
     jl = [k[1] for k in S("J").keys]
     jsubj = Set{NTuple{2,String}}()
     for (a, jj) in enumerate(jl), (b, j) in enumerate(jl)
         (b <= a && a <= 100) && push!(jsubj, (jj, j))
     end
     gput!(tm, "JSUBJ", jsubj)
-    # L58
+    # L67
     for (r, c) in trackc
         iszero(gv(step, (r, c, "N"))) || continue
         any(t -> gv(size, (r, t, c, "N")).v > 0, tlist) ? (step[(r, c, "FX")] = 2.0) : (step[(r, c, "FX")] = 1.0)
     end
     gput!(tm, "DAM_STEP", step)
-    # L60: RTDAM
+    # L69: RTDAM
     gput!(tm, "RTDAM", Set((k..., "1") for k in rxx))
-    # L137: DAM_NUM(TRACKC(R,C),J+(DAM_STEP(R,C,BD)-1),BD)
+    # L68: IF(CARD(DAM_COST)=0,SUM_OBJ('OBJDAM',ITEM)=0);  DAM_COST as L28 left it (`cost`); L29, under STAGES YES
+    #      only and not translated, adds an EPS record where S_DAM_COST(R,T,C,CUR,'1',SOW) has one
+    # L73: $IF %DAMAGE%==NO SUM_OBJ('OBJDAM',ITEM)=0;  (SUM_OBJ is eqobj.mod L26-28's, `eqobjinv_prep!`).
+    # The one translation of both: `sum_obj` (EQ_OBJ, eqobj.mod L86) takes the OBJDAM record from this SUM_OBJ.
+    # No statement between L68 and L73 reads SUM_OBJ (L69 writes RTDAM, L72 is a declaration)
+    card0 = isempty(cost) && !(stages_on_stc(tm) && any(k -> k[5] == "1" && (k[6],) in S("SOW"), keys(gvalues(tm, "S_DAM_COST", 6))))
+    if card0 || damage_no(tm)
+        so = gvalues(tm, "SUM_OBJ", 2)
+        filter!(((k, _),) -> k[1] != "OBJDAM", so)
+        gput!(tm, "SUM_OBJ", so)
+    end
+    # L140: DAM_NUM(TRACKC(R,C),J+(DAM_STEP(R,C,BD)-1),BD); not reached with %DAMAGE% NO
+    # (L75: $IF %DAMAGE%==NO $GOTO FINISH), which leaves DAM_NUM as declared (L15)
     dam_num = gmembers(tm, "DAM_NUM", 4)
-    for (r, c) in trackc, bd in bds
-        n = round(Int, stepv(r, c, bd).v)
-        1 <= n <= length(jl) && push!(dam_num, (r, c, jl[n], bd))
+    if !damage_no(tm)
+        for (r, c) in trackc, bd in bds
+            n = round(Int, stepv(r, c, bd).v)
+            1 <= n <= length(jl) && push!(dam_num, (r, c, jl[n], bd))
+        end
     end
     gput!(tm, "DAM_NUM", dam_num)
-    # L159-161
+    # L160-161
     gput!(tm, "TRACKC", Set{NTuple{2,String}}()); gput!(tm, "RXX", Set{NTuple{3,String}}())
     tv = Dict{NTuple{4,String},Float64}()
     for ((r, t, c, b), x) in size
@@ -252,7 +353,7 @@ end
 """
     dam_ub(tm) -> Dict{NTuple{5,String},Float64}
 
-The upper bounds of VAR_DAM(R,T,C,BD,J) that the BOUND label sets (L138-142), %SWX% = ,'1':
+The upper bounds of VAR_DAM(R,T,C,BD,J) that the BOUND label sets (L141-146), %SWX% = ,'1':
 
     VAR_DAM.UP(R,T,C,BD,J) = INF;
     VAR_DAM.UP(RTC(R,T,C),'LO',J)\$((ORD(J) LE DAM_STEP(R,C,'LO'))\$RTDAM(RTC,'1')) = DAM_SIZE(RTC,'LO');
@@ -263,7 +364,7 @@ The upper bounds of VAR_DAM(R,T,C,BD,J) that the BOUND label sets (L138-142), %S
 
 DAM_TVOC as it stands there (`dam_tvoc`). Keys not listed are INF.
 
-GAMS: eqdamage.mod L138-142, v4.9.7.
+GAMS: eqdamage.mod L141-146, v4.9.8.
 """
 function dam_ub(tm)
     get!(tm.cache, "DAM_UB") do
@@ -289,12 +390,21 @@ function dam_ub(tm)
     end::Dict{NTuple{5,String},Float64}
 end
 
-"bnd_dam!(bt, tm): the VAR_DAM upper bounds of eqdamage.mod L138-142 (`dam_ub`), for the columns the equations created."
+"""
+    bnd_dam!(bt, tm) -> bt
+
+The VAR_DAM upper bounds of eqdamage.mod L141-146 (`dam_ub`), for the columns the equations
+created. None with %DAMAGE% NO (`damage_no`): the `\$GOTO FINISH` of L75 jumps over the BOUND label
+(L137) and its statements (L140-146).
+
+GAMS: eqdamage.mod L75, L141-146, v4.9.8.
+"""
 function bnd_dam!(bt, tm)
     # %VAR%_DAM.UP(RTC(R,T,C),BD,J %SOW%)$(..$RTDAM(RTC%SWX%)) (eqdamage.mod L141-146): VAS_DAM(..,SOW) in a
     # stochastic run, the bound of (R,T,C,BD,J) for each SOW (the RTDAM test per SOW is change 74)
     var = vartag(tm, "VAR_DAM")
     (damage_on(tm) && haskey(tm.vars.families, var)) || return bt
+    damage_no(tm) && return bt                                   # L75: $IF %DAMAGE%==NO $GOTO FINISH
     ub = dam_ub(tm)
     recs = get!(() -> Dict{Tuple,Tuple{Float64,Float64}}(), bt.recs, var)
     for k in tm.vars.families[var].keys
@@ -308,11 +418,11 @@ end
 
 EQ_DAMAGE and EQ_OBJDAM (eqmain.mod L262; mod_equa.mod L210 with %DAMAGE% not NO):
 
-    EQ_DAMAGE(RTC(R,T,C))\$(SUM(RDCUR(R,CUR)\$DAM_COST(R,T,C,CUR),1)\$RTDAM(RTC,'1'))..             (L67-73)
+    EQ_DAMAGE(RTC(R,T,C))\$(SUM(RDCUR(R,CUR)\$DAM_COST(R,T,C,CUR),1)\$RTDAM(RTC,'1'))..             (L79-87)
       SUM(DAM_NUM(R,C,JJ,BD),SUM(JSUBJ(JJ,J),VAR_DAM(R,T,C,BD,J))) =E=
       (SUM(COM_TS(RC(R,C),S),DAM_COEF(R,T,C,S)*VAR_COMNET(R,T,C,S)\$(NOT DAM_ELAST(R,C,'N')) +
                              DAM_COEF(R,T,C,S)*VAR_COMPRD(R,T,C,S)\$DAM_ELAST(R,C,'N')))\$DAM_STEP(R,C,'FX');
-    EQ_OBJDAM(RDCUR(R,CUR))..                                                                       (L77-94)
+    EQ_OBJDAM(RDCUR(R,CUR))..                                                                       (L93-110)
       SUM(RTC(R,T,C)\$(DAM_STEP(R,C,'FX')\$DAM_COST(R,T,C,CUR)),
         (SUM((DAM_NUM(R,C,JJ,'LO'),JSUBJ(JJ,J)),
            (VAR_DAM(R,T,C,'LO',J) + DAM_ELAST(R,C,'N')*VAR_DAM.UP(R,T,C,'LO',J)) *
@@ -335,13 +445,24 @@ EQ_DAMAGE reads `%VAR%_DAM`, `%VAR%_COMNET` and `%VAR%_COMPRD(... %SOW%)`
 (L81-86). In EQ_OBJDAM the damage variables are `%VAR%_DAM(... %SWD%)`:
 nothing in a deterministic run, and under STAGES `,WW` inside the sum of L95
 over SW_TSW(SOW,T,WW) (`at = t` here); the other branch of that sum (WWDAM),
-S_DAM_COST (L107) and VAR_DAM.UP per SOW are change 74. The line numbers of
-this note are those of eqdamage.mod at d9a6a25.
+S_DAM_COST (L107) and VAR_DAM.UP per SOW are change 74.
 
-GAMS: eqdamage.mod L67-94, v4.9.7.
+With %DAMAGE% NO (`damage_no`; M1.5 change 9) there is no row: L75 jumps over both
+definitions and mod_equa.mod L209-210 keeps both equations out of the model. The columns of VAR_DAM
+are created by these rows alone, so there is none either.
+
+The first test, `damage_on`, reads DAM_COST as `dam_prep!` left it (after L28), so it is not "the
+file was included" here: it is false too when the file was included and L28 removed every record.
+The result is then the one GAMS has without NO, where both equations are in the model: EQ_DAMAGE
+has no instance (L79 asks for a DAM_COST record), and EQ_OBJDAM has no term on either side (L94
+sums over DAM_COST records; L110 over SUM_OBJ('OBJDAM',OBV), which L68 emptied), and an instance
+with no variable term is not generated (G22).
+
+GAMS: eqdamage.mod L79-110; with %DAMAGE% NO L75 and mod_equa.mod L209-210, v4.9.8.
 """
 function eq_damage!(tm::TimesModel)
     damage_on(tm) || return 0
+    damage_no(tm) && return 0        # eqdamage.mod L75 ($GOTO FINISH); mod_equa.mod L209-210, v4.9.8
     S(n) = gset(tm, n)
     P(n) = gparam(tm, n)
     cost, rtdam, rdcur, rtc = P("DAM_COST"), S("RTDAM"), S("RDCUR"), S("RTC")
@@ -399,7 +520,7 @@ function eq_damage!(tm::TimesModel)
                         addterm!(lhs, k * w, tm, "VAR_DAM", r, t, c, "LO", j; at=t)
                         if !iszero(en)
                             u = get(ub, (r, t, c, "LO", j), Inf)
-                            isfinite(u) || throw(DomainError((r, t, c, "LO", j), "eqdamage.mod L82: VAR_DAM.UP is INF in EQ_OBJDAM"))
+                            isfinite(u) || throw(DomainError((r, t, c, "LO", j), "eqdamage.mod L97: VAR_DAM.UP is INF in EQ_OBJDAM"))
                             addconst!(lhs, en * GNum(u) * k * w)
                         end
                     end
