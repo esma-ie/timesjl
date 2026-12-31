@@ -5,10 +5,17 @@
 # rpt_obj.rpt is included at rptlite.rpt L149 as
 # `$ BATINCLUDE rpt_obj.rpt '%1' "%3" "%SOW%" %SYSPREFIX%`. For the call of rptmain.mod L26 the
 # arguments of rptlite.rpt are shifted away (the head of src/report/rptlite.jl), and %SOW% is
-# empty in a deterministic run (setglobs.gms L350), so here `%1`, `%2` and `%3` are empty, `%4`
+# empty in a deterministic run (setglobs.gms L348), so here `%1`, `%2` and `%3` are empty, `%4`
 # is %SYSPREFIX% and there is no `%5`: the parameters are REG_WOBJ, CST_PVP and CST_PVC with no
 # SOW index, and %VAR% is `VAR`. rptmain.stc L85 passes `S SOW, ,SOW` (the stochastic and
-# sensitivity runs): not translated; `rpt_obj_var!` stops on such a run (`rpt_stages`).
+# sensitivity runs): not translated; `rpt_obj_var!` stops on such a run (`rpt_stages`). What is
+# stochastic in L128-147: `%1` and `%2` on every parameter, %VAR% and `%3` on VAR_OBJ.L and
+# VAR_OBJELS.L (L141-146: `VAS_OBJ.L(R,OBV,CUR,SOW)` there), and, before these lines, L18
+# (`MY_F=EPS$MY_F` under `$IFI '%STAGES%'==YES`, a line of M1.6 change 6), which makes MY_F EPS
+# so that L129 (`MY_F>0`) skips L130-135 in every such run.
+# With the run file's own SOLVEDA 1, rptlite.rpt L10 does not shift, and rpt_obj.rpt gets `%1` =
+# `S` and `%2` = `'1',` (rptmain.mod L26): `rpt_obj_var!` has no guard for that form; it is the
+# registration's concern (the wiring of M1.6 change 18).
 #
 # The lines:
 #   L128      $ BATINCLUDE eqobjvar.rpt PAR J(UNCD1), "J('2')," Y_EOH SUM     (src/report/eqobjvar_rpt.jl)
@@ -26,6 +33,10 @@
 # - UNCD1, the set of L127 (`OPTION CLEAR=UNCD1; UNCD1('1')=MY_F+ACL;`), read at L128;
 # - REG_WOBJ(R,'INVX',CUR) and REG_WOBJ(R,'FIXX',CUR) (L75, L112), read at L141-142;
 # - CST_PVP as L81 and L117 left it: L131 and L133 add entries to it.
+# And one thing of rptlite.rpt L126-127 (M1.6 change 4), read by eqobjvar.rpt L52-97:
+# - OBJ_VFLO restricted to RDCUR (L126) and with 'TAX' having taken in 'SUB' (L127): the tax
+#   statements (L80-97) test OBJ_VFLO(R,P,C,CUR,'TAX') alone, so a flow with only a subsidy has
+#   its entry through L127.
 # The solution dump the reports start from (`postsolve/`) holds other values of MY_F and UNCD1
 # (what earlier code left in them), so this step is right only after change 6's.
 # And what rptlite.rpt L141-144 leave (M1.6 change 5): PAR_FLO, PAR_IRE, F_INOUTS and VAR_ACT.L.
@@ -33,7 +44,7 @@
 # GAMS semantics relied on (docs/discrepancies.md): G3, G6 (`x + EPS` is x, or EPS when x is an
 # exact zero), G8 and G27 (an index narrower than the position filters), G12 (`EPS > 0` is false),
 # G24 (`$=`; an assignment of 0 removes the record), G26, G31 and G45 (`OPTION p < q` between
-# parameters of the same dimension moves each value to the permuted key), G47 (`$IF` compares the
+# parameters of the same dimension moves each value to the permuted key), G62 (`$IF` compares the
 # text as written; `$IFI` ignores case).
 
 """
@@ -58,10 +69,18 @@ readbprice.mod L23  \$SETGLOBAL MX %MX% SET TIMESED 'YES'
   in the global MX, and maindrv.mod L30 then runs that text: %TIMESED% is YES from there on,
   whatever name the run file gave. When no price file is found, L19 or L22 jump over L23 and
   %TIMESED% keeps its value (a base run under a name).
-  The run file's switches do not say whether the prices were loaded; the state does: SOL_BPRICE
-  (declared at readbprice.mod L8, filled only by that `\$LOAD` before the reports run) has
-  records. A price file that holds no record of sol_bprice loads without error and leaves none:
-  such a run is read as not YES here (not confirmed on GAMS).
+  The run file's switches do not say whether the prices were loaded; the state does, but not
+  always: SOL_BPRICE (declared at readbprice.mod L8, filled only by that `\$LOAD` before the
+  reports run) has records.
+- **Wrong in one case.** A price file that loads with no record of sol_bprice: GAMS 54.6.1 sets
+  %TIMESED% to YES with CARD(SOL_BPRICE) 0 (readbprice.mod L18-23 replayed under `\$ONMULTI`,
+  31 Dec 2026), so rpt_obj.rpt L146 is compiled; this function returns false there. The state
+  cannot tell that run from one whose price file was not found. The %TIMESED% the compile ends
+  with is for the wiring of the reports (M1.6 change 18) to supply, through the `timesed`
+  argument of `rpt_obj_var!`.
+- A run file's `\$SETGLOBAL TIMESED YES` is overwritten by setglobs.gms L339
+  (`\$SETGLOBAL TIMESED 0`), while a `\$SET` is not: the switches do not tell the two apart (the
+  limits of `rpt_ctst`, src/report/rptlite.jl), and a TIMESED found there is read as a `\$SET`.
 
 # GAMS: maindrv.mod L25-30, readbprice.mod L13-23, v4.9.8
 """
@@ -105,15 +124,23 @@ L146  \$IF %TIMESED% == YES  +SUM(BD,VAR_OBJELS.L(R,BD,CUR)*(BDSIG(BD)-1\$LNX(BD
 L147  );
 ```
 
-- L129: `MY_F>0` is false for 0 and for EPS (G12).
+- L129: `MY_F>0` is false for 0 and for EPS (G12; `IF(MYF>0` with MYF EPS checked on GAMS 54.6.1,
+  31 Dec 2026: G109).
 - L130, L132, L134: PAR_RPMX(R,P,J,LL,T,C,CUR) and PAR_RCMX(R,C,J,T,CUR) have the dimension of
   PAR_ACTC and PAR_FLOC (J,R,LL,T,P,C,CUR) and of PAR_COMC (J,R,T,C,CUR), and each domain stands
-  once: the projection moves every value to the permuted key (G31). PAR_RPMX keeps what L132
-  gave it, PAR_RCMX what L134 gave it.
+  once: the projection moves every value to the permuted key (G31), an EPS record included,
+  the LL and T positions kept in their order (GAMS 54.6.1, 31 Dec 2026: G109). PAR_RPMX keeps
+  what L132 gave it, PAR_RCMX what L134 gave it.
 - L131, L133, L135 are `\$=`: an entry is written where the sum is nonzero or EPS, and CST_PVP
   and CST_PVC keep their other entries. RP and RC as indices keep the (r,p) of RP and the (r,c)
   of RC; J, V, T, C and CUR filter the entries summed (V the LL position). '%4ACT' is the
   system label, the same text as %PGPRIM%'s `ACT` when %SYSPREFIX% is empty.
+  An EPS-only group gives EPS (`PVP(R,P) \$= SUM(...)`, GAMS 54.6.1, 31 Dec 2026: G109).
+  The filters J, V, T, C and CUR of L131 and L133 (J, T and CUR of L135; V, T, P and C of
+  L137-138) are redundant with eqobjvar.rpt's own: every entry of PAR_ACTC, PAR_FLOC and PAR_COMC
+  was written a few lines above under indices of the same names (RTP_VINTYR(R,V,T,P), or V and T
+  with VNT, and C, CUR as indices), so none lies outside them, and no test row can tell these
+  filters from their absence. RP and RC do exclude: they are sets of their own.
 - L137-138: a plain `=` over every r of R and every currency: 'VARX' is removed where both sums
   are an exact zero. The start-up costs (the '2' entries of PAR_ACTC) are not in it.
 - L141-145: `+EPS` leaves a record in every case: EPS where the rest is an exact zero (G6). The
@@ -122,7 +149,11 @@ L147  );
   (`\$` binds before `-`).
 
 L148 is not translated (the file header). Refused: a run whose %STAGES% is YES for the report
-files (the stochastic form of the lines, with `%1` to `%3`).
+files. Its form of these lines is not translated: `%1` and `%2` on every parameter, %VAR% and
+`%3` on the variables of L141-146 (`VAS_OBJ.L(R,OBV,CUR,SOW)`), eqobjvar.rpt L15 and L39-40 and
+cal_caps.mod's %VARV%, %VARM% and %SWS%; rpt_obj.rpt L18 (`MY_F=EPS\$MY_F`) makes L129 false
+there. The form of a run file's own SOLVEDA 1 (`%1` = `S`, `%2` = `'1',`; the file header) is
+not guarded here.
 
 # GAMS: rpt_obj.rpt L128-147, v4.9.8
 """
@@ -228,5 +259,7 @@ end
 The entry of `rpt_obj_var!` for `RPT_STEPS` (src/report/rpt_state.jl), right after the step of
 rpt_obj.rpt L11-127 (M1.6 change 6), with the controls read from the run file's switches. Not
 pushed there by this file: the managing session lists the steps, in GAMS's order.
+
+# GAMS: rpt_obj.rpt L128-147, eqobjvar.rpt L13-107, v4.9.8
 """
 const RPT_OBJ_VAR_STEP = ("rpt_obj_var", "rpt_obj.rpt L128-147; eqobjvar.rpt L13-107", st -> rpt_obj_var!(st))

@@ -16,6 +16,10 @@
 #    PC  flows tied to capacity (cal_caps.mod), not in RTP_VINTYR
 #    and the commodities C1, C2 (commodity costs and taxes), BL (blending) and ACT (%PGPRIM%).
 #    The values the tests expect are written as the GAMS expression, in its order.
+#    A second state (`ev_filter_rows`) adds rows that only one condition of one statement keeps
+#    out, or that only a plain `=` removes: each row turns a test red when that condition is
+#    dropped or that `=` is read as `$=` (second reading, 31 Dec 2026). Four of its rows are
+#    states GAMS cannot reach (said at each).
 # 2. With ENV["TIMESJL_LAYER4_REFERENCE"] (reference run folders of TIMES_Demo demo12 or of a
 #    crafted case, `;` between them), not in CI: REG_WOBJ of `final/`, item by item, once the
 #    state of rpt_obj.rpt L11-127 (M1.6 change 6: MY_F, UNCD1, the items INVX and FIXX) is put in
@@ -84,10 +88,12 @@ end # module EqObjVarHelpers
 
 const EV_Y = ("REG1", "2010", "2010")      # region, vintage, period of most records
 
-# The state before rpt_obj.rpt L128. `uncd1`: the members of UNCD1; `my_f`: the scalar MY_F.
-function eqobjvar_dump(dir; uncd1=[("1",)], my_f=1.0, extra=[])
+# The state before rpt_obj.rpt L128. `uncd1`: the members of UNCD1; `my_f`: the scalar MY_F;
+# `extra`: more symbols; `add`: more records for the symbols below, by name.
+function eqobjvar_dump(dir; uncd1=[("1",)], my_f=1.0, extra=[], add=Dict{String,Vector}())
     y = EV_Y
-    EqObjVarHelpers.write_dump(dir, vcat([
+    more(s) = (s[2] != :alias && haskey(add, s[1])) ? (s[1], s[2], s[3], vcat(s[4], add[s[1]])) : s
+    EqObjVarHelpers.write_dump(dir, vcat(map(more, Any[
         ("REG", :set, ["*"], [("REG1",), ("REG2",)]),
         ("R", :alias, "REG"),
         ("ALLYEAR", :set, ["*"], [("1990",), ("2000",), ("2009",), ("2010",), ("2011",), ("2012",), ("2020",)]),
@@ -255,7 +261,7 @@ function eqobjvar_dump(dir; uncd1=[("1",)], my_f=1.0, extra=[])
         ("CST_PVP", :parameter, ["SYSUC", "R", "P"], [("INV", "REG1", "PA") => 9.0, ("FLO", "REG1", "PB") => 8.0]),
         ("CST_PVC", :parameter, ["SYSUC", "R", "C"], Pair[]),
         ("REG_WOBJ", :parameter, ["REG", "ITEM", "CUR"],
-         [("REG1", "INVX", "CUR1") => 5.0, ("REG1", "FIXX", "CUR1") => 2.0, ("REG1", "VARX", "CUR2") => 77.0, ("REG1", "DAM", "CUR1") => 1.0]),
+         Pair[("REG1", "INVX", "CUR1") => 5.0, ("REG1", "FIXX", "CUR1") => 2.0, ("REG1", "VARX", "CUR2") => 77.0, ("REG1", "DAM", "CUR1") => 1.0]),
         ("OBV", :set, ["*"], [("OBJINV",), ("OBJFIX",), ("OBJVAR",), ("OBJSAL",)]),
         ("SUM_OBJ", :parameter, ["ITEM", "ITEM"],
          [("OBJINV", "OBJINV") => 1.0, ("OBJFIX", "OBJFIX") => 1.0, ("OBJVAR", "OBJVAR") => 1.0, ("OBJSAL", "OBJSAL") => -1.0]),
@@ -264,8 +270,84 @@ function eqobjvar_dump(dir; uncd1=[("1",)], my_f=1.0, extra=[])
           ("REG1", "OBJVAR", "CUR1") => 30.0]),
         ("VAR_OBJELS", :variable, ["R", "BD", "CUR"], [("REG1", "LO", "CUR1") => 7.0, ("REG1", "UP", "CUR1") => 2.0, ("REG1", "FX", "CUR1") => 1.0]),
         ("BDSIG", :parameter, ["LIM"], [("LO",) => 1.0, ("UP",) => -1.0]),
-    ], extra))
+    ]), extra))
     return dir
+end
+
+# Rows for the conditions and the plain `=` of single statements (the file header). The processes:
+#    PJ  trade: L45-46 give C1 an entry; L52-54 sum to an exact zero (a flow, no cost) and remove
+#        it; L60-67 add nothing. L80-82 give the '2' entry; L84-90 sum to zero and remove it
+#    PK  trade, no PAR_FLO record (not in TRACKPC): L52-54 leave the entry of L45-46, L60-67 add
+#        the IMP flow only (its EXP flow is not in RPC_IRE); C2 has a price but is not in RPC
+#    PN  not a trade process, with the records of one: no entry at L45-46
+#    PT  storage: L52-54 give the flow an entry, L56-58 sum to zero (no VAR_SIN, VAR_SOUT) and remove it
+#    PV  storage with no PAR_FLO record (not in TRACKPC) and a tax; PS gets a tax with no rate.
+#        Seen only in the state with '2' in UNCD1 (below): L80-82 leave PV's entry and remove PS's
+#    PL  a flow cost and tax (L52-54, L80-82) and the same flow tied to capacity: L70-74 and L93-97 add
+#    PD  vintage 2020 with a COEF_ICOM in 2010: (2020,2010) is not in VNT
+#    PE  vintage 2000, a model year that is not a milestone year: VAR_NCAP.L is left out twice
+#        (`$MILESTONYR(V)`, `$T(V)`); retirement only for PRC_RCAP
+#    PF  NCAP_COM without RTP_CPTYR: nothing
+#    PG  period 2020 of vintage 2010: (2010,2020) is not in VNTRT, no retirement
+#    PH  period 2012, a milestone year put outside MODLYEAR: `VNTRT(V,MODLYEAR(T))` leaves out the
+#        retirement. GAMS cannot reach this state (every milestone year is a model year).
+#    PA  gets an auxiliary flow (F_INOUTS): L60-67 and L84-90 are for trade processes only. GAMS
+#        cannot reach this state either (sol_ire.rpt L19-20 write F_INOUTS for trade processes).
+#    PU  a start-up at ANNUAL (not a timeslice of DAYNITE in TS_GROUP, L26) and a ramp at S2
+#        (not in PRC_TS, L28)
+#    and RDCUR members outside REG and CUR (the loop of rpt_obj.rpt L140): not reachable in GAMS
+#    (RDCUR's domain is checked).
+function ev_filter_rows()
+    y = EV_Y
+    cap = ("PD", "PE", "PF", "PG", "PH", "PL")
+    return Dict{String,Vector}(
+        "PRC" => [(p,) for p in ("PJ", "PK", "PN", "PT", "PV", cap...)],
+        "MILESTONYR" => [("2012",)], "Y_EOH" => [("2012",)], "PERIODYR" => [("2012", "2012")],
+        "OBJ_DISC" => [("REG1", "2012", "CUR1") => 1.0],
+        "RDCUR" => [("REGX", "CUR1"), ("REG1", "CURX")],
+        "RP_IRE" => [("REG1", "PJ"), ("REG1", "PK")],
+        "RTP_VINTYR" => [(y..., p) for p in ("PJ", "PK", "PN", "PT", "PV", "PL")],
+        "RPC" => [("REG1", "PJ", "C1"), ("REG1", "PK", "C1"), ("REG1", "PN", "C2")],
+        "RPC_IREIO" => [("REG1", "PJ", "C1", "IMP", "OUT"), ("REG1", "PK", "C1", "IMP", "OUT"), ("REG1", "PK", "C2", "IMP", "OUT"),
+                        ("REG1", "PN", "C2", "IMP", "OUT")],
+        "RPC_IRE" => [("REG1", "PK", "C1", "IMP")],
+        "RTPCS_VARF" => [("REG1", "2010", "PJ", "C1", "S1"), ("REG1", "2010", "PK", "C1", "S1"), ("REG1", "2010", "PK", "C2", "S1"),
+                         ("REG1", "2010", "PN", "C2", "S1"), ("REG1", "2010", "PT", "C1", "S1"), ("REG1", "2010", "PL", "C1", "S1")],
+        "OBJ_IPRIC" => [("REG1", "2010", "PJ", "C1", "S1", "IMP", "CUR1") => 3.0, ("REG1", "2010", "PK", "C1", "S1", "IMP", "CUR1") => 3.0,
+                        ("REG1", "2010", "PK", "C2", "S1", "IMP", "CUR1") => 3.0, ("REG1", "2010", "PN", "C2", "S1", "IMP", "CUR1") => 3.0],
+        "PAR_IRE" => [(y..., "PJ", "C1", "S1", "IMP") => 4.0, (y..., "PK", "C1", "S1", "IMP") => 4.0, (y..., "PK", "C1", "S1", "EXP") => 6.0,
+                      (y..., "PK", "C2", "S1", "IMP") => 4.0, (y..., "PN", "C2", "S1", "IMP") => 4.0],
+        "F_INOUTS" => [(y..., "PA", "C1", "S1", "IN") => 2.0],
+        "PAR_FLO" => [(y..., "PJ", "C1", "S1") => 7.0, (y..., "PT", "C1", "S1") => 5.0, (y..., "PL", "C1", "S1") => 10.0],
+        "OBJ_VFLO" => vcat([("REG1", p, "C1", "CUR1", "COST") for p in ("PJ", "PK", "PT", "PV", cap...)],
+                           [("REG1", p, "C1", "CUR1", "TAX") for p in ("PJ", "PD", "PL", "PV", "PS")]),
+        "VAR_SIN" => [(y..., "PV", "C1", "S1") => 4.0],
+        "OB_FCOS" => [("REG1", "PV", "C1", "S1", "CUR1", "2010") => 1.0, ("REG1", "PK", "C1", "S1", "CUR1", "2010") => 1.0, ("REG1", "PT", "C1", "S1", "CUR1", "2010") => 1.0,
+                      ("REG1", "PD", "C1", "ANNUAL", "CUR1", "2010") => 2.0, ("REG1", "PE", "C1", "ANNUAL", "CUR1", "2010") => 2.0,
+                      ("REG1", "PF", "C1", "ANNUAL", "CUR1", "2010") => 2.0, ("REG1", "PG", "C1", "ANNUAL", "CUR1", "2020") => 2.0,
+                      ("REG1", "PH", "C1", "ANNUAL", "CUR1", "2012") => 2.0, ("REG1", "PL", "C1", "S1", "CUR1", "2010") => 1.0,
+                      ("REG1", "PL", "C1", "ANNUAL", "CUR1", "2010") => 2.0],
+        "OB_FTAX" => [("REG1", "PJ", "C1", "S1", "CUR1", "2010") => 2.0, ("REG1", "PD", "C1", "ANNUAL", "CUR1", "2010") => 1.0,
+                      ("REG1", "PL", "C1", "S1", "CUR1", "2010") => 0.5, ("REG1", "PL", "C1", "ANNUAL", "CUR1", "2010") => 1.0],
+        "RPC_STG" => [("REG1", "PT", "C1"), ("REG1", "PV", "C1")],
+        "RPCS_VAR" => vcat([("REG1", "PT", "C1", "S1"), ("REG1", "PV", "C1", "S1")], [("REG1", p, "C1", "ANNUAL") for p in cap]),
+        "VNT" => [("2010", "2012")],
+        "RPC_CAPFLO" => [("REG1", "2020", "PD", "C1"), ("REG1", "2000", "PE", "C1"), ("REG1", "2010", "PF", "C1"), ("REG1", "2010", "PG", "C1"),
+                         ("REG1", "2010", "PH", "C1"), ("REG1", "2010", "PL", "C1")],
+        "COEF_ICOM" => [("REG1", "2020", "2010", "PD", "C1") => 0.5, ("REG1", "2000", "2010", "PE", "C1") => 0.5, (y..., "PL", "C1") => 0.5],
+        "COEF_CPT" => [("REG1", "2000", "2010", "PE") => 1.0, (y..., "PF") => 1.0, ("REG1", "2010", "2020", "PG") => 1.0,
+                       ("REG1", "2010", "2012", "PH") => 1.0],
+        "NCAP_COM" => [("REG1", "2000", "PE", "C1", "OUT") => 0.25, ("REG1", "2010", "PF", "C1", "OUT") => 0.25,
+                       ("REG1", "2010", "PG", "C1", "OUT") => 0.25, ("REG1", "2010", "PH", "C1", "OUT") => 0.25],
+        "NCAP_PASTI" => [("REG1", "2000", "PE") => 4.0],
+        "RTP_CPTYR" => [("REG1", "2000", "2010", "PE"), ("REG1", "2010", "2020", "PG"), ("REG1", "2010", "2012", "PH")],
+        "VNTRT" => [("2000", "2010"), ("2010", "2012")],
+        "PRC_RCAP" => [("REG1", "PG"), ("REG1", "PH")],
+        "VAR_NCAP" => [("REG1", "2020", "PD") => 3.0, ("REG1", "2000", "PE") => 3.0, ("REG1", "2010", "PF") => 3.0, ("REG1", "2010", "PG") => 3.0,
+                       ("REG1", "2010", "PH") => 3.0, ("REG1", "2010", "PL") => 3.0],
+        "VAR_SCAP" => [("REG1", "2000", "2010", "PE") => 1.0, ("REG1", "2010", "2020", "PG") => 1.0, ("REG1", "2010", "2012", "PH") => 1.0],
+        "VAR_UPS" => [(y..., "PU", "ANNUAL", "UP") => 4.0],
+        "VAR_UDP" => [(y..., "PU", "S2", "LO") => 3.0])
 end
 
 ev_state(dir; kw...) = ReportState(dir; labels=String[], kw...)
@@ -365,6 +447,67 @@ end
     end
 end
 
+@testset "one row per condition, and the plain `=` that removes (hand-made dump)" begin
+    mktempdir() do tmp
+        y = EV_Y
+        st = ev_state(eqobjvar_dump(joinpath(tmp, "f"); add=ev_filter_rows()))
+        eqobjvar_rpt!(st, :uncd1, :periodyr)
+        actc, floc = rpt_param(st, "PAR_ACTC").values, rpt_param(st, "PAR_FLOC").values
+        F(j, p, c) = get(floc, (j, y..., p, c, "CUR1"), nothing)
+        G(j, v, t, p) = get(floc, (j, "REG1", v, t, p, "C1", "CUR1"), nothing)
+        # L52-54 is a plain `=`: the exact zero removes the 12 of L45-46 (TRACKPC has PJ.C1), and L60-67 add nothing
+        @test F("1", "PJ", "C1") === nothing
+        # L84-90 is a plain `=`: the exact zero removes the (0.0 + 1.0 * 2.0) * 7.0 of L80-82
+        @test F("2", "PJ", "C1") === nothing
+        # L52: `$TRACKPC(R,P,C)` keeps PK.C1 out, so the entry of L45-46 stays; L65: `RPC_IRE(R,P,C,IE)` leaves out the EXP flow
+        @test F("1", "PK", "C1") == (1.0 * 3.0) * 4.0 + (0.0 + 1.0 * (1.0 + 0.0)) * 4.0
+        # L45: `$RPC(R,P,C)` (PK.C2 is not in RPC) and `$RP_IRE(R,P)` (PN is not a trade process)
+        @test F("1", "PK", "C2") === nothing
+        @test F("1", "PN", "C2") === nothing
+        # L56-58 is a plain `=`: the exact zero removes the (0.0 + 1.0 * (1.0 + 0.0)) * 5.0 of L52-54
+        @test F("1", "PT", "C1") === nothing
+        # L60 and L84: `$RP_IRE(R,P)`: the auxiliary flow of PA is not added, and its tax entry is not replaced
+        @test F("1", "PA", "C1") == (1.0 * (0.0 + 0.5) + (1.0 * (1.0 + 0.0) + 0.5 * (2.0 + 0.0))) * 10.0 + (0.0 + 1.0 * (0.0 + 0.5)) * 20.0
+        @test F("2", "PA", "C1") == (0.0 + 1.0 * 0.125) * 10.0
+        # L70-74 and L93-97 add to the entry of L52-54 and of L80-82
+        @test F("1", "PL", "C1") == (1.0 * (2.0 + 0.0) + 1.0 * (1.0 + 0.0)) * 10.0 + 0.5 * 1.0 * (3.0 + 0.0) * (1.0 * (1.0 * (2.0 + 0.0)))
+        @test F("2", "PL", "C1") == (1.0 * 1.0 + 1.0 * 0.5) * 10.0 + 0.5 * 1.0 * (3.0 + 0.0) * (1.0 * (1.0 * 1.0))
+        # L70 and L93: `$VNT(V,T)`
+        @test G("1", "2020", "2010", "PD") === nothing && G("2", "2020", "2010", "PD") === nothing
+        @test !any(k -> k[5] == "PD", keys(floc))
+        # cal_caps.mod L21 `$MILESTONYR(V)` and L26 `$T(V)`: 4.0 is NCAP_PASTI, VAR_NCAP.L (3.0) is left out;
+        # L26 `$PRC_RCAP(R,P)`: the retirement (1.0) is not taken off
+        @test G("1", "2000", "2010", "PE") == 0.5 * 1.0 * (0.0 + 4.0) * 2.0 + 1.0 * 0.25 * 1.0 * (0.0 + 4.0 - 0.0) * 2.0 * (1.0 + 0.0)
+        # cal_caps.mod L24: RTP_CPTYR
+        @test !any(k -> k[5] == "PF", keys(floc))
+        # L26: VNTRT(V,T) (period 2020: Σy is 0.25 * 2.0)
+        @test G("1", "2010", "2020", "PG") == 1.0 * 0.25 * 1.0 * (3.0 + 0.0 - 0.0) * (1.0 * (0.25 * 2.0)) * (1.0 + 0.0)
+        # L26: MODLYEAR(T) (a state GAMS cannot reach: the header of `ev_filter_rows`)
+        @test G("1", "2010", "2012", "PH") == 1.0 * 0.25 * 1.0 * (3.0 + 0.0 - 0.0) * (1.0 * (1.0 * 2.0)) * (1.0 + 0.0)
+        # L26: TS_GROUP(R,TSL,S) with the TSL of RP_UPS; L28: PRC_TS(R,P,S). The value of the first state
+        @test actc[("2", y..., "PU", "ACT", "CUR1")] ==
+              (1.0 * 10.0 + 0.5 * 10.0) * (2.0 * 1.0 + 3.0 * 2.0) + (1.0 * (4.0 * (2.0 * 0.5)) + 0.5 * (4.0 * (2.0 * 0.5))) + (1.0 * 2.0 + 0.5 * 2.0) * (2.0 * 5.0)
+
+        # L80-82: `$TRACKPC(R,P,C)` and the plain `=`. Before L80 no '2' entry of PAR_FLOC exists unless
+        # UNCD1 holds '2', which rpt_obj.rpt L127 never gives it: in a state GAMS can reach, neither
+        # can be seen. With '2' in UNCD1 (not reachable) the cost statements write '2' entries first:
+        # PV's (L56-58) stays, since PV.C1 is not in TRACKPC; PS's (L56-58) is removed by the exact zero.
+        @test F("1", "PV", "C1") == 1.0 * (4.0 * 1.0 + 0.0 * 0.0 * 0.0) && F("1", "PS", "C1") == 1.0 * (4.0 * 1.0 + 3.0 * 0.5 * 2.0)
+        s2 = ev_state(eqobjvar_dump(joinpath(tmp, "u2"); uncd1=[("2",)], add=ev_filter_rows()))
+        eqobjvar_rpt!(s2, :uncd1, :periodyr)
+        f2 = rpt_param(s2, "PAR_FLOC").values
+        @test f2[("2", y..., "PV", "C1", "CUR1")] == 1.0 * (4.0 * 1.0 + 0.0 * 0.0 * 0.0)
+        @test !haskey(f2, ("2", y..., "PS", "C1", "CUR1"))
+
+        # rpt_obj.rpt L140: the loop runs over RDCUR(R,CUR), R and CUR being REG and CUR
+        s = ev_state(eqobjvar_dump(joinpath(tmp, "g"); add=ev_filter_rows()))
+        rpt_obj_var!(s)
+        w = rpt_param(s, "REG_WOBJ").values
+        @test !any(k -> k[1] == "REGX" || k[3] == "CURX", keys(w))
+        @test haskey(w, ("REG1", "INV", "CUR1")) && haskey(w, ("REG2", "ELS", "CUR1"))
+    end
+end
+
 @testset "%2 and %TPULSE%: UNCD1 empty or wider, J('1'), and each text of %TPULSE%" begin
     mktempdir() do tmp
         y = EV_Y
@@ -404,7 +547,10 @@ end
             @test_throws ArgumentError eqobjvar_rpt!(s, :uncd1, :periodyr)
             @test_throws ArgumentError rpt_obj_var!(s)
         end
-        # %PGPRIM% not a member of C: L25-28 assign nothing (the index C('ACT'))
+        # %PGPRIM% not a member of C: L25-28 assign nothing (the index C('ACT')). The entry of L22-24
+        # at a label outside COM is this function's answer only: PAR_ACTC's sixth domain is C, so
+        # GAMS would probably refuse such a run at compile time (a domain violation; not run on
+        # GAMS). The state is not reachable in GAMS.
         st = ev_state(eqobjvar_dump(joinpath(tmp, "p")); switches=Dict("PGPRIM" => "'CGX'"))
         eqobjvar_rpt!(st, :uncd1, :periodyr)
         a = rpt_param(st, "PAR_ACTC").values

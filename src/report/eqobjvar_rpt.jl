@@ -44,9 +44,13 @@
 #   OB_ACT(r,p,cur,y) and OBJ_FCOST(r,y,p,c,s,cur) is OB_FCOS(r,p,c,s,cur,y) (%OBMAC% YES:
 #   initmty.mod L21, any GAMS from 23.0; as in src/model/eqobj.jl).
 # - L73 and L96 include cal_caps.mod (L17-28), with `T`, the cost expression, `TS` and `.L`.
-#   %VARV% and %VARM% are `VAR` and %SWS% is empty in a deterministic run (setglobs.gms L350).
-# - L15 and L39-40 are compiled only when %STAGES% is YES (`$IFI`): the stochastic and
-#   sensitivity runs. `eqobjvar_rpt!` stops on such a run (`rpt_stages`).
+#   %VARV% (cal_caps.mod L21, L26) and %VARM% (L26) are `VAR` and %SWS% (L21, L26) is empty in a
+#   deterministic run (setglobs.gms L348, the text of SW_NOTAGS that maindrv.mod L67 runs).
+# - What is stochastic in these lines: L15 and L39-40, compiled only when %STAGES% is YES
+#   (`$IFI`), and the three tags of cal_caps.mod above, which stages.stc L12 (SW_TAGS, run at
+#   maindrv.mod L66) turns into a sum of the stochastic variables. `eqobjvar_rpt!` stops on a
+#   stochastic or sensitivity run (`rpt_stages`), so the tags are read in their deterministic
+#   form only.
 #
 # What a reference shows. cost_ann.rpt L198 clears PAR_ACTC, PAR_COMC and PAR_FLOC, so GAMS's
 # end-of-run state (`final/`) never holds them. What it holds of them:
@@ -269,6 +273,15 @@ How GAMS reads them:
   domain whose sum is an exact zero is removed, also when an earlier statement wrote it (G24).
   So L56-58 replace what L52-54 gave a storage flow, and L84-90 replace what L80-82 gave a trade
   process: L84-90 do not add to the entry, L60-67 do.
+- Conditions that make each other redundant in a state GAMS can reach. (a) L80-82: before L80 no
+  '2' entry of PAR_FLOC exists unless UNCD1 holds '2' (rpt_obj.rpt L127 gives it '1' or
+  nothing; cost_ann.rpt L167 passes `J('1'),`). Without TRACKPC the sum of a flow with no
+  PAR_FLO record is an exact zero, which writes nothing; so `\$TRACKPC(R,P,C)` and the plain
+  `=` of L80 show only on an entry a cost statement wrote under '2'. (b) At L52 TRACKPC shows
+  only where L45-46 wrote the entry (a trade process). (c) cal_caps.mod L26,
+  `VNTRT(V,MODLYEAR(T))`: T is a milestone year and every milestone year is a model year, so
+  `MODLYEAR(T)` never excludes. The unit tests reach (a) and (c) through a state GAMS cannot
+  produce, and say so.
 - L70-74 and L93-97 run over every (r,v,t,p,c) with VNT(v,t) and RPC_CAPFLO(r,v,p,c), in or out
   of RTP_VINTYR, and add to the entry. cal_caps.mod L17 sums over `(VNT(V,T),RPC_CAPFLO(R,V,P,C))`,
   which the statement already controls: a condition that the left-hand side has met (G14, G18).
@@ -288,8 +301,10 @@ How GAMS reads them:
 - L103-104 is a plain `=` over every blending commodity: the entry plus the blending cost. An
   entry without a blending cost keeps its value, so only the commodities of BLE_OPR are visited.
 
-Refused: a run whose %STAGES% is YES for the report files (`rpt_stages`): L15 and L39-40, the
-stochastic form, are not translated.
+Refused: a run whose %STAGES% is YES for the report files (`rpt_stages`). Its form of these
+lines is not translated: L15 and L39-40 (`\$IFI %STAGES%==YES`), and cal_caps.mod's %VARV%,
+%VARM% and %SWS% (L21, L26), which are then `SUM(SW_TSW(SOW,V,W),VAS` and the like and `,W)`
+(stages.stc L12) and not `VAR` and nothing.
 
 # GAMS: eqobjvar.rpt L13-107, cal_caps.mod L17-28, v4.9.8
 """
