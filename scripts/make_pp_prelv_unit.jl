@@ -53,7 +53,7 @@ function main(times_dir, gams...)
                                        "RL" => "'R.TL:MAX(12,CARD(R.TL))'", "PL" => "'P.TL:MAX(12,CARD(P.TL))'",
                                        "CL" => "C.TL:MAX(12,CARD(C.TL))", "RETIRE" => "'YES'", "CTST" => ctst(tm),
                                        "VALIDATE" => get(tm.switches, "VALIDATE", "NO"),
-                                       "OBLONG" => uppercase(get(tm.switches, "OBJ", "")) == "MOD" ? "YES" : get(tm.switches, "OBLONG", "NO")))
+                                       "OBLONG" => haskey(tm.switches, "OBLONG") ? tm.switches["OBLONG"] : uppercase(get(tm.switches, "OBJ", "")) == "MOD" ? "YES" : "NO"))
         gams_replay(tm, [head => "mod", shape => "mod", main_ => "mod"], PP_PRELV_OUTPUTS; times_dir,
                     also_scan=["filparam.gms", "timslice.mod", "pp_off.mod", "pp_qaput.mod", "prepret.dsc", "fillvint.gms", "prepparm.gms",
                                "fillparm.gms", "prep_ext.vda", "equcrtp.vda", "preshape.gms", "pp_prelv.vda", "pp_lvlfc.mod",

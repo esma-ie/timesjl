@@ -1744,3 +1744,19 @@ redistribute = "public"
 kind = "run"
 run_file = "{crafted}/demo12_solvenow/demo12_solvenow.run"
 idirs = ["{times_demo}/model", "{crafted}/demo12_solvenow"]
+
+# TIMES_Demo demo12 with OBJ MOD and the run file's own $SET OBLONG NO (31 Dec 2026): initmty.mod L427 sets
+# the global OBLONG YES under OBJ MOD, and the run file's $SET hides it in every file it includes, so
+# %OBLONG% stays NO and %CTST% stays empty (L426, L429). M1.5 change 21.
+[[model]]
+name = "TIMES_Demo-demo12_oblno"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_oblno/demo12_oblno.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_oblno"]

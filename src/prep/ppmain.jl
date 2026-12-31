@@ -313,7 +313,8 @@ end
 # `TT-1` and `TT+1` move along the milestones (circularly for ++ and --); LL
 # and YEAR are aliases of ALLYEAR (initsys.mod L59), so `LL-n` and
 # `ALLYEAR+n` move along ALLYEAR, whose last element is '0' (`YearAxis`).
-# %OBLONG% is YES when the run sets it or %OBJ% is MOD (initmty.mod L427).
+# %OBLONG% is the run file's own value if it has one, else YES when %OBJ% is
+# MOD (initmty.mod L427; `oblong_yes`, src/coef/coef_cpt.jl).
 # The filparam.gms scratch (Z, F, MY_F, MY_FYEAR, DFUNC, FIRST_VAL, LAST_VAL,
 # MY_ARRAY, UNCD7) is not kept: every later use assigns it first.
 
@@ -341,7 +342,13 @@ middle years (and, for the alternative objective, the periods themselves), the
 first and last years, LEAD/LAGT, IPD/FPD, MINYR, the past years treated as
 periods (PASTMILE), EOHYEARS, PERIODYR and the interpolation of G_OFFTHD.
 
-GAMS: ppmain.mod L138-191, filparam.gms L19-42, v4.9.7.
+The check of L159 reads %OBLONG% (`oblong_yes`, src/coef/coef_cpt.jl): the run
+file's own OBLONG if it has one, else YES under OBJ MOD (initmty.mod L427,
+v4.9.8; G85, G111). So OBJ MOD with the run's own OBLONG NO makes no check.
+
+GAMS: ppmain.mod L138-191, filparam.gms L19-42, v4.9.7. L138-160 were read
+again in v4.9.8 for M1.5 change 21 (and checked at its second reading) and are
+as cited; L161-191 and filparam.gms were not read again then.
 """
 function ppmain_years!(tm)
     ax = YearAxis(tm)
@@ -349,7 +356,7 @@ function ppmain_years!(tm)
     tset = [k[1] for k in gset(tm, "MILESTONYR").keys]
     n = length(tset)
     obj = uppercase(gswitch(tm, "OBJ", ""))
-    oblong = uppercase(gswitch(tm, "OBLONG", "")) == "YES" || obj == "MOD"
+    oblong = oblong_yes(tm)                                            # %OBLONG% as L159 reads it: initmty.mod L427 (G85, G111)
     B, E, D, M = (gvalues(tm, s, 1) for s in ("B", "E", "D", "M"))
     val(p, y) = Float64(gv(p, (y,)))
 

@@ -22,7 +22,7 @@ end
     @test sw(Dict("OBJ" => "AUTO", "MID_YEAR" => "YES", "OBLONG" => "YES", "VARCOST" => "LIN")) ==
           (obj="AUTO", oblong=true, ctst="**0", varcost="LIN", objvar_obj="AUTO")
     @test sw(Dict{String,String}()).ctst == ""
-    @test sw(Dict("OBJ" => "MOD")).ctst == "**0"                       # MOD implies OBLONG
+    @test sw(Dict("OBJ" => "MOD")).ctst == "**0"                       # MOD sets OBLONG (L427) when the run sets none
     @test sw(Dict("OBJ" => "LIN", "OBLONG" => "YES")).ctst == "**EPS"   # L430 comes last
     alt = sw(Dict("OBJ" => "ALT", "OBLONG" => "YES"))
     @test alt.varcost == "LIN" && alt.objvar_obj == "LIN" && alt.ctst == "**0"
