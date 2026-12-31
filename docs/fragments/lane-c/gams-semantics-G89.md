@@ -1,3 +1,0 @@
-kind: gams-semantics
----
-+ | G89 | A compile-time test compares a quoted text with a bare word without the quotes: `$IF '%7'==YES` holds when the argument is YES, and `$IFI '%4' == LL` (and `$IFI NOT '%4'==LL`) when it is LL in any case, as `$IF '%4'=='LL'` does with both sides quoted. Confirmed on GAMS's coef dumps of the stochastic crafted cases (v4.9.8, GAMS 54.6.1): the deterministic cumulative limits FLO_CUM are in S_FLO_CUM at stage 1 for every SOW alive at the end year (demo12_stc: 54 records, none given by SOW), which only fillsow.stc L39 followed by L44 writes; and UC_RHS reaches S_UC_RHS for every SOW through L39 and L43 (demo12_tradeoff). | `fillsow.stc` L39, L43-44 (`fillsow_stc!`, src/ext/stc/fillsow.jl; M1.3 change 72). |

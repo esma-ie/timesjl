@@ -1,3 +1,0 @@
-kind: gams-semantics
----
-+ | G82 | maindrv.mod L33-36 by case: L34 (`$IFI %SENSIS% == YES $SET STAGES Yes`) sets `Yes`, and L36 (`$IF %STAGES% == YES`, without the I) compares case-exact, so OBJANN is set to NO under STAGES or SPINES YES and not under SENSIS YES alone. Read from the source (the harness note on the pre-solve run of a SENSIS run has the same reading of L34 and of a case-exact `$IF %STAGES%==YES`, at solve.stc L7, seen in a GAMS run of 20 Nov 2026); no run was made with STAGES, SPINES or SENSIS and OBJANN (TIMES.jl refuses all three switches today), so the three cases are not seen in a reference (U20 holds the SENSIS one) | `objann_on` (M1.5 change 11) |
