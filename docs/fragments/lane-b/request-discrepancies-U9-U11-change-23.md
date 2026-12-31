@@ -10,10 +10,13 @@ L72, `dam_included`), so L68 removes the OBJDAM records of SUM_OBJ and
 EQ_OBJ has no VAR_OBJ(R,'OBJDAM',CUR) column. From the DD files of the
 crafted case demo12_damempty (an empty DAM_COST data statement) TIMES.jl
 generates demo12_dameps's rows, columns and damage data (unit test).
-Still read and not run with GAMS until the reference of demo12_damempty
-exists: that the empty data statement makes DAM_COST DEFINED in the TIMES
-run (G35 says so for a small program) and that GAMS's matrix is
-demo12_dameps's. Settled by: layers 1 and 2 on demo12_damempty.
+GAMS's reference of demo12_damempty (made on Linux, 31 Dec 2026, both
+variants) confirms the reading: the empty data statement makes DAM_COST
+DEFINED in the TIMES run (G125), OBV holds OBJDAM from the input on, and
+every symbol at every checkpoint, the matrix included, equals
+demo12_dameps's but for DAM_COST itself (3,239 rows and 4,491 columns as
+run; 8,701 and 9,675 with the reduction off). Settled by: layers 1 and 2
+of TIMES.jl on demo12_damempty (the gate).
 
 U9: add "M1.5 change 23 fixes the data-statement route (demo12_damempty).
 The route of this row, DAM_COST made DEFINED by the assignment of

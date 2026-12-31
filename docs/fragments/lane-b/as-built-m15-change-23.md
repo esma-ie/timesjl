@@ -18,20 +18,23 @@ pattern with the reduction off):
 | records | demo12_dam | yes | yes (5 records) | 10 (2) | 90 columns, 12 rows, 2 rows |
 | records, DAMAGE NO | demo12_damno | yes | no (4 records) | 8 (0) | none |
 | EPS records only | demo12_dameps, demo12_damepsno | yes | no (4 records) | 8 (0) | none |
-| DEFINED, no record | demo12_damempty | no reference yet | | | |
+| DEFINED, no record | demo12_damempty | yes | no (4 records) | 8 (0) | none |
 
-Is the last state reachable from a run file? By reading, yes: a data
-statement that holds no record (`PARAMETER DAM_COST ' '/ /` under
-`$ONEMPTY`) makes DAM_COST DEFINED (G35), so eqmain.mod L262 includes
-eqdamage.mod. No reference shows it yet. The crafted case demo12_damempty
-is demo12_dameps with such a statement in place of the two EPS records.
-Expected from GAMS: demo12_dameps's matrix (the same rows and columns),
-with OBJDAM in OBV from the input dump on and DAM_COST without a record at
-every checkpoint. If its OBV has no OBJDAM, the state is not reachable
-this way and the change is to be taken back.
+The last state is reachable from a run file: a data statement that
+holds no record (`DAM_COST ' '/` and, on the next line, `/`, after the
+declaration) makes DAM_COST DEFINED (G125), so eqmain.mod L262 includes
+eqdamage.mod. The crafted case demo12_damempty is demo12_dameps with
+such a statement in place of the two EPS records. Its GAMS reference
+(GAMS 54.6.1, made on Linux, 31 Dec 2026, both variants) shows it: OBV
+holds OBJDAM at the input and before the solve; there is no DAM_COST
+symbol at any checkpoint; SUM_OBJ has 4 records, DAM_TQTY 12 and JSUBJ
+5,050; the matrix has 3,239 rows and 4,491 columns as run and 8,701 and
+9,675 with the reduction off, with 8 VAR_OBJ columns, none of OBJDAM,
+and no VAR_DAM, EQ_DAMAGE or EQ_OBJDAM. Every symbol at every checkpoint
+equals demo12_dameps's, but for DAM_COST itself.
 
-The GAMS lines. `$IF DEFINED DAM_COST $BATINCLUDE eqdamage.mod mod`
-(eqmain.mod L262) includes the file. `SET OBV / OBJDAM /` (eqdamage.mod
+The GAMS lines. `$IF DEFINED DAM_COST $BATINCLUDE eqdamage.%1`
+(eqmain.mod L262, with %1 = mod) includes the file. `SET OBV / OBJDAM /` (eqdamage.mod
 L72) adds the label at compile time; no other file adds OBJDAM to OBV
 (mod_vars.mod L12 declares the set, powerflo.vda L374 adds OBJBAL).
 `SUM_OBJ(OBV,ITEM) = DIAG(OBV,ITEM)` (eqobj.mod L26) gives SUM_OBJ its
@@ -39,7 +42,7 @@ OBJDAM record. `IF(CARD(DAM_COST)=0,SUM_OBJ('OBJDAM',ITEM)=0)`
 (eqdamage.mod L68) removes it, and L73 does so with %DAMAGE% NO. The
 other data statements of the file (L20-65) run as well, on an empty RXX.
 VAR_OBJ(R,'OBJDAM',CUR) appears in EQ_OBJ through SUM_OBJ (eqobj.mod
-L27-28) and in EQ_OBJDAM (eqdamage.mod L110, declared at eqdeclr.mod L27,
+L86 reads the record L26 gives) and in EQ_OBJDAM (eqdamage.mod L110, declared at eqdeclr.mod L27,
 in the model at mod_equa.mod L209-210); nothing bounds it.
 
 The code, in `src/model/eqdamage.jl` only. `dam_included(tm)` is new:
@@ -65,8 +68,11 @@ The two other routes to a DAM_COST that is DEFINED with no record,
 readbprice.mod L43 (U9) and prep_ext.stc L39 (U11), rest on OBV holding
 OBJDAM in their state, which no case shows. preppm.mod L105 and curex.gms
 L67 test `DEFINED DAM_COST` too and were read as doing nothing without a
-record; that reading is not checked with GAMS. rptmain.mod L38 (rpt_dam)
-is the reports'.
+record. For preppm.mod L105 the reference of demo12_damempty agrees:
+against plain demo12 it differs, from the input to the pre-solve dump,
+only in the damage symbols, OBV and what ppmain.mod L1039 writes.
+curex.gms L67 stays unchecked: demo12 has no currency conversion.
+rptmain.mod L38 (rpt_dam) is the reports'.
 
 %DAMAGE% NLP with no DAM_COST record, by reading and not run with GAMS.
 solve.mod L27 (`$IF '%DAMAGE%'==NLP $SETLOCAL NONLP NL`) tests the switch
@@ -97,5 +103,5 @@ pre-solve state with DAM_COST emptied gives the data and the model of the
 same state with EPS records, without OBJDAM, with and without NO; under
 STAGES YES and in a state without OBJDAM in OBV nothing is written; from
 DD files, demo12_damempty's rows, columns, column order and damage data
-equal demo12_dameps's. Layers 1 and 2 at 1e-9 on demo12_damempty wait for
-its GAMS reference.
+equal demo12_dameps's. Layers 1 and 2 at 1e-9 on demo12_damempty,
+against its GAMS reference, are the gate's.

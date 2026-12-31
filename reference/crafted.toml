@@ -1056,7 +1056,7 @@ run_file = "{crafted}/demo12_damepsno/demo12_damepsno.run"
 idirs = ["{times_demo}/model", "{crafted}/demo12_damepsno", "{crafted}/demo12_dameps"]
 
 # TIMES_Demo demo12 + demo12_damempty/damempty.dd (31 Dec 2026): demo12_dam's damage data with a DAM_COST data
-# statement that holds no record. DAM_COST is DEFINED all the same (an empty data statement, G35), so eqmain.mod
+# statement that holds no record. DAM_COST is DEFINED all the same (an empty data statement, G125), so eqmain.mod
 # L262 includes eqdamage.mod, and L68 takes OBJDAM out of SUM_OBJ with CARD(DAM_COST) 0 from the start.
 # M1.5 change 23.
 [[model]]

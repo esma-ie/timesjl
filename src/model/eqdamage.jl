@@ -15,7 +15,7 @@ TIMES.jl reads `\$IF DEFINED DAM_COST` (eqmain.mod L262, G35): eqdamage.mod is i
 `dam_prep!` it is not that test any more: eqdamage.mod L28 removes the EPS records, so it can be
 false in a run that included the file (see `dam_prep!` and `eq_damage!`). A DAM_COST that is DEFINED
 with no record at all is false at both times, where GAMS includes the file (U9, U39): `dam_prep!`
-does not use this test for its entry, but `dam_included` (M1.5 change 23).
+is entered on this test or, outside STAGES YES, on `dam_included` (M1.5 change 23).
 """
 damage_on(tm) = hasdata(tm, "DAM_COST", 4)
 
@@ -26,10 +26,12 @@ Whether eqdamage.mod was included (eqmain.mod L262, `\$IF DEFINED DAM_COST`), re
 include leaves in every state: `SET OBV / OBJDAM /` (eqdamage.mod L72), a data statement, so OBJDAM is
 in OBV from GAMS's input dump on, and in TIMES.jl's state from the DD files, whose reader compiles
 the file under the same test. No other file of the source adds OBJDAM to OBV. It holds for a
-DAM_COST with records, with EPS records only, and for one that is DEFINED with no record at all
-(an empty data statement: G35), which `damage_on` does not see.
+DAM_COST with records, with EPS records only, and for one that is DEFINED with no record at all,
+which `damage_on` does not see: an empty data statement (G125; the crafted case demo12_damempty),
+or an assignment that assigns nothing, as readbprice.mod L43 can be in a run that loads base prices
+(U9; read, no case reaches it).
 
-GAMS: eqmain.mod L262; eqdamage.mod L72, v4.9.8.
+GAMS: eqmain.mod L262; eqdamage.mod L72; readbprice.mod L43, v4.9.8.
 """
 dam_included(tm) = ("OBJDAM",) in gset(tm, "OBV")
 

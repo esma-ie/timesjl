@@ -314,19 +314,24 @@ end
     tm = dno_state(Dict("STAGES" => "YES"))
     gput!(tm, "DAM_COST", Dict{NTuple{4,String},Float64}())
     @test dam_included(tm)
+    gput!(tm, "JSUBJ", Set{NTuple{2,String}}())                                  # so that L65 would show
     dam_prep!(tm)
     @test gvalues(tm, "SUM_OBJ", 2) == so0
+    @test isempty(gmembers(tm, "JSUBJ", 2)) && isempty(gmembers(tm, "DAM_NUM", 4))  # L65 did not run: not entered
     # a run that did not include the file: OBV has no OBJDAM, dam_prep! returns at once
     px = only(v for v in TOML.parsefile(joinpath(DNO_FIXTURES, "public_fixtures.toml"))["fixture"] if v["prefix"] == "demo12_ashar")
     plain = TimesModel(joinpath(DNO_FIXTURES, "demo12_ashar_presolve"); reduce=px["reduce"], switches=px["switches"])
     @test !dam_included(plain) && !damage_on(plain)
     sp = gvalues(plain, "SUM_OBJ", 2)
+    @test isempty(gmembers(plain, "JSUBJ", 2)) && isempty(gvalues(plain, "DAM_TQTY", 3))
     dam_prep!(plain)
     @test gvalues(plain, "SUM_OBJ", 2) == sp
+    @test isempty(gmembers(plain, "JSUBJ", 2)) && isempty(gvalues(plain, "DAM_TQTY", 3))   # L65 and L21-22 did not run
+    @test isempty(gmembers(plain, "RTDAM", 3)) && isempty(gmembers(plain, "DAM_NUM", 4))
 end
 
 @testset "demo12_damempty from its DD files, TIMES.jl alone (no solve): the model and the damage data of demo12_dameps" begin
-    # damempty.dd is dameps.dd with a DAM_COST data statement that holds no record: DEFINED (G35), so eqdamage.mod
+    # damempty.dd is dameps.dd with a DAM_COST data statement that holds no record: DEFINED (G125), so eqdamage.mod
     # is compiled (eqmain.mod L262), and every statement runs as for the EPS records after L28. What GAMS's matrix
     # shows is the gate's, on the case's reference.
     demo = times_demo_dir()
