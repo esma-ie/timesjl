@@ -109,6 +109,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "M1.6 change 12, part 2: rptmisc.rpt L109-153 and L159-162, flows by timeslice, commodity totals, cumulative flows" begin
         include("unit/test_rpt_rptmisc2.jl")
     end
+    @testset "M1.6 change 13: rptmisc.rpt L163-192, user-constraint levels and marginals, UCMAX" begin
+        include("unit/test_rpt_rptmisc_uc.jl")
+    end
     @testset "M1.6 change 7: eqobjvar.rpt and rpt_obj.rpt L128-147, the objective's variable costs and elastic demand costs" begin
         include("unit/test_rpt_eqobjvar.jl")
     end

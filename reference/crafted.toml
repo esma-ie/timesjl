@@ -1898,3 +1898,18 @@ redistribute = "public"
 kind = "run"
 run_file = "{crafted}/demo12_rptmrk/demo12_rptmrk.run"
 idirs = ["{times_demo}/model", "{crafted}/demo12_ips", "{crafted}/demo12_flomrk", "{crafted}/demo12_rptmrk"]
+
+# TIMES_Demo demo12 + rptuc.dd (31 Dec 2026): M1.6 change 13, rptmisc.rpt L192 (UCN.9: small levels of
+# user constraints left out of PAR_UCSL) and L190 (PAR_UCMAX by process from a regional UC_ACTBET bound).
+[[model]]
+name = "TIMES_Demo-demo12_rptuc"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_rptuc/demo12_rptuc.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_rptuc"]
