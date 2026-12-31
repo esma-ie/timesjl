@@ -1,0 +1,42 @@
+* TIMES.jl crafted case demo12_damempty (reference/crafted.toml, 31 Dec 2026): demo12_dam/dam.dd with
+* a DAM_COST data statement that holds no record (M1.5 change 23). An empty data statement makes
+* DAM_COST DEFINED, so eqmain.mod L262 includes eqdamage.mod with no DAM_COST record at all: L68
+* (IF(CARD(DAM_COST)=0,SUM_OBJ('OBJDAM',ITEM)=0)) takes the damage component out of the objective.
+* The same state as demo12_dameps after eqdamage.mod L28, reached without any record. Added to
+* TIMES_Demo demo12 (etsap-TIMES/TIMES_Demo @ 962db86, CC BY 4.0); the other damage data are
+* dam.dd's, unchanged.
+$ONEMPTY
+$ONEPS
+$ONWARNING
+PARAMETER
+DAM_COST ' '/
+/
+
+PARAMETER
+DAM_BQTY ' '/
+REG1.TOTCO2 60000
+REG2.TOTCO2 40000
+/
+
+PARAMETER
+DAM_ELAST ' '/
+REG1.TOTCO2.LO 1
+REG1.TOTCO2.UP 1.5
+REG2.TOTCO2.LO 1
+REG2.TOTCO2.UP 1
+REG2.TOTCO2.N 1
+/
+
+PARAMETER
+DAM_STEP ' '/
+REG1.TOTCO2.LO 3
+REG1.TOTCO2.UP 4
+REG2.TOTCO2.LO 2
+REG2.TOTCO2.UP 2
+/
+
+PARAMETER
+DAM_VOC ' '/
+REG1.TOTCO2.N 0.1
+REG2.TOTCO2.N 0.2
+/

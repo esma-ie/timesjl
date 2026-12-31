@@ -1055,6 +1055,23 @@ kind = "run"
 run_file = "{crafted}/demo12_damepsno/demo12_damepsno.run"
 idirs = ["{times_demo}/model", "{crafted}/demo12_damepsno", "{crafted}/demo12_dameps"]
 
+# TIMES_Demo demo12 + demo12_damempty/damempty.dd (31 Dec 2026): demo12_dam's damage data with a DAM_COST data
+# statement that holds no record. DAM_COST is DEFINED all the same (an empty data statement, G35), so eqmain.mod
+# L262 includes eqdamage.mod, and L68 takes OBJDAM out of SUM_OBJ with CARD(DAM_COST) 0 from the start.
+# M1.5 change 23.
+[[model]]
+name = "TIMES_Demo-demo12_damempty"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_damempty/demo12_damempty.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_damempty"]
+
 # TIMES_Demo demo12 + demo12_dam/dam.dd + demo12_dambase/dambase.dd with %TIMESED% NO (18 Dec 2026): the base run
 # of damage costs as elastic supply curves. After the solve wrtbprice.mod (maindrv.mod L121-122) writes the base
 # prices and, for REG1's COA and GAS and REG2's ELC (DAM_ELAST 'N', no DAM_BQTY, no DAM_COST), DAM_COEF and
