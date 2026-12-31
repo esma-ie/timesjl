@@ -4,7 +4,8 @@
 #
 # Hand-made states (no file, no GAMS): one small case of two regions, each statement with the
 # entries it makes and the ones its conditions keep out; the expected numbers are written out from
-# the GAMS lines. With TIMESJL_LAYER4_REFERENCE (reference run folders, `;` between them, as
+# the GAMS lines. The values with -INF are the ones GAMS 54.6.1 gives in small programs of the same
+# shapes (G124). With TIMESJL_LAYER4_REFERENCE (reference run folders, `;` between them, as
 # test_rpt_layer4.jl reads it) also against GAMS: with PAR_IRE as `final/` has it (sol_ire.rpt,
 # M1.6 change 5), PAR_IPRIC, REG_IREC and CST_IREC equal `final/`.
 
@@ -184,6 +185,15 @@ function changed(st0, name; drop=(), add=())
     end
     return name => (r.info.domain, vcat([k for k in r.keys if !(k in drop)], collect(add)))
 end
+
+"the marginals of the equation `name` in `st0` with the entries `drop` taken out and `add` put in"
+function mchanged(st0, name; drop=(), add=())
+    r = TIMES.rpt_records(st0, name)
+    d = Dict(k => (r.special["marginal"][i] == Ref.SV_EPS ? 0.0 : r.values["marginal"][i]) for (i, k) in enumerate(r.keys))
+    foreach(k -> delete!(d, k), drop)
+    foreach(p -> d[p[1]] = p[2], add)
+    return name => (:equ, r.info.domain, d)
+end
 end # module
 
 const CI = CostAnnIreHelpers
@@ -254,10 +264,11 @@ end
     @test isempty(ci_val(st, "SREG_IREC")) && isempty(ci_val(st, "SCST_IREC")) && isempty(ci_val(st, "SPAR_IPRIC"))
 end
 
-@testset "cost_ann.rpt L129, L142: the loops in GAMS's order, a later member's `=` replaces an earlier one's" begin
+@testset "cost_ann.rpt L128-133: the market loop in GAMS's order, a later member's `=` replaces an earlier one's" begin
+    b = CI.base()
     # a second link inside R1, G to H2, with RPC_MARKET(R1,MK,H2,'IMP') and no marginal for H2: its member of
     # CG_GRP writes 0 to (R2,2030,MK,K,W). H2 after H in the label order: the entry is removed.
-    link = CI.changed(CI.base(), "TOP_IRE"; add=[("R1", "G", "R1", "H2", "MK")])
+    link = CI.changed(b, "TOP_IRE"; add=[("R1", "G", "R1", "H2", "MK")])
     st = CI.base([link])
     cost_ann_ire!(st)
     @test !haskey(ci_val(st, "PAR_IPRIC"), ("R2", "2030", "MK", "K", "W", "IMP"))
@@ -265,6 +276,143 @@ end
     st = CI.base([link]; h2=true)
     cost_ann_ire!(st)
     @test ci_val(st, "PAR_IPRIC")[("R2", "2030", "MK", "K", "W", "IMP")] == 3.75 / 2
+    # L128 takes only a link inside one region: with RPC_MARKET(R1,X,G,'IMP') the link R1.G to R2.G of X is no
+    # member of CG_GRP, and what L127 wrote for R2's import through X stays
+    st = CI.base([CI.changed(b, "RPC_MARKET"; add=[("R1", "X", "G", "IMP")])])
+    cost_ann_ire!(st)
+    @test ci_val(st, "PAR_IPRIC")[("R2", "2030", "X", "G", CIA, "IMP")] == 4.0 / 2
+    # L129's RPC_MARKET: a link inside R1 for X, G to K, with no RPC_MARKET(R1,X,K,'IMP'): its member of CG_GRP
+    # does nothing, and what L127 wrote stays (the loop would write a 0 over it)
+    st = CI.base([CI.changed(b, "TOP_IRE"; add=[("R1", "G", "R1", "K", "X")])])
+    cost_ann_ire!(st)
+    @test ci_val(st, "PAR_IPRIC")[("R2", "2030", "X", "G", CIA, "IMP")] == 4.0 / 2
+    # L128 adds to CG_GRP: the member (R2,MK,K,K) that was there before is a member of the loop. With
+    # RPC_MARKET(R2,MK,K,'IMP') and TOP_IRE(R2,K,R1,G,MK), for (R1,2040,MK,G,W): ALL_TS=ANNUAL (RS_TREE(R1,ANNUAL,W)),
+    # S=W by IRE_TSCVT(R1,ANNUAL,R2,W)=2: -(-1 * 4 * 0.5 * 0.5 * 2) = 2
+    st = CI.base([CI.changed(b, "TOP_IRE"; add=[("R2", "K", "R1", "G", "MK")]), CI.changed(b, "RPC_MARKET"; add=[("R2", "MK", "K", "IMP")]),
+                  CI.changed(b, "RTPCS_VARF"; add=[("R1", "2040", "MK", "G", "W")]),
+                  CI.changed(b, "IRE_TSCVT"; add=[("R1", CIA, "R2", "W") => 2.0]),
+                  CI.changed(b, "IRE_CCVT"; add=[("R2", "K", "R2", "K") => 4.0, ("R1", "G", "R2", "K") => 0.5]),
+                  CI.changed(b, "RS_FR"; add=[("R1", CIA, "W") => 0.5])])
+    cost_ann_ire!(st)
+    @test ci_val(st, "PAR_IPRIC")[("R1", "2040", "MK", "G", "W", "IMP")] == 2.0 / 4
+    # L130's TOP_IRE(REG,COM1,R,C,P) takes the market's own link too (R = REG). With RTPCS_VARF(R1,2030,MK,H,ANNUAL),
+    # IRE_TSCVT(R1,ANNUAL,R1,ANNUAL)=1 and IRE_CCVT(R1,H,R1,G)=0.5: -(-6 * 3 * 0.5 * 1 * 1) = 9 replaces L127's 6
+    st = CI.base([CI.changed(b, "RTPCS_VARF"; add=[("R1", "2030", "MK", "H", CIA)]),
+                  CI.changed(b, "IRE_TSCVT"; add=[("R1", CIA, "R1", CIA) => 1.0]),
+                  CI.changed(b, "IRE_CCVT"; add=[("R1", "H", "R1", "G") => 0.5])])
+    cost_ann_ire!(st)
+    @test ci_val(st, "PAR_IPRIC")[("R1", "2030", "MK", "H", CIA, "IMP")] == 9.0 / 2
+end
+
+@testset "cost_ann.rpt L135-141: the export price, single conditions" begin
+    b = CI.base()
+    # RTPCS_VARF(R,T,P,C,TS): T is a milestone year. An entry for 2035, with a marginal and an IRE_FLO, writes nothing
+    # (and L151 is not asked for a COEF_PVT of 2035)
+    st = CI.base(["ALLYEAR" => (["*"], [("2030",), ("2035",), ("2040",), ("2050",)]),
+                  CI.changed(b, "RTPCS_VARF"; add=[("R1", "2035", "X", "G", CIA)]),
+                  CI.mchanged(b, "EQ_IRE"; add=[("R2", "2035", "X", "G", "IMP", CIA) => 3.0]),
+                  CI.changed(b, "IRE_FLO"; add=[("R1", "2035", "X", "G", "R2", "G", CIA) => 0.9])])
+    cost_ann_ire!(st)
+    @test length(ci_val(st, "PAR_IPRIC")) == 13 && !any(k -> k[2] == "2035", keys(ci_val(st, "PAR_IPRIC")))
+    # RPC_IREIO(R,P,C,'EXP','IN'): an export that is 'OUT' gets no price from L135-139, though it has a link, a
+    # marginal on the other side (3) and an IRE_FLO
+    st = CI.base([CI.changed(b, "RPC_IREIO"; add=[("R1", "D", "G", "EXP", "OUT")]),
+                  CI.changed(b, "RTPCS_VARF"; add=[("R1", "2040", "D", "G", CIA)]),
+                  CI.mchanged(b, "EQ_IRE"; add=[("R2", "2040", "D", "G", "IMP", CIA) => 3.0]),
+                  CI.changed(b, "IRE_FLO"; add=[("R1", "2040", "D", "G", "R2", "G", CIA) => 0.5])])
+    cost_ann_ire!(st)
+    @test !haskey(ci_val(st, "PAR_IPRIC"), ("R1", "2040", "D", "G", CIA, "EXP"))
+    @test ci_val(st, "PAR_IPRIC")[("R2", "2040", "D", "G", CIA, "IMP")] == -3.0 / 4
+    # L136-137 read the marginal of COM, the commodity on the importing side: with 30 on R2's import of H,
+    # PAR_XPRI to (R2,H) is 30 * 0.5 * 1 * 1 * 1 = 15, above the 10 to (R2,G)
+    st = CI.base([CI.mchanged(b, "EQ_IRE"; add=[("R2", "2040", "X", "H", "IMP", CIA) => 30.0])])
+    cost_ann_ire!(st)
+    @test ci_val(st, "PAR_IPRIC")[("R1", "2040", "X", "G", CIA, "EXP")] == 15.0 / 4
+    # L141 comes after L139 and replaces its value where the export equation has a marginal (6 over the 10 of
+    # 2040); its RTP(R,T,P): (R1,2030,X2) is not in RTP, and the -7.2 of L139 stays
+    st = CI.base([CI.mchanged(b, "EQ_IRE"; add=[("R1", "2040", "X", "G", "EXP", CIA) => 6.0, ("R1", "2030", "X2", "G", "EXP", CIA) => 6.0])])
+    cost_ann_ire!(st)
+    @test ci_val(st, "PAR_IPRIC")[("R1", "2040", "X", "G", CIA, "EXP")] == 6.0 / 4
+    @test ci_val(st, "PAR_IPRIC")[("R1", "2030", "X2", "G", CIA, "EXP")] == -7.2 / 2
+end
+
+@testset "cost_ann.rpt L142-146: the loop over RPC_EQIRE in GAMS's order, and its factors" begin
+    b = CI.base()
+    # a second export of D with the equation, K, linked to R2's G: both members write (R2,2030,D,G,W). With
+    # IRE_TSCVT(R2,ANNUAL,R1,ANNUAL)=4: the member of G gives -(8 / 0.8 * 2 * 0.25 * 4) = -20; the member of K, with a
+    # marginal of 3, IRE_FLO(R1,2030,D,K,R2,G,W)=0.5 and IRE_CCVT(R2,G,R1,K)=1, gives -(3 / 0.5 * 1 * 0.25 * 4) = -6.
+    # K is after G in the label order, so its value stays.
+    over = [CI.changed(b, "RPC_EQIRE"; add=[("R1", "D", "K", "EXP")]), CI.changed(b, "TOP_IRE"; add=[("R1", "K", "R2", "G", "D")]),
+            CI.changed(b, "IRE_FLO"; add=[("R1", "2030", "D", "K", "R2", "G", "W") => 0.5]),
+            CI.changed(b, "IRE_CCVT"; add=[("R2", "G", "R1", "K") => 1.0]),
+            CI.changed(b, "IRE_TSCVT"; add=[("R2", CIA, "R1", CIA) => 4.0]),
+            CI.mchanged(b, "EQ_IRE"; add=[("R1", "2030", "D", "K", "EXP", CIA) => 3.0])]
+    st = CI.base(over)
+    cost_ann_ire!(st)
+    @test ci_val(st, "PAR_IPRIC")[("R2", "2030", "D", "G", "W", "IMP")] == -6.0 / 2
+    @test ci_val(st, "PAR_IPRIC")[("R1", "2030", "D", "K", CIA, "EXP")] == 3.0 / 2      # L141
+    # without the second member the first one's value, with the factor IRE_TSCVT
+    st = CI.base([CI.changed(b, "IRE_TSCVT"; add=[("R2", CIA, "R1", CIA) => 4.0])])
+    cost_ann_ire!(st)
+    @test ci_val(st, "PAR_IPRIC")[("R2", "2030", "D", "G", "W", "IMP")] == -20.0 / 2
+    # `=`: a sum of zero removes what L127 wrote. (R2,2040,D,G,W) has -4 from L127 and no marginal on R1's export in
+    # 2040; IRE_FLO(R1,2040,D,G,R2,G,W) is there, since the division is evaluated for a zero marginal too
+    st = CI.base([CI.changed(b, "RTPCS_VARF"; add=[("R2", "2040", "D", "G", "W")]),
+                  CI.mchanged(b, "EQ_IRE"; add=[("R2", "2040", "D", "G", "IMP", "W") => 4.0]),
+                  CI.changed(b, "IRE_FLO"; add=[("R1", "2040", "D", "G", "R2", "G", "W") => 0.8])])
+    cost_ann_ire!(st)
+    @test !haskey(ci_val(st, "PAR_IPRIC"), ("R2", "2040", "D", "G", "W", "IMP"))
+    # TOP_IRE(REG,COM,R,C,P) is the loop's own process: D's link from G to R2's K (X has none),
+    # 8 / 0.5 * 0.5 * 0.25 * 1 = 2, minus
+    st = CI.base([CI.changed(b, "TOP_IRE"; add=[("R1", "G", "R2", "K", "D")]), CI.changed(b, "RTPCS_VARF"; add=[("R2", "2030", "D", "K", "W")]),
+                  CI.changed(b, "IRE_FLO"; add=[("R1", "2030", "D", "G", "R2", "K", "W") => 0.5])])
+    cost_ann_ire!(st)
+    @test ci_val(st, "PAR_IPRIC")[("R2", "2030", "D", "K", "W", "IMP")] == -2.0 / 2
+end
+
+@testset "cost_ann.rpt L148-150, L159-160: single conditions, `\$=` and what was there before" begin
+    b = CI.base()
+    # RP_IRE: (R1,X) is not a trade process: no PRC_YMAX and no CST_IREC for it
+    st = CI.base([CI.changed(b, "RP_IRE"; drop=[("R1", "X")])])
+    cost_ann_ire!(st)
+    @test ci_val(st, "PRC_YMAX") == Dict(("R2", "X") => 30.0, ("R2", "OLD") => 1.0)
+    @test !haskey(ci_val(st, "CST_IREC"), ("R1", "2040", "2040", "X", "G")) && length(ci_val(st, "CST_IREC")) == 2
+    # RTP_VINTYR: without (R1,2040,2040,X) the flow of that vintage is in neither sum
+    st = CI.base([CI.changed(b, "RTP_VINTYR"; drop=[("R1", "2040", "2040", "X")])])
+    cost_ann_ire!(st)
+    @test ci_val(st, "PRC_YMAX") == Dict(("R2", "X") => 30.0, ("R2", "OLD") => 1.0)
+    @test !haskey(ci_val(st, "CST_IREC"), ("R1", "2040", "2040", "X", "G")) && length(ci_val(st, "CST_IREC")) == 2
+    # RPC (L159 only): without (R1,X,G) PRC_YMAX keeps its 30 and CST_IREC has no entry
+    st = CI.base([CI.changed(b, "RPC"; drop=[("R1", "X", "G")])])
+    cost_ann_ire!(st)
+    @test ci_val(st, "PRC_YMAX")[("R1", "X")] == 30.0
+    @test !haskey(ci_val(st, "CST_IREC"), ("R1", "2040", "2040", "X", "G")) && length(ci_val(st, "CST_IREC")) == 2
+    # `$=` at L148 and L159: a sum of zero leaves what was there. MK's export of G is 'IN' and has a flow of 5 but no
+    # price (the maximum of L139 is 0): the sums are 0, and PRC_YMAX(R1,MK)=7 and CST_IREC(R1,2030,2030,MK,G)=9 stay
+    st = CI.base([CI.changed(b, "RPC_IREIO"; add=[("R1", "MK", "G", "EXP", "IN")]), CI.changed(b, "RPCS_VAR"; add=[("R1", "MK", "G", CIA)]),
+                  CI.changed(b, "RPC"; add=[("R1", "MK", "G")]), CI.changed(b, "RTPCS_VARF"; add=[("R1", "2030", "MK", "G", CIA)]),
+                  CI.changed(b, "PAR_IRE"; add=[("R1", "2030", "2030", "MK", "G", CIA, "EXP") => 5.0]),
+                  CI.changed(b, "PRC_YMAX"; add=[("R1", "MK") => 7.0]),
+                  "CST_IREC" => (["R", "ALLYEAR", "T", "P", "C"], Dict(("R1", "2030", "2030", "MK", "G") => 9.0))])
+    cost_ann_ire!(st)
+    @test !haskey(ci_val(st, "PAR_IPRIC"), ("R1", "2030", "MK", "G", CIA, "EXP"))
+    @test ci_val(st, "PRC_YMAX")[("R1", "MK")] == 7.0
+    @test ci_val(st, "REG_IREC") == Dict(("R2",) => 31.0, ("R1",) => 37.0)
+    @test ci_val(st, "CST_IREC")[("R1", "2030", "2030", "MK", "G")] == 9.0 && length(ci_val(st, "CST_IREC")) == 4
+    # `$=` at L150: R2's processes sum to 30 - 30 = 0, and the REG_IREC(R2)=5 that was there stays
+    st = CI.base([CI.changed(b, "PRC_YMAX"; add=[("R2", "OLD") => -30.0]), "REG_IREC" => (["REG"], Dict(("R2",) => 5.0))])
+    cost_ann_ire!(st)
+    @test ci_val(st, "REG_IREC") == Dict(("R2",) => 5.0, ("R1",) => 30.0)
+    # the entries of another first index stay in SREG_IREC, SCST_IREC and SPAR_IPRIC (each is written with `$=`)
+    old7 = ("1", "R1", "2030", "OLD", "G", CIA, "IMP")
+    st = CI.base(["SREG_IREC" => (["SOW", "REG"], Dict(("1", "R1") => 3.0)),
+                  "SCST_IREC" => (["SOW", "R", "ALLYEAR", "T", "P", "C"], Dict(("1", "R1", "2030", "2030", "OLD", "G") => 4.0)),
+                  "SPAR_IPRIC" => (["SOW", "R", "ALLYEAR", "P", "C", "TS", "IE"], Dict(old7 => 5.0))])
+    cost_ann_ire!(st; prefix="S", index2="2")
+    @test ci_val(st, "SREG_IREC") == Dict(("1", "R1") => 3.0, ("2", "R2") => 31.0, ("2", "R1") => 30.0)
+    @test ci_val(st, "SCST_IREC")[("1", "R1", "2030", "2030", "OLD", "G")] == 4.0 && length(ci_val(st, "SCST_IREC")) == 4
+    @test ci_val(st, "SPAR_IPRIC")[old7] == 5.0 && length(ci_val(st, "SPAR_IPRIC")) == 14
 end
 
 @testset "cost_ann.rpt L150, L152, L159 with %1 = S and a first index (rptmain.stc L89: S SOW,; a run file with SOLVEDA 1: '1',)" begin
@@ -281,18 +429,100 @@ end
     @test_throws ArgumentError cost_ann_ire!(CI.base(); index2="2")
 end
 
-@testset "cost_ann.rpt L145, L151, L139: the stops (GAMS logs an execution error on a division by zero and goes on)" begin
+@testset "cost_ann.rpt L145, L151: a division by zero or EPS stops (GAMS logs an execution error, stores UNDF and goes on)" begin
     b = CI.base()
-    # L145: IRE_FLO(REG,T,P,COM,R,C,TS) is not there
+    # L145: IRE_FLO(REG,T,P,COM,R,C,TS) is not there; is EPS
     st = CI.base([CI.changed(b, "IRE_FLO"; drop=[("R1", "2030", "D", "G", "R2", "G", "W")])])
+    @test_throws ArgumentError cost_ann_ire!(st)
+    st = CI.base([CI.changed(b, "IRE_FLO"; add=[("R1", "2030", "D", "G", "R2", "G", "W") => 0.0])])
     @test_throws ArgumentError cost_ann_ire!(st)
     # L151: COEF_PVT(R,T) is not there for an entry of PAR_IPRIC
     st = CI.base([CI.changed(b, "COEF_PVT"; drop=[("R2", "2050")])])
     @test_throws ArgumentError cost_ann_ire!(st)
-    # L139: an export 'IN' with no member of TOP_IRE inside the model (ppmain.mod L861-862 makes none; U37)
-    st = CI.base([CI.changed(b, "RPC_IREIO"; add=[("R1", "D", "K", "EXP", "IN")]),
-                  CI.changed(b, "RTPCS_VARF"; add=[("R1", "2030", "D", "K", CIA)])])
+end
+
+@testset "cost_ann.rpt L139: SMAX over no member is -INF (G124); L141, L148-152, L159-160 after it" begin
+    b = CI.base()
+    # D's export of K is 'IN' and has no member of TOP_IRE (ppmain.mod L915 can leave this): -INF in every
+    # (T,TS) of RTPCS_VARF. Here no flow meets it: RPCS_VAR and RPC do not have (R1,D,K). L151 keeps -INF.
+    exp_in = [CI.changed(b, "RPC_IREIO"; add=[("R1", "D", "K", "EXP", "IN")]),
+              CI.changed(b, "RTPCS_VARF"; add=[("R1", "2030", "D", "K", CIA), ("R1", "2040", "D", "K", CIA)])]
+    k30, k40 = ("R1", "2030", "D", "K", CIA, "EXP"), ("R1", "2040", "D", "K", CIA, "EXP")
+    st = CI.base(exp_in)
+    counts = Dict{String,Int}()
+    cost_ann_ire!(st; counts)
+    p = ci_val(st, "PAR_IPRIC")
+    @test p[k30] == -Inf && p[k40] == -Inf && length(p) == 15
+    @test counts["L139"] == 5
+    @test ci_val(st, "PRC_YMAX") == Dict(("R2", "X") => 30.0, ("R1", "X") => 30.0, ("R2", "OLD") => 1.0)
+    # L152 copies it
+    st = CI.base(exp_in)
+    cost_ann_ire!(st; prefix="S", index2="1")
+    @test ci_val(st, "SPAR_IPRIC")[("1", k30...)] == -Inf
+    # L141 replaces it where the export equation has a marginal: a value in 2030, EPS in 2040
+    st = CI.base(vcat(exp_in, [CI.mchanged(b, "EQ_IRE"; add=[("R1", "2030", "D", "K", "EXP", CIA) => 6.0, ("R1", "2040", "D", "K", "EXP", CIA) => 0.0])]))
+    cost_ann_ire!(st)
+    @test ci_val(st, "PAR_IPRIC")[k30] == 6.0 / 2 && ci_val(st, "PAR_IPRIC")[k40] === 0.0
+    # L148 and L160: -INF times a flow with a level is -INF (3) or +INF (-5), no error. One flow in 2030, vintage 2030;
+    # 2040 has no vintage in RTP_VINTYR, so its -INF meets no member of either sum.
+    sums = vcat(exp_in, [CI.changed(b, "RPCS_VAR"; add=[("R1", "D", "K", CIA)]), CI.changed(b, "RPC"; add=[("R1", "D", "K")])])
+    flow(v, x) = ("R1", v, "2030", "D", "K", CIA, "EXP") => x
+    st = CI.base(vcat(sums, [CI.changed(b, "RTP_VINTYR"; add=[("R1", "2030", "2030", "D")]), CI.changed(b, "PAR_IRE"; add=[flow("2030", 3.0)])]))
+    cost_ann_ire!(st)
+    @test ci_val(st, "PRC_YMAX")[("R1", "D")] == -Inf
+    @test ci_val(st, "REG_IREC") == Dict(("R2",) => 31.0, ("R1",) => -Inf)          # 30 and -INF
+    @test ci_val(st, "CST_IREC")[("R1", "2030", "2030", "D", "K")] == -Inf
+    # two vintages, flows 3 and -5: -INF and +INF in one sum are 0 (L148: no entry); L159 has one entry each
+    two = vcat(sums, [CI.changed(b, "RTP_VINTYR"; add=[("R1", "2030", "2030", "D"), ("R1", "2040", "2030", "D")])])
+    st = CI.base(vcat(two, [CI.changed(b, "PAR_IRE"; add=[flow("2030", 3.0), flow("2040", -5.0)])]))
+    cost_ann_ire!(st)
+    @test !haskey(ci_val(st, "PRC_YMAX"), ("R1", "D"))
+    @test ci_val(st, "REG_IREC") == Dict(("R2",) => 31.0, ("R1",) => 30.0)
+    @test ci_val(st, "CST_IREC")[("R1", "2030", "2030", "D", "K")] == -Inf && ci_val(st, "CST_IREC")[("R1", "2040", "2030", "D", "K")] == Inf
+    # L150, the sum in the order of P (X, D, OLD): 30 and -INF are -INF, and -INF and +INF are 0: no entry
+    st = CI.base(vcat(sums, [CI.changed(b, "RTP_VINTYR"; add=[("R1", "2030", "2030", "D")]), CI.changed(b, "PAR_IRE"; add=[flow("2030", 3.0)]),
+                             CI.changed(b, "PRC_YMAX"; add=[("R1", "OLD") => Inf])]))
+    cost_ann_ire!(st)
+    @test ci_val(st, "REG_IREC") == Dict(("R2",) => 31.0)
+    # the stops: a member of the sum whose flow is absent (the second vintage), or EPS: an execution error in GAMS
+    st = CI.base(vcat(two, [CI.changed(b, "PAR_IRE"; add=[flow("2030", 3.0)])]))
     @test_throws ArgumentError cost_ann_ire!(st)
+    st = CI.base(vcat(two, [CI.changed(b, "PAR_IRE"; add=[flow("2030", 3.0), flow("2040", 0.0)])]))
+    @test_throws ArgumentError cost_ann_ire!(st)
+    # L148 alone (RPCS_VAR, no RPC) and L160 alone (RPC, no RPCS_VAR) stop on the absent flow
+    for name in ("RPCS_VAR", "RPC")
+        one = vcat(exp_in, [CI.changed(b, name; add=[name == "RPC" ? ("R1", "D", "K") : ("R1", "D", "K", CIA)]),
+                            CI.changed(b, "RTP_VINTYR"; add=[("R1", "2030", "2030", "D")])])
+        @test_throws ArgumentError cost_ann_ire!(CI.base(one))
+        # and not when L141 has replaced the -INF of 2030 before
+        st = CI.base(vcat(one, [CI.mchanged(b, "EQ_IRE"; add=[("R1", "2030", "D", "K", "EXP", CIA) => 6.0])]))
+        cost_ann_ire!(st)
+        @test ci_val(st, "PAR_IPRIC")[k30] == 3.0 && ci_val(st, "PAR_IPRIC")[k40] == -Inf
+    end
+    # no stop where no sum has the member: a vintage, and neither RPCS_VAR (L148) nor RPC (L159)
+    st = CI.base(vcat(exp_in, [CI.changed(b, "RTP_VINTYR"; add=[("R1", "2030", "2030", "D")])]))
+    cost_ann_ire!(st)
+    @test ci_val(st, "PAR_IPRIC")[k30] == -Inf && !haskey(ci_val(st, "PRC_YMAX"), ("R1", "D"))
+    # RTP_VINTYR(R,V,T,P): V is a model year. A vintage 2035 that is not one is no member, and its absent flow no error
+    st = CI.base(vcat(sums, ["ALLYEAR" => (["*"], [("2030",), ("2035",), ("2040",), ("2050",)]),
+                             CI.changed(b, "RTP_VINTYR"; add=[("R1", "2030", "2030", "D"), ("R1", "2035", "2030", "D")]),
+                             CI.changed(b, "PAR_IRE"; add=[flow("2030", 3.0)])]))
+    cost_ann_ire!(st)
+    @test ci_val(st, "PRC_YMAX")[("R1", "D")] == -Inf && ci_val(st, "CST_IREC")[("R1", "2030", "2030", "D", "K")] == -Inf
+    # L159-160 sum over the timeslices of RTPCS_VARF: -INF in ANNUAL and in W, flows 3 and -5 of one vintage: 0, no
+    # entry. L148 sums over RPCS_VAR, which has ANNUAL only: -INF
+    st = CI.base([CI.changed(b, "RPC_IREIO"; add=[("R1", "D", "K", "EXP", "IN")]),
+                  CI.changed(b, "RTPCS_VARF"; add=[("R1", "2030", "D", "K", CIA), ("R1", "2030", "D", "K", "W")]),
+                  CI.changed(b, "RPCS_VAR"; add=[("R1", "D", "K", CIA)]), CI.changed(b, "RPC"; add=[("R1", "D", "K")]),
+                  CI.changed(b, "RTP_VINTYR"; add=[("R1", "2030", "2030", "D")]),
+                  CI.changed(b, "PAR_IRE"; add=[flow("2030", 3.0), ("R1", "2030", "2030", "D", "K", "W", "EXP") => -5.0])])
+    cost_ann_ire!(st)
+    @test ci_val(st, "PAR_IPRIC")[("R1", "2030", "D", "K", "W", "EXP")] == -Inf
+    @test ci_val(st, "PRC_YMAX")[("R1", "D")] == -Inf && !haskey(ci_val(st, "CST_IREC"), ("R1", "2030", "2030", "D", "K"))
+    # no stop where a condition of the sum keeps the member out: D is not in RP_IRE
+    st = CI.base(vcat(two, [CI.changed(b, "RP_IRE"; drop=[("R1", "D")])]))
+    cost_ann_ire!(st)
+    @test ci_val(st, "PAR_IPRIC")[k30] == -Inf && !haskey(ci_val(st, "PRC_YMAX"), ("R1", "D"))
 end
 
 if haskey(ENV, "TIMESJL_LAYER4_REFERENCE")

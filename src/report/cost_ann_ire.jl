@@ -4,15 +4,16 @@
 # GAMS: cost_ann.rpt L124-161, v4.9.8 (the statements are L126-153 and L159-160; the other lines
 # are comments and blank lines). cost_ann.rpt has five includes: rptlite.rpt L153, rptmain.stc
 # L89 (inside the loop over SOW), and on the MACRO paths rptmain.tm L39 (`'%1' "%3"`),
-# rpt_ext.mlf L28 and solprep.msa L22 (no argument). L18-123 of the file (the annual investment and fixed
-# costs) are change 9 and L163-209 (the annual variable costs and the rest) are change 11: they
+# rpt_ext.mlf L28 and solprep.msa L22 (no argument). L15-123 of the file (the annual investment and fixed
+# costs; the statements start at L15, which sets OBJ_YES) are change 9 and L163-209 (the annual variable costs and the rest) are change 11: they
 # are not here.
 #
 # The arguments of the include. rptlite.rpt L153 is `$ BATINCLUDE cost_ann.rpt '%1' "%3"`, with
 # rptlite.rpt's own %1 and %3; cost_ann.rpt's %1 is the prefix and its %2 the first index.
 # - rptmain.mod L26 calls rptlite.rpt with `S WW, "'1',"`, and rptlite.rpt L10
 #   (`$IF NOT %SOLVEDA%==1 $SHIFT SHIFT SHIFT`) drops the three when the run file's own SOLVEDA
-#   is not 1 (G98; the open references set YES). Then %1 and %2 are empty: L150 writes
+#   is not 1 (G98 of M1.6 change 6, not merged: the included file sees the run file's own SOLVEDA,
+#   not the `$SETLOCAL` of rptmain.mod L17; the open references set YES). Then %1 and %2 are empty: L150 writes
 #   REG_IREC(R), L159 writes CST_IREC(R,V,T,P,C), and L152 is not compiled. The open references
 #   agree: `final/` holds REG_IREC and CST_IREC and no SREG_IREC.
 # - A run file with `$SET SOLVEDA 1`: no shift, %1 is S and %2 is `'1',`: SREG_IREC('1',R),
@@ -32,8 +33,10 @@
 # What the state must hold already.
 # - PAR_IRE, the trade flows of the solution: sol_ire.rpt L13-14, included at rptlite.rpt L144
 #   (M1.6 change 5). L148 and L160 read it; no line between rptlite.rpt L144 and here changes it.
-# - In a stochastic run, EQ_IRE.M of the SOW the loop is at: rptmain.stc L68 fills it before the
-#   include of L89. These lines read EQ_IRE.M with no SOW index in every case.
+# - EQ_IRE.M. From rptmain.stc L89 it is the marginal of the SOW the loop is at: rptmain.stc L68
+#   fills it before the include. From solve.stc L56, L86 and L125 it is what the solve just before
+#   left. What it holds at rptmain.stc L123 is not confirmed. These lines read EQ_IRE.M with no
+#   SOW index in every case.
 # - Everything else that is read is a set or parameter of the model or the solution itself:
 #   EQ_IRE.M, RTP, TOP_IRE, RPC_MARKET, RPC_EQIRE, RPC_IREIO, RTPCS_VARF, RS_TREE, RS_FR,
 #   IRE_TSCVT, IRE_CCVT, IRE_FLO, RP_IRE, RTP_VINTYR, RPCS_VAR, RPC, COEF_PVT.
@@ -41,9 +44,9 @@
 #   they are read from the state as they are. (Every use of CG_GRP before the reports ends with
 #   its clear, and no open reference has a record of either after the solve.)
 #
-# What these lines clear. L126 clears OBJ_YES and CSTVNT, which cost_ann.rpt L18-123 (change 9)
+# What these lines clear. L126 clears OBJ_YES and CSTVNT, which cost_ann.rpt L15-123 (change 9)
 # uses, and PAR_IPRIC. L153 clears CG_GRP and PAR_XPRI of these lines, and PAR_OBJCAP, RTP_OBJ,
-# RTP_NPV, COEF_CRF and COEF_RVPT, which rpt_obj.rpt (changes 6 to 8) and cost_ann.rpt L18-123
+# RTP_NPV, COEF_CRF and COEF_RVPT, which rpt_obj.rpt (changes 6 to 8) and cost_ann.rpt L15-123
 # (change 9) write and read. So this step runs after those, and nothing after it may read them.
 # PRC_YMAX is left as L148 wrote it: cost_ann.rpt L182 (change 11) reads it and L198 clears it.
 #
@@ -54,15 +57,35 @@
 # RTPCS_VARF have ALL_REG positions, and a region index there is tested against REG below.
 #
 # Zeros and EPS. The values are computed as `GNum` (src/model/gams_data.jl: GAMS's arithmetic with
-# EPS; docs/discrepancies.md G6, G14), so a result that GAMS keeps as EPS is kept here: a marginal
+# EPS; docs/discrepancies.md G6, and G124 for SMAX), so a result that GAMS keeps as EPS is kept here: a marginal
 # of EPS gives a PAR_IPRIC record of EPS (about one PAR_IPRIC record in seven of the open
 # references' `final/`). In the dictionaries below an entry of 0.0 is EPS, as in `GamsParam`;
 # a `$`-condition holds for it. A `=` whose right-hand side is an exact zero removes the entry;
 # a `$=` assigns only where the right-hand side is a value or EPS.
 #
-# Divisions. L145 divides by IRE_FLO and L151 by COEF_PVT with no `$` that guards them. On a
-# division by zero GAMS 54.6.1 logs an execution error, stores UNDF and goes on (return code 3).
-# TIMES.jl does not go on: it stops with an error that names the entry.
+# Divisions. L145 divides by IRE_FLO and L151 by COEF_PVT with no `$` that guards them. A divisor
+# that is zero (absent) or EPS is an execution error in GAMS 54.6.1, also when the numerator is
+# zero too (0/0): GAMS logs it, stores UNDF and goes on, and the run ends with return code 3.
+# Nothing is evaluated where the left-hand condition fails (L151: no entry of PAR_IPRIC) or where
+# the sum has no term (L145: no member of IRE_TSCVT). TIMES.jl does not go on after such an
+# error: it stops with an error that names the entry.
+#
+# A maximum over no member (L139; G124, and G121 for SMIN). ppmain.mod L861-862 give
+# RPC_IREIO(R,P,C,'EXP','IN') to an (R,C,P) that has a member of TOP_IRE(R,C,REG,COM,P), but
+# TOP_IRE is edited afterwards: ppmain.mod L915, `TOP_IRE(R,C,R,COM,P)$RPC_EQIRE(R,P,C,'EXP') = NO`,
+# takes out a link inside a region whose export has the equation (L911-912), and RPC_IREIO stays.
+# So an export 'IN' can reach L139 with no member of TOP_IRE left. GAMS 54.6.1 then gives SMAX the
+# value -INF, and `$=` assigns it, with no execution error. After that:
+# - L141 replaces it wherever EQ_IRE.M(R,T,P,C,'EXP',TS) is a value or EPS;
+# - L151 keeps it: -INF times a positive number is -INF (times a negative one +INF); L152 copies it;
+# - L148 and L160 multiply the price by a flow of PAR_IRE: +-INF times a flow with a level is
+#   +-INF, and no error; +-INF times a flow that is absent or EPS is an execution error in GAMS
+#   (the result UNDF), for every member of the sum, also one PAR_IRE has no entry for. There this
+#   file stops with an error that names the entry, as for the divisions;
+# - in a sum, -INF and +INF together give 0 with no error (L148, L150, L160; a program of the same
+#   shape, GAMS 54.6.1), and -INF and a number give -INF.
+# No stop where GAMS finishes clean. That a full TIMES run takes such a topology through to the
+# reports is not confirmed by a run.
 
 # An entry as a GAMS value: an exact zero when absent, EPS when present with 0.0.
 function _ci_g(d::AbstractDict, k)
@@ -80,10 +103,20 @@ end
 # `d[k] $= x`: nothing happens for an exact 0.
 _ci_assign_if!(d::Dict, k, x::GNum) = iszero(x) ? x : _ci_assign!(d, k, x)
 
-# `a / b` as GAMS evaluates it; a division by zero, an execution error in GAMS, stops here.
+# `a / b` as GAMS evaluates it; a division by zero or EPS, an execution error in GAMS, stops here.
 function _ci_div(a::GNum, b::GNum, what::Function)
     b.v == 0.0 && throw(ArgumentError("division by zero, an execution error in GAMS: " * what()))
     return a / b
+end
+
+# `a + b` inside a GAMS sum: -INF and +INF together are 0, with no error (GAMS 54.6.1).
+_ci_add(a::GNum, b::GNum) = isinf(a.v) && isinf(b.v) && a.v != b.v ? GZERO : a + b
+
+# A price of -INF or +INF times a flow, where GAMS evaluates the product (L148, L160): a flow that
+# is absent or EPS is an execution error in GAMS (the result UNDF) and stops here.
+function _ci_inf_flow(flow::GNum, what::Function)
+    flow.v == 0.0 && throw(ArgumentError("an infinite price times a flow that is zero or EPS, an execution error in GAMS: " * what()))
+    return flow
 end
 
 # The spelling the state has for a label the GAMS code writes ('IMP', 'EXP', 'IN').
@@ -115,9 +148,12 @@ end
 
 The marginal costs of trade between regions, from the marginals of the trade equations EQ_IRE.
 
-GAMS: cost_ann.rpt L124-161, v4.9.8 (statements at L126-153 and L159-160). `prefix` is %1 and `index2` the label %2 puts first: neither given when the
-run file's SOLVEDA is not 1 (%1 and %2 empty); `prefix="S"`, `index2="1"` when it is 1;
-`prefix="S"` and `index2` the member of SOW the loop is at for rptmain.stc L89.
+GAMS: cost_ann.rpt L124-161, v4.9.8 (statements at L126-153 and L159-160). `prefix` is %1 and
+`index2` the label %2 puts first. From rptlite.rpt L153: neither given when the run file's
+SOLVEDA is not 1 (%1 and %2 empty; also from rpt_ext.ecb L69 and solve.msa L168);
+`prefix="S"`, `index2="1"` when it is 1, and from rptmain.stc L123; `prefix="S"` and `index2`
+the member of ALLSOW the caller's loop is at from solve.stc L56, L86 and L125. From rptmain.stc
+L89: `prefix="S"` and `index2` the member of SOW the loop is at.
 
 What it writes:
 - PAR_IPRIC(R,T,P,C,TS,IE) (L126-146, L151): the price of each traded flow, per unit, in the
@@ -133,6 +169,11 @@ COEF_RVPT (L153).
 
 `counts`, when given a dictionary, gets the number of entries each statement wrote with a value or
 EPS ("L127", "L130", "L135", "L139", "L141", "L143", "L148", "L150", "L159"); it changes nothing.
+
+An export 'IN' with no member of TOP_IRE left (ppmain.mod L915) gets a price of -INF at L139,
+as in GAMS (G124). The function stops with an error only where GAMS logs an execution error: a
+division by zero or EPS (L145, L151), and an infinite price times a flow that is absent or EPS
+(L148, L160).
 
 The state must hold PAR_IRE (sol_ire.rpt, M1.6 change 5). The function is not a step of
 `RPT_STEPS` yet.
@@ -225,6 +266,8 @@ function cost_ann_ire!(st::ReportState; prefix::AbstractString="", index2::Union
     # as they have it. The maximum is over every member of TOP_IRE, an entry of PAR_XPRI that is
     # not there counting as 0. Every entry L139 reads is one L135 assigns (same conditions), so
     # what PAR_XPRI held before does not matter to L139; it is kept for the entries L135 leaves.
+    # With no member of TOP_IRE(R,C,REG,COM,P) (ppmain.mod L915 can take the last one out and leave
+    # RPC_IREIO) the maximum is -INF and `$=` assigns it (G124).
     PAR_XPRI = _ci_dict(st, "PAR_XPRI")
     for k in rpt_sort!(st, [k for k in RPC_IREIO.keys if k[4] == EXP && k[5] == IN && k[1] in REG])
         r, p, c = k[1], k[2], k[3]
@@ -244,11 +287,7 @@ function cost_ann_ire!(st::ReportState; prefix::AbstractString="", index2::Union
                 count!("L135", _ci_assign!(PAR_XPRI, (r, t, p, c, ts, reg, com), x))
                 best = best === nothing ? x : gmax(best, x)
             end
-            # SMAX over no member: ppmain.mod L861-862 gives RPC_IREIO(R,P,C,'EXP','IN') only to an
-            # (R,C,P) that has a member of TOP_IRE(R,C,REG,COM,P), so GAMS does not get here (U37).
-            best === nothing &&
-                throw(ArgumentError("cost_ann.rpt L139: RPC_IREIO($r,$p,$c,'EXP','IN') with no TOP_IRE($r,$c,REG,COM,$p); " *
-                                    "what GAMS's SMAX over no member gives here is not confirmed (U37)"))
+            best === nothing && (best = GNum(-Inf))              # SMAX over no member
             count!("L139", _ci_assign_if!(PAR_IPRIC, (r, t, p, c, ts, EXP), best))
         end
     end
@@ -285,18 +324,28 @@ function cost_ann_ire!(st::ReportState; prefix::AbstractString="", index2::Union
 
     # L148-149: PRC_YMAX(RP_IRE(R,P)) $= SUM((RPC_IREIO(R,P,C,IE,'IN'),RTP_VINTYR(R,V,T,P),RPCS_VAR(R,P,C,S)),
     #                                         PAR_IPRIC(R,T,P,C,S,IE)*PAR_IRE(R,V,T,P,C,S,IE));
-    # A term is not zero only where PAR_IRE has an entry, so the sum goes over PAR_IRE's entries,
-    # in the order of the sum's indices.
+    # With a finite price a term is not zero only where PAR_IRE has an entry, so the sum goes over
+    # PAR_IRE's entries, in the order of the sum's indices. A price of -INF (L139) is first checked
+    # against every member of the sum: GAMS has an execution error where the flow is absent or EPS.
     PAR_IRE = D("PAR_IRE")                                       # PAR_IRE(R,V,T,P,C,S,IE)
     RP_IRE, RTP_VINTYR, RPCS_VAR, RPC = S("RP_IRE").members, S("RTP_VINTYR").members, S("RPCS_VAR").members, S("RPC").members
     ireio = RPC_IREIO.members
     PRC_YMAX = _ci_dict(st, "PRC_YMAX")
+    vint_of = _ci_group((k for k in RTP_VINTYR if k[2] in V && k[3] in T), (1, 3, 4), (2,))   # (r,t,p) => v
+    for k in rpt_sort!(st, [k for (k, x) in PAR_IPRIC if isinf(x)])
+        r, t, p, c, s, ie = k
+        r in REG && (r, p) in RP_IRE && (r, p, c, ie, IN) in ireio && (r, p, c, s) in RPCS_VAR || continue
+        for (v,) in get(vint_of, (r, t, p), ())
+            _ci_inf_flow(_ci_g(PAR_IRE, (r, v, t, p, c, s, ie)),
+                         () -> "cost_ann.rpt L148, PAR_IPRIC$(k) and PAR_IRE$((r, v, t, p, c, s, ie))")
+        end
+    end
     ymax = Dict{NTuple{2,String},GNum}()
     for k in rpt_sort!(st, [(k[1], k[4], k[5], k[7], k[2], k[3], k[6]) for k in keys(PAR_IRE)])
         r, p, c, ie, v, t, s = k
         r in REG && (r, p) in RP_IRE && (r, p, c, ie, IN) in ireio && v in V && t in T && (r, v, t, p) in RTP_VINTYR &&
             (r, p, c, s) in RPCS_VAR || continue
-        ymax[(r, p)] = get(ymax, (r, p), GZERO) + _ci_g(PAR_IPRIC, (r, t, p, c, s, ie)) * _ci_g(PAR_IRE, (r, v, t, p, c, s, ie))
+        ymax[(r, p)] = _ci_add(get(ymax, (r, p), GZERO), _ci_g(PAR_IPRIC, (r, t, p, c, s, ie)) * _ci_g(PAR_IRE, (r, v, t, p, c, s, ie)))
     end
     for (k, x) in ymax
         count!("L148", _ci_assign_if!(PRC_YMAX, k, x))
@@ -309,7 +358,7 @@ function cost_ann_ire!(st::ReportState; prefix::AbstractString="", index2::Union
     tot = Dict{String,GNum}()
     for k in rpt_sort!(st, collect(keys(PRC_YMAX)))
         k[1] in REG || continue
-        tot[k[1]] = get(tot, k[1], GZERO) + _ci_g(PRC_YMAX, k)
+        tot[k[1]] = _ci_add(get(tot, k[1], GZERO), _ci_g(PRC_YMAX, k))
     end
     for (r, x) in tot
         count!("L150", _ci_assign_if!(REG_IREC, (sw..., r), x))
@@ -342,16 +391,25 @@ function cost_ann_ire!(st::ReportState; prefix::AbstractString="", index2::Union
 
     # L159-160: %1CST_IREC(%2RTP_VINTYR(R,V,T,P),C)$(RPC(R,P,C)$RP_IRE(R,P)) $=
     #    SUM((RTPCS_VARF(R,T,P,C,S),RPC_IREIO(R,P,C,IE,'IN')),PAR_IPRIC(R,T,P,C,S,IE)*PAR_IRE(R,V,T,P,C,S,IE));
-    # PAR_IPRIC is now the one L151 left, in the money of its year.
+    # PAR_IPRIC is now the one L151 left, in the money of its year. An infinite price is checked
+    # against every member of the sum first, as at L148; the sum here is over RTPCS_VARF.
     name = String(prefix) * "CST_IREC"
     CST_IREC = _ci_dict(st, name)
     RTPCS_VARF = S("RTPCS_VARF").members
+    for k in rpt_sort!(st, [k for (k, x) in PAR_IPRIC if isinf(x)])
+        r, t, p, c, s, ie = k
+        r in REG && (r, p, c) in RPC && (r, p) in RP_IRE && (r, t, p, c, s) in RTPCS_VARF && (r, p, c, ie, IN) in ireio || continue
+        for (v,) in get(vint_of, (r, t, p), ())
+            _ci_inf_flow(_ci_g(PAR_IRE, (r, v, t, p, c, s, ie)),
+                         () -> "cost_ann.rpt L160, PAR_IPRIC$(k) and PAR_IRE$((r, v, t, p, c, s, ie))")
+        end
+    end
     cst = Dict{NTuple{5,String},GNum}()
     for k in rpt_sort!(st, collect(keys(PAR_IRE)))
         r, v, t, p, c, s, ie = k
         r in REG && v in V && t in T && (r, v, t, p) in RTP_VINTYR && (r, p, c) in RPC && (r, p) in RP_IRE &&
             (r, t, p, c, s) in RTPCS_VARF && (r, p, c, ie, IN) in ireio || continue
-        cst[(r, v, t, p, c)] = get(cst, (r, v, t, p, c), GZERO) + _ci_g(PAR_IPRIC, (r, t, p, c, s, ie)) * _ci_g(PAR_IRE, k)
+        cst[(r, v, t, p, c)] = _ci_add(get(cst, (r, v, t, p, c), GZERO), _ci_g(PAR_IPRIC, (r, t, p, c, s, ie)) * _ci_g(PAR_IRE, k))
     end
     for (k, x) in cst
         count!("L159", _ci_assign_if!(CST_IREC, (sw..., k...), x))
@@ -364,8 +422,13 @@ end
     COST_ANN_IRE_STEP
 
 The entry of `cost_ann_ire!` for `RPT_STEPS` (src/report/rpt_state.jl), with the arguments of
-rptlite.rpt L153 when the run file's SOLVEDA is not 1. Its place: after sol_ire.rpt (M1.6 change 5), rpt_obj.rpt
-(changes 6 to 8) and cost_ann.rpt L18-123 (change 9), before cost_ann.rpt L163-209 (change 11).
+rptlite.rpt L153 when the run file's SOLVEDA is not 1.
+
+GAMS: cost_ann.rpt L124-161, v4.9.8, as rptlite.rpt L153 includes it with empty %1 and %3
+(rptlite.rpt L10).
+
+Its place: after sol_ire.rpt (M1.6 change 5), rpt_obj.rpt
+(changes 6 to 8) and cost_ann.rpt L15-123 (change 9), before cost_ann.rpt L163-209 (change 11).
 Not pushed there by this file: the managing session lists the steps, in GAMS's order.
 
 As defined it covers only the callers that give empty %1 and %2. For the others (a run file with
