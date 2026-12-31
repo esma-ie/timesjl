@@ -77,12 +77,13 @@ mutable struct GamsCompile
     gdxin::String                     # readbprice.mod: the base-price folder $GDXIN opened ("" when none; q1, 19 Nov 2026)
     errors::Int                       # compile errors not yet cleared ($LOAD without a file; ERRORFREE, $CLEARERROR)
     setby::Dict{String,Bool}          # a global's last $SETGLOBAL: true when a file of the run's own set it (src/dd/controls.jl)
+    snap::Any                         # the controls kept where the run reaches maindrv.mod (ControlSnap, src/dd/controls.jl; M1.5 change 18)
 end
 
 function GamsCompile(; dirs=String[], licencelevel::Int=0, full::Bool=false)
     GamsCompile(Dict{String,String}(), GLevel[], Dict{String,GSym}(), 0, LabelTable(),
         false, false, false, false, 0, String[], Tuple{GSym,Vector{String}}[], Tuple{String,Int,String}[], String.(dirs), false, licencelevel,
-        full, false, "", 0, "", Tuple{Int,String}[], Set{String}(), Set{String}(), "", 0, Dict{String,Bool}())
+        full, false, "", 0, "", Tuple{Int,String}[], Set{String}(), Set{String}(), "", 0, Dict{String,Bool}(), nothing)
 end
 
 compile_error(file, line, msg) = throw(DDSyntaxError(file, line, msg))
@@ -90,7 +91,8 @@ compile_error(file, line, msg) = throw(DDSyntaxError(file, line, msg))
 # ---- compile-time variables ---------------------------------------------------------------------
 
 # %name%: a local of the current level, then a scoped variable of this or an enclosing level, then a
-# global (GAMS manual, "Compile-Time Variables": local, scoped and global, searched in that order)
+# global (GAMS manual, "Compile-Time Variables": local, scoped and global, searched in that order; G119: a
+# $SET value is read before a global of the same name, whichever line comes last)
 function gvar(g::GamsCompile, name::AbstractString)
     k = uppercase(name)
     isempty(g.stack) || haskey(g.stack[end].locals, k) && return g.stack[end].locals[k]
@@ -540,6 +542,26 @@ function gdollar!(g::GamsCompile, s::AbstractString, file, line)
         # then the global one; $SETGLOBAL clears neither of the others (discrepancies G62: STAGES under SENSIS,
         # initmty.mod L435, initmty.stc L10, maindrv.mod L34)
         isempty(more) || return gdollar!(g, more, file, line)
+    elseif cmd in ("DROP", "DROPGLOBAL", "DROPLOCAL")
+        # M1.5 change 18 (G120): $DROP name takes away the scoped value ($SET) of the file that holds the line,
+        # and no other: not the scoped value of a file that includes this one (in an included file the
+        # including file's $SET stays, for this file too), not a local and not a global. Where this file's own
+        # value goes, what was behind it shows again (an including file's $SET, else the global).
+        # $DROPGLOBAL takes away the global; $DROPLOCAL the local of this file (readbprice.mod L16). A name
+        # that is not set there is left as it is. Run in GAMS 54.6.1 on 31 Dec 2026 (G120).
+        nm = match(r"^(\S+)\s*(.*)$"s, rest)
+        nm === nothing && compile_error(file, line, "\$$cmd without a name")
+        k = uppercase(nm[1])
+        gcontrol_drop!(g, cmd, k, file, line)     # src/dd/controls.jl
+        if cmd == "DROPGLOBAL"
+            delete!(g.globals, k)
+            delete!(g.setby, k)
+        elseif cmd == "DROPLOCAL"
+            delete!(g.stack[end].locals, k)
+        else
+            delete!(g.stack[end].scoped, k)
+        end
+        isempty(strip(nm[2])) || return gdollar!(g, nm[2], file, line)
     elseif cmd in ("IF", "IFI")
         ok, tail = gcondition(g, rest, cmd == "IFI", file, line)
         return gtail!(g, ok, tail, file, line)
@@ -676,8 +698,8 @@ end
 const G_NOEFFECT = Set(["OFFLISTING", "ONLISTING", "TITLE", "STITLE", "PHANTOM", "ONSYMLIST", "OFFSYMLIST",
     "ONUELLIST", "OFFUELLIST", "ONMIXED", "USE999", "SETENV", "ECHO", "ECHON", "ONRECURSE",
     "OFFRECURSE", "ONUNI", "OFFUNI", "HIDDEN", "OFFINCLUDE", "ONINCLUDE", "OFFUPPER", "ONUPPER", "LOG", "SHOW",
-    "STARS", "SINGLE", "DOUBLE", "EJECT", "LINES", "ONDOLLAR", "OFFDOLLAR", "ONGLOBAL", "OFFGLOBAL", "DROP",
-    "DROPLOCAL", "DROPGLOBAL", "ONVERBATIM", "OFFVERBATIM", "ONECHO", "OFFECHO",
+    "STARS", "SINGLE", "DOUBLE", "EJECT", "LINES", "ONDOLLAR", "OFFDOLLAR", "ONGLOBAL", "OFFGLOBAL",
+    "ONVERBATIM", "OFFVERBATIM", "ONECHO", "OFFECHO",
     # error 141 on or off (the harness's SENSIS pre-solve run, runfile.py); the implied .L of variables in
     # executable code (the report writer that solve.stc L7 compiles under SENSIS, rptlite.rpt L171)
     "ONIMPLICITASSIGN", "OFFIMPLICITASSIGN", "ONDOTL", "OFFDOTL"])
@@ -873,14 +895,34 @@ function gcondition1(g::GamsCompile, s::AbstractString, ci::Bool, file, line)
     elseif (m = match(r"^errorfree\s*(.*)$"is, s)) !== nothing
         return (g.errors == 0, m[1])
     end
+    r = gcompare(s, ci)
+    r === nothing && compile_error(file, line, "a \$IF condition outside what TIMES.jl reads: $s")
+    return r
+end
+
+"""
+    gcompare(s, ci) -> (true/false, the rest of the line), or nothing
+
+The comparison of `\$IF a==b` (`ci`: `\$IFI`, any case) on the text `s` in which the `%name%` are already
+replaced: each side is a quoted text, which loses that one pair of quotes, or a run of non-blank
+characters. So `'ACT'==ACT` and `'YES' == YES` are true and `"'ACT'"==ACT` is false (the left side is then
+`'ACT'` with its single quotes). `nothing` when the text is not of that form. One limit: an unquoted left
+side cannot hold a `=` (`a=b==a=b` is true in GAMS and gives `nothing` here); no control the source tests
+has such a value. The one comparison of the DD
+reader, of `maindrv_controls` and of `controls_unported` (`gif_equal`, src/dd/controls.jl). Checked with
+GAMS 54.6.1 on 31 Dec 2026 (G119).
+
+# GAMS: the `\$IF` and `\$IFI` lines of the source, e.g. maindrv.mod L25-26, L33-36, initmty.mod L454, v4.9.8
+"""
+function gcompare(s::AbstractString, ci::Bool)
     # a == b: each side quoted, or a run of non-blank characters
     tok = r"^\s*('([^']*)'|\"([^\"]*)\"|([^\s=]*))\s*==\s*('([^']*)'|\"([^\"]*)\"|(\S*))\s*(.*)$"s
     m = match(tok, s)
-    m === nothing && compile_error(file, line, "a \$IF condition outside what TIMES.jl reads: $s")
+    m === nothing && return nothing
     a = something(m[2], m[3], m[4], "")
     b = something(m[6], m[7], m[8], "")
     ok = ci ? lowercase(a) == lowercase(b) : a == b
-    (ok, m[9])
+    return (ok, m[9])
 end
 
 # main_ext.mod L1-23: include `<stage>.<ext>` (when the file exists) for each extension named after the
