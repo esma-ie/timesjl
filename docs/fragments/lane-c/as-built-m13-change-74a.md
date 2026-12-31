@@ -56,10 +56,11 @@ uncertain demand S_COM_PROJ enters (eqcombal.mod L109). Not compared: the
 objective families, the bounds of the columns, and the order of rows and
 columns. The other four cases wait for other parts: demo12_stcmx (the MX
 macros), demo12_spines (change 75; since round 2 the builders make ES_ rows
-and VAS_ columns there as GAMS does, 17 or 18 families with GAMS's names,
-and what still differs is SPINES's own: 20 more ESE_CPT rows and more
-VAS_CAP and VAS_NCAP columns than GAMS, and coefficients in ESL_CAPACT,
-ES_PEAK, ESE_CPT and ESE_UCRT), demo12_tradeoff and demo12_sensis
+and VAS_ columns there as GAMS does: 17 or 18 row families, all with GAMS's
+names. A scratch comparison shows what still differs: 20 more ESE_CPT rows
+than GAMS, VAS_CAP 38 columns against 18 and VAS_NCAP about twice GAMS's
+number, coefficients in ESL_CAPACT, ES_PEAK, ESE_CPT and ESE_UCRT, and 9
+ESG_COMBAL right-hand sides. The cause was not looked into), demo12_tradeoff and demo12_sensis
 (change 76: solve.stc L35-52 solves in a loop there, and GAMS's matrix of
 demo12_tradeoff has the rows of one SOW, 8,700 in reduce_off; which solve
 of the loop the export holds was not looked into).
