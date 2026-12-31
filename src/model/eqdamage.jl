@@ -139,8 +139,10 @@ record from it).
 
 L68 (M1.5 change 9, third round; it was left out of M1.3 change 56): when L28 leaves DAM_COST no
 record, every record of the data being EPS, the OBJDAM records of SUM_OBJ are removed as under NO,
-and EQ_OBJ has no VAR_OBJ(R,'OBJDAM',CUR). RXX is empty then (L30), so every statement from L30 to
-L69 writes nothing and the model has no row or column of the damage costs. CARD(DAM_COST) is read
+and EQ_OBJ has no VAR_OBJ(R,'OBJDAM',CUR). RXX is empty then (L30), so no statement from L30 to L69
+writes anything the model reads, and the model has no row or column of the damage costs. L28 assigns
+over R, T, C and CUR only: an EPS record outside them, at a year that is not a milestone, stays, and
+CARD counts it. CARD(DAM_COST) is read
 as L28 left it, with the one statement between that can add a record,
 
     \$IFI %STAGES%==YES OPTION SWW<=SW_TSW; LOOP(SOW,DAM_COST(R,T,C,CUR)\$S_DAM_COST(R,T,C,CUR,'1',SOW) = DAM_COST(R,T,C,CUR)+EPS);   (L29)
@@ -168,17 +170,19 @@ function dam_prep!(tm)
               year_in_uncd7=true)
     put_interp_scratch!(st)
     tqty = gvalues(tm, "DAM_TQTY", 3)
+    regs, coms = [k[1] for k in S("REG").keys], S("COM").members        # R is REG, C is COM (initsys.mod L88, L99)
     # L22
-    regs, coms = [k[1] for k in S("REG").keys], S("COM").members
     for ((r, c), x) in gvalues(tm, "DAM_BQTY", 2)
         (r in regs && (c,) in coms) || continue
         for t in tlist
             haskey(tqty, (r, t, c)) || gassign!(tqty, (r, t, c), GNum(x, x == 0))
         end
     end
-    # L28
+    # L28: DAM_COST(R,T,C,CUR)$((DAM_COST(R,T,C,CUR) EQ 0)$DAM_COST(R,T,C,CUR)) = 0;  the assignment is over
+    # R, T (MILESTONYR), C and CUR: an EPS record outside them (a year that is not a milestone) stays, and L68 counts it
     cost = gvalues(tm, "DAM_COST", 4)
-    filter!(((_, x),) -> x != 0, cost)
+    tset, curs = Set(tlist), S("CUR").members
+    filter!(((k, x),) -> !(x == 0 && k[1] in regs && k[2] in tset && (k[3],) in coms && (k[4],) in curs), cost)
     gput!(tm, "DAM_COST", cost)
     # L30-31
     rtc = S("RTC")
@@ -424,6 +428,13 @@ S_DAM_COST (L107) and VAR_DAM.UP per SOW are change 74.
 With %DAMAGE% NO (`damage_no`; M1.5 change 9) there is no row: L75 jumps over both
 definitions and mod_equa.mod L209-210 keeps both equations out of the model. The columns of VAR_DAM
 are created by these rows alone, so there is none either.
+
+The first test, `damage_on`, reads DAM_COST as `dam_prep!` left it (after L28), so it is not "the
+file was included" here: it is false too when the file was included and L28 removed every record.
+The result is then the one GAMS has without NO, where both equations are in the model: EQ_DAMAGE
+has no instance (L79 asks for a DAM_COST record), and EQ_OBJDAM has no term on either side (L94
+sums over DAM_COST records; L110 over SUM_OBJ('OBJDAM',OBV), which L68 emptied), and an instance
+with no variable term is not generated (G22).
 
 GAMS: eqdamage.mod L79-110; with %DAMAGE% NO L75 and mod_equa.mod L209-210, v4.9.8.
 """

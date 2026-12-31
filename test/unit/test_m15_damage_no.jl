@@ -195,6 +195,18 @@ end
     dam_prep!(tm)
     @test collect(keys(gvalues(tm, "DAM_COST", 4))) == [k1] && damage_on(tm)
     @test get(gvalues(tm, "SUM_OBJ", 2), ("OBJDAM", "OBJDAM"), 0.0) == 1.0
+    # L28 assigns over R, T, C and CUR: an EPS record at a year that is not a milestone stays, CARD(DAM_COST) is 1
+    # at L68 and OBJDAM stays without NO; with NO, L73 removes it all the same
+    yr = first(y for (y,) in gset(dno_model(), "ALLYEAR").keys if !((y,) in gset(dno_model(), "MILESTONYR")))
+    kx = (k1[1], yr, k1[3], k1[4])
+    for (sw, kept) in ((Dict{String,String}(), true), (Dict("DAMAGE" => "NO"), false))
+        tm = dno_eps_state(sw)
+        gput!(tm, "DAM_COST", merge(gvalues(tm, "DAM_COST", 4), Dict(kx => 0.0)))
+        dam_prep!(tm)
+        @test collect(keys(gvalues(tm, "DAM_COST", 4))) == [kx]
+        @test any(k -> k[1] == "OBJDAM", keys(gvalues(tm, "SUM_OBJ", 2))) == kept
+        @test isempty(gset(tm, "RTDAM").keys)                          # RXX is over RTC: the record makes no damage row
+    end
 end
 
 @testset "DAMAGE NO in a stepped run: still refused with the damage data (solve.stp L212 not translated)" begin
