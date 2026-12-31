@@ -98,8 +98,12 @@
 # repeated here. A call of rptlite.rpt with NO as its fourth argument jumps over L12-134 (L11 `$GOTO
 # REPORT`), so what those lines leave comes from an earlier call without NO: rptmain.stc L115 for
 # L123; solve.stc L14 for L56, L86 and L125; rpt_ext.msa L17 for solve.msa L168; for rpt_ext.ecb L69
-# the run's own report call (rptmain.mod L26 in a run without stages). rptmain.stc L85 includes this
-# file directly, after its L24.
+# rptmain.mod L26, in a run without stages. Where L17-18 are compiled, the earlier call before the
+# extensions (rptmain.mod L43) is another one: solve.stc L14 in a sensitivity run (rptmain.mod L18
+# jumps to FINISH, past L26); rptmain.stc L24 or L115 with STAGES YES (rptmain.mod L22 jumps past
+# L26). But rpt_ext.ecb L69 is not reached in those runs: ppm_ext.ecb L11 (`$IFI %STAGES%==YES $EXIT`,
+# which takes the `Yes` of a sensitivity run too) leaves before L20 declares RTC_MS, and rpt_ext.ecb
+# L8 is `$IF NOT DEFINED RTC_MS $EXIT`. rptmain.stc L85 includes this file directly, after its L24.
 #
 # Index names. T and TT are MILESTONYR, V is MODLYEAR, K is EACHYEAR, LL and YEAR are ALLYEAR,
 # JOT and LIFE are AGE, JJ is J, C is COM, R is REG, P is PRC; Y, Y_EOH and K_EOH are sets of
