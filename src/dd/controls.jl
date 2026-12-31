@@ -162,6 +162,41 @@ function powerflo_gams(g, file, line)
 end
 
 """
+    solve_now_unported(g) -> Vector{String}
+
+The refusal of a SENSIS run that sets SOLVE_NOW NO (M1.5 change 24; m15-q1, James, 31 Dec 2026), which
+GAMS does not compile. maindrv.mod L34 sets %STAGES% to `Yes` under SENSIS, L110 (`\$IFI`) then takes
+solve.stc, whose L54 (`\$IF %STAGES%==YES \$GOTO ENDPHASE1`, case-exact) does not jump, so L56 includes the
+report code of rptlite.rpt. With SOLVE_NOW NO no SOLVE statement is compiled before it (solve.mod L22): the
+levels it reads were never assigned, error 141 (GAMS 54.6.1, 31 Dec 2026: first at eqobjvar.rpt L104).
+
+A run with STAGES YES or SPINES YES (also beside SENSIS YES: L35 comes after L34) is not refused: %STAGES% is
+then `YES`, solve.stc jumps over its three report blocks (L54, L85, L124), and GAMS compiles the run. Nor is a
+run that reaches no solve.stc: MERGE YES (L112), a stepped run (L111; with SENSIS GAMS stops at solve.stp L13) or
+RPOINT (L105).
+
+Wider than GAMS in one case: a run that turns error 141 off itself (`\$ONIMPLICITASSIGN`) compiles in GAMS; the
+reader keeps no record of that line (`G_NOEFFECT`, src/dd/compile.jl).
+
+The run's own SOLVE_NOW is the one `run_model` keeps (`run_solve_now`, src/run.jl). A compile without it, such
+as `scripts/m13_gate.jl --from-dd` on the harness's copy of a SENSIS run, is not refused: the NO there is the
+harness's. The check runs where the run reaches maindrv.mod, before the refusal of the stochastic extension
+(`init_ext_vda_unported`), and does not depend on it.
+
+# GAMS: solve.stc L54-56, L85-86, L124-125; maindrv.mod L33-35, L105, L110-113; solve.mod L22, v4.9.8
+"""
+function solve_now_unported(g)
+    run_solve_now(g) == "NO" && stages_at_init_ext(g) == "Yes" || return String[]
+    val(k) = first(gvisible(g, k))
+    # maindrv.mod L105, L111, L112: solve.stc is not the file compiled
+    (val("RPOINT") != "NO" || val("STEPPED") !== nothing || val("TIMESTEP") !== nothing ||
+     isi_visible(g, "MERGE", "YES")) && return String[]
+    return ["solve.stc L56 (SOLVE_NOW NO in a SENSIS run: GAMS v4.9.8 does not compile it, error 141. L56 includes the report code " *
+            "of rptlite.rpt, and with SOLVE_NOW NO there is no SOLVE statement before it (solve.mod L22). To check the data without " *
+            "a solve, leave SOLVE_NOW NO out and call run_model with solve=false)"]
+end
+
+"""
     controls_unported(g, file, line) -> Vector{String}
 
 The run options TIMES.jl refuses, read from the compiled state where the run reaches `\$BATINCLUDE
@@ -174,7 +209,7 @@ global the source sets again at five places after maindrv.mod (all refused on th
 L39, which any DSC YES that reaches it past init_ext.dsc L23's global NO reaches: a run file's own `\$SET DSC YES`,
 or a `\$SETGLOBAL DSC YES` after `\$BATINCLUDE initmty.mod` where the DSC extension was not loaded there (L467), so
 that init_ext.dsc does not run; change 18); and MIXLP, NONLP and SOLMIP are wider than
-GAMS under the run's own SOLVE_NOW NO (solve.mod L22, which jumps to L46, over L24-37): this check does not read SOLVE_NOW,
+GAMS under the run's own SOLVE_NOW NO (solve.mod L22, which jumps to L46, over L24-37): these three do not read SOLVE_NOW,
 which is `run_model`'s own NO where maindrv.mod is included. Since M1.5 change 10 `run_model` keeps the run's own
 value beside it (`run_solve_now`, src/run.jl) and does not solve such a run; the three refusals were left as wide; and
 VDA set YES in another case (`Yes`) is refused on every model, deliberately wider than GAMS, which differs from
@@ -210,6 +245,8 @@ function controls_unported(g, file, line)
     is("SOLMIP", "YES") &&
         push!(out, "solve.mod L31 (SOLMIP YES: L31 makes the method a MIP for the solve GAMS runs unless SOLVE_NOW NO skips it (L22); " *
                    "refused until the mixed-integer features are translated)")
+    # m15-q1 (M1.5 change 24): a SENSIS run that sets SOLVE_NOW NO, which GAMS does not compile
+    push!(out, solve_now_unported(g)...)
     # d1. the user's hooks: www_in.cgi before the preprocessing, www_out.cgi after every SOLVE
     is("GAMS_CGI", "WWW") &&
         push!(out, "maindrv.mod L50, solve.mod L44 (GAMS_CGI WWW: the user's files www_in.cgi and www_out.cgi)")

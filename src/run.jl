@@ -188,6 +188,9 @@ generates a model at a SOLVE statement only): the model is the one a solve would
 stepped run: it returns before any model is generated, and `pp_clean!` is not run there, where
 solve.mod L12 runs pp_clean.mod in every step; nothing is written from that state.
 
+A sensitivity run (SENSIS YES) with SOLVE_NOW NO does not compile in GAMS (solve.stc L56) and is refused where
+maindrv.mod is reached, with an `UnportedError` (`solve_now_unported`, src/dd/controls.jl; M1.5 change 24).
+
 Under NO, TIMES.jl stops in two places where GAMS does not. The option file is looked for and read
 before the run's SOLVE_NOW is known: an `optfile` path that does not exist throws, the notes on
 `highs.opt` are printed, and the result carries `optfile` and `solver_options`; GAMS under NO never
