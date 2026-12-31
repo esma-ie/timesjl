@@ -38,11 +38,14 @@ isdefined(@__MODULE__, :COEF_EXT_CASE_SWITCHES) || include("coef_ext_case.jl")
     @test !kept("SENSIS" => "YES", "SPINES" => "YES")             # L35 then L36: SENSIS set to NO (red with the raw read)
     @test !kept("SENSIS" => "yes", "SPINES" => "yes")
     @test !kept("SENSIS" => "YES", "SPINES" => "YES", "STAGES" => "YES")
+    # a SENSIS value that still carries quotes is not YES at L75, as before change 79 (a run file's single quotes
+    # are gone when it is read, `run_switches`); not a statement about GAMS (U42)
+    @test !kept("SENSIS" => "'YES'")
+    @test !kept("SENSIS" => "\"YES\"")
     # kept: SENSIS YES in any case ($IFI), %STAGES% `Yes` at L36
     @test kept("SENSIS" => "YES")
     @test kept("SENSIS" => "yes")
     @test kept("SENSIS" => "Yes")
-    @test kept("SENSIS" => "'YES'")                               # quotes dropped, as stages_stc drops them
     @test kept("SENSIS" => "YES", "STAGES" => "YES")              # L34 after L33: `Yes`, L36 does not fire
     @test kept("SENSIS" => "YES", "STAGES" => "NO")
     @test kept("SENSIS" => "YES", "SPINES" => "NO")

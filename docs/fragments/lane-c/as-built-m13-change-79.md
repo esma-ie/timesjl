@@ -22,16 +22,22 @@ with %SENSIS% as maindrv.mod L33-36 leave it.
 - The request for this change said the same of SENSIS YES beside STAGES
   YES. That was wrong: L34 comes after L33, %STAGES% is `Yes`, L36 does not
   fire, and the set is kept, before and after this change.
-- Quotes and blanks around the value are dropped, as `stages_stc` and
-  `sensis_stc` drop them. A run file's `$SET SENSIS 'YES'` already arrives
-  without its quotes (`run_switches`); the case matters only for switches
-  given to `TimesModel` directly. What GAMS does with other quoting was not
-  run (U42).
+- Nothing else changes. The SENSIS value is compared as before (blanks
+  dropped, any case): a value that still carries quotes is not YES at L75,
+  before and after. A run file's single quotes are gone when it is read
+  (`run_switches`); double quotes are not. What GAMS does with a quoted
+  value was not run (U42). `stages_stc` drops quotes from SPINES and
+  STAGES, as it did.
+- L36 is the only line of TIMES v4.9.8 that sets SENSIS, and it comes
+  before coef_ext.vda (maindrv.mod L72 coefmain, L73 main_ext.mod
+  coef_ext). RPCG_PTRAN is filled in preprocessing; nothing between the
+  ppm checkpoint and L75 adds to it.
 
-Check (host w1, Ubuntu): `test/unit/test_m13_coef_ext_sensis.jl`, 14 switch
+Check (host w1, Ubuntu): `test/unit/test_m13_coef_ext_sensis.jl`, 16 switch
 combinations on the demo12 ppm state with one RPCG_PTRAN record put in by
-hand; with the old read four of them fail (the three with SENSIS and
-SPINES, and the quoted value). The expected values are the lines as read,
-not a GAMS run. No reference changes: RPCG_PTRAN is empty at every
-checkpoint of demo12_sensis, demo12_spines, demo12_tradeoff and the five
-demo12_stc cases, both variants, and none sets SENSIS beside SPINES.
+hand; with the old read the three with SENSIS and SPINES fail. The expected
+values are the lines as read, not a GAMS run. Every run compiles L75, but
+no reference can show the change: RPCG_PTRAN has no record at the prelv,
+ppm, coef or presolve checkpoint of demo12_sensis, demo12_spines,
+demo12_tradeoff and the five demo12_stc cases, both variants, and none
+sets SENSIS beside SPINES.
