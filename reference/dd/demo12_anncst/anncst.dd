@@ -1,23 +1,70 @@
 * TIMES.jl crafted case demo12_anncst (reference/crafted.toml; M1.6 change 9, 31 Dec 2026): what
 * cost_ann.rpt L15-123 (v4.9.8) reads and no other open case has, added to TIMES_Demo demo12
-* (etsap-TIMES/TIMES_Demo @ 962db86, CC BY 4.0) with demo12_bndcst/bndcst.dd.
-* - NCAP_DLAGC, the cost of keeping a plant between its end of life and its decommissioning, on the
-*   two plants to which bndcst.dd gives a decommissioning lag (ELCTNOIL01, ELCNNNUC01; REG1):
-*   OBJ_SUMIVS, L84. It rises over the years, so the year it is read at shows.
+* (etsap-TIMES/TIMES_Demo @ 962db86, CC BY 4.0).
+* - NCAP_DLAGC, the yearly cost of keeping a plant between its end of life and its decommissioning, on
+*   the existing hydro plants ELCREHYD00 in both regions, with a decommissioning cost, lifetime and
+*   lag. They have past investments (NCAP_PASTI 1960 and 1980). eqobjfix.mod L119-123 makes OBJ_SUMIVS
+*   only where NCAP_ILED has a record (OBJ_2A, eqobjinv.mod L71 and L174), so the two vintages get a
+*   lead time of 0, which is EPS here ($ONEPS) and moves nothing: cost_ann.rpt L83-84.
 * - ELCTECOA00 in both regions, an existing plant with residual capacity (PRC_RESID): an investment
 *   cost, tax and subsidy, a fixed tax and subsidy, and a multiplier over the years (NCAP_FOMM and
-*   NCAP_FTAXM 2, NCAP_FSUBM 3: the MULTI rows of bndcst.dd): L59-62, L110-113.
-* None of these changes what the optimum may do: the amounts on the residual capacity are paid
-* whatever is built, and the cost of the lag is small.
+*   NCAP_FTAXM 2, NCAP_FSUBM 3; the year-0 records (3) extend each index back to the vintage of the
+*   residual capacity): L59-62, L110-113.
+* - ELCTNCOA01 in both regions, a new plant that demo12 builds (as in demo12_rptobj): a small
+*   investment tax and subsidy, a small fixed tax and subsidy, and shapes over the age with
+*   multipliers over the years for the fixed cost, the tax and the subsidy: L50-51, L99-103.
+* The first two are costs of capacity that is there already; the last are small.
 $ONEMPTY
 $ONEPS
 $ONWARNING
 PARAMETER
+SHAPE ' '/
+2.1 1
+2.10 1.2
+2.30 1.5
+3.1 1
+3.20 0.6
+/
+
+PARAMETER
+MULTI ' '/
+2.2005 1
+2.2030 1.3
+2.2050 1.1
+3.2010 0.9
+3.2040 1.4
+/
+
+PARAMETER
+NCAP_DCOST ' '/
+REG1.2005.ELCREHYD00.MEuro05 50
+REG2.2005.ELCREHYD00.MEuro05 50
+/
+
+PARAMETER
+NCAP_DLIFE ' '/
+REG1.2005.ELCREHYD00 3
+REG2.2005.ELCREHYD00 3
+/
+
+PARAMETER
+NCAP_DLAG ' '/
+REG1.2005.ELCREHYD00 2
+REG2.2005.ELCREHYD00 4
+/
+
+PARAMETER
+NCAP_ILED ' '/
+REG1.1960.ELCREHYD00 0
+REG1.1980.ELCREHYD00 0
+REG2.1960.ELCREHYD00 0
+REG2.1980.ELCREHYD00 0
+/
+
+PARAMETER
 NCAP_DLAGC ' '/
-REG1.2005.ELCTNOIL01.MEuro05 2
-REG1.2050.ELCTNOIL01.MEuro05 4
-REG1.2005.ELCNNNUC01.MEuro05 10
-REG1.2050.ELCNNNUC01.MEuro05 20
+REG1.2005.ELCREHYD00.MEuro05 2
+REG2.2005.ELCREHYD00.MEuro05 5
 /
 
 PARAMETER
@@ -28,39 +75,88 @@ REG2.2005.ELCTECOA00.MEuro05 10
 
 PARAMETER
 NCAP_ITAX ' '/
+REG1.2005.ELCTNCOA01.MEuro05 3
+REG2.2005.ELCTNCOA01.MEuro05 3
 REG1.2005.ELCTECOA00.MEuro05 3
 /
 
 PARAMETER
 NCAP_ISUB ' '/
+REG1.2005.ELCTNCOA01.MEuro05 1
+REG2.2005.ELCTNCOA01.MEuro05 1
 REG1.2005.ELCTECOA00.MEuro05 1
 REG2.2005.ELCTECOA00.MEuro05 2
 /
 
 PARAMETER
 NCAP_FTAX ' '/
+REG1.2005.ELCTNCOA01.MEuro05 0.5
+REG2.2005.ELCTNCOA01.MEuro05 0.5
 REG1.2005.ELCTECOA00.MEuro05 0.5
 /
 
 PARAMETER
 NCAP_FSUB ' '/
+REG1.2005.ELCTNCOA01.MEuro05 0.2
+REG2.2005.ELCTNCOA01.MEuro05 0.2
 REG1.2005.ELCTECOA00.MEuro05 0.2
 REG2.2005.ELCTECOA00.MEuro05 0.2
 /
 
 PARAMETER
 NCAP_FOMM ' '/
+REG1.0.ELCTNCOA01 3
+REG1.2005.ELCTNCOA01 2
+REG2.0.ELCTNCOA01 3
+REG2.2005.ELCTNCOA01 2
+REG1.0.ELCTECOA00 3
+REG2.0.ELCTECOA00 3
 REG1.2005.ELCTECOA00 2
 REG2.2005.ELCTECOA00 2
 /
 
 PARAMETER
 NCAP_FTAXM ' '/
+REG1.0.ELCTNCOA01 3
+REG1.2005.ELCTNCOA01 2
+REG2.0.ELCTNCOA01 3
+REG2.2005.ELCTNCOA01 2
+REG1.0.ELCTECOA00 3
 REG1.2005.ELCTECOA00 2
 /
 
 PARAMETER
 NCAP_FSUBM ' '/
+REG1.0.ELCTNCOA01 3
+REG1.2005.ELCTNCOA01 3
+REG2.0.ELCTNCOA01 3
+REG2.2005.ELCTNCOA01 3
+REG1.0.ELCTECOA00 3
+REG2.0.ELCTECOA00 3
 REG1.2005.ELCTECOA00 3
 REG2.2005.ELCTECOA00 3
+/
+
+PARAMETER
+NCAP_FOMX ' '/
+REG1.0.ELCTNCOA01 3
+REG1.2005.ELCTNCOA01 2
+REG2.0.ELCTNCOA01 3
+REG2.2005.ELCTNCOA01 2
+/
+
+PARAMETER
+NCAP_FTAXX ' '/
+REG1.0.ELCTNCOA01 3
+REG1.2005.ELCTNCOA01 3
+REG2.0.ELCTNCOA01 3
+REG2.2005.ELCTNCOA01 3
+/
+
+PARAMETER
+NCAP_FSUBX ' '/
+REG1.0.ELCTNCOA01 3
+REG1.2005.ELCTNCOA01 2
+REG2.0.ELCTNCOA01 3
+REG2.2005.ELCTNCOA01 2
 /

@@ -1899,9 +1899,9 @@ kind = "run"
 run_file = "{crafted}/demo12_rptmrk/demo12_rptmrk.run"
 idirs = ["{times_demo}/model", "{crafted}/demo12_ips", "{crafted}/demo12_flomrk", "{crafted}/demo12_rptmrk"]
 
-# TIMES_Demo demo12 + demo12_bndcst/bndcst.dd + anncst.dd (31 Dec 2026): M1.6 change 9,
-# cost_ann.rpt L59-62 and L110-113 (taxes, subsidies and multipliers of a residual capacity) and
-# L84 (NCAP_DLAGC, the cost of the decommissioning lag).
+# TIMES_Demo demo12 + demo12_anncst/anncst.dd (31 Dec 2026): M1.6 change 9, cost_ann.rpt L59-62
+# and L110-113 (taxes, subsidies and multipliers of a residual capacity), L83-84 (NCAP_DLAGC, the
+# cost of the decommissioning lag), and L50-51 and L99-103 (taxes, subsidies and shapes).
 [[model]]
 name = "TIMES_Demo-demo12_anncst"
 threads = 6
@@ -1913,7 +1913,7 @@ licence = "CC-BY-4.0"
 redistribute = "public"
 kind = "run"
 run_file = "{crafted}/demo12_anncst/demo12_anncst.run"
-idirs = ["{times_demo}/model", "{crafted}/demo12_bndcst", "{crafted}/demo12_anncst"]
+idirs = ["{times_demo}/model", "{crafted}/demo12_anncst"]
 
 # demo12_anncst with RPT_OPT OBJ.2 = 1 and no ANNCOST LEV (31 Dec 2026): M1.6 change 9,
 # cost_ann.rpt L19-25, L91 and the terms under CNT at L96 and L98 (CNT 1, ACL 0).
@@ -1928,4 +1928,4 @@ licence = "CC-BY-4.0"
 redistribute = "public"
 kind = "run"
 run_file = "{crafted}/demo12_anncnt/demo12_anncnt.run"
-idirs = ["{times_demo}/model", "{crafted}/demo12_bndcst", "{crafted}/demo12_anncst", "{crafted}/demo12_anncnt"]
+idirs = ["{times_demo}/model", "{crafted}/demo12_anncst", "{crafted}/demo12_anncnt"]
