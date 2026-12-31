@@ -248,7 +248,9 @@ end
     @test isempty(rm2_set(st, "RCS")) && isempty(rm2_set(st, "RVTPC")) && isempty(rm2_vals(st, "F_IOS"))
     # L128 gives the same PAR_COMPRDL for CX as L133 (1.5+10), so the commodity results are those of the first test
     @test rm2_vals(st, "PAR_COMNETL")[("REG1", "2010", "CX", "ANNUAL")] == (1.5 + 10.0 + 0.5) * 0.9 - 0.3
-    @test !haskey(rm2_vals(st, "PAR_COMPRDL"), ("REG1", "2010", "CY", "ANNUAL")) && length(rm2_vals(st, "PAR_COMPRDL")) == 3
+    # L128 is over RTTC only: C1 (S1), C2 and CZ (ANNUAL) are in RTCS_VARC and not in RTTC, and keep what they have
+    @test rm2_vals(st, "PAR_COMPRDL") == Dict(("REG1", "2010", "C1", "S1") => 5.0, ("REG1", "2010", "CZ", "ANNUAL") => 3.0,
+                                              ("REG1", "2010", "CZ", "S1") => 1.25)
     # L128 is by the timeslices of RTCS_VARC: CE gets its S1 flow (3; the flow of vintage 2020 is not under VNT), where
     # L133 gave it 3+5 at ANNUAL
     @test rm2_vals(st, "PAR_COMNETL")[("REG1", "2010", "CE", "S1")] == 3.0 && !haskey(rm2_vals(st, "PAR_COMNETL"), ("REG1", "2010", "CE", "ANNUAL"))
