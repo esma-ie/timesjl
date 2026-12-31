@@ -87,6 +87,65 @@ function run_switches(path::AbstractString)
 end
 
 """
+    SOLVE_NOW_INC, SOLVE_NOW_INC_TEXT
+
+M1.5 change 10. The file `run_model` writes to `out` and includes, in its copy of the run file, just
+before its own `\$SET SOLVE_NOW NO` and `\$BATINCLUDE maindrv.mod`. Its one line keeps the run's own
+SOLVE_NOW in the global TJL_RUN_SOLVE_NOW, which nothing else reads. An included file sees what
+maindrv.mod, included from the same place, sees: the run file's `\$SET` value, else the global
+(`\$SETGLOBAL`, from the run file or a DD file), and not the run file's `\$SETLOCAL` (G62). A
+`\$SET` inside a DD file is gone when that file ends, and one behind a false `\$IF` is never made.
+
+# GAMS: maindrv.mod L114; solve.mod L22; initsys.mod L178, v4.9.8
+"""
+const SOLVE_NOW_INC = "tjl_solve_now.inc"
+const SOLVE_NOW_INC_TEXT = "* TIMES.jl (run_model): the run's own SOLVE_NOW, as maindrv.mod sees it (src/run.jl)\n" *
+                           "\$IF SET SOLVE_NOW \$SETGLOBAL TJL_RUN_SOLVE_NOW '%SOLVE_NOW%'\n"
+
+"""
+    solve_now_copy(run, out) -> String
+
+Write to `out` the copy of the run file `run` that `run_model` compiles, and return its path. As the
+reference harness does (make_reference.py, runfile.py), the copy has `\$SET SOLVE_NOW NO` just before
+`\$BATINCLUDE maindrv.mod`, so that GAMS's SOLVE statement and report files (solve.mod L22, maindrv.mod
+L114) are not compiled; TIMES.jl solves the model itself. Before that line it includes
+`SOLVE_NOW_INC`, written to `out` too, which keeps the run's own SOLVE_NOW (M1.5 change 10;
+`run_solve_now`). The run file itself is untouched.
+
+# GAMS: maindrv.mod L114; solve.mod L22, v4.9.8
+"""
+function solve_now_copy(run::AbstractString, out::AbstractString)
+    lines = readlines(run)
+    i = findlast(l -> occursin(r"^\s*\$\s*batinclude\s+maindrv\.mod"i, l), lines)
+    i === nothing && throw(ArgumentError("$run has no \$BATINCLUDE maindrv.mod line"))
+    insert!(lines, i, "\$SET SOLVE_NOW NO")
+    insert!(lines, i, "\$BATINCLUDE $SOLVE_NOW_INC")
+    mkpath(out)
+    write(joinpath(out, SOLVE_NOW_INC), SOLVE_NOW_INC_TEXT)
+    run2 = joinpath(out, basename(run))
+    write(run2, join(lines, "\n") * "\n")
+    return run2
+end
+
+"""
+    run_solve_now(g) -> String or nothing
+
+The run's own SOLVE_NOW after `compile_run` of `run_model`'s copy of the run file: the value
+maindrv.mod L114 (`\$IF %SOLVE_NOW% == NO \$GOTO SKIPTOEND`) and solve.mod L22
+(`\$IF '%SOLVE_NOW%'==NO \$GOTO NO_SOLVE`) would test in GAMS, had `run_model` not set NO itself
+(`SOLVE_NOW_INC`); `nothing` when the run sets none. Both tests are `\$IF`, case-exact: only `NO`
+skips the solve and the reports. Without a setting of the run's, `%SOLVE_NOW%` is not set where
+maindrv.mod is included (initsys.mod L178 is a `\$SET` inside initsys.mod, gone when that file ends:
+G62), the text `%SOLVE_NOW%` is not `NO`, and GAMS solves. Nothing else in the source sets
+SOLVE_NOW but solve.stp L15, under RPOINT. With RPOINT, maindrv.mod L105 jumps to the reports past
+the solve file and past L114, so SOLVE_NOW is not tested there at all; solve.stp is then reached
+only from rpt_ext.msa L23 (MACRO MSA). TIMES.jl refuses RPOINT (`bounds_unported`) and MACRO.
+
+# GAMS: maindrv.mod L105, L114; solve.mod L22; initsys.mod L178; solve.stp L15; rpt_ext.msa L23, v4.9.8
+"""
+run_solve_now(g) = get(g.globals, "TJL_RUN_SOLVE_NOW", nothing)
+
+"""
     run_model(runfile; dd=String[], out=nothing, solve=true, optimizer=HiGHS.Optimizer,
               threads=TIMESJL_THREADS or 12, optfile=nothing, licence_level=0, write_solution=true,
               verbose=true, pool_markers=false)
@@ -95,7 +154,8 @@ Run a TIMES model from its run file and DD files, without GAMS:
 
 1. compile the run file and its DD files as GAMS's compile phase does (`compile_run`), with
    `SOLVE_NOW NO` set just before `maindrv.mod` (in a copy in `out`; the run file is not changed),
-   and write the result as an input dump to `out`;
+   and write the result as an input dump to `out`. The run's own SOLVE_NOW is read first, as
+   maindrv.mod sees it (`run_solve_now`);
 2. preprocess and compute the coefficients (`PRESOLVE_STEPS`), and write TIMES's QA log to
    `out/QA_CHECK.LOG`;
 3. generate the model;
@@ -107,6 +167,18 @@ Run a TIMES model from its run file and DD files, without GAMS:
    L121-122), write the base prices to `out/com_bprice` and `out/%GDXPATH%%RUN_NAME%_DP`, Arrow
    folders that a later run with %TIMESED% YES reads in place of GAMS's GDX files (`write_bprice`;
    docs/known-differences.md K4).
+
+A run that sets `SOLVE_NOW NO` is not solved, whatever `solve` says (M1.5 change 10; #223 d1). GAMS
+then compiles no SOLVE statement (solve.mod L22) and skips everything from maindrv.mod L115 to L130
+(L114): the reports (rptmain.mod, L120), the base prices (wrtbprice.mod, L121-122), the renaming of
+the saved point (spoint.mod, L123) and the error checks after the reports (L128-129). What comes
+before L114 runs as in any run: the preprocessing, the coefficients, the equation declarations and
+bounds, the QA checks (pp_qack.mod, L97) with their log, and solve.mod L12-18. So the run ends after
+step 3 with `status = :generated` (a stepped run: `:stepped`) and `ok = true`; there is no
+`out/solution/` and no base price folder. The test is GAMS's: `\$IF %SOLVE_NOW% == NO`, case-exact,
+so `No` or `no` is not NO and the run is solved; so is a run that does not set it (initsys.mod L178
+sets YES in its own file only). TIMES.jl generates the model under NO, which GAMS does not (it
+generates a model at a SOLVE statement only): the model is the one a solve would get.
 
 A stepped (myopic) run (`TIMESTEP`) has no single model: with `solve=true` it is solved step by step
 (`solve_stepped!`); with `write_solution=true` the solution of each step, as that step's SOLVE leaves
@@ -209,17 +281,13 @@ function run_model(runfile::AbstractString; dd=String[], out=nothing, solve::Boo
         (ok=ok, status=status, termination_status=ts, objective=obj, model=tm, steps=steps, out=out, error=err,
          optfile=opt, solver_options=attrs)
 
-    # As the reference harness does (make_reference.py, runfile.py): a copy of the run file with
-    # SOLVE_NOW NO just before maindrv.mod, so that GAMS's solve and report files (solve.mod L22,
-    # maindrv.mod L114) are not compiled; TIMES.jl solves the model itself. The original is untouched.
-    lines = readlines(run)
-    i = findlast(l -> occursin(r"^\s*\$\s*batinclude\s+maindrv\.mod"i, l), lines)
-    i === nothing && throw(ArgumentError("$run has no \$BATINCLUDE maindrv.mod line"))
-    insert!(lines, i, "\$SET SOLVE_NOW NO")
-    mkpath(out)
-    run2 = joinpath(out, basename(run))
-    write(run2, join(lines, "\n") * "\n")
+    run2 = solve_now_copy(run, out)
     t = @elapsed g = compile_run(run2; dirs=dirs, licencelevel=Int(licence_level), globals=Dict("RUN_NAME" => name))
+    # maindrv.mod L114, solve.mod L22: with the run's own SOLVE_NOW NO, GAMS has no SOLVE and no reports
+    now_no = run_solve_now(g) == "NO"
+    now_no && say("== $name: the run sets SOLVE_NOW NO: no solve and no reports (solve.mod L22, maindrv.mod L114)",
+                  solve ? "; solve=true is not followed" : "")
+    solve = solve && !now_no
     tw = @elapsed write_dump(g, out; source="$name: compiled from its DD files by TIMES.jl")
     say("== $name: compiled in $(round(t; digits=1)) s ($(g.warnings) compile warnings), input written to $out in ",
         round(tw; digits=1), " s")
@@ -247,7 +315,8 @@ function run_model(runfile::AbstractString; dd=String[], out=nothing, solve::Boo
     if stp          # M1.5: one model per step (solve.stp), generated as each step is solved
         if !solve
             say("== $name: stepped run (TIMESTEP ", gswitch(tm, "TIMESTEP", ""),
-                "): one model per step, generated as each step is solved; run with --solve")
+                "): one model per step, generated as each step is solved",
+                now_no ? "; not solved, the run sets SOLVE_NOW NO" : "; run with --solve")
             return result(true, :stepped; tm=tm)
         end
         function hook(tm, st, info)

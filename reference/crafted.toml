@@ -1594,3 +1594,21 @@ redistribute = "public"
 kind = "run"
 run_file = "{crafted}/demo12_v498q/demo12_v498q.run"
 idirs = ["{times_demo}/model", "{crafted}/demo12_v498q"]
+
+# TIMES_Demo demo12 with the control switch SOLVE_NOW NO (31 Dec 2026): GAMS compiles no SOLVE statement
+# (solve.mod L22) and skips the reports and everything else from maindrv.mod L115 to L130 (L114). M1.5 change 10.
+# The harness's solve and CONVERT runs keep the run file's own SOLVE_NOW, so with this case they solve
+# nothing: they show what GAMS writes without a solve, and give no matrix and no solution. Its pre-solve
+# run replaces the line with its own SOLVE_NOW NO and is the same run as demo12's.
+[[model]]
+name = "TIMES_Demo-demo12_solvenow"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_solvenow/demo12_solvenow.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_solvenow"]
