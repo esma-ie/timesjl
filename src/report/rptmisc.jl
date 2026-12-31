@@ -86,9 +86,17 @@ For every region and milestone year: 1/COEF_PVT, with the divisor kept away from
 where COEF_PVT is absent (`SIGN(0)` is 0); an EPS record where COEF_PVT is EPS (G122: `SIGN(EPS)`
 and `ABS(EPS)` are EPS, and EPS over 1E-9 is EPS). Every `\$=` of a marginal times R_DF (L22-24,
 L38, L51, L53, L62-64) then stores an EPS record; L21 stores none (`ROUND(EPS,7)` is 0, G38).
-R_DF entries of other years (coef_alt.lin
-L67 fills R_DF(R,V)) are left alone. Row 12 of the plan starts at L13; L11 is translated here
-because every marginal of this file is multiplied by R_DF.
+R_DF entries of other years (coef_alt.lin L67 fills R_DF(R,V)) are left alone.
+
+An infinite COEF_PVT is not handled as GAMS does: GAMS stores no R_DF record (a number over INF is
+0), while the line below stores `sign(x)/Inf`, a zero, which the state reads as an EPS record, and
+the `\$=` lines then store EPS records. No translated form gives an infinite COEF_PVT: it is a sum
+of discount factors (coef_obj.mod L63-64, coef_alt.lin L47) or FPD(T) (coef_ext.vda L81). The other
+assignments, of the MACRO forms (equ_ext.msa L12, solve.msa, rptmain.tm L35, rpt_ext.mlf L66), are
+not translated. Read from the source, not run on TIMES.
+
+Row 12 of the plan starts at L13; L11 is translated here because every marginal of this file is
+multiplied by R_DF.
 
 # GAMS: rptmisc.rpt L11, v4.9.8
 """
@@ -128,7 +136,8 @@ L24  PAR_ACTM(R,'0',T,P,S) \$= EQE_ACTBND.M(R,T,P,S)*R_DF(R,T);
   holds and has no entry elsewhere, and L19 then gives PAR_ACTL = +INF for the timeslices of
   TS_MAP (the factor is 1, none being in RS_BELOW). GAMS has no execution error there, and
   neither has this. The division by Z is made only under NCAP_YES, for each member of
-  RS_BELOW (G123). L19 is a plain `=`.
+  RS_BELOW, and is the plain quotient, since Z is assigned inside the same loop (G123). L19 is a
+  plain `=`.
 - L21: for every VAR_ACT record with a marginal (EPS counts), v in V, t in T: the marginal
   times R_DF, rounded to 7 decimals, halves away from zero; a result of zero (also where R_DF
   has no entry, and `ROUND` of EPS, G38) removes the record; with RPT_OPT ACT.2 below 0 all
@@ -742,8 +751,8 @@ rptmisc.rpt L11-108 with `%1`, `%2` and `%3` empty (the file header), in GAMS's 
 `rptmisc_rdf!` (L11), `rptmisc_act!` (L13-24), `rptmisc_cap!` (L26-44), `rptmisc_com!` (L46-65),
 `rptmisc_flo!` (L67-87), `rptmisc_filter!` (L88-100), `rptmisc_tsopt!` (L101-108).
 
-What it leaves for L109-163 (part 2): PAR_COMPRDL (L128, L133, L144, L147), PAR_COMNETL and
-VAR_COMNET.L (L145-148), and, when a timeslice option is set (RCS not empty, L113-116), F_IN and
+What it leaves for part 2 (L109-153 and L159-162): PAR_COMPRDL (L128, L133, L144, L147), PAR_COMNETL
+and VAR_COMNET.L (L145-148), and, when a timeslice option is set (RCS not empty, L113-116), F_IN and
 F_OUT (L118-127).
 
 Refused: the state of a run with %STAGES% YES, where rptmisc.rpt is included with the prefix S
@@ -784,7 +793,7 @@ file: the managing session lists the steps, in GAMS's order.
 const RPTMISC_STEP_1 = ("rptmisc_1", "rptmisc.rpt L11-108", rptmisc_part1!)
 
 # ---------------------------------------------------------------------------------------------
-# Part 2: rptmisc.rpt L109-163 (TIMES v4.9.8), without L155-158. M1.6 change 12, part 2 of 2: the
+# Part 2: rptmisc.rpt L109-153 and L159-162 (TIMES v4.9.8). M1.6 change 12, part 2 of 2: the
 # unused commodity variables, the process flows at the requested timeslices, the power levels,
 # VAL_FLO, PAR_COMPRDL and PAR_COMNETL finished, the cumulative flows and costs, the marginals of
 # the market-share constraints. The include arguments are those of part 1 (the file header): `%1`,
@@ -813,10 +822,12 @@ const RPTMISC_STEP_1 = ("rptmisc_1", "rptmisc.rpt L11-108", rptmisc_part1!)
 # L118-127; F_INOUTS within L139-141. RTTC and RXX are written to the state as L112 leaves them.
 #
 # Divisions: L131-132 (`/G_YRFR(R,S)/RPT_OPT(U2,'1')`) and L162 (`/COEF_PVT(R,T)`) stop with a
-# `DomainError` where a term is evaluated here and the divisor is zero, absent or EPS. G123 gives
-# the shapes run in GAMS (a `$` on the left; a `$` on a SMIN on the right). The two shapes here (a
-# `$` on the index of the SUM, L131-132; `(a/b)$cond` on the right, L162) were not run in GAMS:
-# they are evaluated here member by member under their condition, and listed as open.
+# `DomainError` where a term is evaluated and the divisor is zero, absent or EPS. GAMS evaluates
+# the same terms and records an execution error there (G123, both shapes run as small GAMS
+# programs): under the `$` on the index of the SUM (L131-132) the division is made for each flow
+# record, an EPS one too, and for no other member; the second SUM is not evaluated where F is false;
+# `(a/b)$cond` on the right (L162) is evaluated only where the condition holds. All the divisors are
+# parameters, so the result is the plain quotient, not a product with the reciprocal (G123).
 
 # The place of each label of a one-dimensional set, in the set's order.
 _rm_pos(st::ReportState, name::AbstractString) = Dict{String,Int}(k[1] => i for (i, k) in enumerate(rpt_set(st, name).keys))
@@ -1012,7 +1023,9 @@ L132      - SUM(VNT(V,T)\$F_IN(R,V,T,P,C,S),F_IN(R,V,T,P,C,S)/G_YRFR(R,S)/RPT_OP
 - RTPC is read as the state has it: the model generator's set (solsetv.v3 L203 clears it only
   after the reports; the note above part 2).
 - The divisions are made for each term of the sums; a divisor that is zero, absent or EPS is a
-  `DomainError` (GAMS: an execution error where it evaluates the term).
+  `DomainError` (GAMS: an execution error at the same terms, G123).
+- `NRG_TMAP(R,NRG_TYPE,C)` inside the loop over `NRG_TYPE(U2)` is read for the loop's member, as GAMS
+  does (run as a small GAMS program): each commodity gets the value of its own type.
 
 # GAMS: rptmisc.rpt L129-132, v4.9.8
 """
@@ -1210,6 +1223,13 @@ L153  PAR_CUMCST(R,YEAR,LL,COSTAGG,CUR) \$= VAR_CUMCST.L(R,YEAR,LL,COSTAGG,CUR);
 (eqmain.mod L16, `\$IF NOT SET CUFSCAL \$SETGLOBAL CUFSCAL 10`). L152 multiplies by `1/%CUFSCAL%`,
 a constant, as written.
 
+The value is read here as one plain number, and GAMS pastes its text into the statement. So `(5+5)`
+(10 in GAMS) and `2+3` (`x*2+3` at L151, `x*(1/2+3)` at L152) stop here with an `ArgumentError` where
+GAMS runs. The other way round, `0x10`, `-4`, `+5` and a quoted `'10'` are read here, and GAMS
+rejects them at compile time; and 0 gives infinite values here with no stop, where GAMS has a
+division by zero at L152. By the source, no GAMS run that completes without an error gets to L151
+with 0: eqcumflo.mod L39 and bnd_cum.mod L23-24 divide by the same constant.
+
 # GAMS: rptmisc.rpt L149-153, v4.9.8
 """
 function rptmisc_cum!(st::ReportState)
@@ -1252,7 +1272,7 @@ L162    PAR_UCMRK(R,T,ITEM,C,S)\$PAR_UCMRK(R,T,ITEM,C,S)=(PAR_UCMRK(R,T,ITEM,C,S
 - L159-161: each `\$=` over the last. ITEM is the universe.
 - L162, for every record: undiscounted (over COEF_PVT) where RX_MARK has no member for the
   region, the item and the commodity; elsewhere the record becomes 0 and is removed. The division
-  is made only where RX_MARK has no member (G34); a COEF_PVT that is absent or EPS there is a
+  is made only where RX_MARK has no member (G34, G123); a COEF_PVT that is absent or EPS there is a
   `DomainError`.
 
 # GAMS: rptmisc.rpt L159-162, v4.9.8
@@ -1280,7 +1300,7 @@ end
 """
     rptmisc_part2!(st) -> st
 
-rptmisc.rpt L109-163 without L155-158, with the arguments of part 1, in GAMS's order:
+rptmisc.rpt L109-153 and L159-162, with the arguments of part 1, in GAMS's order:
 `rptmisc_unused!` (L109-112), `rptmisc_tsflows!` (L113-128, L133-134), `rptmisc_pout!` (L129-132,
 when RCS had members), `rptmisc_valflo!` (L135-142), `rptmisc_comfin!` (L143-148), `rptmisc_cum!`
 (L149-153), `rptmisc_ucmrk!` (L159-162).

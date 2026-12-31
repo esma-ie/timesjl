@@ -8,15 +8,16 @@
 #    rpt_obj.rpt, rpt_objc.rpt and cost_ann.rpt write before rptmisc.rpt (RTP_CAPVL, NCAP_YES,
 #    COEF_OBJINV) are part of the dump.
 #    Not in the dump: a state where VNRET is defined and PRC_RCAP is empty; an EPS COEF_OBJINV
-#    (L44's division error); a timeslice with no member of RS_BELOW (the stop of L18) is tested
-#    as a throw.
+#    (L44's division error). A timeslice with no member of RS_BELOW (L18, G121) is tested by its
+#    values: +INF where NCAP_YES holds, nothing elsewhere.
 # 2. With ENV["TIMESJL_LAYER4_REFERENCE"] (reference run folders of TIMES_Demo demo12 or of a
 #    crafted case, `;` between them), not in CI: `rptlite!`, `rptlite_flows!` and
 #    `rptmisc_part1!` on `postsolve/` against `final/` (layer 4, 1e-6 and exact), with the
 #    symbols of rpt_obj.rpt, rpt_objc.rpt and cost_ann.rpt supplied first (RTP_CAPVL by
 #    rpt_obj.rpt L12; NCAP_YES, COEF_OBJINV, VAR_NCAP.M and VAR_SCAP.L from `final/`): those
-#    files are M1.6 changes 6 to 11. Every symbol the part writes passes but those L109-163
-#    finish: PAR_COMNETL and, on a run with a timeslice option, F_IN and F_OUT. PAR_FLO and
+#    files are M1.6 changes 6 to 11. Every symbol the part writes passes but those part 2
+#    finishes: PAR_COMNETL, on a run with a timeslice option F_IN and F_OUT, and with COMPRD.1 above
+#    0 PAR_COMPRDL. PAR_FLO and
 #    F_INOUTS pass on every run.
 #    TIMES_Demo is CC BY 4.0 (redistribute = "public", reference/suite.toml, reference/crafted.toml).
 
@@ -372,6 +373,9 @@ rm_set(st, n) = Set(rpt_set(st, n).keys)
     @test rm_vals(st, "PAR_CAPM")[("REG1", "2010", "P1")] === :eps && rm_vals(st, "PAR_COMPRDM") == Dict(("REG1", "2010", "C1", "S1") => :eps)
     @test rm_vals(st, "PAR_COMNETM") == Dict(("REG1", "2010", "C2", "ANNUAL") => :eps) && rm_vals(st, "PAR_PEAKM") == Dict(("REG1", "2010", "PK", "S1") => :eps)
     @test rm_vals(st, "PAR_COMBALEM") == Dict(("REG1", "2010", "C1", "S1") => :eps, ("REG1", "2010", "C2", "ANNUAL") => :eps)
+    # the same over a '0' record that is there: `$=` stores the EPS product over it (the 55 goes)
+    st = rptmisc_part1!(rm_state(rptmisc_dump(mktempdir(); pvt2010=:eps, actm0=[("REG1", "0", "2010", "P1", "S1") => 55.0])))
+    @test rm_vals(st, "PAR_ACTM")[("REG1", "0", "2010", "P1", "S1")] === :eps
     # L11 with no COEF_PVT: no R_DF record; L22-24 are `$=`: a product of zero leaves the record that is there
     st = rptmisc_part1!(rm_state(rptmisc_dump(mktempdir(); pvt2010=nothing, actm0=[("REG1", "0", "2010", "P1", "S1") => 55.0])))
     @test rm_vals(st, "R_DF") == Dict(("REG1", "2000") => 0.9, ("REG1", "2020") => -1 / 0.5)

@@ -7,7 +7,7 @@ kind: status
   small values. Layer 4 at 1e-6 and exact on 174 runs of demo12 and the
   crafted cases, both variants, with the symbols of rpt_obj.rpt,
   rpt_objc.rpt and cost_ann.rpt supplied (changes 6 to 11 are not built):
-  every symbol passes but those part 2 (L109-163) finishes, PAR_COMNETL
+  every symbol passes but those part 2 finishes, PAR_COMNETL
   on 170 runs and F_IN and F_OUT on the 4 runs with a timeslice option.
   PAR_FLO and F_INOUTS pass on all 174. The step is not yet in
   `RPT_STEPS`. Four crafted cases written, references to make:

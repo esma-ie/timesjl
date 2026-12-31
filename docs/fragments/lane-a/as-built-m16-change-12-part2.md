@@ -46,22 +46,34 @@ right after `RPTMISC_STEP_1`).
   F_OUT are final unless RPT_OPT DEM.3 is set: rptmisc.rpt L269-279
   (change 14) rewrite them then.
 - **Divisions.** L131-132 divide a flow by G_YRFR and by the option
-  value; L162 divides by COEF_PVT where RX_MARK has no member. The code
-  divides where a term is evaluated by the statement as written (a flow
-  present; a PAR_UCMRK record outside RX_MARK) and stops with a
-  `DomainError` where the divisor is zero, absent or EPS there. G123
-  settles the shapes that were run in GAMS (L17, L18, L44). The two shapes
-  here are not among them: L131-132 have the `$` on the index of the SUM;
-  L162 has a `$` on the right of a quotient in parentheses,
-  `(a/b)$cond`, and the nearest shape run is the `$` on a SMIN. Whether
-  GAMS evaluates them member by member, as the code does, is open. The
-  `_sf_inv` rule of change 5 is not used. L152 multiplies by the constant
+  value; L162 divides by COEF_PVT where RX_MARK has no member. Both shapes
+  are now run in GAMS (G123): L131-132 are evaluated for each flow record,
+  L162 for each PAR_UCMRK record outside RX_MARK, as in the code. Where
+  the divisor is zero, absent or EPS there, GAMS records an execution
+  error and the code stops with a `DomainError`. The divisors are
+  parameters, so GAMS gives the quotient, as the code does. The `_sf_inv`
+  rule of change 5 is not used. L152 multiplies by the constant
   `1/%CUFSCAL%`.
-- **The four crafted cases** (references made on 31 Dec 2026, w1) pass
+- **Stops where GAMS runs.** Two, both left as they are:
+  - a state where SW_UNPB is declared (rptmain.stc L16, which only
+    rptmain.mod L32 includes): a run with %STAGES% YES, which %SENSIS% or
+    %SPINES% YES also set (maindrv.mod L34-35). Refused, as in part 1. No
+    deterministic run declares it;
+  - a %CUFSCAL% that is not one plain number: an `ArgumentError`. GAMS
+    pastes the text into the statement, so it accepts `(5+5)` (as 10) and
+    `2+3` (read as `x*2+3` at L151 and `x*(1/2+3)` at L152). `1e3`, `10.`,
+    `.5` and ` 7 ` work in both; `1D1`, `1_000` and EPS fail in both.
+- **%CUFSCAL% the other way round.** The code reads `0x10`, `-4`, `+5` and
+  a quoted `'10'`, which GAMS rejects at compile time, and with 0 it gives
+  infinite values where GAMS has a division by zero at L152. No GAMS run
+  that completes without an error gets that far (eqcumflo.mod L39 and
+  bnd_cum.mod L23-24 divide by the same constant; read from the source).
+- **The four crafted cases** (references made on 31 Dec 2026) pass
   layer 4 in the same way, at 1e-6 and exact. `demo12_rptmisc`: L112
   with COMPRD.1 above 0, L115-128, and L130-132 in the net form (980
   P_OUT records, 983 with REDUCE off). `demo12_rptannual`: L114.
   `demo12_rptmrk`: L159-162 run, and PAR_UCMRK is empty in `final/` and
   in the state, so the division of L162 has still not been made on a
-  record. F_IN and F_OUT pass on `demo12_rptmisc` although DEM.3 is set:
+  record: that needs a market share on a group item (U47 (h)). F_IN and F_OUT pass on `demo12_rptmisc` although DEM.3 is set:
   L269-279 change nothing on that case.
+- **What no reference exercises, and what is left open**: U47.

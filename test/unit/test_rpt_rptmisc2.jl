@@ -1,5 +1,5 @@
-# M1.6 change 12, part 2 (docs/m16-plan.md, "The changes", row 12): rptmisc.rpt L109-163 without
-# L155-158, TIMES v4.9.8 (src/report/rptmisc.jl, `rptmisc_part2!`).
+# M1.6 change 12, part 2 (docs/m16-plan.md, "The changes", row 12): rptmisc.rpt L109-153 and
+# L159-162, TIMES v4.9.8 (src/report/rptmisc.jl, `rptmisc_part2!`).
 #
 # 1. A hand-made dump (Arrow format v1), in a temporary folder: the state as rptmisc.rpt L108
 #    leaves it. One region; the processes P1 and P2; the commodities C1 (with a production
@@ -79,12 +79,14 @@ end
 end # module RptMisc2Helpers
 
 # The state before rptmisc.rpt L109. `opt`: the records of RPT_OPT; `yrfr_s2`: whether G_YRFR has
-# its S2 entry; `pvt`: whether COEF_PVT has its 2010 entry; `fios`: records F_IOS holds before L118; `extra`: more symbols.
-function rptmisc2_dump(dir; opt=[], yrfr_s2=true, pvt=true, fios=[], extra=[])
+# its S2 entry; `pvt`: whether COEF_PVT has its 2010 entry; `fios`: records F_IOS holds before L118; `extra`: more symbols;
+# `gas`: a second energy type, GAS, with C1 in it; `off`: the year 2005, outside MODLYEAR, with (2005,2010) in VNT and an output
+# flow; `marked`: the only market-share marginal is the one with an RX_MARK member (IT3, C2).
+function rptmisc2_dump(dir; opt=[], yrfr_s2=true, pvt=true, fios=[], extra=[], gas=false, off=false, marked=false)
     y = ("REG1", "2010", "2010")
     RptMisc2Helpers.write_dump(dir, [
         ("ALL_REG", :set, ["*"], [("REG1",)]), ("REG", :set, ["ALL_REG"], [("REG1",)]), ("R", :alias, "REG"), ("ALL_R", :alias, "ALL_REG"),
-        ("ALLYEAR", :set, ["*"], [("2000",), ("2010",), ("2020",)]), ("LL", :alias, "ALLYEAR"), ("YEAR", :alias, "ALLYEAR"),
+        ("ALLYEAR", :set, ["*"], vcat([("2000",), ("2010",), ("2020",)], off ? [("2005",)] : [])), ("LL", :alias, "ALLYEAR"), ("YEAR", :alias, "ALLYEAR"),
         ("MODLYEAR", :set, ["ALLYEAR"], [("2000",), ("2010",), ("2020",)]), ("V", :alias, "MODLYEAR"),
         ("MILESTONYR", :set, ["ALLYEAR"], [("2010",), ("2020",)]), ("T", :alias, "MILESTONYR"),
         ("PRC", :set, ["*"], [("P1",), ("P2",)]), ("P", :alias, "PRC"),
@@ -94,7 +96,7 @@ function rptmisc2_dump(dir; opt=[], yrfr_s2=true, pvt=true, fios=[], extra=[])
         ("ANNUAL", :set, ["ALL_TS"], [("ANNUAL",)]),
         ("IN_OUT", :set, ["*"], [("IN",), ("OUT",)]), ("IO", :alias, "IN_OUT"),
         ("LIM", :set, ["*"], [("LO",), ("UP",), ("FX",), ("N",)]), ("BND_TYPE", :set, ["LIM"], [("LO",), ("UP",), ("FX",)]), ("BD", :alias, "BND_TYPE"),
-        ("NRG_TYPE", :set, ["*"], [("ELC",)]),
+        ("NRG_TYPE", :set, ["*"], vcat([("ELC",)], gas ? [("GAS",)] : [])),
         ("COSTAGG", :set, ["*"], [("INV",)]), ("CUR", :set, ["*"], [("EUR",)]),
         ("RPT_OPT", :parameter, ["*", "*"], opt),
         # L110-112
@@ -122,15 +124,16 @@ function rptmisc2_dump(dir; opt=[], yrfr_s2=true, pvt=true, fios=[], extra=[])
         ("RTCS_FR", :parameter, ["R", "T", "C", "S", "S"],
          [("REG1", "2010", "C2", "ANNUAL", "S1") => 0.1, ("REG1", "2010", "C1", "ANNUAL", "S1") => 0.2,
           ("REG1", "2010", "CE", "S1", "S1") => 0.5]),                                  # CE at S1 is in RCS: its flow is not moved, this is not read
-        ("VNT", :set, ["ALLYEAR", "ALLYEAR"], [("2000", "2010"), ("2010", "2010"), ("2010", "2020"), ("2020", "2020")]),
+        ("VNT", :set, ["ALLYEAR", "ALLYEAR"], vcat([("2000", "2010"), ("2010", "2010"), ("2010", "2020"), ("2020", "2020")], off ? [("2005", "2010")] : [])),
         ("F_IN", :parameter, ["R", "ALLYEAR", "T", "P", "C", "S"],
          [(y..., "P1", "C2", "S1") => 1.0, (y..., "P1", "C2", "S2") => 2.0, (y..., "P2", "CE", "S1") => 0.5, (y..., "P2", "C2", "S1") => 1.0]),
         ("F_OUT", :parameter, ["R", "ALLYEAR", "T", "P", "C", "S"],
+         vcat(off ? [("REG1", "2005", "2010", "P1", "CX", "ANNUAL") => 30.0] : [],
          [(y..., "P1", "CX", "S1") => 4.0, (y..., "P1", "CX", "S2") => 6.0, ("REG1", "2000", "2010", "P2", "CX", "ANNUAL") => 1.5,
           (y..., "P1", "C1", "S1") => 2.0, (y..., "P2", "CE", "S1") => 3.0, (y..., "P2", "CE", "S2") => 5.0,
           (y..., "P2", "C1", "ANNUAL") => 8.0, (y..., "P2", "C1", "S1") => 1.0, (y..., "P2", "C2", "S1") => 1.0,
           ("REG1", "2020", "2010", "P1", "CX", "ANNUAL") => 50.0,                        # (2020,2010) is not in VNT: in no sum over VNT
-          ("REG1", "2020", "2010", "P2", "CE", "S1") => 9.0]),                           # the same
+          ("REG1", "2020", "2010", "P2", "CE", "S1") => 9.0])),                          # the same
         ("RTCS_VARC", :set, ["R", "ALLYEAR", "C", "ALL_TS"],
          [("REG1", "2010", "C1", "S1"), ("REG1", "2010", "CX", "ANNUAL"), ("REG1", "2010", "CX", "S1"), ("REG1", "2010", "CY", "ANNUAL"),
           ("REG1", "2010", "CZ", "ANNUAL"), ("REG1", "2010", "CE", "S1"),
@@ -141,7 +144,7 @@ function rptmisc2_dump(dir; opt=[], yrfr_s2=true, pvt=true, fios=[], extra=[])
         # L130-132
         ("RTPC", :set, ["R", "ALLYEAR", "P", "C"],
          [("REG1", "2010", "P2", "CE"), ("REG1", "2010", "P1", "CE"), ("REG1", "2000", "P2", "CE"), ("REG1", "2010", "P1", "C1")]),
-        ("NRG_TMAP", :set, ["REG", "NRG_TYPE", "COM"], [("REG1", "ELC", "CE")]),
+        ("NRG_TMAP", :set, ["REG", "NRG_TYPE", "COM"], vcat([("REG1", "ELC", "CE")], gas ? [("REG1", "GAS", "C1")] : [])),
         ("G_YRFR", :parameter, ["ALL_REG", "TS"], vcat([("REG1", "ANNUAL") => 1.0, ("REG1", "S1") => 0.25], yrfr_s2 ? [("REG1", "S2") => 0.75] : [])),
         ("P_OUT", :parameter, ["R", "T", "P", "C", "S"], []),
         # L135-142
@@ -167,10 +170,11 @@ function rptmisc2_dump(dir; opt=[], yrfr_s2=true, pvt=true, fios=[], extra=[])
         ("PAR_CUMCST", :parameter, ["R", "LL", "LL", "COSTAGG", "CUR"], []),
         # L159-162
         ("EQL_FLOMRK", :equation, ["R", "ALLYEAR", "*", "C", "S"],
-         [("REG1", "2010", "P1", "C1", "S1") => (0.0, 0.6), ("REG1", "2010", "IT3", "C2", "ANNUAL") => (0.0, 0.9),
-          ("REG1", "2000", "P1", "C1", "S1") => (0.0, 0.7)]),                            # 2000 is not in T
-        ("EQG_FLOMRK", :equation, ["R", "ALLYEAR", "*", "C", "S"], [("REG1", "2010", "P1", "C1", "S1") => (0.0, -0.8)]),
-        ("EQE_FLOMRK", :equation, ["R", "ALLYEAR", "*", "C", "S"], [("REG1", "2010", "P2", "C1", "S1") => (0.0, 0.5)]),
+         vcat([("REG1", "2010", "IT3", "C2", "ANNUAL") => (0.0, 0.9)],
+              marked ? [] : [("REG1", "2010", "P1", "C1", "S1") => (0.0, 0.6),
+                             ("REG1", "2000", "P1", "C1", "S1") => (0.0, 0.7)])),        # 2000 is not in T
+        ("EQG_FLOMRK", :equation, ["R", "ALLYEAR", "*", "C", "S"], marked ? [] : [("REG1", "2010", "P1", "C1", "S1") => (0.0, -0.8)]),
+        ("EQE_FLOMRK", :equation, ["R", "ALLYEAR", "*", "C", "S"], marked ? [] : [("REG1", "2010", "P2", "C1", "S1") => (0.0, 0.5)]),
         ("RX_MARK", :set, ["R", "ALLYEAR", "*", "C", "LIM"], [("REG1", "2020", "IT3", "C2", "UP"), ("REG1", "2010", "P2", "C1", "N")]),   # N is not in BD
         ("COEF_PVT", :parameter, ["R", "ALLYEAR"], vcat([("REG1", "2020") => 4.0], pvt ? [("REG1", "2010") => 2.0] : [])),
         ("PAR_UCMRK", :parameter, ["R", "ALLYEAR", "*", "C", "S"], []),
@@ -186,7 +190,7 @@ end
 rm2_set(st, n) = Set(rpt_set(st, n).keys)
 rm2_run(; switches=Dict{String,String}(), kw...) = rptmisc_part2!(rm2_state(rptmisc2_dump(mktempdir(); kw...); switches))
 
-@testset "rptmisc.rpt L109-163 on a hand-made dump, no report option" begin
+@testset "rptmisc.rpt L109-153 and L159-162 on a hand-made dump, no report option" begin
     y = ("REG1", "2010", "2010")
     st = rm2_run()
     # L110-112: C2 has a balance and leaves RTTC; CY's only balance record is under N, which is not in BD
@@ -228,6 +232,10 @@ rm2_run(; switches=Dict{String,String}(), kw...) = rptmisc_part2!(rm2_state(rptm
     st = rm2_run(opt=[("COMPRD", "1") => 1.0])
     @test ("REG1", "2010", "C2") in rm2_set(st, "RTTC")
     @test rm2_vals(st, "PAR_COMPRDL")[("REG1", "2010", "C2", "ANNUAL")] == 1.0
+    # an EPS or a negative COMPRD.1 is not above 0 (`LE 0` is true): RTTC as with no option
+    for x in (:eps, -1.0)
+        @test rm2_set(rm2_run(opt=[("COMPRD", "1") => x]), "RTTC") == rm2_set(rm2_run(), "RTTC")
+    end
     # the state of a run with %STAGES% YES is refused
     @test_throws "rptmain.stc" rm2_run(extra=[("SW_UNPB", :parameter, ["LL", "*"], [])])
 end
@@ -264,6 +272,17 @@ end
                                         ("REG1", "2010", "P2", "CE", "S2") => 5.0 / 0.75 / 2.0)
     st = rm2_run(opt=[("FLO", "1") => 1.0, ("ELC", "1") => 2.0, ("ELC", "3") => 1.0])
     @test rm2_vals(st, "P_OUT")[("REG1", "2010", "P2", "CE", "S1")] == 3.0 / 0.25 / 2.0
+    # ROUND(2.5) is 3 (halves go away from zero): not net
+    st = rm2_run(opt=[("FLO", "1") => 1.0, ("ELC", "1") => 2.0, ("ELC", "3") => 2.5])
+    @test rm2_vals(st, "P_OUT")[("REG1", "2010", "P2", "CE", "S1")] == 3.0 / 0.25 / 2.0
+    # two energy types: NRG_TMAP is read for the loop's member, so each commodity gets its own type's option (CE: ELC, C1: GAS);
+    # a type without an option 1 writes nothing
+    ce = Dict(("REG1", "2010", "P2", "CE", "S1") => 3.0 / 0.25 / 2.0, ("REG1", "2010", "P2", "CE", "S2") => 5.0 / 0.75 / 2.0)
+    c1 = Dict(("REG1", "2010", "P1", "C1", "S1") => 2.0 / 0.25 / 4.0)
+    @test rm2_vals(rm2_run(opt=[("FLO", "1") => 1.0, ("ELC", "1") => 2.0, ("GAS", "1") => 4.0], gas=true), "P_OUT") == merge(ce, c1)
+    @test rm2_vals(rm2_run(opt=[("FLO", "1") => 1.0, ("GAS", "1") => 4.0], gas=true), "P_OUT") == c1
+    # an EPS option 1 is true in the loop's condition: the division by EPS is reached
+    @test_throws DomainError rm2_run(opt=[("FLO", "1") => 1.0, ("ELC", "1") => :eps])
     # without FLO.1 the power levels are not written (L130 is inside the IF of L116)
     @test isempty(rm2_vals(rm2_run(opt=[("ELC", "1") => 2.0]), "P_OUT"))
     # an absent G_YRFR under a flow: a division by zero
@@ -279,6 +298,11 @@ end
     # F_IOS, so the output flows do not see it
     st = rm2_run(opt=[("FLO", "1") => 1.0], fios=[(y..., "P2", "CX", "S2") => 100.0])
     @test rm2_vals(st, "F_IN")[(y..., "P2", "CX", "ANNUAL")] == 1.0 * 1 * 100.0 && !haskey(rm2_vals(st, "F_OUT"), (y..., "P2", "CX", "ANNUAL"))
+    # FLO.1 between 0 and 1 is below 1: the flows are left as they are
+    @test rm2_vals(rm2_run(opt=[("FLO", "1") => 0.5]), "F_OUT") == rm2_vals(rm2_run(), "F_OUT")
+    # L128: a flow of a vintage outside MODLYEAR is in no sum over VNT(V,T), also where VNT has the pair
+    st = rm2_run(opt=[("FLO", "1") => 1.0], off=true)
+    @test rm2_vals(st, "PAR_COMNETL")[("REG1", "2010", "CX", "ANNUAL")] == (1.5 + 10.0 + 0.5) * 0.9 - 0.3
     # RPT_FLOTS with another value: nothing
     @test length(rm2_vals(rm2_run(switches=Dict("RPT_FLOTS" => "COM")), "F_OUT")) == 11
 end
@@ -291,11 +315,15 @@ end
     @test rm2_vals(st, "VAL_FLO") == Dict((y..., "P1", "C2") => 1.0 * 2.0, (y..., "P1", "CX") => 0 - 4.0 * 0.5, (y..., "P1", "C1") => 0 - 2.0 * 1.5,
                                           (y..., "P2", "C1") => 0 - 1.0 * 1.5)
     @test isempty(rm2_vals(st, "F_INOUTS"))
+    @test rm2_vals(rm2_run(opt=[("FLO", "3") => :eps]), "VAL_FLO") == rm2_vals(st, "VAL_FLO")         # IF(EPS) is true
     # COMPRD.4: EQG over EQL, EQE; undiscounted by COEF_PVT; removed where RX_MARK has a member (a bound type of BD)
     st = rm2_run(opt=[("COMPRD", "4") => 1.0])
     @test rm2_vals(st, "PAR_UCMRK") == Dict(("REG1", "2010", "P1", "C1", "S1") => -0.8 / 2.0, ("REG1", "2010", "P2", "C1", "S1") => 0.5 / 2.0)
+    @test rm2_vals(rm2_run(opt=[("COMPRD", "4") => :eps]), "PAR_UCMRK") == rm2_vals(st, "PAR_UCMRK")  # IF(EPS) is true
     # an absent COEF_PVT under a record: a division by zero
     @test_throws DomainError rm2_run(opt=[("COMPRD", "4") => 1.0], pvt=false)
+    # the same where the only record has an RX_MARK member: the division is not evaluated, the record becomes 0 and goes
+    @test isempty(rm2_vals(rm2_run(opt=[("COMPRD", "4") => 1.0], pvt=false, marked=true), "PAR_UCMRK"))
 end
 
 if haskey(ENV, "TIMESJL_LAYER4_REFERENCE")

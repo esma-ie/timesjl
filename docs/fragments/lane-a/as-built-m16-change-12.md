@@ -10,7 +10,7 @@ rptmisc.rpt L11-108 (`src/report/rptmisc.jl`, `rptmisc_part1!`, step
 - **The split.** Row 12 is built in two parts, split at L108, the last
   line before the unused commodity variables (L109-111) and the flows at
   the requested timeslices (L113-127). Part 1 is L11-108; part 2 is
-  L109-163. L11 (R_DF) is above the row's first line and belongs to no
+  L109-153 and L159-162 (L155-158 are not translated). L11 (R_DF) is above the row's first line and belongs to no
   other row: part 1 translates it, since L21 to L64 read it.
 - **The arguments.** rptlite.rpt L156 includes rptmisc.rpt with `'%1'
   "%3"`. For the call of rptmain.mod L26 (a deterministic run with VDA
@@ -56,5 +56,10 @@ rptmisc.rpt L11-108 (`src/report/rptmisc.jl`, `rptmisc_part1!`, step
 - **Divisions.** L17, L18 and L44 are evaluated in GAMS exactly where the
   code divides (G123). Where the divisor is zero, absent or EPS there,
   GAMS records an execution error, stores UNDF and goes on; the code
-  stops with a `DomainError`. No run has such a divisor.
+  stops with a `DomainError`. No run has such a divisor. The result is the
+  quotient in GAMS too: L17 and L44 divide by parameters, L18 by a scalar
+  assigned in its own loop (G123).
+- **An infinite COEF_PVT** is not handled as GAMS does (no R_DF record in
+  GAMS, an EPS one here). No translated form gives one; the docstring of
+  `rptmisc_rdf!` has the reason.
 - **Lines no reference exercises**: U40.
