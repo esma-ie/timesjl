@@ -1,0 +1,27 @@
+kind: request
+target: docs/m15-plan.md
+---
+Row 18 of "The changes" ("run switches read as GAMS compiles them", the split of change 8): built on
+31 Dec 2026 by lane B2. As built, in short, for an "as built" section if the managing session wants one:
+
+- The DD reader keeps the table of controls where the run reaches `$BATINCLUDE maindrv.mod`
+  (`ControlSnap`, `maindrv_switches`, `src/dd/controls.jl`): each name the run set, with the value the
+  files included from there see (G62, G93), and six globals the source sets itself (`SOURCE_GLOBALS`:
+  VDA, OBLONG, VARCOST, VAR_UC, DSC, DATAGDX). TIMESED is the run file's own `$SET`, else 0 (setglobs.gms
+  L339, G94).
+- `run_model` gives that table to `TimesModel`. `run_switches(runfile)` makes the same table by compiling
+  the run file with the DD reader up to that line, for a state built from a GAMS dump; without the DD
+  files it compiles the run file alone (U28).
+- `maindrv_controls` applies maindrv.mod L25-26 and L33-36 to a table; `report_controls` gives the report
+  code the seven controls of rptmain.mod L14-22 and solsetv.v3 (plan-q42).
+- The refusal on pp_qack.mod L212-213 (#223 d1) is gone: GAMS and TIMES.jl read the same VDA, XTQA and
+  DEBUG. Four new checks stop a run where it reaches maindrv.mod: OBLONG not YES under OBJ MOD
+  (initmty.mod L427), RETIRE other than YES under PGPRIM ACT (L454), a DSC extension GAMS loads and
+  TIMES.jl does not or the other way round (L453, L467), and a run file's own `$SET DSC YES` on a model
+  without PRC_DSCNCAP (init_ext.dsc L15-23; G95).
+- The translated steps still apply maindrv.mod L25-26, L33-36 and L71 themselves, on the table as it is
+  at the include; no reader file changed.
+
+In docs/release-notes.md, the known issue on `$SETGLOBAL TIMESED YES` (setglobs.gms L339) is closed by
+this change once it is merged to the release branch, and the generated refusal list changes (one row
+out, four in): `julia scripts/release_refusals.jl --write docs/release-notes.md`.
