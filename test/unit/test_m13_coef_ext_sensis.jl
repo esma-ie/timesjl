@@ -9,7 +9,8 @@
 # So RPCG_PTRAN is kept when SENSIS is YES in any case and %STAGES% is not exactly YES at L36: SENSIS alone, or
 # SENSIS beside STAGES (L34 writes `Yes` after L33). It is cleared in every other run, also with SENSIS YES beside
 # SPINES YES (L35 writes YES after L34, so L36 sets SENSIS to NO): that row is the one a read of the switch as the
-# run file wrote it gets wrong. The expected values are these lines as read, not a GAMS run (U42).
+# run file wrote it gets wrong. The kept and cleared results of the unquoted rows are GAMS's (G116: maindrv.mod
+# L33-36 and coef_ext.vda L75 run on GAMS 54.6.1 for the 64 combinations of the three switches; no TIMES model run).
 
 using TIMES: coef_ext!, coef_ext_unported, coef_obj!, coef_alt!, coef_shp!, gset, gput!
 
@@ -40,6 +41,7 @@ isdefined(@__MODULE__, :COEF_EXT_CASE_SWITCHES) || include("coef_ext_case.jl")
     @test !kept("SENSIS" => "YES", "SPINES" => "YES", "STAGES" => "YES")
     # a SENSIS value that still carries quotes is not YES at L75, as before change 79 (a run file's single quotes
     # are gone when it is read, `run_switches`); not a statement about GAMS (U42)
+    # GAMS takes a quoted YES as YES (G116: `$SET` drops the quotes); these two rows change with M1.5 change 18
     @test !kept("SENSIS" => "'YES'")
     @test !kept("SENSIS" => "\"YES\"")
     # kept: SENSIS YES in any case ($IFI), %STAGES% `Yes` at L36
