@@ -5,7 +5,8 @@
 # goes on the right-hand side of the balance (RC_AGP, RHS_COMBAL,
 # RHS_COMPRD, RTC_NET, RTC_PRD, the COM_CSTNET and COM_CSTPRD flags).
 #
-# GAMS: ppmain.mod L1003-1056, v4.9.7.
+# GAMS: ppmain.mod L1003-1056, v4.9.7. In v4.9.8 the same text, unchanged, is L1005-1058: the line
+# numbers in this file are v4.9.7's but where v4.9.8 is named (M1.3 change 78, `shift!`).
 #
 # Index sets: R is REG, P is PRC, C and COM are COM, UC_N the user
 # constraints, BOHYEAR the label BOH and the years 1960-2200, EOHYEAR those
@@ -51,17 +52,26 @@ function ppmain_cum!(tm)
     se(y) = lead(eax, y, glead(Float64(gv(beoh, (y,)))))
     pg = strip(gswitch(tm, "PGPRIM", "'ACT'"), ['\'', '"'])
     gnum(x) = x == 0.0 ? GEPS : GNum(x)
-    # shift!(x, bp, ok): X(..,BOHYEAR+BEOH(BOHYEAR),EOHYEAR+BEOH(EOHYEAR),..) $= X(..,BOHYEAR,EOHYEAR,..) for the records `ok`
-    # admits, the BOH/EOH pair at positions bp and bp+1; `to` gives the target record's other indexes (G11: from before)
+    # shift!(dst, src, bp, ok): X(..,BOHYEAR+BEOH(BOHYEAR),EOHYEAR+BEOH(EOHYEAR),..) $= Y(..,BOHYEAR,EOHYEAR,..) for the records
+    # `ok` admits, the BOH/EOH pair at positions bp and bp+1; `to` gives the target record's other indexes (G11: from before).
+    # The six statements of this form (v4.9.8: L1009, L1011, L1014, L1016, L1020, L1024-1025; the text is that of
+    # v4.9.7 L1007-1023, two lines lower). Two records of the right side can land on one target: a limit given at BOH
+    # and one given at the first year, a limit given at EOH and one given at the last year. GAMS takes the right-side
+    # records in its own order, by the position of the start in BOHYEAR and then of the end in EOHYEAR (BOH is the first
+    # start, EOH the last end), and the last one gives the target its value (G92): a year record beats a BOH record, an
+    # EOH record beats a year record. So the moved records are sorted by those two positions before they are written
+    # (M1.3 change 78; before, they were written in the order of the Dict). Records that land on one target differ in
+    # nothing else: `to` only adds a fixed label, so the other indexes need no place in the sort.
     function shift!(dst, src, bp, ok; to=k -> k, yearok=(b, e) -> true)
-        put = Pair{Any,Float64}[]
+        put = Tuple{Int,Int,Any,Float64}[]
         for (k, x) in src
             (ok(k) && k[bp] in bohset && k[bp+1] in eohset) || continue
             b, e = sb(k[bp]), se(k[bp+1])
             (b === nothing || e === nothing || !yearok(b, e)) && continue
-            push!(put, to((k[1:bp-1]..., b, e, k[bp+2:end]...)) => x)
+            push!(put, (bax.pos[k[bp]], eax.pos[k[bp+1]], to((k[1:bp-1]..., b, e, k[bp+2:end]...)), x))
         end
-        foreach(((k, x),) -> (dst[k] = x), put)
+        sort!(put; by=q -> (q[1], q[2]))
+        foreach(q -> (dst[q[3]] = q[4]), put)
         return dst
     end
     notyears(k, bp) = k[bp] in bohset && k[bp+1] in eohset && !(k[bp] in allyear && k[bp+1] in allyear)
