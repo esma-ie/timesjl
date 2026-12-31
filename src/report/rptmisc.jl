@@ -31,8 +31,8 @@
 #
 # Compile-time lines:
 # - L36 `$IF DEFINED VNRET` is on the line of two statements and guards both (`$IF DEFINED` is
-#   true for a defined macro, false for an unknown name: the second reading's GAMS probes 14 and
-#   15). VNRET is the macro of prepret.dsc L41, defined when preppm.mod L57 includes prepret.dsc
+#   true for a defined macro, false for an unknown name: small GAMS programs of the second
+#   reading, 31 Dec 2026). VNRET is the macro of prepret.dsc L41, defined when preppm.mod L57 includes prepret.dsc
 #   PREP (`$IF SET RETIRE`; RETIRE is YES by default, initmty.mod L454, since PGPRIM is 'ACT' from
 #   L138) and PREP is not left at L20. Under RETIRE YES, L18 shifts, so L20 tests RCAP_BND and L24
 #   makes PRC_RCAP from RCAP_BND; under another value L20 tests PRC_RCAP; under NO, L16 kills it.
@@ -47,8 +47,7 @@
 #     VNTRT is assigned only at prepret.dsc L59 (DECL, under mod_vars.mod L94 `$IF DECLARED
 #     VNRET`), so the sum of L36 over VNTRT is 0, and there is no VAR_SCAP column to copy.
 # - L65 `$IF %1==S %1PAR_COMBALGM(...) $= ...;` with `%1` empty reads `$IF ==S ...`. The line is
-#   not run (G114): GAMS gives no compile error and does not run the statement (the second
-#   reading's GAMS probe 20), and PAR_COMBALGM has no record in `final/` on any of the 174 runs of
+#   not run (G114): GAMS gives no compile error and does not run the statement, and PAR_COMBALGM has no record in `final/` on any of the 174 runs of
 #   TIMES_Demo demo12 and its crafted cases, where EQG_COMBAL has levels.
 #
 # Scratch symbols. The scalar Z is assigned and read within these lines (L17, L20, L91-100) and

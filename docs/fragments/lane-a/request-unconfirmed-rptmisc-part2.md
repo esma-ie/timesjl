@@ -23,9 +23,12 @@ what on a hand-made dump only:
 - (c) Divisions. L131-132 (`F_OUT/G_YRFR/RPT_OPT(U2,'1')`, and the same with F_IN) are
   evaluated per flow present (the loop's own condition keeps the option value from zero). L162 (`PAR_UCMRK/COEF_PVT` under
   `$(NOT SUM(RX_MARK...))`) is evaluated per PAR_UCMRK record outside RX_MARK. The code stops
-  with a `DomainError` where the divisor is zero, absent or EPS in such a term. Where GAMS
-  evaluates a division under a condition is open (the parked point of M1.6 change 5; U40 f);
-  no run has such a divisor, and no run reaches either line.
+  with a `DomainError` where the divisor is zero, absent or EPS in such a term. G123 settles
+  the shapes run in GAMS (a scalar, a `$` on the left, a `$` on a SMIN on the right); these two
+  are not among them: L131-132 have the `$` on the index of the SUM, and L162 is a `$` on the
+  right of a quotient in parentheses, `(a/b)$cond`, whose nearest shape run is the SMIN one.
+  Whether GAMS evaluates them member by member is open; no run has such a divisor, and no run
+  reaches either line.
 - (d) L131: `NRG_TMAP(R,NRG_TYPE,C)` inside `LOOP(NRG_TYPE(U2)$...)` is read as the loop's
   current member, as RTTC is in `PROD(RTTC(R,T,C),COM_IE(RTTC,S))` at L146. Read from the
   source; not run in GAMS, and no run reaches it.
@@ -43,6 +46,6 @@ what on a hand-made dump only:
   PAR_UCMRK record, and so exercises the division, is known only when its reference is made.
 
 How it will be settled: (a), (f), (h): layer 4 on the four references once made, and for (f)
-with change 14; (b): with James's answer to plan-q45; (c): with the ruling on the parked point
-of M1.6 change 5; (d): a small GAMS run, or it stays read from the source; (e): when M1.6
+with change 14; (b): with James's answer to plan-q45; (c): a small GAMS program for each of the two shapes, or
+the managing session rules that G123 covers them; (d): a small GAMS run, or it stays read from the source; (e): when M1.6
 change 15 is built.

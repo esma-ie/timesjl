@@ -49,8 +49,12 @@ right after `RPTMISC_STEP_1`).
   value; L162 divides by COEF_PVT where RX_MARK has no member. The code
   divides where a term is evaluated by the statement as written (a flow
   present; a PAR_UCMRK record outside RX_MARK) and stops with a
-  `DomainError` where the divisor is zero, absent or EPS there. Where GAMS
-  evaluates such a division is open, as for L17, L18 and L44 (U40 f). The
+  `DomainError` where the divisor is zero, absent or EPS there. G123
+  settles the shapes that were run in GAMS (L17, L18, L44). The two shapes
+  here are not among them: L131-132 have the `$` on the index of the SUM;
+  L162 has a `$` on the right of a quotient in parentheses,
+  `(a/b)$cond`, and the nearest shape run is the `$` on a SMIN. Whether
+  GAMS evaluates them member by member, as the code does, is open. The
   `_sf_inv` rule of change 5 is not used. L152 multiplies by the constant
   `1/%CUFSCAL%`.
 - **Lines no reference exercises** (31 Dec 2026): L112 with COMPRD.1
