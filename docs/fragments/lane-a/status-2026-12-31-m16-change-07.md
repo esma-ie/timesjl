@@ -6,7 +6,8 @@ kind: status
   PAR_FLOC; CST_PVP and CST_PVC with RPT_OPT('OBJ','1')) and REG_WOBJ's
   VARX, INV, FIX, VAR and ELS. Exact on 174 runs of demo12 and the crafted
   cases, both variants: REG_WOBJ's five items (with powerflo.vda L438
-  applied on the 4 runs with costs of commodity balances), and the
+  applied on the 4 runs with costs of commodity balances, and with
+  change 6's 'INVX' and 'FIXX' taken from `final/`), and the
   statements of eqobjvar.rpt through CST_ACTC, CST_FLOC, CST_FLOX, CST_COMC
   and CST_COMX (G109). The step is not yet in `RPT_STEPS` and needs the
   step of change 6 before it; the core tier is still to run; U36 lists the

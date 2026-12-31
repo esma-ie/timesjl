@@ -46,5 +46,5 @@ eqobjvar.rpt L13-107 and rpt_obj.rpt L128-147 (`src/report/eqobjvar_rpt.jl`,
 - **Proof.** Unit tests on a hand-made dump (`test/unit/test_rpt_eqobjvar.jl`).
   On the 174 runs of demo12 and its crafted cases, both variants: REG_WOBJ's
   INV, FIX, VAR, VARX and ELS exact (with powerflo.vda L438 applied on 4
-  runs); the five CST parameters exact; the sum of all entries against
+  runs, and with change 6's 'INVX' and 'FIXX' taken from `final/`); the five CST parameters exact; the sum of all entries against
   VAR_OBJ to 1e-13. U36 lists the lines no run exercises.
