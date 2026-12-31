@@ -31,9 +31,11 @@
 # commodity in RPC_AIRE (a subset of RP_PGACT's processes, pp_reduce.red L68), and L25-28 write
 # only for NO_ACT, which holds no process of RP_PGACT (pp_reduce.red L71 takes RP_PGACT out of
 # PRC_ACT; L76, the only statement that adds to NO_ACT, takes members of PRC_ACT; ppm_ext.vda
-# L73-74 only remove; RP_PGACT is last assigned at ppmain.mod L612-613, before these). Whether a
-# NO_ACT process can have a commodity in RPC_ACT, which L35 needs, was not traced (pp_chp.mod L62
-# and pp_reduce.red L87 also write RPC_ACT).
+# L73-74 only remove; RP_PGACT is assigned at ppmain.mod L612-613 alone, before these: a search
+# of every use of the three sets in the v4.9.8 source). Whether a NO_ACT process can have a
+# commodity in RPC_ACT, which L35 needs, is open by one route only: pp_reduce.red L65 writes
+# RPC_ACT for RP_PGACT's processes, L87 writes the group of ACTCG (not a commodity) after L83
+# took NO_ACT out of PRC_ACT, and pp_chp.mod L62 (CHP processes of RP_XRED) was not traced.
 #   L18      target $= VAR_FLO.L                      first call only (`$IF '%2'==''`)
 #   L21      the activity flows, levels               `$IF '%3'=='.L'`
 #   L22      the activity flows, marginals            `$IF '%3'=='.M'`

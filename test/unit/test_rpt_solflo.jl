@@ -6,8 +6,8 @@
 #    PA  an activity variable, its flows substituted (RP_PGACT, RPC_ACT, RPC_FFUNC, RPC_EMIS)
 #    PB  in RPC_ACT but not in RP_PGACT: its flows are flow variables (L18 only)
 #    PN  no activity variable (NO_ACT), ordinary flows (L25, L27); a FLO_FUNC flow from the
-#        activity L25 sets (L34 after L25). It is in NO_ACT and in RPC_ACT: whether TIMES can
-#        make that was not traced (the header of src/report/sol_flo.jl).
+#        activity L25 sets (L34 after L25). It is in NO_ACT and in RPC_ACT: only pp_chp.mod
+#        L62 could make that, and it was not traced (the header of src/report/sol_flo.jl).
 #    PK  no activity variable, a trade process (L26, L28), with its commodity in RPC_AIRE. A
 #        combination pp_reduce.red cannot make: RPC_AIRE is on processes of RP_PGACT (L68), and
 #        NO_ACT holds none of those (L71, L76; ppm_ext.vda L73-74). It is here to show that the
@@ -34,8 +34,8 @@
 #    - L26 `$=` after L25, L28 after L27 (PM);
 #    - L34 RTPCS_VARF: PV's C2 at ANNUAL has an ACT_FLO and an activity below it but is not
 #      in RTPCS_VARF; sol_ire.rpt L14 RTPCS_VARF (PH).
-#    Each was checked by taking the condition out of the code: a test turns red (the handoff
-#    note of this change, round 2).
+#    Each was checked on 31 Dec 2026 by taking the condition out of the code, one at a time:
+#    a test turns red.
 #    Conditions with no row of their own: the index filters on RS_TREE, FS_EMIT, RPC_ACT,
 #    RPC_PG and RPC_IRE, and r, t, p on RTP_VINTYR. In this code a member they exclude is
 #    looked up only under an index that another filter has already restricted.

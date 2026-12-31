@@ -24,7 +24,8 @@
 #
 # GAMS semantics relied on (docs/discrepancies.md): G3, G6 (EPS), G8 and G27 (index filters), G24
 # (an assignment of 0 removes the record), G34 (a term under a false `$`-condition is not
-# evaluated; a division by zero or EPS is an execution error), G62.
+# evaluated; a division by EPS is an execution error), G113 (L15's division by an absent
+# PRC_ACTFLO is an execution error for every member), G62.
 
 """
     sol_ire!(st) -> st
@@ -47,7 +48,7 @@ L20    SUM(RPC_IRE(R,P,C,IE),IRE_FLOSUM(R,T,P,C,S,IE,COM,IO)*(PAR_IRE(R,V,T,P,C,
   where it is (REDUCE substituted the trade flow by the activity), it is VAR_ACT.L times
   PRC_ACTFLO, or VAR_ACT.M divided by it. The term under the false condition is not evaluated,
   so the division of L15 runs only under RPC_AIRE, and there for every member of the domain: an
-  absent or EPS PRC_ACTFLO is GAMS's execution error (G34), a `DomainError` here. A value of
+  absent (G113) or EPS (G34) PRC_ACTFLO is GAMS's execution error, a `DomainError` here. A value of
   exact zero leaves no record (G24); EPS stays.
   The division of L15 has no multiplication around it (`x/a`, not `x*(1/a)`): the second
   reader of this change ran it in GAMS 54.6.1 and it is an error for every member under
