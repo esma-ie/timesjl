@@ -50,7 +50,9 @@
 # COEF_CRF, SYSINV and VAR_SCAP.L; rptlite.rpt L10-134 (change 4) leaves RPT_OPT without EPS, SYSONE and SYSINV.
 # rpt_objc.rpt (change 8) runs in between, and nothing read here comes from it: it writes CNT, PAR_OBJCAP and
 # PASTSUM, which are set or cleared at L16, L19 and L39 before they are read (with CNT 0 PAR_OBJCAP is not
-# read at all). The rest are symbols of the model.
+# read at all). CSTVPJ and CSTVNT are written in cost_ann.rpt alone and cleared at L105 and L126: they are empty on
+# entry; L54-56, which read them as they are found (with CNT 1 L54 is skipped), are followed as written. The rest
+# are symbols of the model.
 # L126 (change 10) clears OBJ_YES and CSTVNT; L153 clears PAR_OBJCAP, RTP_OBJ, RTP_NPV, COEF_CRF and COEF_RVPT.
 #
 # Zeros and EPS as in src/report/rpt_obj.jl: `GNum`, an entry of 0.0 in a dictionary is EPS. `=` removes the

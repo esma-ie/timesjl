@@ -4,8 +4,9 @@
 * - NCAP_DLAGC, the yearly cost of keeping a plant between its end of life and its decommissioning, on
 *   the existing hydro plants ELCREHYD00 in both regions, with a decommissioning cost, lifetime and
 *   lag. They have past investments (NCAP_PASTI 1960 and 1980). eqobjfix.mod L119-123 makes OBJ_SUMIVS
-*   only where NCAP_ILED has a record (OBJ_2A, eqobjinv.mod L71 and L174), so the two vintages get a
-*   lead time of 0, which is EPS here ($ONEPS) and moves nothing: cost_ann.rpt L83-84.
+*   only where NCAP_ILED has a record (OBJ_2A, eqobjinv.mod L71 and L174), so the plant gets a lead time
+*   of 0, which is EPS here ($ONEPS). TIMES carries it on to the later vintages, none of which demo12
+*   can build (all are in RTP_OFF): cost_ann.rpt L83-84.
 * - ELCTECOA00 in both regions, an existing plant with residual capacity (PRC_RESID): an investment
 *   cost, tax and subsidy, a fixed tax and subsidy, and a multiplier over the years (NCAP_FOMM and
 *   NCAP_FTAXM 2, NCAP_FSUBM 3; the year-0 records (3) extend each index back to the vintage of the
@@ -13,7 +14,8 @@
 * - ELCTNCOA01 in both regions, a new plant that demo12 builds (as in demo12_rptobj): a small
 *   investment tax and subsidy, a small fixed tax and subsidy, and shapes over the age with
 *   multipliers over the years for the fixed cost, the tax and the subsidy: L50-51, L99-103.
-* The first two are costs of capacity that is there already; the last are small.
+* The first two are costs of capacity that is there already; the last are small. Not solved yet when
+* it was written: the reference is to show that ELCTNCOA01 is still built.
 $ONEMPTY
 $ONEPS
 $ONWARNING

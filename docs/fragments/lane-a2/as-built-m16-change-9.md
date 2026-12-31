@@ -35,7 +35,9 @@ in the hub `src/report/report.jl`).
   PAR_OBJCAP is not read). RTP_OBJ, RTP_NPV, RTP_CAPVL, NCAP_YES, COEF_CRF
   and the levels of VAR_SCAP come from rpt_obj.rpt L1-127 (change 6),
   RPT_OPT, SYSINV and SYSONE from rptlite.rpt (change 4), the rest from
-  the model.
+  the model. CSTVPJ and CSTVNT, which L54-56 read as they are found, are
+  written in cost_ann.rpt alone and cleared at L105 and L126, so they are
+  empty on entry in every run; the function follows the lines all the same.
 - **State that passes from one block to the next.** FIL holds model years
   at L47, the past year of the residual capacities at L54 or L91; COEF_CAP
   is the retired share up to L31 and the remaining share from L117;
@@ -63,8 +65,9 @@ Checks (Linux, 31 Dec 2026):
   function stops.
 - Unit tests (`test/unit/test_rpt_cost_ann.jl`): one hand-made case and
   over 100 changes to it, a row for each statement and condition, with the
-  values GAMS gives for them; 154 wrong forms of the function each make a
-  row fail, but for two that mean the same as the right one.
+  values GAMS gives for them. Of 154 wrong forms of the function 151 make a
+  row fail, one (no refusal of ETL) fails the refusal test, and two mean
+  the same as the right one.
 - What no reference reaches: L39 (STAGES); L91 and the terms under CNT at
   L96 and L98 (RPT_OPT('OBJ','2') without ANNCOST LEV); OBJ_SUMIVS and
   OBJ_DLAGC at L83-84 (no case has NCAP_DLAGC); costs in two currencies; a
