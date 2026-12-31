@@ -1,7 +1,8 @@
 kind: status
 ---
 - 31 Dec 2026: M1.3 change 74a, the first part of the stochastic model:
-  the variables. Under %STAGES% exactly YES, mod_vars.mod L15-87 (v4.9.8)
+  the variables. Under %STAGES% exactly YES at maindrv.mod L66 (as L33-35
+  leave it: STAGES YES in any case, or SPINES YES), mod_vars.mod L15-87 (v4.9.8)
   declares VAS_X(..., WW) where a deterministic run declares VAR_X
   (`mod_vars_stc!`, `src/ext/stc/mod_vars.jl`, called when the model object
   is made). With these declarations and

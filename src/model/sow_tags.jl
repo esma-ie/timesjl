@@ -81,20 +81,43 @@ SowTags(stochastic::Bool, sow::AbstractString, sw_t, sw_tsw) = SowTags(stochasti
 SowTags() = SowTags(false, "", Dict{String,Vector{String}}(), Dict{Tuple{String,String},Vector{String}}(), String[])
 
 """
+    stages_switch(switches) -> String
+
+`%STAGES%` as maindrv.mod L66-67 read it, from the switches of the run file: L33 sets it YES when
+the run's STAGES is YES in any case (`\$IFI`), L34 `Yes` when SENSIS is, L35 YES when SPINES is,
+in that order; `""` when none of the three is. Quotes and blanks around a value are dropped
+before the test, as `stages_stc` (src/ext/stc/recurrin.jl) does: the same lines, read there from
+the model object. L36 changes SENSIS and OBJANN, not STAGES.
+
+GAMS: maindrv.mod L33-36, v4.9.8.
+"""
+function stages_switch(switches::AbstractDict)
+    ifi(n) = uppercase(strip(get(switches, n, ""), ['\'', '"', ' '])) == "YES"
+    s = ""
+    ifi("STAGES") && (s = "YES")      # maindrv.mod L33: $IFI %STAGES% == YES $SET STAGES YES
+    ifi("SENSIS") && (s = "Yes")      # L34: $IFI %SENSIS% == YES $SET STAGES Yes
+    ifi("SPINES") && (s = "YES")      # L35: $IFI %SPINES% == YES $SET STAGES YES
+    return s
+end
+
+"""
     sow_tags(data, switches) -> SowTags
 
-SW_TAGS when the run's `%STAGES%` is `YES`, as written (maindrv.mod L66 is a
-case-exact `\$IF`: SENSIS sets STAGES to `Yes`, maindrv.mod L34, and keeps
-SW_NOTAGS), else SW_NOTAGS. SW_T(ALLYEAR,ALLSOW) (initmty.mod L130; set to
+SW_TAGS when `%STAGES%` is `YES` at maindrv.mod L66, else SW_NOTAGS (L67). Both lines are
+case-exact (`\$IF`), and they read `%STAGES%` as L33-35 have left it (`stages_switch`), not as
+the run file wrote it. So the tags are the stochastic ones for STAGES YES in any case (`yes`,
+`Yes`: L33 writes YES) and for SPINES YES with or without a STAGES line (L35), and the
+deterministic ones whenever SENSIS is YES and SPINES is not, also beside STAGES YES (L34 writes
+`Yes` after L33). SW_T(ALLYEAR,ALLSOW) (initmty.mod L130; set to
 SOW '1' in a deterministic run, coefmain.mod L11) and
 SW_TSW(ALLSOW,ALLYEAR,ALLSOW) (initmty.stc L36) are read from the data when
 declared, as is the set SOW (initmty.mod L129); in a stochastic run
 stages.stc builds them (change 72).
 
-GAMS: maindrv.mod L65-67; stages.stc L12-15, v4.9.7.
+GAMS: maindrv.mod L33-35, L65-67; stages.stc L12-15, v4.9.8.
 """
 function sow_tags(data, switches::AbstractDict)
-    get(switches, "STAGES", "") == "YES" || return SowTags()
+    stages_switch(switches) == "YES" || return SowTags()
     sw_t = Dict{String,Vector{String}}()
     for (t, w) in gset_opt(data, "SW_T", 2).keys
         push!(get!(() -> String[], sw_t, t), w)

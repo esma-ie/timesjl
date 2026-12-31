@@ -31,10 +31,17 @@ end
     @test sw_cols(tm, "2020") == ["2"]
 end
 
-@testset "sow_tags: STAGES YES as written (maindrv.mod L66)" begin
+@testset "sow_tags: %STAGES% at maindrv.mod L66, after L33-35" begin
     # a deterministic dump: SW_T(T,'1') (initmty.mod L130, coefmain.mod L11), no SW_TSW (initmty.stc)
     d = TIMES.DumpData(joinpath(FIXTURES, "demo12_cumc_presolve"))
-    @test !TIMES.sow_tags(d, Dict("STAGES" => "Yes")).stochastic    # SENSIS (maindrv.mod L34): SW_NOTAGS
+    # %STAGES% as maindrv.mod L33-35 leave it (round 2 of M1.3 change 74a), then L66 case-exact
+    @test !TIMES.sow_tags(d, Dict("SENSIS" => "YES")).stochastic                     # L34: `Yes`, SW_NOTAGS
+    @test !TIMES.sow_tags(d, Dict("STAGES" => "YES", "SENSIS" => "YES")).stochastic  # L34 after L33
+    @test TIMES.sow_tags(d, Dict("STAGES" => "Yes")).stochastic                      # L33 is $IFI and writes YES
+    @test TIMES.sow_tags(d, Dict("STAGES" => "'yes'")).stochastic
+    @test TIMES.sow_tags(d, Dict("SPINES" => "YES")).stochastic                      # L35
+    @test TIMES.sow_tags(d, Dict("SENSIS" => "YES", "SPINES" => "yes")).stochastic   # L35 after L34
+    @test !TIMES.sow_tags(d, Dict("STAGES" => "NO")).stochastic
     @test !TIMES.sow_tags(d, Dict{String,String}()).stochastic
     tg = TIMES.sow_tags(d, Dict("STAGES" => "YES"))
     @test tg.stochastic && isempty(tg.sw_tsw)

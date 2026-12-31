@@ -39,8 +39,9 @@ mv_model(sw...) = TimesModel(joinpath(FIXTURES, "demo12_stc_input"); switches=me
 end
 
 @testset "mod_vars_stc!: nothing without the stochastic tags" begin
-    # no switch; SENSIS YES (maindrv.mod L34 gives STAGES `Yes`, and L66 is case-exact); STAGES in another case
-    for sw in ((), ("SENSIS" => "YES",), ("STAGES" => "Yes",), ("STAGES" => "NO",))
+    # no switch; SENSIS YES (maindrv.mod L34 gives STAGES `Yes`, and L66 is case-exact); STAGES YES beside SENSIS
+    # YES (L34 comes after L33, so %STAGES% is `Yes` at L66: GAMS declares VAR_X); STAGES NO
+    for sw in ((), ("SENSIS" => "YES",), ("STAGES" => "YES", "SENSIS" => "YES"), ("STAGES" => "NO",))
         tm = mv_model(sw...)
         @test !tm.tags.stochastic
         fam, order = copy(tm.vars.families), copy(tm.vars.order)
@@ -49,6 +50,37 @@ end
         @test all(tm.vars.families[n] === fam[n] for n in order)
         @test JuMP.name(getvar!(tm, "VAR_ACT", "REG1", "2005", "2005", "IMPDEMZ", "ANNUAL")) == "VAR_ACT(REG1,2005,2005,IMPDEMZ,ANNUAL)"
     end
+end
+
+@testset "the constructor declares VAS_X when %STAGES% is YES at maindrv.mod L66" begin
+    # no explicit mod_vars_stc!: the call is in TimesModel(data; ...) (src/model/equations.jl), after the tags.
+    # STAGES in any case (L33 is $IFI and writes YES); SPINES YES with no STAGES line (L35); SPINES beside SENSIS
+    # (L35 after L34). In each GAMS declares VAS_X(..,WW) and no VAR_X.
+    order = copy(mv_model().vars.order)
+    for sw in (("STAGES" => "YES",), ("STAGES" => "yes",), ("STAGES" => "Yes",), ("STAGES" => "'YES'",),
+               ("SPINES" => "YES",), ("SENSIS" => "YES", "SPINES" => "YES"))
+        tm = mv_model(sw...)
+        @test tm.tags.stochastic
+        @test tm.vars.order == [startswith(n, "VAR_") ? "VAS_" * n[5:end] : n for n in order]
+        @test !any(n -> startswith(n, "VAR_"), keys(tm.vars.families)) && all(haskey(tm.vars.families, n) for n in tm.vars.order)
+        @test JuMP.name(getvar!(tm, "VAS_ACT", "REG1", "2005", "2005", "IMPDEMZ", "ANNUAL", "1")) == "VAS_ACT(REG1,2005,2005,IMPDEMZ,ANNUAL,1)"
+        @test_throws KeyError getvar!(tm, "VAR_ACT", "REG1", "2005", "2005", "IMPDEMZ", "ANNUAL")
+    end
+end
+
+@testset "mod_vars_stc!: a VAS_X declared by hand" begin
+    # the family declared by hand is kept, and VAR_X still gives way: no VAR_X beside VAS_X
+    tm = mv_model()
+    spec = only(s for s in mod_vars_stc() if s.name == "VAS_ACT")
+    tm.vars.families["VAS_ACT"] = TIMES.VarFamily(spec)
+    push!(tm.vars.order, "VAS_ACT")
+    mine = tm.vars.families["VAS_ACT"]
+    tm.tags.stochastic = true
+    mod_vars_stc!(tm)
+    @test tm.vars.families["VAS_ACT"] === mine && !haskey(tm.vars.families, "VAR_ACT")
+    @test !("VAR_ACT" in tm.vars.order) && count(==("VAS_ACT"), tm.vars.order) == 1
+    @test !any(n -> startswith(n, "VAR_"), keys(tm.vars.families)) && all(haskey(tm.vars.families, n) for n in tm.vars.order)
+    @test length(tm.vars.order) == length(tm.vars.families)
 end
 
 @testset "mod_vars_stc!: VAS_X(..., WW) in the place of VAR_X under STAGES YES" begin

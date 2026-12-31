@@ -16,13 +16,20 @@ a stochastic run, after L66 (`$IF %STAGES%==YES $%SW_TAGS%`).
 - `mod_vars_stc()` (`src/ext/stc/mod_vars.jl`) is that list, built from
   `MOD_VARS`. `mod_vars_stc!(tm)` puts each VAS_ family in the place of its
   VAR_ family in the model's variable store, when the SOW tags are the
-  stochastic ones (`tm.tags.stochastic`; not in a SENSIS run, where
-  maindrv.mod L34 gives %STAGES% `Yes` and L66 is case-exact). It follows
-  the tags, not the switch: `sow_tags` reads STAGES as the run file wrote
-  it, so a run file with SPINES YES alone keeps the VAR_ families until the
-  tags read %STAGES% after maindrv.mod L33-35 (change 75). A literal VAR_X
-  of these families is then not declared, as in GAMS: a builder that names
-  one stops with a KeyError.
+  stochastic ones (`tm.tags.stochastic`). A literal VAR_X of these
+  families is then not declared, as in GAMS while the model is generated
+  and solved: a builder that names one stops with a KeyError. (In GAMS's
+  report the VAR_ families are declared again: rptmain.stc L13, clearsol.stc
+  L9-12. The reports of a stochastic run are not translated.)
+- Round 2 (31 Dec 2026, after the second reading): the tags follow %STAGES%
+  as maindrv.mod L33-35 leave it, not as the run file wrote it
+  (`stages_switch` in `src/model/sow_tags.jl`, the lines of `stages_stc`).
+  L33 writes YES for STAGES YES in any case, L34 `Yes` for SENSIS YES, L35
+  YES for SPINES YES, in that order, and L66 is case-exact. So `$SET STAGES
+  yes` and SPINES YES with no STAGES line give the stochastic tags and the
+  VAS_ families, and SENSIS YES gives the deterministic ones, also beside
+  STAGES YES. Before, the three cases were read the other way. No run that
+  is accepted today changes: all of these are still refused.
 - The call is one line in the `TimesModel` constructor
   (`src/model/equations.jl`; claim granted by the managing session,
   31 Dec 2026), right after the tags are made. A run without the
@@ -48,7 +55,11 @@ gap: the right-hand side of 9 ESG_COMBAL rows (14 on stc3), where the
 uncertain demand S_COM_PROJ enters (eqcombal.mod L109). Not compared: the
 objective families, the bounds of the columns, and the order of rows and
 columns. The other four cases wait for other parts: demo12_stcmx (the MX
-macros), demo12_spines (change 75), demo12_tradeoff and demo12_sensis
+macros), demo12_spines (change 75; since round 2 the builders make ES_ rows
+and VAS_ columns there as GAMS does, 17 or 18 families with GAMS's names,
+and what still differs is SPINES's own: 20 more ESE_CPT rows and more
+VAS_CAP and VAS_NCAP columns than GAMS, and coefficients in ESL_CAPACT,
+ES_PEAK, ESE_CPT and ESE_UCRT), demo12_tradeoff and demo12_sensis
 (change 76: solve.stc L35-52 solves in a loop there, and GAMS's matrix of
 demo12_tradeoff has the rows of one SOW, 8,700 in reduce_off; which solve
 of the loop the export holds was not looked into).

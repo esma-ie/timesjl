@@ -24,12 +24,33 @@
 #
 # This file does not test the switch itself. It follows the SOW tags of the model
 # (`tm.tags.stochastic`, sow_tags.jl), so that the declarations and the tags of the equation
-# builders cannot disagree. Today `sow_tags` reads the STAGES switch as the run file wrote it,
-# not as maindrv.mod L33-35 leave it: a run file with SPINES YES and no STAGES line gets the
-# deterministic tags, and so the VAR_ families here, where GAMS declares VAS_. That is a fault of
-# the tags, not of this file, and is put right there (asked of the managing session; SPINES is
-# change 75). With STAGES YES written so in the run file, and in a SENSIS run, the two readings
-# agree.
+# builders cannot disagree. Since round 2 of this change `sow_tags` reads %STAGES% as maindrv.mod
+# L33-35 leave it (`stages_switch`, the lines of `stages_stc`), and L66 on that value:
+#
+#     run file                         %STAGES% at L66   declared here
+#     STAGES YES, yes or Yes           YES (L33)         VAS_X(..,WW)
+#     SPINES YES, no STAGES line       YES (L35)         VAS_X(..,WW)
+#     SENSIS YES                       Yes (L34)         VAR_X
+#     STAGES YES and SENSIS YES        Yes (L34 on L33)  VAR_X
+#     SENSIS YES and SPINES YES        YES (L35 on L34)  VAS_X(..,WW)
+#
+# Where the call is, and where it is not. `mod_vars_stc!` is called once, in the constructor
+# `TimesModel(data; ...)` (src/model/equations.jl), right after the tags are made. `stp_model`
+# (src/model/bnd_stp.jl), the model of one step of a TIMESTEP run, builds its object with the
+# inner constructor and does not call it. No run reaches that with the stochastic tags today
+# (`stp_init!` refuses). When SPINES with TIMESTEP is translated (change 75), `stp_model` must
+# call `mod_vars_stc!` too: without it a term written with `tagged=false` would find the VAR_
+# family still declared and make a VAR_ column, with no error.
+#
+# Known stops under the stochastic tags, left to the part of change 74 that translates the
+# extensions' stochastic families (74f):
+# - `powerflo_vars!` (src/ext/vda/powerflo.jl) declares VAR_GRIDIO, VAR_XCAP and VAR_COMAUX
+#   whatever the tags, where powerflo.vda L209-211 declares `%VAR%_...(..%SWD%)`. Its builders
+#   ask for the VAS_ names, so a %POWERFLO% model under the tags stops with a `KeyError`.
+# - `bnd_powerflo!` (same file) returns without a bound when VAS_COMAUX is not declared: under
+#   the tags it would be silent, were the builders not to stop first.
+# - `gg_ire!` (src/ext/vda/gasgrids.jl) names VAR_ACT and VAR_IRE as written, with
+#   `tagged=false`: after the call here they are not declared, so it stops with a `KeyError`.
 #
 # Not here: the variables the extensions declare with the same tags, some with the SOW index
 # not last. Of the translated extensions, each with the part of change 74 that translates its
@@ -69,17 +90,22 @@ end
 Declare the variables of a stochastic model in `tm`'s variable store: each `VAR_X` family of
 mod_vars.mod gives way to `VAS_X` with the SOW as its last index, at the same place in the
 declaration order. `VAS_UPDEV`, `OBJZ` and `VAS_EXPOBJ` stay. Nothing is done unless the SOW tags
-are the stochastic ones (`tm.tags.stochastic`, which stands for maindrv.mod L66; see the file
-header for a SPINES run, where the tags do not yet follow L35), and nothing on a second call.
+are the stochastic ones (`tm.tags.stochastic`: maindrv.mod L66 on %STAGES% as L33-35 leave it;
+the table in the file header), and nothing on a second call. A `VAS_X` family declared by hand
+before the call is kept, and the `VAR_X` family still gives way.
 
 As in GAMS, a declaration makes no column: `addterm!` and `setbound!` make `VAS_X(key,W)` when a
 row or a bound first names it. After this call a literal `VAR_X` of these families is not
-declared, as in GAMS, where such a reference would not compile; `getvar!` throws a `KeyError`
-for it. The call must come before the first column: a `VAR_X` family that already has columns
+declared; `getvar!` throws a `KeyError` for it. That is GAMS's state while the model is
+generated and solved, where such a reference would not compile. It is not GAMS's state in the
+report: rptmain.stc L13 includes clearsol.stc DEF, whose L9-12 set SW_NOTAGS, include
+mod_vars.mod and eqdeclr.mod again and so declare the VAR_ families (and the EQ_ rows) beside
+the VAS_ ones, for the report of each SOW. The reports of a stochastic run are not translated
+here. The call must come before the first column: a `VAR_X` family that already has columns
 is an error.
 
-GAMS: mod_vars.mod L15-87 at maindrv.mod L77, after L66 (`\$IF %STAGES%==YES \$%SW_TAGS%`);
-stages.stc L12, v4.9.8.
+GAMS: mod_vars.mod L15-87 at maindrv.mod L77, after L33-35 and L66 (`\$IF %STAGES%==YES \$%SW_TAGS%`);
+stages.stc L12; rptmain.stc L13 and clearsol.stc L9-12 (the report), v4.9.8.
 """
 function mod_vars_stc!(tm)
     tm.tags.stochastic || return tm
@@ -87,14 +113,17 @@ function mod_vars_stc!(tm)
     for (det, spec) in zip(MOD_VARS, mod_vars_stc())
         old, new = uppercase(det.name), uppercase(spec.name)
         old == new && continue                     # L67, L76, L77
-        haskey(st.families, new) && continue       # declared already
         fam = get(st.families, old, nothing)
         (fam === nothing || isempty(fam.keys)) ||
             throw(ArgumentError("mod_vars_stc!: $old has $(length(fam.keys)) columns already; " *
                                 "declare the stochastic variables before any row or bound is generated"))
-        st.families[new] = VarFamily(spec)
-        delete!(st.families, old)
+        delete!(st.families, old)                  # no VAR_X beside VAS_X, also when VAS_X was declared by hand
         i = findfirst(==(old), st.order)
+        if haskey(st.families, new)                # declared already: it keeps its place; VAR_X leaves the order
+            i === nothing || deleteat!(st.order, i)
+            continue
+        end
+        st.families[new] = VarFamily(spec)
         i === nothing ? push!(st.order, new) : (st.order[i] = new)
     end
     return tm
