@@ -32,10 +32,10 @@
 #
 # Not translated, refused with a message (`objann_unported`):
 # - DAM_COST data: eqobjcst.tm L55-56 (the damage costs in EQ_ANNVAR);
-# - %TIMESED% YES with a demand aggregate (MI_DMAS): eqobjcst.tm L57-61. The
-#   refusal is wider than the term of L59-61, which needs MI_ESUB(R,T,COM)
-#   and so MI_AGC (bnd_elas.mod L30): a run with MI_DMAS records and no
-#   MI_ESUB has no such term and is refused all the same;
+# - %TIMESED% YES with a demand aggregate (MI_DMAS) that has no MI_ESUB in
+#   any period: the term of eqobjcst.tm L57-61 (`annvar_dmas!`) is then
+#   empty for it, and no GAMS reference stands behind such a run (M1.5
+#   change 22 b: the term itself is translated, on demo12_objannagg);
 # - a stepped run (TIMESTEP): the rows are over R,T (not %R_T%) and solve.stp
 #   does not include eqobjann.tm again;
 # - SENSIS YES (above).
@@ -73,9 +73,11 @@ end
 What a run with OBJANN YES would need that is not translated (the file
 header lists each with its GAMS lines). Empty without OBJANN YES.
 
-The test on MI_DMAS is wider than the term of eqobjcst.tm L59-61: that term
-needs MI_ESUB(R,T,COM) (and MI_AGC, bnd_elas.mod L30), so a TIMESED YES run
-with MI_DMAS records and no MI_ESUB has none and is refused all the same.
+The term of eqobjcst.tm L57-61 is translated (`annvar_dmas!`). What stays
+refused of it is a TIMESED YES run with an aggregate COM of MI_DMAS(R,COM,C)
+that has no MI_ESUB(R,T,COM) in any period (pp_micro.mod L39: no COM_ELAST
+'N' on the aggregate): the term is empty for it, the rest is translated,
+and no GAMS reference of such a run exists.
 
 The test on DAM_COST reads the data as they stand when it is called.
 eqdamage.mod L28 removes the EPS records of DAM_COST at eqmain.mod L262,
@@ -84,7 +86,7 @@ after eqobj.mod. So with a DAM_COST that holds only EPS records,
 `eq_objann!` on a pre-solve dump (written after it) does not.
 
 GAMS: eqobjcst.tm L55-56, L57-61; maindrv.mod L34, L36; solve.stp L127;
-bnd_elas.mod L30; eqdamage.mod L28 (eqmain.mod L262), v4.9.8.
+pp_micro.mod L39; eqdamage.mod L28 (eqmain.mod L262), v4.9.8.
 """
 function objann_unported(tm::TimesModel)
     out = String[]
@@ -96,8 +98,11 @@ function objann_unported(tm::TimesModel)
         push!(out, "OBJANN YES in a stepped run (eqobjcst.tm L17, L32, L49: the rows are over R,T, not %R_T%; solve.stp does not include eqobjann.tm again)")
     hasdata(tm, "DAM_COST", 4) &&
         push!(out, "OBJANN YES with damage costs (eqobjcst.tm L55-56: eqdamage.mod E in EQ_ANNVAR)")
-    (timesed_on(tm) && !isempty(gset_opt(d, "MI_DMAS", 3))) &&
-        push!(out, "OBJANN YES with elastic demand aggregates (eqobjcst.tm L57-61: the MI_DMAS term of EQ_ANNVAR; refused on any MI_DMAS record, also where no MI_ESUB makes the term empty)")
+    if timesed_on(tm)
+        esub = Set((k[1], k[3]) for (k, v) in gparam_opt(d, "MI_ESUB", 3).values if !iszero(v))   # (r,com) with MI_ESUB(r,t,com) in some period
+        any(k -> !((k[1], k[2]) in esub), gset_opt(d, "MI_DMAS", 3).keys) &&
+            push!(out, "OBJANN YES with an elastic demand aggregate that has no elasticity of substitution (eqobjcst.tm L57-61: MI_DMAS(R,COM,C) with no MI_ESUB(R,T,COM), pp_micro.mod L39; no GAMS reference of such a run)")
+    end
     return out
 end
 
