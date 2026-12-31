@@ -9,9 +9,13 @@ and BDNEQ with MI_ESUB(R,T,COM), of BDSIG times, over RTCS_VARC(R,T,C,S)
 with COM_STEP(R,C,BD), COEF_PVT * COM_BPRICE times the sum over RCJ of
 VAR_ELAST * MI_AGC, on the side of VAR_ANNCST (after the `=E=` of
 eqobjvar.mod L109). `objann_unported` now refuses, of this combination,
-only a run where an aggregate COM of MI_DMAS has no MI_ESUB(R,T,COM) in
-any period (pp_micro.mod L39): the term is empty for it and no GAMS
-reference of such a run exists. The refusal with DAM_COST data, in a
+only a run where an aggregate COM of MI_DMAS has no MI_ESUB(R,T,COM)
+record in any period (pp_micro.mod L39; an EPS record is a record, as in
+GAMS, where `$MI_ESUB` holds for EPS and the term is generated). By the
+source GAMS generates such a run with an empty term (bnd_elas.mod L19
+and L30 assign nothing without MI_ESUB): the refusal is a choice for
+want of a GAMS reference, not something the source asks for. MI_AGC is
+bnd_elas.mod L30-34. The refusal with DAM_COST data, in a
 stepped run and with SENSIS stay. Checks: `test/unit/test_m15_objann.jl`
 on demo12_edagg's pre-solve fixture with OBJANN YES (60 coefficients of
 VAR_ELAST in EQ_ANNVAR, none in the first period, equal to the term

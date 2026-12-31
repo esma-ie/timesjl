@@ -157,7 +157,7 @@ let fx = only(v for v in TOML.parsefile(joinpath(FIXTURES, "public_fixtures.toml
         P(n) = Dict(k => val(v) for (k, v) in gparam(ed, n).values)
         agc, esub, step, pvt, bprice = P("MI_AGC"), P("MI_ESUB"), P("COM_STEP"), P("COEF_PVT"), P("COM_BPRICE")
         dmas, varc, rcj = Set(gset(ed, "MI_DMAS").keys), gset(ed, "RTCS_VARC").keys, Set(gset(ed, "RCJ").keys)
-        sig = Dict("LO" => 1.0, "UP" => -1.0)                                 # BDSIG (setglobs.gms L248)
+        sig = Dict("LO" => 1.0, "UP" => -1.0)                                 # BDSIG (setglobs.gms L248; coef_obj.mod L186-189: L189 `1-2$BDUPX`)
         t1 = first(gset(ed, "MILESTONYR").keys)[1]
         @test !isempty(agc) && !any(k -> k[2] == t1, keys(agc))               # bnd_elas.mod L30: T(TT+1)
         expect = Dict{Tuple{String,String},Float64}()
@@ -176,6 +176,15 @@ let fx = only(v for v in TOML.parsefile(joinpath(FIXTURES, "public_fixtures.toml
         t2 = gset(ed, "MILESTONYR").keys[2][1]
         e2 = f(JuMP.AffExpr(0.0), r, t2, cur)
         @test length(e2.terms) == count(k -> occursin(",$t2,", k[1]), keys(expect)) > 0 && e2.constant == 0
+        # the two conditions of L59-60, each on changed data
+        nterms(tm, t) = length(annvar_dmas!(tm)(JuMP.AffExpr(0.0), r, t, cur).terms)
+        @test nterms(ed, t2) == 12
+        a = model("demo12_edagg", variants["demo12_edagg"], yes)             # $MI_ESUB(R,T,COM): no record in one period, MI_AGC kept
+        gput!(a, "MI_ESUB", Dict(k => v for (k, v) in gparam(a, "MI_ESUB").values if k[2] != t2))
+        @test nterms(a, t2) == 0 && nterms(a, gset(a, "MILESTONYR").keys[3][1]) == 12
+        b = model("demo12_edagg", variants["demo12_edagg"], yes)             # $COM_STEP(R,C,BD): one component's LO steps
+        gput!(b, "COM_STEP", Dict(k => v for (k, v) in gparam(b, "COM_STEP").values if k != ("REG1", "DRAP", "LO")))
+        @test nterms(b, t2) == 9
         off = annvar_dmas!(model("demo12_edagg", variants["demo12_edagg"], merge(yes, Dict("TIMESED" => "NO"))))
         @test all(t -> isempty(off(JuMP.AffExpr(0.0), r, t[1], cur).terms), gset(ed, "MILESTONYR").keys)
         # in the generated model: on the side of VAR_ANNCST with the minus, so with the plus sign once
@@ -210,8 +219,13 @@ let fx = only(v for v in TOML.parsefile(joinpath(FIXTURES, "public_fixtures.toml
         @test occursin("eqobjcst.tm L57-61", msg(ed)) && occursin("no MI_ESUB", msg(ed))
         @test_throws UnportedError eqobjann_prep!(ed)
         ed = model("demo12_edagg", variants["demo12_edagg"], yes)
-        gput!(ed, "MI_ESUB", Dict(k => 0.0 for k in keys(gparam(ed, "MI_ESUB").values)))   # EPS records are no MI_ESUB
-        @test occursin("no MI_ESUB", msg(ed))
+        # an EPS record is an MI_ESUB record, as in GAMS (`$MI_ESUB` holds for EPS; ABS(EPS) is EPS, pp_micro.mod L39):
+        # not refused, and the term is generated
+        gput!(ed, "MI_ESUB", Dict(k => 0.0 for k in keys(gparam(ed, "MI_ESUB").values)))
+        @test isempty(objann_unported(ed))
+        let f = annvar_dmas!(ed), (r, cur) = first(k for k in gset(ed, "RDCUR").keys if k[1] == "REG1")
+            @test sum(length(f(JuMP.AffExpr(0.0), r, t[1], cur).terms) for t in gset(ed, "MILESTONYR").keys) == 60
+        end
         # elastic demands without a demand aggregate are not refused (EQ_OBJELS stays in the model, mod_equa.mod L30)
         @test isempty(objann_unported(model("demo12_ed", variants["demo12_ed"], yes)))
         # under STAGES or SPINES OBJANN is NO (maindrv.mod L36): nothing of this file is asked for
