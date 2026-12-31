@@ -77,20 +77,20 @@ core tier, REDUCE off and as run.
 | 2 | The layer 4 tool: load `postsolve/` as the state the reports start from (levels, marginals, sets and parameters), run the report code, compare with `final/`; a parser of `.vd`, `.vde`, `.vds` and their comparison at 1e-6 (m16-q3, q8); demo12 fixtures | none | the tool reports every symbol of `final/` that differs from `postsolve/` as "not yet translated": that list is the work list of changes 3 to 14, and it is empty at the gate |
 | 3 | The flat sets and descriptions for Veda | rptmain.mod L10-23; solsetv.v3 L9-194 | layer 4: the sets solsetv.v3 fills |
 | 4 | Built, 30 Dec 2026 ("Change 4 as built", below); its step is not yet in `RPT_STEPS`. Declarations and what is held for all reports (costs, auxiliary flows, past investments); RPT_OPT and RPT_FLOTS read | rptlite.rpt L10-134; solsysd.v3 | layer 4: the symbols L17-19, L57 and L124-132 assign (RPT_OPT, RNGLIM, SALV_INV, OBJ_VFLO, SYSINV, F_IOSET, COEF_RTP); the declarations against `postsolve/` |
-| 5 | Flow levels and marginals, flows substituted by REDUCE put back; trade flows and their auxiliaries: PAR_FLO, PAR_FLOM, PAR_IRE, PAR_IREM | sol_flo.red (43 lines, included twice, rptlite.rpt L142-143); sol_ire.rpt (20) | layer 4; REDUCE off against as run on every model. Needed by change 22 (GDX_IREBND, criterion 11) |
+| 5 | Built, 31 Dec 2026 ("Change 5 as built", below); its step is not yet in `RPT_STEPS`. Flow levels and marginals, flows substituted by REDUCE put back; trade flows and their auxiliaries: PAR_FLO, PAR_FLOM, PAR_IRE, PAR_IREM, and VAR_ACT of the processes without an activity variable, F_INOUTS | rptlite.rpt L141-144; sol_flo.red (43 lines, included twice, rptlite.rpt L142-143); sol_ire.rpt (20) | layer 4, REDUCE off and as run, on demo12 and the crafted cases; the core tier is still to run. PAR_FLO is complete only with rptmisc.rpt L84, and F_INOUTS is cleared by rptmisc.rpt L108. Needed by change 22 (GDX_IREBND, criterion 11) |
 | 6 | Translated, 31 Dec 2026, not yet a step of the reports ("Change 6 as built", below): it waits for four lines of change 4. The objective by component, investment and fixed costs, lump-sum investments with DISCSHIFT | rpt_obj.rpt L1-127 | layer 4 |
-| 7 | The objective's variable costs and elastic demand costs | eqobjvar.rpt (181, as included at rpt_obj.rpt L128); rpt_obj.rpt L129-149 | layer 4; demo12_ed for the elastic part |
+| 7 | Built, 31 Dec 2026 ("Change 7 as built", below); its step is not yet in `RPT_STEPS` and follows the step of change 6. The objective's variable costs and elastic demand costs: REG_WOBJ's VARX, INV, FIX, VAR and ELS; CST_PVP of ACT and FLO, CST_PVC of COM; PAR_ACTC, PAR_COMC, PAR_FLOC | eqobjvar.rpt L13-107 (of 182 lines; as included at rpt_obj.rpt L128, and in the form of cost_ann.rpt L167); rpt_obj.rpt L128-147 (L148 is the exit before rpt_objc.rpt) | layer 4, REDUCE off and as run, on demo12 and the crafted cases; demo12_ed and demo12_edagg for the elastic part (demo12_damed: TIMESED with a zero sum); the core tier is still to run. PAR_ACTC, PAR_COMC and PAR_FLOC are cleared by cost_ann.rpt L198; REG_WOBJ's 'VAR' is complete only with powerflo.vda L438 |
 | 8 | The objective coefficients of VAR_NCAP. The BENCOST part (L90-126) refused (m16-q6) | rpt_objc.rpt L1-89 (rpt_obj.rpt L151) | layer 4 |
-| 9 | Annual costs: investment, taxes and subsidies, decommissioning, fixed costs. The ETL lines (L65-73) refused | cost_ann.rpt L18-123 | layer 4; demo12_lev and demo12_levstd for ANNCOST LEV |
+| 9 | Annual costs: investment, taxes and subsidies, decommissioning, fixed costs. The ETL lines (L65-73) refused | cost_ann.rpt L15-123 | layer 4; demo12_lev and demo12_levstd for ANNCOST LEV |
 | 10 | Translated, 31 Dec 2026, not yet a step of the reports ("Change 10 as built", below): it runs after changes 5 to 9. Marginal costs of trade: PAR_IPRIC | cost_ann.rpt L124-161 | layer 4; demo12_mkt (a market process) beside demo12_mrkx (trade between regions). Needed by change 23 (GDX_IPRIC, criterion 11) |
 | 11 | Annual variable costs, elastic demand costs by year, regional annual costs (REG_ACOST), salvage values | cost_ann.rpt L163-209; eqobjvar.rpt as included at L167; eqobjels.rpt (36) | layer 4. With it, wrtbprice.mod L30 (SOL_ACFR from REG_ACOST, the base prices under ANNCOST LEV) is translated in `src/prep/elastic.jl` and its refusal removed: a crafted elastic-demand base run with ANNCOST LEV, its base prices against GAMS's |
-| 12 | Activities, commodities, process flows, the timeslice options of RPT_OPT, cumulative flows, marginals of dynamic bounds | rptmisc.rpt L13-163 | layer 4; a crafted case with RPT_OPT set |
+| 12 | In two parts, split at L108, both built on 31 Dec 2026 ("Change 12, part 1, as built" and "Change 12, part 2, as built", below; their steps are not yet in `RPT_STEPS`). Part 1: R_DF (L11), activities, capacities, commodities, process flows (it finishes PAR_FLO at L84 and clears F_INOUTS at L108), the filter of small values, the first timeslice lines. Part 2: the unused commodity variables, the flows at the requested timeslices, P_OUT, VAL_FLO, PAR_COMPRDL and PAR_COMNETL finished, VAR_COMNET, cumulative flows, PAR_UCMRK. **Not translated: L155-158**, the marginals of the dynamic process bounds (EQN_UCRTP.M, PAR_UCRTP); they wait for plan-q45 | rptmisc.rpt L11-108 (part 1); L109-153 and L159-162 (part 2); L155-158 open | layer 4, REDUCE off and as run, on demo12 and the crafted cases, with the symbols of changes 6 to 11 supplied; crafted cases with RPT_OPT set: `demo12_rptmisc`, `demo12_rptret`, `demo12_rptannual`, `demo12_rptmrk` (references made on 31 Dec 2026) |
 | 13 | User-constraint levels and marginals, UCMAX | rptmisc.rpt L164-192 | layer 4; the demo12 cases with user constraints |
 | 14 | Electricity supply by source, levelized costs, the fall-back of flows to ANNUAL | rptmisc.rpt L194-279 | layer 4 |
 | 15 | Aggregation levels, REG_WOBJ, and the clean-up after the reports | rptlite.rpt L157-173; solsetv.v3 L195-210 (rptmain.mod L48) | layer 4: the work list of change 2 is empty for a run without damage costs |
 | 16 | The damage report | rpt_dam.mod (56; rptmain.mod L38) | layer 4 on demo12_dam |
 | 17 | The Veda writer: `.vd`, `.vde`, `.vds` from the report parameters as times2veda.vdd lists them | times2veda.vdd (163) | gate criterion 2, with the parser of change 2 |
-| 18 | The reports as default output of `run_model`: Arrow v1 report parameters and the Veda files; the refusals (rptmain.rpt, DUMPSOL, SOLANS, BENCOST, the MACRO, ETL and extension reports) raised before the solve | rptmain.mod L15, L25, L29-36, L47 | gate criteria 5 and 7 |
+| 18 | The reports as default output of `run_model`: Arrow v1 report parameters and the Veda files; the refusals (rptmain.rpt, DUMPSOL, SOLANS, BENCOST, the MACRO, ETL and extension reports) raised before the solve. Also the control lines that decide whether and how the report steps run, which changes 3 and 4 cite but do not act on; they are registered with `RPT_STEPS` (the managing session, 31 Dec 2026) | rptmain.mod L15, L21-22, L25-26, L29-36, L47; rptlite.rpt L11, L134 | gate criteria 5 and 7 |
 | 19 | The report of a stepped run (m16-g2, a) | solve.stp, the statements after its last solve (v4.9.7: L299-301, L325-330), then the reports | demo12_step, step2, step3 against `final/` and `vd/` at 1e-6 |
 | 20 | par_uc.rpt, with VAR_UC not YES; after M1.5 translates that option | par_uc.rpt (29; rptlite.rpt L161-164) | layer 4 on M1.5's crafted case |
 | 22 | GDX_IREBND: an earlier run's PAR_IRE loaded as trade bounds (moved from M1.5, plan-q26) | init_ext.vda L137-152 (the PAR_IRE part); bnd_ire.vda (39) | criterion 11 (a) and (b) on a crafted base run and follow-up run |
@@ -569,6 +569,253 @@ change 5, on another branch; no line after it changes PAR_IRE):
   on one entry; the clears of L153 (the symbols are empty in
   `postsolve/`); the prefix S with its first index and L152; every case
   with -INF; the stops.
+
+## Change 5 as built (31 Dec 2026)
+
+rptlite.rpt L141-144, sol_flo.red and sol_ire.rpt (`src/report/sol_flo.jl`,
+`src/report/sol_ire.jl`, and `rptlite_flows!` in `src/report/rptlite.jl`).
+
+- **The call.** `rptlite_flows!` clears PAR_FLO and PAR_FLOM (L141), runs
+  `sol_flo!` for `PAR_FLO '' .L` and for `PAR_FLO M .M` (L142-143), then
+  `sol_ire!` (L144). It is a step of its own, `RPTLITE_FLOWS_STEP`, to be
+  listed right after the step of change 4. It is not inside `rptlite!`:
+  the callers of rptlite.rpt with a fourth argument NO jump to L135 and run
+  from L141 without L12-132.
+- **What it writes.** PAR_FLO, PAR_FLOM, PAR_IRE, PAR_IREM, F_INOUTS, and
+  the variable VAR_ACT: sol_flo.red L25-28 give the processes without an
+  activity variable (NO_ACT) an activity level and marginal (G97).
+- **PAR_FLOM** gets the marginals of the activity flows only (L22); no
+  marginal of a flow variable (G96).
+- **Divisions by PRC_ACTFLO** (sol_flo.red L22, L25, L26: `x*(1/a)`): a
+  known difference from GAMS (docs/known-differences.md, K5;
+  James, 31 Dec 2026, plan-q45). The step stops with a `DomainError`
+  naming the line and the entry whenever PRC_ACTFLO is absent or EPS for a
+  member of the statement's domain, whether or not the variable has a
+  record. GAMS has an execution error there, or skips the term, by which
+  members are columns of the solved model and by an EPS entry anywhere in
+  PRC_ACTFLO (G113), which a report state does not hold. Two earlier forms
+  (a stop everywhere without the rule being stated; a skip where the dump
+  has no variable record) failed their readings and are gone.
+  sol_ire.rpt L15 (`x/a`) divides for every member under RPC_AIRE, as GAMS
+  does: not part of the difference. Its stop has the general message of a
+  division, which names neither the line nor the entry.
+- **Two symbols are not final after this change.** rptmisc.rpt L84 adds
+  the storage output flows to PAR_FLO, and rptmisc.rpt L76 adds to
+  F_INOUTS before L108 clears it. Until those lines are translated, layer
+  4 reports PAR_FLO as a mismatch on a run with storage output (12 of the
+  174 runs; with L84 applied by the proof script it equals `final/`
+  exactly on all 174) and F_INOUTS on a run with auxiliary trade flows
+  (demo12_mrkx, 2 runs: 4 records against none; the proof script confirms
+  those records through F_IN, rptmisc.rpt L79-82, exactly).
+- **Not translated.** The calls with a SOW index (rptmain.stc L117-118)
+  and the factor of `$IF DEFINED RTP_FFCS` (sol_flo.red L13-14, sol_ire.rpt
+  L18): a state that declares RTP_FFCS is refused inside the step. The
+  other deterministic callers (rptmain.rpt, rptmain.tm, rpt_ext.mlf,
+  solprep.msa) pass the same arguments but are not wired or checked.
+- **Checked** on 174 runs of TIMES_Demo demo12 and its crafted cases, both
+  variants, at 1e-6 and exactly: PAR_FLOM, PAR_IRE, PAR_IREM and VAR_ACT
+  pass on all; nothing joins the work list. The 174 are the lane's count of
+  run folders of v4.9.8 references: 2 of the suite reference (demo12), 154 of
+  the Windows-made crafted set (77 cases, demo12 among them) and 18 of the
+  Linux-made one (9 cases). No division stops on any of them. The second
+  reader's own count: no stop on the 149 run folders that load of 180 (demo12
+  and the Linux-made crafted set), nor on the 156 of demo12 and the
+  Windows-made crafted set, all of which load. The lines no run exercises are
+  U29. The core tier has not been run.
+
+## Change 7 as built (31 Dec 2026)
+
+eqobjvar.rpt L13-107 and rpt_obj.rpt L128-147 (`src/report/eqobjvar_rpt.jl`,
+`src/report/rpt_obj_var.jl`).
+
+- **The call.** `rpt_obj_var!` runs `eqobjvar_rpt!` in the form of
+  rpt_obj.rpt L128 (`PAR J(UNCD1), "J('2')," Y_EOH SUM`), then L129-136
+  (with MY_F above 0: CST_PVP of `ACT` and `FLO`, CST_PVC of `COM`),
+  L137-138 (REG_WOBJ's 'VARX') and L140-147 (REG_WOBJ's 'INV', 'FIX', 'VAR'
+  and 'ELS'). It is a step of its own, `RPT_OBJ_VAR_STEP`, to be listed
+  right after the step of change 6 (rpt_obj.rpt L11-127). It is not in
+  `RPT_STEPS` yet.
+- **Where it meets change 6.** Only through the state. It reads, and does
+  not set, four things rpt_obj.rpt L11-127 leave: the scalar MY_F (L15),
+  the set UNCD1 (L127), REG_WOBJ's 'INVX' and 'FIXX' (L75, L112) and
+  CST_PVP (L81, L117). The dump after the solve holds other values of MY_F
+  and UNCD1, so the step is wrong when it runs without change 6's. It also
+  reads OBJ_VFLO as rptlite.rpt L126-127 (change 4) leave it: restricted to
+  RDCUR, with 'TAX' having taken in 'SUB'; eqobjvar.rpt L80-97 depend on it.
+  %TPULSE% (rpt_obj.rpt L121-125, text only) is read by this change's own
+  `eqobjvar_tpulse`, from the switches OBJ, OBLONG and VARCOST.
+- **What a reference shows (G109).** cost_ann.rpt L198 clears PAR_ACTC,
+  PAR_COMC and PAR_FLOC, so layer 4 reports them as a mismatch on every run
+  where the step leaves an entry, until cost_ann.rpt is translated. The
+  statements of eqobjvar.rpt are confirmed through the second include,
+  cost_ann.rpt L167 (`PAR J('1'), J('2'), T`): `eqobjvar_rpt!` takes that
+  form too (`:one`, `:none`), and the proof script puts its entries through
+  cost_ann.rpt L168-173 and compares them with CST_ACTC, CST_FLOC,
+  CST_FLOX, CST_COMC and CST_COMX of `final/`. That form is called by no
+  step yet: it is the start of the change that translates cost_ann.rpt.
+- **Two items are not final after this change.** powerflo.vda L438 adds
+  VAR_OBJ.L(R,'OBJBAL',CUR) to REG_WOBJ's 'VAR' (and L440 adds entries to
+  CST_COMC) on a run with costs of commodity balances (demo12_cstbal,
+  demo12_pfcst), and rpt_dam.mod adds the damage items to REG_WOBJ (8 runs).
+- **%TIMESED% at L146.** `rpt_timesed`: YES after maindrv.mod L25-26; NO
+  and 0 stay; any other value becomes YES when readbprice.mod loaded the
+  base prices (its L23), read here from SOL_BPRICE in the state. That is
+  wrong for a price file that loads with no record (GAMS says YES there):
+  the wiring of the reports (change 18) is to pass the compile's %TIMESED%
+  (U36).
+- **Not translated.** The calls with a SOW index (rptmain.stc L85) and the
+  lines of eqobjvar.rpt under `$IFI %STAGES%==YES` (L15, L39-40): both
+  functions stop on a run with STAGES, SENSIS or SPINES; the stochastic
+  form also changes cal_caps.mod's %VARV%, %VARM% and %SWS% (L21, L26) and
+  rpt_obj.rpt's %VAR% and `%3` (L141-146). The form of a run file's own
+  SOLVEDA 1 (`%1` = `S`, `%2` = `'1',`) has no guard. The legacy report
+  (eqobjvar.rpt L108-182, from rptmain.rpt L74). rpt_obj.rpt L148
+  (`$IFI %5==0 $EXIT`) is compile-time control flow: whether rpt_objc.rpt
+  (L151) follows is the registration of the steps.
+- **Proof.** Unit tests on a hand-made dump (`test/unit/test_rpt_eqobjvar.jl`).
+  On the 174 runs of demo12 and its crafted cases, both variants: REG_WOBJ's
+  INV, FIX, VAR, VARX and ELS exact (with powerflo.vda L438 applied on 4
+  runs, and with change 6's 'INVX' and 'FIXX' taken from `final/`); the five CST parameters exact; the sum of all entries against
+  VAR_OBJ to 1e-13. On the 2 runs of demo12_rptobj (RPT_OPT('OBJ','1')):
+  CST_PVP of `ACT` and `FLO` exact. U36 lists the lines no run exercises.
+
+## Change 12, part 2, as built (31 Dec 2026)
+
+rptmisc.rpt L109-153 and L159-162 (`src/report/rptmisc.jl`,
+`rptmisc_part2!`, step `RPTMISC_STEP_2`, not yet in `RPT_STEPS`; it runs
+right after `RPTMISC_STEP_1`).
+
+- **The gap: L155-158 are not translated.** They are the marginals of the
+  dynamic process bounds (EQN_UCRTP.M, PAR_UCRTP). L157 divides by
+  COEF_OBJINV under a condition on it, the shape of the parked point of
+  M1.6 change 5; the lines wait for James's answer to plan-q45. Until
+  then PAR_UCRTP and the marginal of EQN_UCRTP stay as the dump has them:
+  on the two runs of `demo12_ucrt` layer 4 lists both as not translated
+  (PAR_UCRTP 0 records against 6, EQN_UCRTP 9 against 13). The step's
+  description names the gap.
+- **One function per block**, so that a block can be taken out alone:
+  `rptmisc_unused!` (L109-112), `rptmisc_tsflows!` (L113-128, L133-134),
+  `rptmisc_pout!` (L129-132), `rptmisc_valflo!` (L135-142),
+  `rptmisc_comfin!` (L143-148), `rptmisc_cum!` (L149-153),
+  `rptmisc_ucmrk!` (L159-162).
+- **Compile-time lines.** L114 (`$IFI %RPT_FLOTS%==ANNUAL`) is the whole
+  first branch of the IF of L113: it is read from the run file's
+  RPT_FLOTS, in any case. L136 (`$IFI %STAGES%==YES`) is not run: the
+  state of a run with %STAGES% YES is refused, as in part 1. `%CUFSCAL%`
+  (L151-152) is the run file's value, 10 when it sets none (eqmain.mod
+  L16).
+- **RTTC and RTPC.** solsetv.v3 L203 clears both, but only under its label
+  FINISHUP (L195), which rptmain.mod L48 calls after the reports (row 15).
+  So at L131 RTPC is as the model generator left it, and P_OUT is written
+  for its processes. RTTC keeps the members of L110-112 after this step
+  and has none in `final/`: layer 4 shows RTTC as a mismatch on every run
+  where L110-112 leave a member (172 of 182) until change 15 is built.
+- **RXX on a run with damage costs.** rpt_dam.mod L16 (rptmain.mod L38,
+  under `$IF DEFINED DAM_COST`) clears RXX and writes it again, after the
+  reports of rptlite.rpt. On the 8 runs with DAM_COST layer 4 shows RXX
+  as a mismatch for that reason; on the other 174 it passes.
+- **What it writes.** RTTC, RXX, F_IN and F_OUT (at the requested
+  timeslices), PAR_COMPRDL, P_OUT, VAL_FLO, PAR_COMNETL, the level of
+  VAR_COMNET, PAR_CUMFLOL, PAR_CUMFLOM, PAR_CUMCST, PAR_UCMRK; it leaves
+  RCS, RVTPC, F_IOS and F_INOUTS empty.
+- **Final after this part**: PAR_COMPRDL, PAR_COMNETL, VAR_COMNET, RXX
+  (without damage costs), VAL_FLO, P_OUT, the three cumulative parameters, PAR_UCMRK. F_IN and
+  F_OUT are final unless RPT_OPT DEM.3 is set: rptmisc.rpt L269-279
+  (change 14) rewrite them then.
+- **Divisions.** L131-132 divide a flow by G_YRFR and by the option
+  value; L162 divides by COEF_PVT where RX_MARK has no member. Both shapes
+  are now run in GAMS (G123): L131-132 are evaluated for each flow record,
+  L162 for each PAR_UCMRK record outside RX_MARK, as in the code. Where
+  the divisor is zero, absent or EPS there, GAMS records an execution
+  error and the code stops with a `DomainError`. The divisors are
+  parameters, so GAMS gives the quotient, as the code does. The `_sf_inv`
+  rule of change 5 is not used. L152 multiplies by the constant
+  `1/%CUFSCAL%`.
+- **Stops where GAMS runs.** Two, both left as they are:
+  - a state where SW_UNPB is declared (rptmain.stc L16, which only
+    rptmain.mod L32 includes): a run with %STAGES% YES, which %SENSIS% or
+    %SPINES% YES also set (maindrv.mod L34-35). Refused, as in part 1. No
+    deterministic run declares it;
+  - a %CUFSCAL% that is not one plain number: an `ArgumentError`. GAMS
+    pastes the text into the statement, so it accepts `(5+5)` (as 10) and
+    `2+3` (read as `x*2+3` at L151 and `x*(1/2+3)` at L152). `1e3`, `10.`,
+    `.5` and ` 7 ` work in both; `1D1`, `1_000` and EPS fail in both.
+- **%CUFSCAL% the other way round.** The code reads `0x10`, `-4`, `+5` and
+  a quoted `'10'`, which GAMS rejects at compile time, and with 0 it gives
+  infinite values where GAMS has a division by zero at L152. No GAMS run
+  that completes without an error gets that far (eqcumflo.mod L39 and
+  bnd_cum.mod L23-24 divide by the same constant; read from the source).
+- **The four crafted cases** (references made on 31 Dec 2026) pass
+  layer 4 in the same way, at 1e-6 and exact. `demo12_rptmisc`: L112
+  with COMPRD.1 above 0, L115-128, and L130-132 in the net form (980
+  P_OUT records, 983 with REDUCE off). `demo12_rptannual`: L114.
+  `demo12_rptmrk`: L159-162 run, and PAR_UCMRK is empty in `final/` and
+  in the state, so the division of L162 has still not been made on a
+  record: that needs a market share on a group item (U47 (h)). F_IN and F_OUT pass on `demo12_rptmisc` although DEM.3 is set:
+  L269-279 change nothing on that case.
+- **What no reference exercises, and what is left open**: U47.
+
+## Change 12, part 1, as built (31 Dec 2026)
+
+rptmisc.rpt L11-108 (`src/report/rptmisc.jl`, `rptmisc_part1!`, step
+`RPTMISC_STEP_1`, not yet in `RPT_STEPS`).
+
+- **The split.** Row 12 is built in two parts, split at L108, the last
+  line before the unused commodity variables (L109-111) and the flows at
+  the requested timeslices (L113-127). Part 1 is L11-108; part 2 is
+  L109-153 and L159-162 (L155-158 are not translated). L11 (R_DF) is above the row's first line and belongs to no
+  other row: part 1 translates it, since L21 to L64 read it.
+- **The arguments.** rptlite.rpt L156 includes rptmisc.rpt with `'%1'
+  "%3"`. For the call of rptmain.mod L26 (a deterministic run with VDA
+  YES) rptlite.rpt's own arguments are shifted away (the header of
+  `src/report/rptlite.jl`), so the prefix `%1`, the SOW index `%2` and
+  `%3` are empty. The form of rptmain.stc L95 (prefix S, a SOW index) is
+  not translated. L65 (`$IF %1==S`) is not run (G114).
+- **Where the step stands.** After the steps of rpt_obj.rpt, rpt_objc.rpt
+  and cost_ann.rpt (rptlite.rpt L148-153; changes 6 to 11). Part 1 reads
+  what they leave: RTP_CAPVL (L71-75), NCAP_YES (L18), COEF_OBJINV and
+  VAR_NCAP.M (L44). (rpt_obj.rpt L67 also writes VAR_SCAP.L(R,T,'0',P);
+  L36 and L73 do not read that record.) Without
+  them PAR_NCAPM is wrong on every run and F_INOUT, F_IN and F_OUT on the
+  runs with capacity-related flows (8 of 174).
+- **What it writes.** R_DF, PAR_ACTL, PAR_ACTM, YKVAL, VAR_CAP (its
+  marginal, L31), PAR_CAPL, PAR_PASTI, COEF_CAP, PAR_CUMRET, PAR_CAPM,
+  PAR_CAPBD, PAR_NCAPL, PAR_NCAPM, PAR_COMPRDL, PAR_COMPRDM, PAR_COMNETL,
+  PAR_COMNETM, AGG_OUT, PAR_COMBALEM, PAR_PEAKM, F_INOUT, F_INOUTS, F_IN,
+  F_OUT, PAR_FLO, RPT_OPT, UNCD1, MY_TS; it clears RTP_CAPYR, AGR,
+  RTP_CAPVL, RVTPC, F_INOUTS and RCS.
+- **PAR_FLO and F_INOUTS are final after this part**: L84 adds the
+  storage output flows to PAR_FLO, and L108 clears F_INOUTS.
+- **Not final after this part** (part 2 finishes them): PAR_COMNETL
+  (L145-146), PAR_COMPRDL (L128, L133, L144, L147), VAR_COMNET (L148),
+  and F_IN and F_OUT where a timeslice option is set (L118-127).
+- **The retirement lines** (L36): `$IF DEFINED VNRET` guards both
+  statements of its line. They are run when VAR_SCAP has a level or
+  PRC_RCAP a member (U40).
+- **L18 with no timeslice below** (round 2, after the first reading): as
+  GAMS does it (G121). `SMIN` over no member of RS_BELOW is +INF where
+  NCAP_YES holds, and L19 then writes +INF to PAR_ACTL; where NCAP_YES
+  does not hold nothing is assigned. No stop.
+- **An EPS COEF_PVT** (round 2): R_DF is an EPS record (G122), and the
+  marginals times R_DF are stored as EPS (L22-24, L38, L51, L53, L62-64);
+  L21 stores none.
+- **One stop.** The state of a run with %STAGES% YES (SW_UNPB declared,
+  rptmain.stc L16) is refused: there rptmain.stc L95 includes rptmisc.rpt
+  with the prefix S and a SOW index, and L123 reaches rptlite.rpt L156
+  with the prefix S. The other calls of rptlite.rpt with the prefix S
+  (rptmain.stc L24, L115; solve.stc L14) leave it at L134 and need no
+  step. A run file that sets SOLVEDA to 1 itself is left to the wiring
+  (change 18).
+- **Divisions.** L17, L18 and L44 are evaluated in GAMS exactly where the
+  code divides (G123). Where the divisor is zero, absent or EPS there,
+  GAMS records an execution error, stores UNDF and goes on; the code
+  stops with a `DomainError`. No run has such a divisor. The result is the
+  quotient in GAMS too: L17 and L44 divide by parameters, L18 by a scalar
+  assigned in its own loop (G123).
+- **An infinite COEF_PVT** is not handled as GAMS does (no R_DF record in
+  GAMS, an EPS one here). No translated form gives one; the docstring of
+  `rptmisc_rdf!` has the reason.
+- **Lines no reference exercises**: U40.
 
 ## Gate
 
