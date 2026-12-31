@@ -42,8 +42,7 @@
 #   member in RPC_ACT.
 #   L87 writes the member ACTCG, which is `%PGPRIM%` (initmty.mod L140). `%PGPRIM%` is also a
 #   member of COM (initmty.mod L141), and C is an alias of COM (initsys.mod L99), so L35's
-#   `RPC_ACT(R,P,COM)` does run over L87's entries: the processes with an activity variable
-#   whose flows REDUCE gave by FLO_FUNC.
+#   `RPC_ACT(R,P,COM)` does run over L87's entries (processes of RP_XRED, RP_STD and PRC_ACT).
 #   L18      target $= VAR_FLO.L                      first call only (`$IF '%2'==''`)
 #   L21      the activity flows, levels               `$IF '%3'=='.L'`
 #   L22      the activity flows, marginals            `$IF '%3'=='.M'`
