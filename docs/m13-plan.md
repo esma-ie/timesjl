@@ -2627,7 +2627,7 @@ own marginals and levels through `bprice_records` and
 `bprice_dam_records` and compares with GAMS's `com_bprice` records in its
 final dump: demo12_edbase, both variants, SOL_BPRICE 120 of 120.
 
-Still to do, on the GAMS references of both cases (made on w1 by the
+Still to do, on the GAMS references of both cases (made on the workstation by the
 managing session): demo12_dambase with `TIMESJL_BPRICE_REFERENCE` (DAM_COEF
 and DAM_TVOC from GAMS/CPLEX's marginals against GAMS's); its
 `com_bprice.gdx` copied to `reference/dd/demo12_damed/` with its Arrow form;

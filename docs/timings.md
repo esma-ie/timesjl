@@ -156,11 +156,10 @@ Both sides on one machine: 2x Intel Xeon Gold 6256 (24 cores, 48 threads,
 | --- | ---: | ---: |
 | TIMES_Demo-demo12 | 8,695 | 0.43 s |
 
-Large-model timings (a generator-by-generator breakdown)
-were measured on TIM, which is local to James's machine; its
-figures are not recorded in this repository (CLAUDE.md, Test-model licences)
-and are to be measured again on an open model (TIMES-NZ, OTUS9r
-or JRC-EU-TIMES).
+Large-model timings (a generator-by-generator breakdown) are measured
+on the open models (TIMES-NZ, OTUS9r or JRC-EU-TIMES); none from a
+local-only model is recorded in this repository (CLAUDE.md, Test-model
+licences).
 
 ## M1.1, 21 Oct 2026 (indicative: two machines; superseded by the section above)
 
