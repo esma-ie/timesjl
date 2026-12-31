@@ -1626,3 +1626,66 @@ redistribute = "public"
 kind = "run"
 run_file = "{crafted}/demo12_rptopt/demo12_rptopt.run"
 idirs = ["{times_demo}/model", "{crafted}/demo12_rptopt"]
+
+# TIMES_Demo demo12 + rptmisc.dd (31 Dec 2026): M1.6 change 12, rptmisc.rpt L20-21 (ACT.2), L90-100
+# (the filter of small values), L103-132 (power levels, the flows at the commodity timeslices),
+# L269-279 (the fall-back to ANNUAL, change 14).
+# rptmisc.dd also sets a lower activity bound of 0.05 (COTNGAS1, REG1, 2010), so that the filter
+# has values below 0.1 to remove.
+[[model]]
+name = "TIMES_Demo-demo12_rptmisc"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_rptmisc/demo12_rptmisc.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_rptmisc"]
+
+# TIMES_Demo demo12 + demo12_refit/refit.dd + rptret.dd (31 Dec 2026): M1.6 change 12, rptmisc.rpt
+# L37 (CAP.5: PAR_CUMRET), L92-94 (CAP.9 on a case with early retirements) and L95 (NCAP.9).
+[[model]]
+name = "TIMES_Demo-demo12_rptret"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_rptret/demo12_rptret.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_refit", "{crafted}/demo12_rptret"]
+
+# TIMES_Demo demo12 with $SET RPT_FLOTS ANNUAL (31 Dec 2026): M1.6 change 12, rptmisc.rpt L113-127
+# (every process flow reported at ANNUAL). No DD file of its own.
+[[model]]
+name = "TIMES_Demo-demo12_rptannual"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_rptannual/demo12_rptannual.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_rptannual"]
+
+# TIMES_Demo demo12 + demo12_ips/ips.dd + demo12_flomrk/flomrk.dd + rptmrk.dd (31 Dec 2026): M1.6
+# change 12, rptmisc.rpt L159-162 (COMPRD.4: PAR_UCMRK).
+[[model]]
+name = "TIMES_Demo-demo12_rptmrk"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_rptmrk/demo12_rptmrk.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_ips", "{crafted}/demo12_flomrk", "{crafted}/demo12_rptmrk"]

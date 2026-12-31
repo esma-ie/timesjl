@@ -1,0 +1,11 @@
+* TIMES.jl crafted case demo12_rptret (M1.6 change 12, 31 Dec 2026): report options on a case
+* with early retirements (demo12_refit/refit.dd). rptmisc.rpt, v4.9.8:
+*   CAP.5 1    L37: PAR_CUMRET, the retired capacity by vintage and period
+*   CAP.9 0.1  L92-94: small capacities and small retirements (PAR_PASTI) filtered out
+*   NCAP.9 0.1 L95: small new capacities filtered out (demo12_refit has one below 0.1)
+* Added to TIMES_Demo demo12 (etsap-TIMES/TIMES_Demo @ 962db86, CC BY 4.0).
+PARAMETER RPT_OPT /
+  CAP.5   1
+  CAP.9   0.1
+  NCAP.9  0.1
+/;
