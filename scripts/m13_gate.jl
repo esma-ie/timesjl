@@ -130,6 +130,15 @@ function dd_input(dir, model, variant, sources, sw)
     isempty(r.only_left) || say("     reader only: ", first(r.only_left, 10))
     isempty(r.only_right) || say("     GAMS only: ", first(r.only_right, 10))
     mine.uels == theirs.uels || say("     the label lists differ")
+    # M1.5 change 18: the controls as this compile has them where the run reaches maindrv.mod, as run_model
+    # takes them (TIMES.maindrv_switches), not the table made from the run file alone (`sw`: run_switches
+    # without the DD files, which a DD file's $SETGLOBAL does not reach). A difference is shown.
+    swc = TIMES.maindrv_switches(g)
+    for k in sort!(collect(union(keys(sw), keys(swc))))
+        get(sw, k, nothing) == get(swc, k, nothing) ||
+            say("     switch ", k, ": ", repr(get(swc, k, nothing)), " compiled with the DD files, ", repr(get(sw, k, nothing)), " from the run file alone")
+    end
+    sw = swc
     # REDUCE YES generates the reduced model (cal_red.red), as scripts/m13_cross_eval.jl sets it
     tm = TimesModel(out; switches=sw, reduce=uppercase(get(sw, "REDUCE", "NO")) == "YES")
     qa_warnings!(tm, g.warnings)            # $IF WARNINGS (ppmain.mod L35) from the reader's own count
