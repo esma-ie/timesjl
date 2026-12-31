@@ -164,36 +164,77 @@ end
 """
     solve_now_unported(g) -> Vector{String}
 
-The refusal of a SENSIS run that sets SOLVE_NOW NO (M1.5 change 24; m15-q1, James, 31 Dec 2026), which
-GAMS does not compile. maindrv.mod L34 sets %STAGES% to `Yes` under SENSIS, L110 (`\$IFI`) then takes
-solve.stc, whose L54 (`\$IF %STAGES%==YES \$GOTO ENDPHASE1`, case-exact) does not jump, so L56 includes the
-report code of rptlite.rpt. With SOLVE_NOW NO no SOLVE statement is compiled before it (solve.mod L22): the
-levels it reads were never assigned, error 141 (GAMS 54.6.1, 31 Dec 2026: first at eqobjvar.rpt L104).
+The refusal of a stochastic run that sets SOLVE_NOW NO where TIMES v4.9.8 on GAMS 54.6.1 does not compile it
+(M1.5 change 24; m15-q1, James, 31 Dec 2026). With SOLVE_NOW NO no SOLVE statement is compiled (solve.mod
+L22), and two kinds of stochastic run then compile code that reads equation marginals and variable levels
+which nothing has assigned: error 141. Each compiles with SOLVE_NOW YES. Seen in compile-only runs of
+demo12 forms (GAMS 54.6.1, 31 Dec 2026); the test file holds the result of each form.
 
-A run with STAGES YES or SPINES YES (also beside SENSIS YES: L35 comes after L34) is not refused: %STAGES% is
-then `YES`, solve.stc jumps over its three report blocks (L54, L85, L124), and GAMS compiles the run. Nor is a
-run that reaches no solve.stc: MERGE YES (L112), a stepped run (L111; with SENSIS GAMS stops at solve.stp L13) or
-RPOINT (L105).
+1. A SENSIS run without SPINES, not stepped by TIMESTEP. maindrv.mod L34 sets %STAGES% to `Yes` under SENSIS
+   (L33 before it, so STAGES YES beside SENSIS changes nothing; L35 after it, so SPINES YES in any case makes
+   it `YES`). L110 (`\$IFI`) then takes solve.stc, whose L54 (`\$IF %STAGES%==YES \$GOTO ENDPHASE1`, case-exact)
+   does not jump, so L56 includes the report code of rptlite.rpt (first error at eqobjvar.rpt L104; four of
+   the six lines in error read equation marginals, two read variable levels). Where STEPPED is set without
+   TIMESTEP (by FIXBOH, initmty.mod L445, or by the run itself), maindrv.mod L111 takes solve.stp instead,
+   whose L13 does not stop the run (it does only with TIMESTEP), L16 sets STEPPED NO and L292-294 include
+   solve.stc: the same L56 (first error at rptmisc.rpt L31, through rptlite.rpt L156).
+2. A SPINES run stepped by TIMESTEP, with or without SENSIS, STAGES or FIXBOH. solve.stp L10-11 leave
+   STEPPED YES under SPINES, L293 takes solve.mod, and L316 (after L296, which jumps only where STEPPED is not
+   YES) includes pextlevs.stc, whose L16-21 read the marginals of the stochastic equations and L41 the level
+   of %VAR%_RCAP (first error at pextlevs.stc L16).
 
-Wider than GAMS in one case: a run that turns error 141 off itself (`\$ONIMPLICITASSIGN`) compiles in GAMS; the
-reader keeps no record of that line (`G_NOEFFECT`, src/dd/compile.jl).
+Not refused here, because GAMS compiles the run with NO: STAGES YES alone, stepped or not (solve.stc jumps
+over its three report blocks, L54, L85, L124); SPINES YES without TIMESTEP, also beside SENSIS YES; and
+INTEXT_ONLY YES in any case (maindrv.mod L57, `\$IFI`, jumps to SKIPTOEND before L113). Nor is a run that
+GAMS fails to compile with SOLVE_NOW YES as well, for another reason: RPOINT other than NO (L105 jumps to
+the reports), MERGE YES (L112: solve.mrg, refused on its own), a SENSIS or STAGES run with TIMESTEP and no
+SPINES (solve.stp L13, error 343), and STEPPED set to `+` without TIMESTEP (eqobsalv.mod L24-25 then skip
+the salvage coefficients, which solve.stp L127 computes only with TIMESTEP: error 66 at the SOLVE statement
+with YES).
 
-The run's own SOLVE_NOW is the one `run_model` keeps (`run_solve_now`, src/run.jl). A compile without it, such
-as `scripts/m13_gate.jl --from-dd` on the harness's copy of a SENSIS run, is not refused: the NO there is the
-harness's. The check runs where the run reaches maindrv.mod, before the refusal of the stochastic extension
-(`init_ext_vda_unported`), and does not depend on it.
+Wider than GAMS in one case: a run that turns error 141 off itself (`\$ONIMPLICITASSIGN`) compiles in GAMS,
+in both kinds; the reader keeps no record of that line (`G_NOEFFECT`, src/dd/compile.jl).
 
-# GAMS: solve.stc L54-56, L85-86, L124-125; maindrv.mod L33-35, L105, L110-113; solve.mod L22, v4.9.8
+The names are read as maindrv.mod sees them where the run includes it; a name the run sets only after
+initmty.mod is M1.5 change 18's. The run's own SOLVE_NOW is the one `run_model` keeps (`run_solve_now`,
+src/run.jl). A compile without it, such as `scripts/m13_gate.jl --from-dd` on the harness's copy of a
+SENSIS run, is not refused: the NO there is the harness's. The check runs where the run reaches maindrv.mod,
+before the refusal of the stochastic extension (`init_ext_vda_unported`) and before `run_model` returns
+`:stepped` for a stepped run it does not solve, and does not depend on either.
+
+# GAMS: solve.stc L54-56, L85-86, L124-125; solve.stp L9-13, L16, L292-296, L316; pextlevs.stc L16-21, L41;
+# maindrv.mod L33-35, L38, L57, L105, L110-113; initmty.mod L445-446; eqobsalv.mod L24-25; solve.mod L22, v4.9.8
 """
 function solve_now_unported(g)
-    run_solve_now(g) == "NO" && stages_at_init_ext(g) == "Yes" || return String[]
+    out = String[]
+    run_solve_now(g) == "NO" || return out
     val(k) = first(gvisible(g, k))
-    # maindrv.mod L105, L111, L112: solve.stc is not the file compiled
-    (val("RPOINT") != "NO" || val("STEPPED") !== nothing || val("TIMESTEP") !== nothing ||
-     isi_visible(g, "MERGE", "YES")) && return String[]
-    return ["solve.stc L56 (SOLVE_NOW NO in a SENSIS run: GAMS v4.9.8 does not compile it, error 141. L56 includes the report code " *
-            "of rptlite.rpt, and with SOLVE_NOW NO there is no SOLVE statement before it (solve.mod L22). To check the data without " *
-            "a solve, leave SOLVE_NOW NO out and call run_model with solve=false)"]
+    # maindrv.mod L57 (INTEXT_ONLY: no solve file is compiled), L105 (RPOINT: the reports, with YES too),
+    # L112 (MERGE: solve.mrg)
+    (isi_visible(g, "INTEXT_ONLY", "YES") || val("RPOINT") != "NO" || isi_visible(g, "MERGE", "YES")) && return out
+    timestep = val("TIMESTEP") !== nothing          # `$IF SET TIMESTEP`: maindrv.mod L38, solve.stp L13, L16
+    stepped = val("STEPPED")                        # `$IF SET STEPPED`: maindrv.mod L111
+    if isi_visible(g, "SPINES", "YES")              # solve.stp L10, L293, L316: `$IFI`
+        timestep &&
+            push!(out, "solve.stp L316 (SOLVE_NOW NO in a SPINES run stepped by TIMESTEP: TIMES v4.9.8 on GAMS 54.6.1 does not compile it, error 141, " *
+                       "first at pextlevs.stc L16. L316 includes pextlevs.stc, which reads the marginals and levels of the stochastic model, and " *
+                       "with SOLVE_NOW NO there is no SOLVE statement before it (solve.mod L22). To check the data without " *
+                       "a solve, leave SOLVE_NOW NO out and call run_model with solve=false)")
+    elseif stages_at_init_ext(g) == "Yes" && !timestep        # SENSIS; with TIMESTEP solve.stp L13 stops the run
+        if stepped === nothing
+            push!(out, "solve.stc L56 (SOLVE_NOW NO in a SENSIS run: TIMES v4.9.8 on GAMS 54.6.1 does not compile it, error 141. " *
+                       "L56 includes the report code of rptlite.rpt, and " *
+                       "with SOLVE_NOW NO there is no SOLVE statement before it (solve.mod L22). To check the data without " *
+                       "a solve, leave SOLVE_NOW NO out and call run_model with solve=false)")
+        elseif stepped != "+"                       # `+`: eqobsalv.mod L24-25, error 66 with YES
+            push!(out, "solve.stc L56, through solve.stp L292-294 (SOLVE_NOW NO in a SENSIS run with STEPPED set, by FIXBOH or by the run, " *
+                       "and no TIMESTEP: TIMES v4.9.8 on GAMS 54.6.1 does not compile it, error 141. " *
+                       "L56 includes the report code of rptlite.rpt, and " *
+                       "with SOLVE_NOW NO there is no SOLVE statement before it (solve.mod L22). To check the data without " *
+                       "a solve, leave SOLVE_NOW NO out and call run_model with solve=false)")
+        end
+    end
+    return out
 end
 
 """
@@ -245,7 +286,7 @@ function controls_unported(g, file, line)
     is("SOLMIP", "YES") &&
         push!(out, "solve.mod L31 (SOLMIP YES: L31 makes the method a MIP for the solve GAMS runs unless SOLVE_NOW NO skips it (L22); " *
                    "refused until the mixed-integer features are translated)")
-    # m15-q1 (M1.5 change 24): a SENSIS run that sets SOLVE_NOW NO, which GAMS does not compile
+    # m15-q1 (M1.5 change 24): a stochastic run that sets SOLVE_NOW NO where GAMS does not compile it
     append!(out, solve_now_unported(g))
     # d1. the user's hooks: www_in.cgi before the preprocessing, www_out.cgi after every SOLVE
     is("GAMS_CGI", "WWW") &&

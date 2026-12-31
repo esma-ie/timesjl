@@ -4,44 +4,78 @@ before: ## Change 9 as built (30 and 31 Dec 2026)
 ---
 ## Change 24 as built (31 Dec 2026)
 
-SOLVE_NOW NO in a stochastic run (m15-q1). The decision speaks of a
-stochastic run; GAMS stops on one of the three kinds only, so only that
-one is refused.
+SOLVE_NOW NO in a stochastic run (m15-q1). TIMES.jl refuses the run where
+TIMES v4.9.8 on GAMS 54.6.1 does not compile it with NO and does compile it
+with YES. That is two kinds of run, not every stochastic run.
 
-What GAMS does (TIMES v4.9.8, GAMS 54.6.1 on Linux, compile-only runs of
-the crafted cases with their SOLVE_NOW line changed):
+What GAMS does (compile-only runs, GAMS 54.6.1 on Linux, 31 Dec 2026, of
+demo12_sensis, demo12_stc and demo12_spines with their SOLVE_NOW line and
+their stochastic switch changed; each form with YES and with NO):
 
-| Run | %STAGES% after maindrv.mod L33-35 | With SOLVE_NOW NO |
-| --- | --- | --- |
-| STAGES YES (demo12_stc, demo12_stc3, demo12_stclam, demo12_stcmx, demo12_stcext, demo12_tradeoff) | `YES` | compiles |
-| SPINES YES (demo12_spines), also with SENSIS YES | `YES` | compiles |
-| SENSIS YES (demo12_sensis), also with STAGES YES | `Yes` | error 141, first at eqobjvar.rpt L104, through solve.stc L56 |
+| Run | With SOLVE_NOW YES | With SOLVE_NOW NO | TIMES.jl |
+| --- | --- | --- | --- |
+| SENSIS YES, also with STAGES YES | compiles | 6 errors 141, first at eqobjvar.rpt L104, through rptlite.rpt L149, solve.stc L56, maindrv.mod L113 | refused (case 1) |
+| SENSIS YES with STEPPED set and no TIMESTEP (FIXBOH, initmty.mod L445; or the run's own STEPPED, any value but `+`) | compiles | 4 errors 141, first at rptmisc.rpt L31, through rptlite.rpt L156, solve.stc L56, solve.stp L294, maindrv.mod L113 | refused (case 1, its own message) |
+| SENSIS YES with TIMESTEP (also STAGES YES with TIMESTEP), no SPINES | error 343 at solve.stp L13 | the same | not this refusal's |
+| SENSIS YES with the run's own STEPPED `+` and no TIMESTEP | errors 66, 256, 257 at the SOLVE statements (solve.mod L37) | 4 errors 141 as above | not this refusal's: it fails with YES too |
+| SPINES YES with TIMESTEP, also with SENSIS YES, STAGES YES or FIXBOH | compiles | 7 errors 141 (6 with FIXBOH), pextlevs.stc L16-21 and L41, through solve.stp L316, maindrv.mod L113 | refused (case 2) |
+| SPINES YES without TIMESTEP, also with SENSIS YES, FIXBOH or STEPPED | compiles | compiles | not refused |
+| STAGES YES, also with FIXBOH or STEPPED | compiles | compiles | not refused |
+| any of them with INTEXT_ONLY YES, in any case | compiles | compiles | not refused |
+| any of them with RPOINT YES (set so that maindrv.mod sees it) | errors in the reports or in spoint.mod | the same | not this refusal's |
+| any of them with MERGE YES | errors from bndmain.mod L20 on | the same | MERGE's own refusal |
+| a deterministic run, also with TIMESTEP, FIXBOH or STEPPED | compiles | compiles | not refused |
 
-maindrv.mod L110 takes solve.stc for all three. Its L54, L85 and L124
-(`$IF %STAGES%==YES $GOTO ...`, case-exact) jump over the report code
-where %STAGES% is `YES`. Under SENSIS they do not, and L56 includes
+Case 1. maindrv.mod L34 sets %STAGES% to `Yes` under SENSIS; L35 makes it
+`YES` under SPINES in any case. solve.stc L54, L85 and L124
+(`$IF %STAGES%==YES $GOTO ...`, case-exact) jump over the report code where
+%STAGES% is `YES`. Under SENSIS alone they do not, and L56 includes
 rptlite.rpt; with NO, solve.mod L22 leaves no SOLVE statement before it, so
-the solution levels the reports read are never assigned. `No` and `no` are
-not NO for solve.mod L22, and such a run compiles.
+the equation marginals and variable levels the reports read are never
+assigned. Where STEPPED is set without TIMESTEP, maindrv.mod L111 takes
+solve.stp, whose L13 does not stop the run, L16 sets STEPPED NO and
+L292-294 include solve.stc: the same L56.
+
+Case 2. Under SPINES solve.stp L10-11 leave STEPPED YES, L293 takes
+solve.mod, and L316 (not jumped over at L296) includes pextlevs.stc, which
+reads the marginals of the stochastic equations (L16-21) and the level of
+%VAR%_RCAP (L41): no SOLVE statement, no values.
+
+`No` and `no` are not NO for solve.mod L22, and a `$SETLOCAL` of the run
+file is not seen in maindrv.mod: such runs compile and are not refused. A
+load point (LPOINT or SPOINT with its file present) does not change any of
+the results above; in a small GAMS program `execute_loadpoint` did not
+count as an assignment for error 141.
 
 The code: `solve_now_unported` in `src/dd/controls.jl`, one of the run
 options refused where the run reaches maindrv.mod (`controls_unported`).
-It reads the run's own SOLVE_NOW (`run_solve_now`, change 10) and
-%STAGES% as maindrv.mod L33-35 leave it (`stages_at_init_ext`). It runs
-before the refusal of the stochastic extension and does not depend on it,
-so it stays when that extension is translated. `run_model` stops with an
-`UnportedError`, as for the other refused run options.
-
-Not refused by this check, since solve.stc is not the file GAMS takes:
-MERGE YES (refused on its own), RPOINT, and a stepped SENSIS run (GAMS
-stops at solve.stp L13).
+It reads the run's own SOLVE_NOW (`run_solve_now`, change 10), %STAGES% as
+maindrv.mod L33-35 leave it (`stages_at_init_ext`), and SPINES, TIMESTEP,
+STEPPED, INTEXT_ONLY, RPOINT and MERGE as maindrv.mod sees them. It runs
+before the refusal of the stochastic extension and before `run_model`
+returns `:stepped` for a stepped run it does not solve, and depends on
+neither. `run_model` stops with an `UnportedError`, as for the other
+refused run options. A deterministic stepped run with NO still returns
+`:stepped`.
 
 Wider than GAMS in one case: with its own `$ONIMPLICITASSIGN`, which turns
-error 141 off, a SENSIS run with NO compiles in GAMS. The DD reader keeps
-no record of that line, and TIMES.jl refuses the run.
+error 141 off, a run of either kind compiles in GAMS with NO. The DD
+reader keeps no record of that line, and TIMES.jl refuses the run.
 `scripts/m13_gate.jl --from-dd` is not affected: the NO in the harness's
 copy of a run file is not read as the run's.
 
-Check: unit tests (`test/unit/test_m15_solvenow_stc.jl`): each form above
-against what GAMS did with it, and `run_model`'s message. No crafted case
-with a GAMS reference is possible, because GAMS does not compile the run.
+Forms that get the message although GAMS fails them with YES too, so that
+the failure is not NO's (left as they are; no run GAMS compiles is
+refused by them):
+- SENSIS or SPINES set only after `$BATINCLUDE initmty.mod` (the
+  stochastic extension is then not loaded: the first error, 120, is at
+  fillparm.gms L27 through prep_ext.stc L10, for SENSIS and for SPINES
+  with TIMESTEP alike). Until M1.5 change 18, which settles how switches
+  arrive.
+- FIXBOH with an LPOINT whose gdx file is not there (spoint.mod L49,
+  error 343 with YES and NO). The check does not look for the file.
+
+Check: unit tests (`test/unit/test_m15_solvenow_stc.jl`): a row for each
+form above against what GAMS did with it, the cited source lines, and
+`run_model`'s result for each kind. No crafted case with a GAMS reference
+is possible, because GAMS does not compile the runs.
