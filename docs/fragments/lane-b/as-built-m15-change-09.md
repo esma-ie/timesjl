@@ -2,14 +2,16 @@ kind: as-built
 target: docs/m15-plan.md
 before: ## Flagged
 ---
-## Change 9 as built (30 Dec 2026)
+## Change 9 as built (30 and 31 Dec 2026)
 
 The run option DAMAGE NO (#223 d1), in `src/model/eqdamage.jl`. The source
-tests %DAMAGE% in six places (TIMES v4.9.8), and NO in three of them:
+tests %DAMAGE% in six places (TIMES v4.9.8), and NO in three of them; L68
+is the same assignment as L73 under another condition:
 
 | GAMS line | Test | With NO | TIMES.jl |
 | --- | --- | --- | --- |
-| eqdamage.mod L73 | `$IF %DAMAGE%==NO SUM_OBJ('OBJDAM',ITEM)=0;` | the OBJDAM records of SUM_OBJ go, so EQ_OBJ (eqobj.mod L86) has no VAR_OBJ(R,'OBJDAM',CUR) | the data: `dam_prep!`; the model: `sum_obj` (`src/model/eqobj.jl`) |
+| eqdamage.mod L73 | `$IF %DAMAGE%==NO SUM_OBJ('OBJDAM',ITEM)=0;` | the OBJDAM records of SUM_OBJ go, so EQ_OBJ (eqobj.mod L86) has no VAR_OBJ(R,'OBJDAM',CUR) | `dam_prep!`, once, whatever L28 leaves of DAM_COST; `sum_obj` (`src/model/eqobj.jl`) takes the OBJDAM record for EQ_OBJ from the stored SUM_OBJ |
+| eqdamage.mod L68 | `IF(CARD(DAM_COST)=0,SUM_OBJ('OBJDAM',ITEM)=0);` (no %DAMAGE% test) | the same with or without NO: when L28 leaves DAM_COST no record (every record EPS), the OBJDAM records of SUM_OBJ go | `dam_prep!`, the same statement as L73 (left out of M1.3 change 56; translated on 31 Dec 2026) |
 | eqdamage.mod L75 | `$IF %DAMAGE%==NO $GOTO FINISH` | EQ_DAMAGE (L79-87), EQ_OBJDAM (L93-110), DAM_NUM (L140) and the bounds of VAR_DAM (L141-146) are jumped over | `eq_damage!` and `bnd_dam!` return at once; `dam_prep!` leaves DAM_NUM as declared |
 | mod_equa.mod L209-210 | `$IF NOT %DAMAGE%==NO  %EQ%_DAMAGE, %EQ%_OBJDAM` | the two equations are not in the model | `eq_damage!` |
 | eqdamage.mod L89, L138 | `$IF %DAMAGE%==NLP` | not reached (behind L75) | NLP stays refused (`damage_unported`, after M1.7) |
@@ -37,6 +39,28 @@ is (`stp_unported`, solve.stp L212), wider than GAMS with NO (U18).
 The crafted case is `demo12_damno`: demo12_dam's run file with
 `$SET DAMAGE NO`, with `demo12_dam/dam.dd`.
 
+Third round (31 Dec 2026), after the second reading. L73 was translated
+twice under two conditions: in `dam_prep!` when DAM_COST had records
+before L28, and in `sum_obj` only while DAM_COST still had records when
+the model was generated. With a DAM_COST of EPS records only, which L28
+removes, and DAMAGE NO, EQ_OBJ kept two VAR_OBJ(R,'OBJDAM',CUR) columns.
+L73 has no condition but the file being included (eqmain.mod L262), and
+L68 makes the same assignment when no DAM_COST record is left. Both are
+now one statement in `dam_prep!`, which writes the stored SUM_OBJ (the
+symbol layer 1 compares); `sum_obj` no longer reads the switch and takes
+the OBJDAM record from the stored SUM_OBJ, as EQ_OBJ reads SUM_OBJ as it
+stands (eqobj.mod L86). After L28, `damage_on` (DAM_COST has records) no
+longer says whether the file was included, so nothing after `dam_prep!`
+may use it for that. L29 (STAGES YES: an EPS record where S_DAM_COST has
+one at stage '1') is not translated (change 74); L68 counts such a record
+as it would stand. Two crafted cases: `demo12_dameps` (dam.dd with every
+DAM_COST value EPS) and `demo12_damepsno` (the same with
+`$SET DAMAGE NO`). TIMES.jl generates the same model for both
+(unit test, from their DD files): plain demo12's rows and columns and
+the EQE_COMPRD rows and VAR_COMPRD columns of REG2's TOTCO2, which
+ppmain.mod L1039 gives a commodity with a DAM_ELAST 'N' record whatever
+DAM_COST holds. GAMS's side is read, not run: U39.
+
 Check: unit tests (`test/unit/test_m15_damage_no.jl`), which compare
 TIMES.jl with NO against TIMES.jl without it on demo12_dam's pre-solve
 fixture: the model is the one without NO less the rows of EQ_DAMAGE and
@@ -47,8 +71,8 @@ both variants. Against GAMS, on demo12_damno (reference made on `w1`,
 30 Dec 2026): layers 1 to 3 PASS, REDUCE off and as run, from the input
 dump and from the DD files (`scripts/m13_gate.jl --solve`).
 
-The switch is the one `run_switches` reads from the run file, with either
-kind of quote taken off. A run file's own `$SETLOCAL DAMAGE NO`, which
+The switch is the one `run_switches` reads from the run file, with a
+matched pair of either kind of quote taken off (`'NO"` is not NO). A run file's own `$SETLOCAL DAMAGE NO`, which
 GAMS's included files do not see (G62), is read as NO: change 18's gap
 for every switch (U17).
 

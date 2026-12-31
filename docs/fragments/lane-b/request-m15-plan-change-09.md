@@ -7,11 +7,13 @@ mod_equa.mod L209-210)" out of the list "Read by GAMS, neither translated
 nor refused in `src/` today"; in the table of gaps of the second pass, the
 row "DAMAGE NO" is closed (its last cell: translated in change 9, crafted
 case demo12_damno, layers 1 to 3 PASS), and the count of pending
-lines that carry "gap:" goes down by one. In "The changes", row 9: done. Found while reading and
-not in change 9: eqdamage.mod L68, `IF(CARD(DAM_COST)=0,
-SUM_OBJ('OBJDAM',ITEM)=0)`, is not translated (a DAM_COST whose records
-are all removed by L28 leaves VAR_OBJ(R,'OBJDAM',CUR) in TIMES.jl's EQ_OBJ
-and not in GAMS's); `damage_unported` upper-cases %DAMAGE% before it tests
-NLP, while eqdamage.mod L89, L138 and solve.mod L27 are `$IF`
-(case-exact), so `nlp` is refused where GAMS builds the linear form. Both
-are in DAMAGE's pending line of `scripts/m15_controls.toml`.
+lines that carry "gap:" goes down by one. In "The changes", row 9: done
+once the references of demo12_dameps and demo12_damepsno pass (third
+round, 31 Dec 2026). In the M1.3 plan, change 56: eqdamage.mod L68,
+`IF(CARD(DAM_COST)=0,SUM_OBJ('OBJDAM',ITEM)=0)`, was left out of it and is
+translated in M1.5 change 9 (`dam_prep!`). Found while reading and not in
+change 9: `damage_unported` upper-cases %DAMAGE% before it tests NLP,
+while eqdamage.mod L89, L138 and solve.mod L27 are `$IF` (case-exact), so
+`nlp` is refused where GAMS builds the linear form (in DAMAGE's pending
+line of `scripts/m15_controls.toml`); `src/model/bndmain.jl` L782 cites
+eqdamage.mod L138-142 for `bnd_dam!`, the bounds are L141-146.
