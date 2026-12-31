@@ -19,7 +19,7 @@ L427 sets the global OBLONG. A run file's own `$SET OBLONG NO` is a
 scoped value: a `$SETGLOBAL` does not replace it and it is read before the
 global (G62). So with `$SET OBJ MOD` and `$SET OBLONG NO`, %OBLONG% is NO
 at L429 and in every file read later, and %CTST% stays empty (G111).
-TIMES.jl took OBJ MOD as OBLONG YES whatever the run file said, in five
+TIMES.jl took OBJ MOD as OBLONG YES whatever the run file said, in six
 places.
 
 One function now holds the rule, `oblong_yes` (`src/coef/coef_cpt.jl`):
@@ -33,6 +33,7 @@ else YES under OBJ MOD. It serves:
 | `objective_switches` (`src/model/eqobj.jl`) | initmty.mod L426-431; eqobj.mod L59 |
 | `linacc` (`src/coef/coef_alt.jl`) | coef_alt.lin L41, L43 |
 | `coef_alt!` (`src/coef/coef_alt.jl`) | coef_alt.lin L80 |
+| `ppmain_years!` (`src/prep/ppmain.jl`) | ppmain.mod L159 |
 
 `oblong_yes` and `ctst` also have a method on a switch table, for code
 that has the run's switches and no model (the report code's own copy of
@@ -43,11 +44,13 @@ Left as they were, because they cannot differ: `coef_alt_stp!` and the
 (`'%OBLONG%%LINFLO%'==YES1`, coef_alt.lin L44; L148). They run only under
 LINFLO, that is with %CTST% `**EPS`, which OBJ MOD never gives.
 
-Not changed, outside this change's files: `ppmain_years!`
-(`src/prep/ppmain.jl`) still takes OBJ MOD as OBLONG YES for the check of
-ppmain.mod L159 ("Inconsistent periods - cannot use OBLONG."). With OBJ
-MOD and `$SET OBLONG NO` GAMS skips that check and TIMES.jl still makes
-it. It stops a run only when the periods are inconsistent.
+`ppmain_years!` (`src/prep/ppmain.jl`) calls it too, for the check of
+ppmain.mod L159 ("Inconsistent periods - cannot use OBLONG."): with OBJ
+MOD and `$SET OBLONG NO` GAMS makes no check, and now neither does
+TIMES.jl. Under OBJ MOD the check can stop a run only when ALTOBJ is 0
+(VALIDATE, initmty.mod L425): with ALTOBJ 1, L150-155 rebuild the periods
+and they are contiguous. The unit test uses a state with ALTOBJ 0 and a
+one-year gap; no GAMS run is behind it.
 
 What OBJ MOD without OBLONG means in GAMS, by reading: as with OBLONG,
 ppmain.mod L145 sets M(T) to 0, so ALTOBJ stays 1 (L146) and L150-155 set
