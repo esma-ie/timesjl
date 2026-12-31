@@ -1,0 +1,7 @@
+* TIMES.jl crafted case demo12_rptmrk (M1.6 change 12, 31 Dec 2026): the report option
+* COMPRD.4 on a case with market-share constraints (demo12_flomrk). rptmisc.rpt L159-162,
+* v4.9.8: PAR_UCMRK, the marginals of EQ(l)_FLOMRK.
+* Added to TIMES_Demo demo12 (etsap-TIMES/TIMES_Demo @ 962db86, CC BY 4.0).
+PARAMETER RPT_OPT /
+  COMPRD.4  1
+/;

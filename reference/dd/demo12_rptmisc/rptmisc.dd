@@ -1,0 +1,39 @@
+* TIMES.jl crafted case demo12_rptmisc (M1.6 change 12, 31 Dec 2026): report options that
+* rptmisc.rpt (v4.9.8) reads. Added to TIMES_Demo demo12 (etsap-TIMES/TIMES_Demo @ 962db86,
+* CC BY 4.0).
+*   ACT.2 -1     L20-21: no marginal of an activity variable in PAR_ACTM
+*   ACT.9, CAP.9, NCAP.9, FLO.9, COMPRD.9 at 0.1     L90-99: small values filtered out
+*   COMNET.9 0.5 L90: an option 9 above 0.1 is removed, so L100 filters nothing
+*   COMPRD.1 1   L112: the unused commodity variables kept in RTTC
+*   ELC.1 1, ELC.3 2     L104-106, L130-132: power levels P_OUT, net of the inputs
+*   DEM.3 -1     L103, L106, L269-279: the flows of demand commodities fall back to ANNUAL
+* With ELC and DEM in UNCD1, L106 sets FLO.1 to 1: the flows are reported at the commodity
+* timeslices (L115-127).
+* One datum beside the options, so that the filter of L91-98 has something to remove (demo12
+* itself has no activity, capacity or flow below 0.1): a lower activity bound of 0.02 in 2010
+* on COTNGAS1 in REG1, a new process the demo12 optimum does not use in 2010. What it is meant
+* to reach, by hand arithmetic on the DD data (NCAP_AFA UP 0.3, PRC_CAPACT 1, ACT_EFF 1.05 in
+* newtechs.dd), not yet seen in a run:
+*   an activity of 0.02                                   L91 (PAR_ACTL)
+*   an input of 0.02/1.05 and an output of 0.02           L97-98 (F_IN, F_OUT)
+*   a capacity of 0.02/0.3 = 0.067, and the same new capacity if it is built in 2010
+*                                                         L93 (PAR_CAPL), L95 (PAR_NCAPL)
+* (A bound of 0.05, the first version of this file, needed a capacity of 0.167, above 0.1.)
+PARAMETER RPT_OPT /
+  ACT.2     -1
+  ACT.9     0.1
+  CAP.9     0.1
+  NCAP.9    0.1
+  FLO.9     0.1
+  COMPRD.9  0.1
+  COMNET.9  0.5
+  COMPRD.1  1
+  ELC.1     1
+  ELC.3     2
+  DEM.3     -1
+/;
+
+PARAMETER
+ACT_BND ' '/
+REG1.2010.COTNGAS1.ANNUAL.LO 0.02
+/;
