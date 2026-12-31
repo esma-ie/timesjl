@@ -243,7 +243,7 @@ Every `UnportedError` with a message written in the source, and every message of
 | `src/model/eqobj.jl` | `objective_unported` | TIMES-Micro's term of the objective (EQ_OBJ L90, %MICRO% YES) |
 | `src/model/eqobj.jl` | `objective_unported` | VALIDATE branches of the objective |
 | `src/model/eqobj.jl` | `objective_unported` | stochastic objective (STAGES) |
-| `src/model/eqobjann.jl` | `objann_unported` | OBJANN YES in a stepped run (eqobjcst.tm L17, L32, L49: the rows are over R,T, not %R_T%; solve.stp does not include eqobjann.tm again) |
+| `src/model/eqobjann.jl` | `objann_unported` | OBJANN YES in a stepped run with early retirements (eqobjann.tm L27-28, eqobjcst.tm L39: the retirement terms read data that solve.stp recomputes in each step: OBJ_SUMS, OBJSCC and OBJ_DCEOH, L127, and RVPRL, L128, in EQ_OBJANN; RVPRL and Y_EOH, L118-119, in EQ_ANNFIX, with OBJ_DIVIV, L124, under OBJ LIN or under OBJ ALT without OBLONG; no GAMS reference of such a run) |
 | `src/model/eqobjann.jl` | `objann_unported` | OBJANN YES with SENSIS YES (maindrv.mod L34 sets STAGES to 'Yes', which L36 does not read as YES, so OBJANN stays on in a sensitivity run: eqobj.mod L70, eqobjann.tm) |
 | `src/model/eqobjann.jl` | `objann_unported` | OBJANN YES with an elastic demand aggregate that has no elasticity of substitution (eqobjcst.tm L57-61: MI_DMAS(R,COM,C) with no MI_ESUB(R,T,COM), pp_micro.mod L39; no GAMS reference of such a run) |
 | `src/model/eqobjann.jl` | `objann_unported` | OBJANN YES with damage costs (eqobjcst.tm L55-56: eqdamage.mod E in EQ_ANNVAR) |
