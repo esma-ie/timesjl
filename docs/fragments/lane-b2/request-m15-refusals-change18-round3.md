@@ -20,14 +20,18 @@ second reading, for James's list with change 18's PR. Each stops the run where i
    the 257 file names of the TIMES source, is the run's own** (a `scen.dds`, an `opts.inc`). Its
    `$SETGLOBAL` values reach the table, and every stop on what the run sets sees it: the names the source
    sets itself (#223 d3), the late stop above, the `$DROPGLOBAL` of a global the source set, a value that
-   keeps quotes of its own, POWERFLO and IREAUXBAL set by the run. Before, such a file was taken as one of
-   TIMES's and none of these saw it. GAMS: with a maindrv.mod in the folder and without, the same values.
+   keeps quotes of its own (these four with unit tests), and, by the code, POWERFLO and IREAUXBAL set by
+   the run. Before, such a file was taken as one of TIMES's and none of these saw it. GAMS: with a
+   maindrv.mod in the folder and without, the same values (TA, TB, DAMAGE, TIMESTEP set; STEPPED not).
 4. **New: a global set or dropped by a file TIMES.jl cannot tell to be the run's or TIMES's**
    (`$SETGLOBAL X at f L1 (f sits in the folder of maindrv.mod, is not a file of TIMES v4.9.8 and is
-   included by the TIMES file ...`): a file beside maindrv.mod, under a name that is not one of the
-   source's, that a file of TIMES's own includes. This is the "stop rather than guess" of plan-q48. No file
-   of the pinned source or of the reference harness is such a file.
+   read from inside the TIMES file ...`): a file beside maindrv.mod, under a name that is not one of the
+   source's, that a file of TIMES's own includes, directly or through other such files. This is the "stop
+   rather than guess" of plan-q48. No file of the pinned source or of the reference harness is such a
+   file. `run_switches`, which refuses nothing, takes the file as the run's own.
 
-No known difference is introduced. No run file of the suite newly stops: 117 run files of the open models
-compiled alone and with their DD files, and 937 run files compiled alone, give the same outcome as before
-the round.
+No known difference is introduced. No run file of the suite newly stops: the 113 run files of the open
+models (the crafted cases, TIMES_Demo, OTCGEN, OTNYC, OTUS9r, TIMES-NZ) compiled to the maindrv.mod line
+alone and with their DD files, and 937 run files of the reference sets compiled alone, give the same
+outcome as before the round. The SOLMIP stop has a second message, for a value that is YES but for a
+blank or quotes of its own; it stops the same runs as before.

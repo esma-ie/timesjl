@@ -172,7 +172,8 @@ times_file(g, path::AbstractString) = !(!isempty(g.stack) && g.stack[1].file == 
 
 Stops the compile where TIMES.jl cannot tell whose a file is that sets or drops a global: a file read in
 source mode, in a folder that holds maindrv.mod, under a name that is not one of the source's
-(`TIMES_SOURCE_FILES`), and included by a file of TIMES's own. A file of TIMES v4.9.8 it is not; it may be
+(`TIMES_SOURCE_FILES`), and reached through a file of TIMES's own: one of the files open at the line, at
+any depth above it, is TIMES's. A file of TIMES v4.9.8 it is not; it may be
 the run's (a hook the user put into the TIMES folder) or a file of another TIMES. The reader does not
 guess (M1.5 change 18; James, 31 Dec 2026, plan-q48). A compile made for the table alone (`run_switches`)
 does not stop and takes the file as the run's own, so the table holds the value GAMS has.
@@ -183,10 +184,10 @@ function gcontrol_unsure!(g, cmd::AbstractString, k::AbstractString, file, line)
     gsnap(g).only && return nothing
     gsource(file) && !(lowercase(basename(file)) in TIMES_SOURCE_FILES) &&
         isfile(joinpath(dirname(file), "maindrv.mod")) || return nothing
-    i = findlast(l -> l.file != file, g.stack)                     # the file that includes it
-    i !== nothing && times_file(g, g.stack[i].file) || return nothing
+    i = findlast(l -> l.file != file && times_file(g, l.file), g.stack)     # the nearest TIMES file open above it
+    i === nothing && return nothing
     throw(UnportedError("\$$cmd $k at $(basename(file)) L$line ($(basename(file)) sits in the folder of maindrv.mod, is not a file of " *
-                        "TIMES v4.9.8 and is included by the TIMES file $(basename(g.stack[i].file)): TIMES.jl cannot tell whether it is " *
+                        "TIMES v4.9.8 and is read from inside the TIMES file $(basename(g.stack[i].file)): TIMES.jl cannot tell whether it is " *
                         "the run's own or a file of another TIMES, and does not guess what its global means. Keep the run's files " *
                         "outside the folder of the TIMES source)"))
 end
@@ -261,8 +262,8 @@ value the run gives the control only after the file is too late for it in GAMS, 
   VAR_UC), DSCAUTO (L453), DSC (L455: RCAP_BLK), and the switches that load an extension, ETL, ECB, CLI,
   ABS, DSC, VDA, MCA (L461-470: %EXTEND%, whose files main_ext.mod includes at every stage).
 Left out: ERR_ABORT (err_stat.mod L47, which initmty.mod L480 includes: under ERR_ABORT NO it jumps over
-the statement given to it, a declaration of the variable OBJZ that mod_vars.mod L76 makes in any case, and
-over the abort on a compile error; an ERR_ABORT NO where the run reaches maindrv.mod is refused); RUN_NAME
+the statement given to it, a declaration of the variable OBJZ, which mod_vars.mod L71-76 declares as well,
+and over the abort on a compile error; an ERR_ABORT NO where the run reaches maindrv.mod is refused); RUN_NAME
 (L494-496 only name the GDX file of a data load that TIMES.jl refuses; run files set it after their DD
 files); DATAGDX, DATAGDXI and INTEXT_ONLY (L479 and L489-490 set a scoped VAR and the global
 DATAGDX, which the table holds as GAMS has it, `SOURCE_GLOBALS`, and the check on setglobs.gms L13, L21
@@ -270,7 +271,7 @@ reads at the maindrv.mod line; L492-506 is the data load TIMES.jl refuses); and 
 `UNGUARDED_GLOBALS` stops on their own (EXTEND, G2X6, DFLBL).
 
 # GAMS: initsys.mod L19, L35-43; initmty.mod L138-141, L421-432, L435-437, L440-455, L461-470, L478-480,
-# L485-486; err_stat.mod L47-52; mod_vars.mod L76, v4.9.8
+# L485-486; err_stat.mod L47-52; mod_vars.mod L71-76, v4.9.8
 """
 const INIT_READ = Dict{String,Int}(
     "BOTIME" => 1, "EOTIME" => 1, "SHELL" => 1, "MAXSOW" => 1, "RUNTIMES" => 1,
@@ -455,8 +456,9 @@ function controls_unported(g, file, line)
                        "GAMS runs unless SOLVE_NOW NO skips it (L22); refused until after the M1.7 release)")
     end
     # L31 is written `'%SOLMIP%'==YES`: a value with a blank or quotes of its own (`"YES "`) is YES for the unquoted
-    # test made here and not YES at L31, where GAMS then keeps the LP. The stop is wider than GAMS for such a
-    # value (M1.5 change 18: left so, with a message that says it)
+    # test made here and not YES at L31, where GAMS then keeps the LP (for a value in single quotes of its own
+    # GAMS cannot compile L31). The stop is wider than GAMS for a value with a blank (M1.5 change 18: left so,
+    # with a message that says what L31 does)
     sv = lit("SOLMIP")
     splain = gif_equal("'" * sv * "'", "YES")                   # L31 as written
     is("SOLMIP", "YES") && splain &&
@@ -465,7 +467,7 @@ function controls_unported(g, file, line)
     is("SOLMIP", "YES") && !splain &&
         push!(out, "solve.mod L31 (SOLMIP is $(repr(sv)), YES but for a blank or quotes of its own: L31 is written '%SOLMIP%'==YES, which " *
                    "$(gif_quoted(sv)): L31 does not make GAMS's solve a MIP for it. TIMES.jl stops on every SOLMIP that an unquoted " *
-                   "test reads as YES, which is wider than GAMS here: write SOLMIP YES, or leave it out)")
+                   "test reads as YES, this one too: write SOLMIP YES, or leave it out)")
     # d1. the user's hooks: www_in.cgi before the preprocessing, www_out.cgi after every SOLVE
     is("GAMS_CGI", "WWW") &&
         push!(out, "maindrv.mod L50, solve.mod L44 (GAMS_CGI WWW: the user's files www_in.cgi and www_out.cgi)")

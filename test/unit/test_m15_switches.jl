@@ -314,9 +314,12 @@ end
     # GAMS for "YES "; the stop stays, and its message no longer says that L31 makes a MIP
     m = c18_refusal(c18_run(; subst=[C18_INITMTY => "\$SET SOLMIP \"YES \"\n" * C18_INITMTY]))
     @test occursin("solve.mod L31 (SOLMIP is \"YES \"", m) && occursin("which is false for this value: L31 does not make GAMS's solve a MIP for it", m) &&
-          occursin("wider than GAMS here", m) && !occursin("L31 makes the method a MIP", m)
+          occursin("this one too", m) && !occursin("L31 makes the method a MIP", m)
+    m = c18_refusal(c18_run(; subst=[C18_INITMTY => "\$SET SOLMIP \"'YES'\"\n" * C18_INITMTY]))      # GAMS: error 409 at L31
+    @test occursin("solve.mod L31 (SOLMIP is \"'YES'\"", m) && !occursin("L31 makes the method a MIP", m) &&
+          occursin("which GAMS cannot compile for this value (error 409): L31 does not make GAMS's solve a MIP for it", m)
     m = c18_refusal(c18_run(; subst=[C18_INITMTY => "\$SET SOLMIP YES\n" * C18_INITMTY]))
-    @test occursin("solve.mod L31 (SOLMIP YES: L31 makes the method a MIP", m) && !occursin("wider than GAMS", m)
+    @test occursin("solve.mod L31 (SOLMIP YES: L31 makes the method a MIP", m) && !occursin("this one too", m)
     # not stopped: one pair of quotes (taken off by $SET), PGPRIM (meant to carry quotes), a name the source does not test
     for line in ("\$SET ANNCOST \"LEV\"", "\$SET DAMAGE 'NO'", "\$SET PGPRIM \"'ACT'\"", "\$SET MYNAME \"'x'\"")
         @test !quoted(c18_run(; subst=[C18_INITMTY => line * "\n" * C18_INITMTY]))
@@ -392,34 +395,53 @@ end
     # the table, and the stops see those files
     files = Dict("scen.dds" => "\$SETGLOBAL TA dds\n", "scen2.dd" => "\$SETGLOBAL TB dd\n", "opts.inc" => "\$SETGLOBAL DAMAGE NO\n",
                  "late.dds" => "\$SETGLOBAL TIMESTEP 5\n", "quiet.dds" => "* nothing\n")
-    beside = merge(files, Dict("maindrv.mod" => "* a folder that holds a maindrv.mod\n"))
     top = "\$BATINCLUDE scen.dds\n\$BATINCLUDE scen2.dd\n\$BATINCLUDE opts.inc"
-    for f in (files, beside)
-        sw = c18_table(c18_run(; top, before="\$BATINCLUDE late.dds", files=f))
+    # the run in a folder of its own, and the run inside a copy of the TIMES source (a folder that holds maindrv.mod)
+    function m7_run(inside; before, more=Dict{String,String}())
+        run = c18_run(; top, before, files=merge(files, more))
+        inside && foreach(f -> cp(joinpath(src, f), joinpath(dirname(run), f)), there_files)
+        return run
+    end
+    there_files = [f for f in readdir(src) if isfile(joinpath(src, f)) && !startswith(f, ".")]
+    for inside in (false, true)
+        run = m7_run(inside; before="\$BATINCLUDE late.dds")
+        @test times_file(joinpath(dirname(run), "initmty.mod")) == inside && !times_file(joinpath(dirname(run), "opts.inc"))
+        sw = c18_table(run)
         @test sw["TA"] == "dds" && sw["TB"] == "dd" && sw["DAMAGE"] == "NO" && sw["TIMESTEP"] == "5"
-        m = c18_refusal(c18_run(; top, before="\$BATINCLUDE late.dds", files=f))
+        m = c18_refusal(run)
         @test m !== nothing && occursin("initmty.mod reads %TIMESTEP% (TIMESTEP was not set there and is \"5\"", m) &&
               occursin("changed at late.dds L1", m)
-        @test c18_refusal(c18_run(; top, before="\$BATINCLUDE quiet.dds", files=f)) === nothing
+        run = m7_run(inside; before="\$BATINCLUDE quiet.dds")
+        @test c18_refusal(run) === nothing
+        @test c18_table(run) == merge(c18_table(joinpath(C18_DEMO, "demo12.run")), Dict("TA" => "dds", "TB" => "dd", "DAMAGE" => "NO"))
         # a name the source sets itself (#223 d3), and a $DROPGLOBAL of a global the source set
-        m = c18_refusal(c18_run(; top, before="\$BATINCLUDE quiet.dds", files=merge(f, Dict("opts.inc" => "\$SETGLOBAL G2X6 YES\n"))))
+        m = c18_refusal(m7_run(inside; before="\$BATINCLUDE quiet.dds", more=Dict("opts.inc" => "\$SETGLOBAL G2X6 YES\n")))
         @test m !== nothing && occursin("%G2X6% set by opts.inc L1", m)
-        m = c18_refusal(c18_run(; top, before="\$BATINCLUDE quiet.dds", files=merge(f, Dict("quiet.dds" => "\$DROPGLOBAL RETIRE\n"))))
+        m = c18_refusal(m7_run(inside; before="\$BATINCLUDE quiet.dds", more=Dict("quiet.dds" => "\$DROPGLOBAL RETIRE\n")))
         @test m !== nothing && occursin("\$DROPGLOBAL RETIRE at quiet.dds L1 (the run drops a global the TIMES source set itself", m)
+        # a value that keeps quotes of its own, set as a global by such a file
+        m = c18_refusal(m7_run(inside; before="\$BATINCLUDE quiet.dds", more=Dict("opts.inc" => "\$SETGLOBAL SPINES \"'YES'\"\n")))
+        @test m !== nothing && occursin("the \$IF lines that test %SPINES% (SPINES is \"'YES'\"", m)
     end
     # Whose file it is cannot be told: a file beside maindrv.mod, under a name that is not the source's, included
     # by a file of TIMES's own. It stops where it sets or drops a global; the table alone takes it as the run's
-    function hooked(hook)
+    function hooked(hook, hook2="* nothing\n")
         dir = mktempdir()
         write(joinpath(dir, "maindrv.mod"), "* a folder that holds a maindrv.mod\n")
         write(joinpath(dir, "initsys.mod"), "\$BATINCLUDE hook.inc\n")
         write(joinpath(dir, "hook.inc"), hook)
+        write(joinpath(dir, "hook2.inc"), hook2)
         write(joinpath(dir, "m.run"), "\$BATINCLUDE initsys.mod\n\$BATINCLUDE maindrv.mod mod\n")
         return joinpath(dir, "m.run")
     end
     m = c18_refusal(hooked("\$SETGLOBAL TA hook\n"))
     @test m !== nothing && occursin("\$SETGLOBAL TA at hook.inc L1 (hook.inc sits in the folder of maindrv.mod, is not a file of " *
-                                    "TIMES v4.9.8 and is included by the TIMES file initsys.mod: TIMES.jl cannot tell", m)
+                                    "TIMES v4.9.8 and is read from inside the TIMES file initsys.mod: TIMES.jl cannot tell", m)
+    # the same one level further down: a file under another name that such a file includes
+    m = c18_refusal(hooked("\$BATINCLUDE hook2.inc\n", "\$SETGLOBAL TA hook2\n"))
+    @test m !== nothing && occursin("\$SETGLOBAL TA at hook2.inc L1 (hook2.inc sits in the folder of maindrv.mod", m) &&
+          occursin("read from inside the TIMES file initsys.mod", m)
+    @test c18_refusal(hooked("\$BATINCLUDE hook2.inc\n", "\$SET TA hook2\n")) === nothing
     m = c18_refusal(hooked("\$SETGLOBAL TA hook\n\$DROPGLOBAL TA\n"))
     @test m !== nothing && occursin("\$SETGLOBAL TA at hook.inc L1", m)
     @test c18_refusal(hooked("\$SET TA hook\n\$SETLOCAL TB hook\n\$DROPGLOBAL NOSUCH\n")) === nothing
