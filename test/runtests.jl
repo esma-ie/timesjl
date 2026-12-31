@@ -88,6 +88,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "M1.6 change 5: sol_flo.red and sol_ire.rpt (rptlite.rpt L141-144), flow and trade levels and marginals" begin
         include("unit/test_rpt_solflo.jl")
     end
+    @testset "M1.6 change 7: eqobjvar.rpt and rpt_obj.rpt L128-147, the objective's variable costs and elastic demand costs" begin
+        include("unit/test_rpt_eqobjvar.jl")
+    end
     @testset "#221 d4: the equation store after holdfixed! (dynslite.vda L114) lists the rows of the model" begin
         include("unit/test_holdfixed_store.jl")
     end
