@@ -549,9 +549,21 @@ let refs = filter(!isempty, split(get(ENV, "TIMESJL_LAYER4_REFERENCE", ""), ';')
             fd = TIMES.Reference.load_dump(joinpath(String(dir), "final"))
             sw(k) = uppercase(strip(get(st.switches, k, ""), ['\'', '"', ' ']))
             obj = sw("OBJ")
-            # %CTST% (initmty.mod L426-430): OBJ ALT or LIN, or %OBLONG% YES; OBJ MOD sets OBLONG YES unless the
-            # run file sets OBLONG itself
-            oblong = haskey(st.switches, "OBLONG") ? sw("OBLONG") : obj == "MOD" ? "YES" : ""
+            # %CTST% (initmty.mod L426-430): OBJ ALT or LIN, or %OBLONG% YES. With OBJ MOD, L427 sets the global
+            # OBLONG to YES; %OBLONG% at L429 reads a scoped variable first, so a `$SET OBLONG` of the run file
+            # wins (demo12_oblno) and a `$SETGLOBAL OBLONG` of the run file is written over (demo12_oblglob).
+            # The state's switches do not keep the two apart: the run file is read here.
+            run = TIMES.postsolve_run(String(dir))
+            scoped, glob = nothing, nothing
+            if run !== nothing && isfile(joinpath(String(dir), "raw", "tjl_" * run[1] * ".run"))
+                for ln in eachline(joinpath(String(dir), "raw", "tjl_" * run[1] * ".run"))
+                    startswith(lstrip(ln), "*") && continue
+                    m = match(r"^\s*\$\s*set(global)?\s+OBLONG\s+'?([^'\s]*)'?"i, ln)
+                    m === nothing && continue
+                    m[1] === nothing ? (scoped = uppercase(m[2])) : (glob = uppercase(m[2]))
+                end
+            end
+            oblong = scoped !== nothing ? scoped : obj == "MOD" ? "YES" : something(glob, "")
             ctst = obj in ("ALT", "LIN") || oblong == "YES"
             tp = sw("VARCOST") == "LIN" ? :varcost_lin : obj == "LIN" ? :lin : obj == "ALT" ? :alt : :periodyr
             @test sw("STAGES") != "YES"                          # a stochastic reference needs the caller's SOW
