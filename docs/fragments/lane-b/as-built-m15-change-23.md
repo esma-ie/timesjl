@@ -66,9 +66,25 @@ readbprice.mod L43 (U9) and prep_ext.stc L39 (U11), rest on OBV holding
 OBJDAM in their state, which no case shows. preppm.mod L105 and curex.gms
 L67 test `DEFINED DAM_COST` too and were read as doing nothing without a
 record; that reading is not checked with GAMS. rptmain.mod L38 (rpt_dam)
-is the reports'. With %DAMAGE% NLP and no DAM_COST record TIMES.jl still
-accepts the run (`damage_unported` tests `damage_on`); what GAMS builds
-there is not read.
+is the reports'.
+
+%DAMAGE% NLP with no DAM_COST record, by reading and not run with GAMS.
+solve.mod L27 (`$IF '%DAMAGE%'==NLP $SETLOCAL NONLP NL`) tests the switch
+alone, not DAM_COST, so the method of L32 is NLP and GAMS solves USING
+NLP (with MI in front under ETL or SOLMIP). The model itself has no
+nonlinear term: EQ_DAMAGE has no instance (eqdamage.mod L79 asks for a
+DAM_COST record), the NLPDAM form of EQ_OBJDAM (L116-135) sums over
+DAM_COST records on its left and has SUM_OBJ('OBJDAM',OBV), emptied by
+L68, on its right, so no row is generated (G22), and BDNLP (L149-156)
+assigns over TRACKC and RTDAM, which are empty. So GAMS hands a linear
+model to its NLP solver. TIMES.jl accepts such a run and solves it as an
+LP: `damage_unported` refuses NLP only when DAM_COST has records. The
+same holds, and is older than this change, when DAM_COST is not DEFINED
+at all and the run file sets DAMAGE NLP: eqdamage.mod is not included and
+solve.mod L27 still makes the solve USING NLP. No refusal is changed
+here; whether these runs are to be refused is a question for the managing
+session (the rows and columns are the linear run's by reading; the
+solver GAMS calls is not).
 
 Check: unit tests (`test/unit/test_m15_damage_no.jl`): demo12_dam's
 pre-solve state with DAM_COST emptied gives the data and the model of the
