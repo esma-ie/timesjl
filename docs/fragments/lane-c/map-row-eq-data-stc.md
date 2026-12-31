@@ -1,0 +1,3 @@
+kind: map-row
+---
++ | `eqcombal.mod`, `eqpeak.mod`: the uncertain demand (`%SWS%` in front of COM_PROJ) | eqcombal.mod L109-110; eqpeak.mod L81-82 (v4.9.8; SW_MAP: stages.stc L171) | `src/ext/stc/eq_data.jl` (`com_proj_stc`), used by `eq_combal!` (`src/model/eqcombal.jl`) and `eq_peak!` (`src/model/eqpeak.jl`) | M1.3 (74b) | done: COM_PROJ(R,T,C) times the product of S_COM_PROJ(R,T,C,J,WW) over SW_MAP(T,SOW,J,WW), under `$IFI %STAGES% == YES`; nothing changes without it | layer 2 by family, 1e-9: the ESG_COMBAL right-hand sides of demo12_stc, stc3, stclam, stcext, both variants (local, `TIMESJL_STC_REFERENCE`); the factor in CI (`test/unit/test_stc_eq_data.jl`) |

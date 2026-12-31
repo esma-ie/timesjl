@@ -5,9 +5,10 @@
 # With TIMESJL_STC_REFERENCE set (the folder that holds the v4.9.8 references TIMES_Demo-demo12_stc*): the
 # model generated from GAMS's pre-solve dump with these declarations, compared with GAMS's matrix
 # (CONVERT export) family by family at 1e-9. That check covers the rows, right-hand sides and coefficients
-# of the families that need the declarations and the SOW tags of change 73 and nothing else, and the names
-# of their columns. It does not cover the objective, the bounds of the columns, the uncertain data, or the
-# order of rows and columns: those are the later parts of change 74.
+# of the families that need the declarations and the SOW tags of change 73, with the uncertain demand of
+# change 74b (S_COM_PROJ, eqcombal.mod L109), and the names of their columns. It does not cover the
+# objective, the bounds of the columns, the other uncertain data, or the order of rows and columns: those
+# are the later parts of change 74.
 
 using TIMES: TimesModel, MOD_VARS, mod_vars_stc, mod_vars_stc!, getvar!, addterm!, GNum
 import JuMP
@@ -155,16 +156,16 @@ if haskey(ENV, "TIMESJL_STC_REFERENCE")
         # the same rows in each family
         badrows = [f for f in keys(mr) if mr[f] != gr[f]]
         @test isempty(badrows)
-        # the same right-hand sides. One family is left out: ESG_COMBAL, whose right-hand side takes the uncertain
-        # demand S_COM_PROJ (eqcombal.mod L109), a later part of change 74; its rows and coefficients are checked
+        # the same right-hand sides; ESG_COMBAL's holds the uncertain demand S_COM_PROJ (eqcombal.mod L109-110,
+        # `com_proj_stc`: M1.3 change 74b)
         rhs = Dict{String,Int}()
         for (k, r) in mine.rows
             s = get(ref.rows, k, nothing)
             s === nothing && continue
             (mv_eq(r.lo, s.lo) && mv_eq(r.hi, s.hi)) || (rhs[mv_fam(k)] = get(rhs, mv_fam(k), 0) + 1)
         end
-        @test isempty(setdiff(keys(rhs), ["ESG_COMBAL"]))
-        @test_broken !haskey(rhs, "ESG_COMBAL")
+        isempty(rhs) || println(c, "/", var, ": right-hand sides differ in ", rhs)
+        @test isempty(rhs)
         # the same coefficients, both ways, on the rows generated
         nbad = 0
         for (rc, v) in mine.coefs
@@ -182,7 +183,7 @@ if haskey(ENV, "TIMESJL_STC_REFERENCE")
         @test all(f -> mc[f] == gc[f], keys(mc))
         println("   ", c, "/", var, ": ", length(mr), " row families (", length(mine.rows), " rows, ", length(mine.coefs),
                 " coefficients) and ", length(mc), " column families (", length(mine.cols), " columns) as in GAMS; ",
-                "right-hand sides differ on ", get(rhs, "ESG_COMBAL", 0), " ESG_COMBAL rows (S_COM_PROJ, later); families: ",
+                "families: ",
                 join(sort!(collect(keys(mr))), " "))
     end
 end
