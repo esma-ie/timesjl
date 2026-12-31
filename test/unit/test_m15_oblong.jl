@@ -8,7 +8,9 @@
 # DD files to the generated model. No GAMS run is behind the second part.
 using Test
 import JuMP
-using TIMES: TimesModel, ctst, oblong_yes, objective_switches, varcost, linacc, linflo, times_demo_dir, run_switches
+using TIMES: TimesModel, ctst, oblong_yes, objective_switches, varcost, linacc, linflo, times_demo_dir, run_switches,
+             ppmain_head!, ppmain_years!, gvalues, gput!, gput_scalar!, gparam
+import TOML
 
 let tiny(sw) = TimesModel(joinpath(@__DIR__, "..", "fixtures", "tiny_dump"); switches=sw)
     D(p...) = Dict{String,String}(p...)
@@ -55,4 +57,33 @@ let demo = times_demo_dir(),
     @test r.ok && r.status == :generated
     @test ctst(r.model) == "" && !oblong_yes(r.model)
     @test JuMP.num_variables(r.model.model) > 0
+end
+
+# ppmain.mod L159 (`$IFI '%OBLONG%'==YES IF(... NE 1, ABORT "Inconsistent periods - cannot use OBLONG.")`) reads the same
+# %OBLONG%. The state: the demo12 init checkpoint with a one-year gap after 2010 (E(2010) = 2011) and ALTOBJ 0, so that
+# L150-155 do not rebuild the periods. (With ALTOBJ 1, as OBJ MOD leaves it without VALIDATE, the rebuilt periods are
+# always contiguous and L159 cannot abort.) No GAMS run is behind this part: GAMS ABORTs, or makes no check.
+let fixtures = joinpath(@__DIR__, "..", "fixtures")
+    fx = only(filter(f -> f["prefix"] == "demo12_off", TOML.parsefile(joinpath(fixtures, "public_fixtures.toml"))["fixture"]))
+    function gap(pairs...)
+        sw = Dict{String,String}(k => string(v) for (k, v) in fx["switches"])
+        delete!(sw, "OBLONG")
+        foreach(((k, v),) -> sw[k] = v, pairs)
+        tm = TimesModel(joinpath(fixtures, "demo12_off_init"); switches=sw)
+        gput_scalar!(tm, "ALTOBJ", 0.0)
+        E = gvalues(tm, "E", 1)
+        E[("2010",)] = 2011.0
+        gput!(tm, "E", E)
+        ppmain_head!(tm)
+        return tm
+    end
+    @test fx["switches"]["OBJ"] == "MOD"
+    @test_throws "Inconsistent periods - cannot use OBLONG." ppmain_years!(gap())                       # OBJ MOD alone: L427, the abort
+    @test_throws "Inconsistent periods - cannot use OBLONG." ppmain_years!(gap("OBLONG" => "YES"))
+    @test_throws "Inconsistent periods - cannot use OBLONG." ppmain_years!(gap("OBJ" => "STD", "OBLONG" => "Yes"))
+    for v in ("NO", "no")                                                                                # the run's own OBLONG NO: no check
+        tm = ppmain_years!(gap("OBLONG" => v))
+        @test gparam(tm, "E")[("2010",)] == 2011.0
+    end
+    @test gparam(ppmain_years!(gap("OBJ" => "STD")), "E")[("2010",)] == 2011.0                           # no OBLONG at all: no check
 end

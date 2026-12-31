@@ -341,6 +341,10 @@ middle years (and, for the alternative objective, the periods themselves), the
 first and last years, LEAD/LAGT, IPD/FPD, MINYR, the past years treated as
 periods (PASTMILE), EOHYEARS, PERIODYR and the interpolation of G_OFFTHD.
 
+The check of L159 reads %OBLONG% (`oblong_yes`, src/coef/coef_cpt.jl): the run
+file's own OBLONG if it has one, else YES under OBJ MOD (initmty.mod L427,
+v4.9.8; G85, G111). So OBJ MOD with the run's own OBLONG NO makes no check.
+
 GAMS: ppmain.mod L138-191, filparam.gms L19-42, v4.9.7.
 """
 function ppmain_years!(tm)
@@ -349,7 +353,7 @@ function ppmain_years!(tm)
     tset = [k[1] for k in gset(tm, "MILESTONYR").keys]
     n = length(tset)
     obj = uppercase(gswitch(tm, "OBJ", ""))
-    oblong = uppercase(gswitch(tm, "OBLONG", "")) == "YES" || obj == "MOD"
+    oblong = oblong_yes(tm)                                            # %OBLONG% as L159 reads it: initmty.mod L427 (G85, G111)
     B, E, D, M = (gvalues(tm, s, 1) for s in ("B", "E", "D", "M"))
     val(p, y) = Float64(gv(p, (y,)))
 
