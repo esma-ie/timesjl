@@ -81,7 +81,8 @@ other term is `%VAR%_X(... %SOW%)` (cal_fflo.mod, cal_ire.mod, cal_stgn.mod;
 L78, L82, L85). The uncertain demand: under %STAGES% YES in any case (`\$IFI`)
 the local %SWS% of L81 multiplies COM_PROJ(R,T,C) in L82 by
 `PROD(SW_MAP(T,SOW,J,WW)\$S_COM_PROJ(R,T,C,J,WW),S_COM_PROJ(R,T,C,J,WW))`
-(`com_proj_stc`, src/ext/stc/eq_data.jl; L81-82, v4.9.8; M1.3 change 74b).
+(`com_proj_stc`, src/ext/stc/eq_data.jl; L81-82, v4.9.8; M1.3 change 74b). Here only under the
+stochastic tags (a SENSIS run: change 76).
 COM_FR%MX% of L82 is a later part of change 74.
 
 GAMS: eqpeak.mod L15-87, v4.9.7.
@@ -116,7 +117,7 @@ function eq_peak!(tm::TimesModel)
     com_fr = gparam(tm, "COM_FR")
     rd_nlp = gparam(tm, "RD_NLP")
     rd_shar = gparam(tm, "RD_SHAR")
-    sws = com_proj_stc(tm)   # L81 (v4.9.8), $IFI %STAGES% == YES: %SWS%, the product of S_COM_PROJ over SW_MAP(T,SOW,J,WW); else nothing
+    sws = com_proj_stc(tm)   # L81 (v4.9.8): %SWS%, the product of S_COM_PROJ over SW_MAP(T,SOW,J,WW), under the stochastic tags; else nothing
     stg_eff = gparam(tm, "STG_EFF")
     # elastic demand (L85, %TIMESED% YES; M1.3 change 69)
     ted = timesed_on(tm)

@@ -25,7 +25,7 @@ end
 "The factor for the row's SOW `w`, with the stochastic tags."
 eqd_f(tm, w, r, t, c) = (tm.tags.stochastic = true; set_sow!(tm, w); com_proj_stc(tm)(r, t, c))
 
-@testset "com_proj_stc: nothing without %STAGES% YES" begin
+@testset "com_proj_stc: nothing without the stochastic tags" begin
     tm = TimesModel(joinpath(FIXTURES, "demo12_stc_input"); switches=Dict("OBJ" => "MOD", "VDA" => "YES"))
     @test com_proj_stc(tm) === nothing
 end
@@ -52,16 +52,12 @@ end
     @test eqd_f(tm, "3", "REG1", "2030", "DTCAR") === GEPS
 end
 
-@testset "com_proj_stc under the deterministic tags (SENSIS): the PROD runs over the set SOW" begin
+@testset "com_proj_stc under the deterministic tags (SENSIS): no factor, left to change 76" begin
+    # GAMS has the factor in a SENSIS run too ($IFI); it then depends on the set SOW in each model of the loop
+    # (solve.stc L35-52). Not translated: the builders keep the deterministic term
     tm = eqd_state("stc")
     @test !tm.tags.stochastic
-    f = com_proj_stc(tm)
-    @test f("REG1", "2030", "DTCAR") == GNum(1.1) * GNum(0.92)        # SOW has 1, 2 and 3
-    @test f("REG1", "2015", "DTCAR") == GNum(1.0)
-    gput!(tm, "SOW", Set([("3",)])); delete!(tm.cache, "COM_PROJ_STC")  # one SOW left in the set, as solve.stc L49 leaves it
-    @test com_proj_stc(tm)("REG1", "2030", "DTCAR") == GNum(0.92)
-    gput!(tm, "SOW", Set([("2",)])); delete!(tm.cache, "COM_PROJ_STC")
-    @test com_proj_stc(tm)("REG1", "2030", "DTCAR") == GNum(1.0)
+    @test com_proj_stc(tm) === nothing
 end
 
 @testset "com_proj_stc on demo12_stc3: three stages" begin

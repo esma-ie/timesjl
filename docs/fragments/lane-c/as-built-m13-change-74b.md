@@ -15,17 +15,19 @@ eqcombal.mod L109-110 and eqpeak.mod L81-82 of v4.9.8.
   (stages.stc L171) gives the row's SOW in period T. A product over nothing
   is 1; a record with EPS makes it EPS.
 - `com_proj_stc(tm)` (`src/ext/stc/eq_data.jl`, a new file for the
-  uncertain data the equation files read) gives that factor, or `nothing`
-  when %STAGES% is not YES in any case. `eq_combal!`
+  uncertain data the equation files read) gives that factor for a model
+  with the stochastic SOW tags, and `nothing` otherwise. `eq_combal!`
   (`src/model/eqcombal.jl`) and `eq_peak!` (`src/model/eqpeak.jl`) multiply
-  COM_PROJ by it, and are untouched without it: the 67 order fingerprints
-  are the same.
-- The test is `$IFI`, so it holds in a SENSIS run too, where the tags are
-  the deterministic ones and the row has no SOW. The PROD then controls SOW
-  itself and runs over the members of the set SOW. That reading is from the
-  text only (U34).
-- `stages_stc(tm)` (`src/ext/stc/recurrin.jl`) now calls `stages_switch`
-  (`src/model/sow_tags.jl`): one copy of maindrv.mod L33-35.
+  COM_PROJ by it. A model without the stochastic tags is untouched: the 67
+  order fingerprints are the same.
+- Not translated: the same line in a SENSIS run. The test is `$IFI`, so
+  GAMS has the factor there too, under the deterministic tags, where the
+  row has no SOW and the PROD controls SOW itself. What SOW holds then is
+  set by the loop of solve.stc L35-52 (change 76). A trial reading, the
+  product over every member of SOW in GAMS's pre-solve dump, was wrong
+  against GAMS's matrix of demo12_sensis: 6 EQG_COMBAL right-hand sides
+  differ with it, 3 with no factor. So a SENSIS model keeps the
+  deterministic term, as before this change (U34).
 
 Check (host w1, Ubuntu; v4.9.8 references made under Windows): the check of
 74a, by family at 1e-9, now with no exception. The 9 ESG_COMBAL right-hand
