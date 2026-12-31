@@ -82,6 +82,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "M1.6 change 2: layer 4, the reports' state from postsolve/ against final/; the Veda files parsed and compared" begin
         include("unit/test_rpt_layer4.jl")
     end
+    @testset "M1.6 change 4: rptlite.rpt L10-134, the declarations and what is held for all reports" begin
+        include("unit/test_rpt_rptlite.jl")
+    end
     @testset "#221 d4: the equation store after holdfixed! (dynslite.vda L114) lists the rows of the model" begin
         include("unit/test_holdfixed_store.jl")
     end

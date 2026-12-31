@@ -1,0 +1,9 @@
+* TIMES.jl crafted case demo12_rptflots (M1.6 change 4, 30 Dec 2026): two report options
+* entered as 0, which $ONEPS stores as EPS records. rptlite.rpt L17 (RPT_FLOTS COM) sets FLO.1 to
+* 1; L18 removes the EPS entry ACT.9. Expected RPT_OPT after the reports: FLO.1 = 1 only.
+* Added to TIMES_Demo demo12 (etsap-TIMES/TIMES_Demo @ 962db86, CC BY 4.0).
+$ONEPS
+PARAMETER RPT_OPT /
+  ACT.9   0
+  FLO.1   0
+/;
