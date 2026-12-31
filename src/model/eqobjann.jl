@@ -39,8 +39,29 @@
 #   assign nothing without MI_ESUB); the refusal is a choice, for want of
 #   a GAMS reference, not something the source asks for (M1.5 change 22 b:
 #   the term itself is translated; its crafted case is demo12_objannagg);
-# - a stepped run (TIMESTEP): the rows are over R,T (not %R_T%) and solve.stp
-#   does not include eqobjann.tm again;
+# - a stepped run (TIMESTEP) with early retirements (VNRET defined): the
+#   retirement terms of EQ_OBJANN (eqobjann.tm L27-28) and of EQ_ANNFIX
+#   (eqobjcst.tm L39) then read data that solve.stp recomputes in each step
+#   (listed at `objann_unported`); no GAMS reference of such a run.
+#   A stepped run without them is translated (M1.5 change 22 c; crafted
+#   case demo12_objannstp). Computed once: solve.stp has no line on OBJANN,
+#   and eqobjann.tm L37-100 runs only at eqobj.mod L70, before the loop,
+#   where eqobsalv.mod L23-25 has cleared SALV_INV and skipped L26-83. So
+#   COEF_OBINV and COEF_OBFIX are the same in every step, and COEF_OBINV has
+#   no salvage share (L53) and, COR_SALVD (assigned only at eqobsalv.mod
+#   L73) being empty then, no decommissioning cost (L59-60) for any vintage
+#   (G126). VAR_ANNCST is not fixed by solve.stp. The rows of EQ_ANNINV,
+#   EQ_ANNFIX and EQ_ANNVAR are over R,T (eqobjcst.tm L17, L32, L49: not
+#   %R_T%), so every step's model holds them for all periods; but what they
+#   hold follows the step, through the symbols read at generation: V
+#   (solve.stp L115 takes FORWARD out; RTP_CPTYR(R,V,T,P) in EQ_ANNINV and
+#   EQ_ANNFIX), Y_EOH (solve.stp L118-119; EQ_ANNVAR through %TPULSE%,
+#   eqobjvar.mod L14-17), the fixes of the earlier and the pending periods
+#   (solve.stp L200-220, L268-281) and, under LINFLO (OBJ LIN, or OBJ ALT
+#   without OBLONG), OBJ_PVT (coef_alt.lin L46-47, through solve.stp L124).
+#   `eqobsalv_prep!`, run before `eqobjann_prep!`, gives the state before
+#   the loop, and the steps of solve_stp.jl the rest; nothing here tests for
+#   a step;
 # - SENSIS YES (above).
 # MACRO's own uses of these files (mod_equa.tm L32, mod_vars.msa L33,
 # equ_ext.msa L11-12, solprep.msa L38 and L42, solve.msa L70) are outside
@@ -87,15 +108,27 @@ for. An EPS record counts as a record, as in GAMS: `\$MI_ESUB` holds for
 EPS, and ABS(EPS) is EPS (pp_micro.mod L39), so bnd_elas.mod L30 assigns
 MI_AGC and eqobjcst.tm L59 generates the term; such a run is not refused.
 
+A stepped run is refused only with early retirements (VNRET defined, read
+as `rcap_ctx` does from RP_RTF in the data, or a PRC_RCAP member): the
+retirement terms would read data that each step recomputes, and no GAMS
+reference shows such a run; this too is a choice for want of a reference.
+EQ_OBJANN's (eqobjann.tm L28) reads OBJ_SUMS, OBJSCC and OBJ_DCEOH
+(solve.stp L127: eqobsalv.mod L23, L36, L52, L61) and RVPRL (solve.stp
+L128). EQ_ANNFIX's (eqobjcst.tm L39: prepret.dsc OBJFIX, L134-156) reads,
+of these, RVPRL only, and also Y_EOH (solve.stp L118-119) and, under LINFLO,
+OBJ_DIVIV (coef_alt.lin L156, through solve.stp L124). Without early
+retirements a stepped run is translated (the file header; M1.5 change 22 c).
+
 The test on DAM_COST reads the data as they stand when it is called.
 eqdamage.mod L28 removes the EPS records of DAM_COST at eqmain.mod L262,
 after eqobj.mod. So with a DAM_COST that holds only EPS records,
 `eqobjann_prep!` (run from the DD files, before that line) refuses, and
 `eq_objann!` on a pre-solve dump (written after it) does not.
 
-GAMS: eqobjcst.tm L55-56, L57-61; maindrv.mod L34, L36; solve.stp L127;
-pp_micro.mod L39; bnd_elas.mod L19, L30; eqdamage.mod L28 (eqmain.mod
-L262), v4.9.8.
+GAMS: eqobjann.tm L27-28; eqobjcst.tm L39, L55-56, L57-61; maindrv.mod
+L34, L36; solve.stp L118-119, L124, L127-128; eqobsalv.mod L23, L36, L52,
+L61; prepret.dsc L134-156; coef_alt.lin L156; pp_micro.mod L39;
+bnd_elas.mod L19, L30; eqdamage.mod L28 (eqmain.mod L262), v4.9.8.
 """
 function objann_unported(tm::TimesModel)
     out = String[]
@@ -103,8 +136,9 @@ function objann_unported(tm::TimesModel)
     d = tm.data
     uppercase(gswitch(tm, "SENSIS", "")) == "YES" &&
         push!(out, "OBJANN YES with SENSIS YES (maindrv.mod L34 sets STAGES to 'Yes', which L36 does not read as YES, so OBJANN stays on in a sensitivity run: eqobj.mod L70, eqobjann.tm)")
-    stepped(tm) &&
-        push!(out, "OBJANN YES in a stepped run (eqobjcst.tm L17, L32, L49: the rows are over R,T, not %R_T%; solve.stp does not include eqobjann.tm again)")
+    # early retirement on as `rcap_ctx` reads it (VNRET defined: RP_RTF in the data), or a PRC_RCAP member
+    stepped(tm) && (Reference.has_symbol(d.dump, "RP_RTF") || !isempty(gset_opt(d, "PRC_RCAP", 2))) &&
+        push!(out, "OBJANN YES in a stepped run with early retirements (eqobjann.tm L27-28, eqobjcst.tm L39: the retirement terms read data that solve.stp recomputes in each step: OBJ_SUMS, OBJSCC and OBJ_DCEOH, L127, and RVPRL, L128, in EQ_OBJANN; RVPRL and Y_EOH, L118-119, in EQ_ANNFIX, with OBJ_DIVIV, L124, under OBJ LIN or under OBJ ALT without OBLONG; no GAMS reference of such a run)")
     hasdata(tm, "DAM_COST", 4) &&
         push!(out, "OBJANN YES with damage costs (eqobjcst.tm L55-56: eqdamage.mod E in EQ_ANNVAR)")
     if timesed_on(tm)
@@ -196,6 +230,10 @@ by zero stops the run, as in GAMS. In L17 OBV controls both positions, so
 only SUM_OBJ('OBJSAL','OBJSAL') is zeroed (its record leaves the parameter).
 FIL2 keeps the values of L38 (a scratch parameter; later statements assign
 it again before they read it).
+
+In a stepped run (TIMESTEP) SALV_INV and COR_SALVD are empty here
+(eqobsalv.mod L23-25, L73), so COEF_OBINV has no salvage share (L53) and no
+decommissioning cost (L59-60) for any vintage, as in GAMS (G126).
 
 GAMS: eqobjann.tm L16-17, L37-100, v4.9.8.
 """
