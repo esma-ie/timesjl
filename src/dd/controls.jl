@@ -183,8 +183,8 @@ demo12 forms (GAMS 54.6.1, 31 Dec 2026); the test file holds the result of each 
    YES) includes pextlevs.stc, whose L16-21 read the marginals of the stochastic equations and L41 the level
    of %VAR%_RCAP (first error at pextlevs.stc L16).
 
-Not refused here, because GAMS compiles the run with NO: STAGES YES alone, stepped or not (solve.stc jumps
-over its three report blocks, L54, L85, L124); SPINES YES without TIMESTEP, also beside SENSIS YES; and
+Not refused here, because GAMS compiles the run with NO: STAGES YES alone, also with FIXBOH or STEPPED YES
+(solve.stc jumps over its three report blocks, L54, L85, L124); SPINES YES without TIMESTEP, also beside SENSIS YES; and
 INTEXT_ONLY YES in any case (maindrv.mod L57, `\$IFI`, jumps to SKIPTOEND before L113). Nor is a run that
 GAMS fails to compile with SOLVE_NOW YES as well, for another reason: RPOINT other than NO (L105 jumps to
 the reports), MERGE YES (L112: solve.mrg, refused on its own), a SENSIS or STAGES run with TIMESTEP and no
@@ -202,7 +202,7 @@ SENSIS run, is not refused: the NO there is the harness's. The check runs where 
 before the refusal of the stochastic extension (`init_ext_vda_unported`) and before `run_model` returns
 `:stepped` for a stepped run it does not solve, and does not depend on either.
 
-# GAMS: solve.stc L54-56, L85-86, L124-125; solve.stp L9-13, L16, L292-296, L316; pextlevs.stc L16-21, L41;
+# GAMS: solve.stc L54-56, L85-86, L124-125; solve.stp L9-13, L16, L127, L292-296, L316; pextlevs.stc L16-21, L41;
 # maindrv.mod L33-35, L38, L57, L105, L110-113; initmty.mod L445-446; eqobsalv.mod L24-25; solve.mod L22, v4.9.8
 """
 function solve_now_unported(g)

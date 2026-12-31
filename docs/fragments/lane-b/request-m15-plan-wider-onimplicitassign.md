@@ -15,7 +15,7 @@ NONLP and SOLMIP item:
   demo12_sensis with FIXBOH and NO, and for demo12_spines with TIMESTEP
   and NO). TIMES.jl refuses it all the same, wider than GAMS
   (`solve_now_unported`, `src/dd/controls.jl`): the DD reader keeps no
-  record of `$ONIMPLICITASSIGN` (`G_NOEFFECT`, `src/dd/compile.jl`). No run
-  file of the suite or of the crafted cases has that line; the harness
-  writes it only into its own pre-solve copy of a SENSIS run, which
-  `run_model` does not read.
+  record of `$ONIMPLICITASSIGN` (`G_NOEFFECT`, `src/dd/compile.jl`). No file
+  under `reference/dd` (the crafted cases) has that line; the suite
+  models' own run files were not searched. The harness writes it into its
+  own pre-solve copy of a SENSIS run, which `run_model` does not read.

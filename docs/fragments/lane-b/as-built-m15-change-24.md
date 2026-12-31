@@ -19,12 +19,12 @@ their stochastic switch changed; each form with YES and with NO):
 | SENSIS YES with TIMESTEP (also STAGES YES with TIMESTEP), no SPINES | error 343 at solve.stp L13 | the same | not this refusal's |
 | SENSIS YES with the run's own STEPPED `+` and no TIMESTEP | errors 66, 256, 257 at the SOLVE statements (solve.mod L37) | 4 errors 141 as above | not this refusal's: it fails with YES too |
 | SPINES YES with TIMESTEP, also with SENSIS YES, STAGES YES or FIXBOH | compiles | 7 errors 141 (6 with FIXBOH), pextlevs.stc L16-21 and L41, through solve.stp L316, maindrv.mod L113 | refused (case 2) |
-| SPINES YES without TIMESTEP, also with SENSIS YES, FIXBOH or STEPPED | compiles | compiles | not refused |
-| STAGES YES, also with FIXBOH or STEPPED | compiles | compiles | not refused |
+| SPINES YES without TIMESTEP, also with SENSIS YES, FIXBOH or STEPPED YES | compiles | compiles | not refused |
+| STAGES YES, also with FIXBOH or STEPPED YES | compiles | compiles | not refused |
 | any of them with INTEXT_ONLY YES, in any case | compiles | compiles | not refused |
 | any of them with RPOINT YES (set so that maindrv.mod sees it) | errors in the reports or in spoint.mod | the same | not this refusal's |
-| any of them with MERGE YES | errors from bndmain.mod L20 on | the same | MERGE's own refusal |
-| a deterministic run, also with TIMESTEP, FIXBOH or STEPPED | compiles | compiles | not refused |
+| a run of case 1 or case 2 with MERGE YES | errors from bndmain.mod L20 on | the same | MERGE's own refusal |
+| a deterministic run, also with TIMESTEP, FIXBOH or STEPPED YES | compiles | compiles | not refused |
 
 Case 1. maindrv.mod L34 sets %STAGES% to `Yes` under SENSIS; L35 makes it
 `YES` under SPINES in any case. solve.stc L54, L85 and L124

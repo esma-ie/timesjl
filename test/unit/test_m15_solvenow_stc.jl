@@ -1,6 +1,6 @@
 # M1.5 change 24 (31 Dec 2026; m15-q1, James, 31 Dec 2026): SOLVE_NOW NO in a stochastic run
 # (`solve_now_unported`, src/dd/controls.jl).
-# GAMS: solve.stc L54-56 (also L85-86, L124-125); solve.stp L9-13, L16, L292-296, L316; pextlevs.stc L16-21, L41;
+# GAMS: solve.stc L54-56 (also L85-86, L124-125); solve.stp L9-13, L16, L127, L292-296, L316; pextlevs.stc L16-21, L41;
 # maindrv.mod L33-35, L38, L57, L105, L110-113; initmty.mod L445-446; eqobsalv.mod L24-25; solve.mod L22, v4.9.8.
 #
 # What GAMS does was seen in compile-only runs (TIMES v4.9.8 on GAMS 54.6.1, a=c, 31 Dec 2026) of the crafted
@@ -100,6 +100,7 @@ const TS, FB = "\n\$SET TIMESTEP 20", "\n\$SET FIXBOH 2010"
     @test line("solve.stp", 12) == "\$IF %STEPPED%==NO"
     @test startswith(line("solve.stp", 13), "\$IF SET TIMESTEP \$ABORT")
     @test line("solve.stp", 16) == "\$IF NOT SET TIMESTEP \$SET TIMESTEP '999' SET STEPPED NO"
+    @test line("solve.stp", 127) == "\$IF %STEPPED%==YES \$BATINCLUDE eqobsalv.%1 STP EXIT"
     @test line("solve.stp", 292) == "\$ IFI %STAGES%==YES \$SET EXT stc"
     @test line("solve.stp", 293) == "\$ IFI %SPINES%==YES \$SET EXT mod"
     @test line("solve.stp", 294) == "\$ BATINCLUDE solve.%EXT%"
@@ -111,6 +112,11 @@ const TS, FB = "\n\$SET TIMESTEP 20", "\n\$SET FIXBOH 2010"
     @test line("eqobsalv.mod", 24) == "\$IF %STEPPED%==+"
     @test occursin("%1==mod \$GOTO EQUA", line("eqobsalv.mod", 25))
     @test occursin("EQE_CPT.M(RTP)", line("rptmisc.rpt", 31))
+    # the six lines in error in a SENSIS run: four read equation marginals, two read variable levels
+    @test occursin("VAR_BLND.L(", line("eqobjvar.rpt", 104)) && occursin("EQ_IRE.M(", line("cost_ann.rpt", 127))
+    @test occursin("EQ_PEAK.M(", line("rptmisc.rpt", 64)) && occursin("%VAR%_RCAP.L(", line("rptmisc.rpt", 73))
+    @test occursin("EQN_UCRTP.M(", line("rptmisc.rpt", 157))
+    @test occursin("\$IF SET FIXBOH \$ABORT Could not load gdx file", line("spoint.mod", 49))
 end
 
 @testset "each form as GAMS takes it" begin
@@ -242,6 +248,38 @@ end
         # nothing else stops these compiles: where this change does not refuse, the compile goes on
         want === nothing && @test m === nothing
     end
+end
+
+@testset "other settings beside the two kinds: GAMS still stops with NO and compiles with YES" begin
+    for (case, now, want) in (
+        ("demo12_sensis", NO * "\n\$SET VAR_UC NO", :A1),            # stages.stc L20 sets the global YES
+        ("demo12_sensis", NO * FB * "\n\$SET VAR_UC NO", :A2),
+        ("demo12_sensis", NO * "\n\$SET RETIRE YES", :A1),
+        ("demo12_sensis", NO * FB * "\n\$SET RETIRE YES", :A2),
+        ("demo12_sensis", NO * "\n\$SET LPOINT lp", :A1),            # no such gdx file: spoint.mod L42-48 load nothing
+        ("demo12_sensis", NO * "\n\$SET SPOINT 3", :A1),             # GAMS run with the gdx file present: a load point is no assignment
+        ("demo12_spines", NO * TS * "\n\$SET SPOINT 3", :B),
+        ("demo12_spines", NO * TS * "\n\$SET REDUCE NO", :B),
+        ("demo12_spines", NO * TS * "\n\$SET SOLVEDA 1", :B),
+        ("demo12_spines", NO * TS * "\n\$SET RETIRE YES", :B))
+        @test c24_kind(c24_refusal(c24_run(case, now))) === want
+    end
+end
+
+@testset "forms that get the message although GAMS fails them with YES too (left: no run GAMS compiles is refused)" begin
+    # the stochastic switch set only after initmty.mod (the extension is not loaded: first error 120 at fillparm.gms L27
+    # through prep_ext.stc L10, with YES and NO alike); how switches arrive is M1.5 change 18's
+    for (case, now, sw, late, want) in (
+        ("demo12_sensis", NO, C24_SENSIS, "\$SET SENSIS YES", :A1),
+        ("demo12_sensis", NO * FB, C24_SENSIS, "\$SET SENSIS YES", :A2),
+        ("demo12_spines", NO * TS, C24_SPINES, "\$SET SPINES YES", :B),
+        ("demo12_spines", NO * TS, C24_SPINES, "\$SETGLOBAL SPINES YES", :B))
+        @test c24_kind(c24_refusal(c24_run(case, now; subst=[sw => "* none"], late=late))) === want
+    end
+    # FIXBOH with an LPOINT whose gdx file is not there: spoint.mod L49 aborts (error 343) with YES and NO alike;
+    # the check does not look for the file
+    @test c24_kind(c24_refusal(c24_run("demo12_sensis", NO * FB * "\n\$SET LPOINT lp"))) === :A2
+    @test c24_kind(c24_refusal(c24_run("demo12_spines", NO * TS * FB * "\n\$SET LPOINT lp"))) === :B
 end
 
 @testset "wider than GAMS, or another refusal's" begin
