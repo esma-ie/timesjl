@@ -18,8 +18,9 @@ is the same assignment as L73 under another condition:
 | solve.mod L27 | `$IF '%DAMAGE%'==NLP $SETLOCAL NONLP NL` | false | nothing to do |
 
 What NO does not change: eqdamage.mod is included whenever DAM_COST is
-DEFINED (eqmain.mod L262), so `damage_on` keeps that meaning and a new
-test, `damage_no`, reads the switch. The data statements of L11-69 and
+DEFINED (eqmain.mod L262). `damage_on` (DAM_COST has records) stands for
+that test only until `dam_prep!` has run L28 (third round, below), and a
+new test, `damage_no`, reads the switch. The data statements of L11-69 and
 FINISH (L158-161) run as without NO: the commodities with damage data keep
 their balance as an equality with VAR_COMNET (L34-35), and RTDAM, DAM_SIZE,
 DAM_STEP and DAM_TVOC 'N' are set. `SET OBV / OBJDAM /` (L72) is compiled
@@ -62,7 +63,21 @@ DAM_COST value EPS) and `demo12_damepsno` (the same with
 (unit test, from their DD files): plain demo12's rows and columns and
 the EQE_COMPRD rows and VAR_COMPRD columns of REG2's TOTCO2, which
 ppmain.mod L1039 gives a commodity with a DAM_ELAST 'N' record whatever
-DAM_COST holds. GAMS's side is read, not run: U39.
+DAM_COST holds. GAMS's references of both cases (made on Linux, 31 Dec
+2026) show the same: 8 VAR_OBJ columns, none of OBJDAM; no VAR_DAM,
+EQ_DAMAGE or EQ_OBJDAM; the six EQE_COMPRD rows and VAR_COMPRD columns;
+DAM_COST with 2 EPS records in the input, 12 after the interpolation and
+none before the solve; SUM_OBJ with 4 records. Small GAMS 54.6.1 programs
+(G112) confirm that CARD counts EPS records and that L28's form removes
+them only inside its index sets.
+
+Still open after the third reading, as M1.5 change 23 (U39): a DAM_COST
+that is DEFINED with no record at all. GAMS, by reading, includes the
+file and L68 removes OBJDAM; TIMES.jl does not run `dam_prep!` and keeps
+two VAR_OBJ(R,'OBJDAM',CUR) columns in EQ_OBJ. Also: the stand-in for L29
+in L68's count tests the stage '1' and the SOW only, not R, T, C and CUR
+(change 74 replaces it); and `sum_obj` on a state with no stored SUM_OBJ,
+which no run reaches, keeps OBJDAM whatever %DAMAGE% is.
 
 Check: unit tests (`test/unit/test_m15_damage_no.jl`), which compare
 TIMES.jl with NO against TIMES.jl without it on demo12_dam's pre-solve
@@ -75,7 +90,11 @@ both variants. Against GAMS, on demo12_damno (reference made on `w1`,
 dump and from the DD files (`scripts/m13_gate.jl --solve`).
 
 The switch is the one `run_switches` reads from the run file, with a
-matched pair of either kind of quote taken off (`'NO"` is not NO). A run file's own `$SETLOCAL DAMAGE NO`, which
+matched pair of either kind of quote taken off (`'NO"` is not NO). That
+describes TIMES.jl only: GAMS 54.6.1 stops with a compile error on
+`'NO"`, `"NO` and `''NO''` (G112). Two forms differ from GAMS and are
+change 18's: `$SET DAMAGE "'NO'"` is NO in GAMS and not here; `$SET
+DAMAGE NO'` is not NO in GAMS and is NO here. A run file's own `$SETLOCAL DAMAGE NO`, which
 GAMS's included files do not see (G62), is read as NO: change 18's gap
 for every switch (U17).
 

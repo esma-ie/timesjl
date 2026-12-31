@@ -69,7 +69,11 @@ end
     # sides of $IF a==b; run_switches takes off single quotes only, so damage_no takes off both
     @test damage_no(dno_model(Dict("DAMAGE" => "\"NO\""))) && damage_no(dno_model(Dict("DAMAGE" => "'NO'")))
     @test !damage_no(dno_model(Dict("DAMAGE" => "\"No\""))) && !damage_no(dno_model(Dict("DAMAGE" => "'no'")))
-    # only a matched pair is taken off: mismatched or single quotes leave a value that is not NO
+    # only a matched pair is taken off: mismatched or single quotes leave a value that is not NO. This is what
+    # TIMES.jl does with a stored value, not what GAMS does with a run file (GAMS 54.6.1, G112): 'NO", "NO and ''NO''
+    # are compile errors there; $SET DAMAGE NO' keeps NO' (not NO) but run_switches gives NO; and
+    # $SET DAMAGE "'NO'" is NO in GAMS, where run_switches gives `"` and the stored value "'NO'" is not NO below:
+    # the opposite of GAMS, left for M1.5 change 18 (run switches read as GAMS compiles them)
     for v in ("'NO\"", "\"NO'", "\"NO", "NO\"", "'NO", "NO'", "\"'NO'\"", "''NO''")
         @test !damage_no(dno_model(Dict("DAMAGE" => v)))
     end
@@ -206,6 +210,21 @@ end
         @test collect(keys(gvalues(tm, "DAM_COST", 4))) == [kx]
         @test any(k -> k[1] == "OBJDAM", keys(gvalues(tm, "SUM_OBJ", 2))) == kept
         @test isempty(gset(tm, "RTDAM").keys)                          # RXX is over RTC: the record makes no damage row
+        # through the model. Without NO both equations are in the model (mod_equa.mod L209-210): EQ_DAMAGE has no
+        # instance (L79), EQ_OBJDAM(R,CUR) has no term on its left (L94: no DAM_COST record at a milestone year) and
+        # VAR_OBJ(R,'OBJDAM',CUR) on its right (L110), so the row is -VAR_OBJ(R,OBJDAM,CUR) = 0 (a row with a
+        # variable is generated, G22), and EQ_OBJ keeps the two columns. With NO: no damage row or column
+        generate!(tm)
+        r, c = dno_rows(tm), dno_cols(tm)
+        od = sort!([n for n in keys(r) if startswith(n, "EQ_OBJDAM(")])
+        @test !any(startswith("EQ_DAMAGE("), keys(r)) && !any(startswith("VAR_DAM("), keys(c))
+        @test count(objdam, keys(c)) == (kept ? 2 : 0) && length(od) == (kept ? 2 : 0)
+        @test count(objdam, keys(r["EQ_OBJ"][1])) == (kept ? 2 : 0)
+        for n in od
+            terms, _, rhs = r[n]
+            @test length(terms) == 1 && objdam(only(keys(terms))) && only(values(terms)) == -1.0 && rhs == 0.0
+        end
+        kept && @test Set(only(keys(r[n][1])) for n in od) == Set(n for n in keys(c) if objdam(n))
     end
 end
 

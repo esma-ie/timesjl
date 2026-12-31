@@ -394,7 +394,9 @@ function gate13(refdir, model; roots=Dict{String,String}(), variant="reduce_off"
     if from_dd === nothing
         # REDUCE YES generates the reduced model (carry keeps it from checkpoint to checkpoint). The value is compared
         # as written, as pp_reduce.red does (L15 `$IF %REDUCE% == NO`, L58 `$IF NOT %REDUCE% == YES $GOTO REDDONE`,
-        # v4.9.8: `$IF`, not `$IFI`): only YES as written runs the reduction. dd_input (L134) still upper-cases it
+        # v4.9.8: `$IF`, not `$IFI`): only YES as written runs the reduction of L59 on. L17-56 run for any value
+        # that is not NO as written, so a value that is neither (`yes`, `Yes`) runs L17-56 and not the rest: this
+        # boolean does not carry that case, it treats such a value as NO. dd_input (L134) still upper-cases it
         tm = TimesModel(joinpath(dir, "input"); switches=sw, reduce=get(sw, "REDUCE", "") == "YES")
         qa_warnings!(tm, gams_warnings(joinpath(dir, "raw", "tjl_presolve.lst")))   # $IF WARNINGS, ppmain.mod L35
     else

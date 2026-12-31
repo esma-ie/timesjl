@@ -6,5 +6,6 @@ kind: status
   record), which M1.3 change 56 had left out; `sum_obj` takes the OBJDAM
   record from the stored SUM_OBJ. Crafted cases demo12_dameps and
   demo12_damepsno (a DAM_COST of EPS records only, without and with NO):
-  TIMES.jl generates no row or column of the damage costs; GAMS references
-  to make (U39).
+  neither TIMES.jl nor GAMS's reference (made 31 Dec 2026) has a row or
+  column of the damage costs. Open as M1.5 change 23: a DAM_COST DEFINED
+  with no record at all (U39).

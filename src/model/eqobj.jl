@@ -102,8 +102,10 @@ in two of its statements. They are data statements, translated once, in
 reads SUM_OBJ as those statements left it (eqobj.mod L86:
 `SUM((ITEM,OBV)\$SUM_OBJ(ITEM,OBV), ...)`), so the OBJDAM record is here
 only while the stored SUM_OBJ has it. A state with no stored SUM_OBJ at all
-(none of GAMS's dumps from the pre-solve on, and no state `eqobjinv_prep!`
-has run on) keeps the rebuilt record.
+keeps the rebuilt record. That branch is not reached in a run: every
+pre-solve state stores SUM_OBJ (GAMS's dumps from the pre-solve on, and any
+state `eqobjinv_prep!` has run on). It does not read the %DAMAGE% switch, so
+on such a state DAMAGE NO would not take OBJDAM out of EQ_OBJ.
 
 GAMS: eqobj.mod L26-28, v4.9.7; eqobj.mod L70 and L86, eqobjann.tm L17,
 v4.9.8.
@@ -120,7 +122,8 @@ function sum_obj(tm::TimesModel)
             s[(r, "OBJELS")] = 1.0
         end
         # SUM_OBJ('OBJDAM',ITEM) as the data statements of eqdamage.mod left it (`dam_prep!`): eqobj.mod L86
-        # reads SUM_OBJ as it stands when the model is generated
+        # reads SUM_OBJ as it stands when the model is generated. With no stored SUM_OBJ (not reached in a run)
+        # the rebuilt record stays, whatever %DAMAGE% is
         stored = gparam_opt(tm.data, "SUM_OBJ", 2).values
         (isempty(stored) || any(k -> k[1] == "OBJDAM", keys(stored))) || filter!(((k, _),) -> k[1] != "OBJDAM", s)
         s

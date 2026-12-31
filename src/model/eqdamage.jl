@@ -7,7 +7,15 @@
 # With %DAMAGE% NO (M1.5 change 9, `damage_no`): L73 and the `$GOTO FINISH` of L75. eqdamage.mod is the same
 # file, line for line, in TIMES v4.9.7 and v4.9.8; the line numbers below are its own.
 
-"Whether eqdamage.mod is included: DAM_COST has data (`\$IF DEFINED DAM_COST`, G35)."
+"""
+    damage_on(tm) -> Bool
+
+Whether DAM_COST has records as the data stand when it is called. Before `dam_prep!` that is how
+TIMES.jl reads `\$IF DEFINED DAM_COST` (eqmain.mod L262, G35): eqdamage.mod is included. After
+`dam_prep!` it is not that test any more: eqdamage.mod L28 removes the EPS records, so it can be
+false in a run that included the file (see `dam_prep!` and `eq_damage!`). A DAM_COST that is DEFINED
+with no record at all is false at both times, where GAMS includes the file (U9, U39).
+"""
 damage_on(tm) = hasdata(tm, "DAM_COST", 4)
 
 """
@@ -32,7 +40,12 @@ form. An unset DAMAGE leaves the text `%DAMAGE%`, which is not NO. A value set i
 (`\$SET DAMAGE 'NO'` or `"NO"`) is NO, as for the DD reader, which takes either kind of quote off a
 `\$SET` value (`gsetvalue`, src/dd/compile.jl) and off both sides of `\$IF a==b`; `run_switches`
 takes off single quotes only, so a matched pair of either kind is taken off here. Quotes that do not
-match (`'NO"`, `"NO`) are not taken off: such a value is not NO.
+match (`'NO"`, `"NO`) are not taken off: such a value is not NO. That sentence describes TIMES.jl only:
+GAMS 54.6.1 stops with a compile error on `\$SET DAMAGE 'NO"`, `"NO` and `''NO''` (G112), so there is
+no GAMS result to follow for them. Two forms differ from GAMS, both through `run_switches`, and are
+M1.5 change 18's: `\$SET DAMAGE "'NO'"` is NO in GAMS and arrives here as `"` (not NO), and the stored
+value `"'NO'"` itself is not NO here; `\$SET DAMAGE NO'` stays `NO'` in GAMS (not NO) and arrives here
+as `NO`.
 
 The value is the one `run_switches` (src/run.jl) reads from the run file. Where that differs from what
 GAMS's files see (a run file's own `\$SETLOCAL DAMAGE NO`, which the files maindrv.mod includes do not
@@ -149,11 +162,20 @@ as L28 left it, with the one statement between that can add a record,
 
 which is not translated (change 74): under STAGES YES (`stages_on_stc`) a S_DAM_COST record of
 stage '1' counts as a DAM_COST record for L68, so that L68 does not remove OBJDAM where L29 would
-have kept DAM_COST from being empty.
+have kept DAM_COST from being empty. This stand-in tests the stage '1' and the SOW only, not R, T, C
+and CUR, over which L29 assigns: a S_DAM_COST record of stage '1' outside them (a year that is not a
+milestone) counts here and would add nothing in GAMS. Change 74, which translates L29, replaces it.
 
 "Included" is `damage_on` when this function starts: DAM_COST has records, EPS records too, before
 L28 removes them (G35). After L28 `damage_on` can be false in a run that included the file, so nothing
 that follows this function may read it as "eqdamage.mod was included".
+
+Not reached, and different from GAMS (U39; to be fixed as M1.5 change 23): a DAM_COST that is DEFINED
+with no record at all (an empty data statement under `\$ONEMPTY`). GAMS, by reading, includes the file
+(eqmain.mod L262), has OBJDAM in OBV (L72) and so in SUM_OBJ (eqobj.mod L26), and L68 removes it: no
+VAR_OBJ(R,'OBJDAM',CUR) column and no EQ_OBJDAM row. Here `damage_on` is false, this function returns
+at once, the stored SUM_OBJ keeps OBJDAM, and EQ_OBJ keeps the two VAR_OBJ(R,'OBJDAM',CUR) columns
+(seen on demo12 with an empty DAM_COST): layer 2 would differ by two columns, the optimum not.
 
 GAMS: eqdamage.mod L11-69, L140, L158-161; with %DAMAGE% NO L73 and L75, v4.9.8.
 """
