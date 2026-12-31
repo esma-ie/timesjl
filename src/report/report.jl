@@ -58,3 +58,5 @@ include("rpt_state.jl")   # M1.6 change 2: ReportState, the state the reports re
 include("layer4.jl")      # M1.6 change 2: layer 4, the state after the reports against GAMS's final/
 include("vdfiles.jl")     # M1.6 change 2: the .vd, .vde, .vds files parsed and compared
 include("rptlite.jl")     # M1.6 change 4: rptlite.rpt L10-134, what is held for all reports (rptlite!, RPTLITE_STEP)
+include("sol_flo.jl")     # M1.6 change 5: sol_flo.red, the flow levels and marginals, substituted flows put back (sol_flo!)
+include("sol_ire.jl")     # M1.6 change 5: sol_ire.rpt, the trade flows and their auxiliary flows (sol_ire!)

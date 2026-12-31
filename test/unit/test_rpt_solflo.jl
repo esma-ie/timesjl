@@ -1,0 +1,367 @@
+# M1.6 change 5 (docs/m16-plan.md, "The changes", row 5): sol_flo.red and sol_ire.rpt as
+# rptlite.rpt L141-144 include them, TIMES v4.9.8 (src/report/sol_flo.jl, src/report/sol_ire.jl,
+# `rptlite_flows!` in src/report/rptlite.jl).
+#
+# 1. A hand-made dump (Arrow format v1), in a temporary folder. One region, seven processes:
+#    PA  an activity variable, its flows substituted (RP_PGACT, RPC_ACT, RPC_FFUNC, RPC_EMIS)
+#    PB  in RPC_ACT but not in RP_PGACT: its flows are flow variables (L18 only)
+#    PN  no activity variable (NO_ACT), ordinary flows (L25, L27); a FLO_FUNC flow from the
+#        activity L25 sets (L34 reads VAR_ACT after L25)
+#    PK  no activity variable, a trade process (L26, L28), its trade flow given by the activity
+#    PI  a trade process with trade variables and auxiliary flows
+#    PJ  a trade process whose trade flow REDUCE gave by the activity (RPC_AIRE)
+#    PV  a vintaged process with shape entries (RTP_FFCX under PRC_VINT)
+#    The values the tests expect are written as the GAMS expression, in its order.
+#    Index filters with a row that only the filter excludes: at L18 each of R, V, T, P, C and S;
+#    v in V on RTP_VINTYR (L21); membership of RTP_VINTYR (L21); v in V on F_IOSET (L19).
+#    Filters with no row of their own: those on RS_TREE, FS_EMIT, RPC_ACT, RPC_PG, RPC_IRE,
+#    RTPCS_VARF and PRC_TS, and r, t, p on RTP_VINTYR. In this code a member they exclude is
+#    looked up only under an index that another filter has already restricted.
+# 2. With ENV["TIMESJL_LAYER4_REFERENCE"] (reference run folders of TIMES_Demo demo12 or of a
+#    crafted case, `;` between them), not in CI: `rptlite!` and `rptlite_flows!` on `postsolve/`
+#    against `final/` (layer 4, 1e-6 and exact). PAR_FLOM, PAR_IRE, PAR_IREM and VAR_ACT pass.
+#    Two symbols are changed again by later report lines, which this change does not translate:
+#    PAR_FLO passes once rptmisc.rpt L84 (the storage output flows) is applied to it, and
+#    F_INOUTS is compared only where rptlite.rpt L130 left F_IOSET empty (rptmisc.rpt L108
+#    clears it, so `final/` has none).
+#    TIMES_Demo is CC BY 4.0 (redistribute = "public", reference/suite.toml, reference/crafted.toml).
+
+using Test, JSON
+using TIMES: ReportState, postsolve_state, run_reports!, layer4, worklist, mismatches, rpt_set, rpt_param, rpt_records,
+             rpt_level, rpt_marginal, rpt_put!, GamsParam, gv, sol_flo!, sol_ire!, sol_pgprim, rptlite_flows!,
+             RPTLITE_STEP, RPTLITE_FLOWS_STEP
+using TIMES.Reference: SV_EPS, read_symbol, load_dump
+
+module SolFloHelpers
+import JSON, TIMES
+const Arrow = TIMES.Reference.Arrow
+
+"""
+Write a dump folder: `syms` is a list of (name, :set, domain, members), (name, :parameter, domain,
+records) with records a list of labels => value (`:eps` for EPS), (name, :variable, domain,
+records) with records a list of labels => (level, marginal) (a positive variable; `:eps` for
+EPS), or (name, :alias, target).
+"""
+function write_dump(dir, syms)
+    mkpath(dir)
+    entries = Any[]
+    seen = String[]
+    num(x) = x === :eps ? -0.0 : Float64(x)
+    sv(x) = Int8(x === :eps ? Int(TIMES.Reference.SV_EPS) : 0)
+    for s in syms
+        if s[2] == :alias
+            push!(entries, Dict("name" => s[1], "kind" => "alias", "type" => "", "dimension" => 1, "domain" => Any["*"],
+                                "description" => "", "records" => 0, "file" => nothing, "alias_with" => s[3]))
+            continue
+        end
+        name, kind, domain, recs = s
+        N = length(domain)
+        key(r) = kind == :set ? r : r.first
+        cols = Pair{Symbol,Any}[]
+        for i in 1:N
+            push!(cols, Symbol("d", i) => String[key(r)[i] for r in recs])
+            foreach(r -> (key(r)[i] in seen || push!(seen, key(r)[i])), recs)
+        end
+        if kind == :set
+            push!(cols, :element_text => String["" for _ in recs])
+        elseif kind == :parameter
+            push!(cols, :value => Float64[num(r.second) for r in recs], :value__sv => Int8[sv(r.second) for r in recs])
+        else
+            n = length(recs)
+            push!(cols, :level => Float64[num(r.second[1]) for r in recs], :level__sv => Int8[sv(r.second[1]) for r in recs],
+                  :marginal => Float64[num(r.second[2]) for r in recs], :marginal__sv => Int8[sv(r.second[2]) for r in recs],
+                  :lower => zeros(n), :lower__sv => zeros(Int8, n), :upper => fill(Inf, n), :upper__sv => zeros(Int8, n),
+                  :scale => ones(n), :scale__sv => zeros(Int8, n))
+        end
+        file = isempty(recs) ? nothing : name * ".arrow"
+        file === nothing || Arrow.write(joinpath(dir, file), NamedTuple(cols))
+        push!(entries, Dict("name" => name, "kind" => string(kind), "type" => kind == :variable ? "positive" : "",
+                            "dimension" => N, "domain" => domain, "description" => "", "records" => length(recs), "file" => file))
+    end
+    Arrow.write(joinpath(dir, "uels.arrow"), (uel=seen,))
+    open(joinpath(dir, "manifest.json"), "w") do io
+        JSON.print(io, Dict("format" => "timesjl-dump", "format_version" => 1, "source" => "test", "uels" => "uels.arrow",
+                            "symbols" => entries))
+    end
+    return dir
+end
+end # module SolFloHelpers
+
+const SF_Y = ("REG1", "2010", "2010")      # region, vintage, period of most records
+
+# The state before rptlite.rpt L141; `extra` adds symbols (RTP_FFCS for the refusal).
+function solflo_dump(dir; extra=[])
+    y = SF_Y
+    SolFloHelpers.write_dump(dir, vcat([
+        ("ALL_REG", :set, ["*"], [("REG1",), ("EXT",)]),
+        ("REG", :set, ["ALL_REG"], [("REG1",)]),
+        ("R", :alias, "REG"),
+        ("ALLYEAR", :set, ["*"], [("1990",), ("2000",), ("2010",), ("2020",)]),
+        ("MODLYEAR", :set, ["ALLYEAR"], [("2000",), ("2010",), ("2020",)]),
+        ("V", :alias, "MODLYEAR"),
+        ("MILESTONYR", :set, ["ALLYEAR"], [("2010",), ("2020",)]),
+        ("T", :alias, "MILESTONYR"),
+        ("PRC", :set, ["*"], [("PA",), ("PB",), ("PN",), ("PK",), ("PI",), ("PJ",), ("PV",)]),
+        ("P", :alias, "PRC"),
+        ("COM_GRP", :set, ["*"], [("ACT",), ("C1",), ("C2",), ("CE",), ("CE2",), ("CX",), ("CGX",)]),
+        ("CG1", :alias, "COM_GRP"),
+        ("COM", :set, ["COM_GRP"], [("C1",), ("C2",), ("CE",), ("CE2",), ("CX",)]),
+        ("C", :alias, "COM"),
+        ("ALL_TS", :set, ["*"], [("ANNUAL",), ("S1",), ("S2",)]),
+        ("S", :alias, "ALL_TS"),
+        ("TS", :alias, "ALL_TS"),
+        ("IMPEXP", :set, ["*"], [("IMP",), ("EXP",)]),
+        ("IE", :alias, "IMPEXP"),
+        ("IN_OUT", :set, ["*"], [("IN",), ("OUT",)]),
+        ("IO", :alias, "IN_OUT"),
+        ("RTP_VINTYR", :set, ["REG", "ALLYEAR", "ALLYEAR", "PRC"],
+         vcat([(y..., p) for p in ("PA", "PB", "PN", "PK", "PI", "PJ", "PV")],
+              [("REG1", "1990", "2010", "PA")])),             # 1990 is not in V: no activity flow of that vintage (L21)
+        ("RP_PGACT", :set, ["R", "P"], [("REG1", "PA"), ("REG1", "PV")]),
+        ("RPC_ACT", :set, ["REG", "PRC", "CG"], [("REG1", "PA", "C1"), ("REG1", "PB", "C1"), ("REG1", "PN", "C1"), ("REG1", "PV", "C1")]),
+        ("PRC_TS", :set, ["ALL_REG", "PRC", "ALL_TS"], [("REG1", "PA", "S1"), ("REG1", "PA", "S2"), ("REG1", "PB", "S1"), ("REG1", "PV", "S1")]),
+        ("PRC_ACTFLO", :parameter, ["REG", "ALLYEAR", "PRC", "CG"],
+         [("REG1", "2010", "PA", "C1") => 2.0, ("REG1", "1990", "PA", "C1") => 2.0, ("REG1", "2000", "PA", "C1") => 2.0,
+          ("REG1", "2010", "PV", "C1") => 1.0, ("REG1", "2010", "PN", "C1") => 2.0,
+          ("REG1", "2010", "PN", "C2") => 4.0, ("REG1", "2000", "PN", "C1") => 2.0, ("REG1", "2010", "PK", "C1") => 3.0,
+          ("REG1", "2010", "PJ", "C1") => 4.0]),
+        ("NO_ACT", :set, ["R", "P"], [("REG1", "PN"), ("REG1", "PK")]),
+        ("RP_FLO", :set, ["R", "P"], [("REG1", "PA"), ("REG1", "PB"), ("REG1", "PN"), ("REG1", "PV")]),
+        ("RPC_PG", :set, ["R", "P", "C"], [("REG1", "PA", "C1"), ("REG1", "PN", "C1"), ("REG1", "PN", "C2"), ("REG1", "PK", "C1")]),
+        ("RP_AIRE", :set, ["R", "P", "IE"], [("REG1", "PK", "IMP")]),
+        ("RPC_IRE", :set, ["ALL_REG", "P", "C", "IE"],
+         [("REG1", "PK", "C1", "IMP"), ("REG1", "PK", "C1", "EXP"), ("REG1", "PI", "C1", "IMP"), ("REG1", "PI", "C1", "EXP"),
+          ("REG1", "PJ", "C1", "EXP")]),
+        ("RPC_AIRE", :set, ["ALL_REG", "PRC", "COM"], [("REG1", "PK", "C1"), ("REG1", "PJ", "C1")]),
+        ("VAR_ACT", :variable, ["R", "ALLYEAR", "ALLYEAR", "P", "S"],
+         [(y..., "PA", "S1") => (10.0, 3.0), (y..., "PA", "S2") => (:eps, 0.0), (y..., "PB", "S1") => (5.0, 1.0),
+          (y..., "PN", "S2") => (1.5, 0.0),       # kept by `$=`: no flow of PN at S2
+          ("REG1", "1990", "2010", "PA", "S1") => (7.0, 0.0),    # in RTP_VINTYR, but 1990 is not in V: no flow (L21)
+          ("REG1", "2000", "2020", "PA", "S1") => (4.0, 0.0),    # not in RTP_VINTYR: no flow (L21)
+          (y..., "PJ", "S1") => (6.0, 1.2), (y..., "PV", "S1") => (2.0, 0.0)]),
+        ("VAR_FLO", :variable, ["R", "ALLYEAR", "ALLYEAR", "P", "C", "S"],
+         [(y..., "PA", "C2", "S1") => (5.0, 0.5),            # L18, then replaced by L34
+          (y..., "PA", "CX", "S1") => (1.0, 0.0),            # L18, then removed by L34 (no ACT_FLO)
+          (y..., "PA", "CE", "S1") => (0.3, 0.0),            # L18, read by L40 for CE2, then replaced by L40
+          (y..., "PB", "C2", "S2") => (:eps, 0.1),           # an EPS level is copied
+          (y..., "PB", "C2", "S1") => (0.0, 0.2),            # a level of 0 is not
+          ("REG1", "1990", "2010", "PB", "C2", "S1") => (3.0, 0.0),   # 1990 is not in V
+          ("EXT", "2010", "2010", "PB", "C2", "S1") => (3.0, 0.0),    # EXT is not in R
+          ("REG1", "2010", "2000", "PB", "C2", "S1") => (3.0, 0.0),   # 2000 is not in T
+          (y..., "PZ", "C2", "S1") => (3.0, 0.0),            # PZ is not in P
+          (y..., "PB", "CGX", "S1") => (3.0, 0.0),           # CGX is a group, not in C
+          (y..., "PB", "C2", "SX") => (3.0, 0.0),            # SX is not in ALL_TS
+          (y..., "PN", "C1", "S1") => (6.0, 0.6), (y..., "PN", "C2", "S1") => (4.0, 0.2),
+          ("REG1", "2000", "2020", "PN", "C1", "S1") => (8.0, 0.7),   # not in RTP_VINTYR: L27 but not L25
+          (y..., "PN", "CE", "S1") => (1.1, 0.0)]),          # L18, then removed by L40 (no FS_EMIT)
+        ("VAR_IRE", :variable, ["R", "ALLYEAR", "ALLYEAR", "P", "C", "S", "IE"],
+         [(y..., "PK", "C1", "S1", "IMP") => (9.0, 0.9), (y..., "PK", "C1", "S1", "EXP") => (7.0, 0.5),   # EXP: not in RP_AIRE
+          (y..., "PI", "C1", "S1", "IMP") => (11.0, :eps), (y..., "PI", "C1", "S1", "EXP") => (0.0, -0.4),
+          (y..., "PJ", "C1", "S1", "EXP") => (99.0, 9.0)]),  # not read: RPC_AIRE
+        ("RTPCS_VARF", :set, ["ALL_REG", "ALLYEAR", "P", "C", "ALL_TS"],
+         [("REG1", "2010", "PA", "C2", "S1"), ("REG1", "2010", "PA", "C2", "ANNUAL"), ("REG1", "2010", "PA", "CX", "S1"),
+          ("REG1", "2010", "PV", "C2", "S1"), ("REG1", "2010", "PN", "CX", "S1"), ("REG1", "2010", "PA", "CE", "S1"),
+          ("REG1", "2010", "PA", "CE2", "S1"), ("REG1", "2010", "PV", "CE", "S1"), ("REG1", "2010", "PN", "CE", "S1"),
+          ("REG1", "2010", "PI", "C1", "S1"), ("REG1", "2010", "PJ", "C1", "S1"), ("REG1", "2010", "PK", "C1", "S1")]),
+        ("RPC_FFUNC", :set, ["R", "P", "C"], [("REG1", "PA", "C2"), ("REG1", "PA", "CX"), ("REG1", "PV", "C2"), ("REG1", "PN", "CX")]),
+        ("RS_TREE", :set, ["ALL_REG", "TS", "TS"],
+         [("REG1", "ANNUAL", "ANNUAL"), ("REG1", "ANNUAL", "S1"), ("REG1", "ANNUAL", "S2"), ("REG1", "S1", "S1"), ("REG1", "S2", "S2")]),
+        ("RS_FR", :parameter, ["R", "S", "S"],
+         [("REG1", "ANNUAL", "ANNUAL") => 1.0, ("REG1", "ANNUAL", "S1") => 1.0, ("REG1", "ANNUAL", "S2") => 1.0,
+          ("REG1", "S1", "S1") => 1.0, ("REG1", "S2", "S2") => 1.0]),
+        ("RTCS_FR", :parameter, ["R", "T", "C", "S", "S"], [("REG1", "2010", "C1", "S1", "S1") => 0.1]),
+        ("ACT_FLO", :parameter, ["REG", "ALLYEAR", "PRC", "CG", "S"],
+         [("REG1", "2010", "PA", "C2", "S1") => 0.5, ("REG1", "2010", "PA", "C2", "ANNUAL") => 0.25,
+          ("REG1", "2010", "PV", "C2", "S1") => 3.0, ("REG1", "2010", "PN", "CX", "S1") => 2.0]),
+        ("PRC_VINT", :set, ["REG", "PRC"], [("REG1", "PV")]),
+        ("RTP_FFCX", :parameter, ["REG", "ALLYEAR", "ALLYEAR", "PRC", "CG", "CG"],
+         [(y..., "PV", "ACT", "C2") => 0.2, (y..., "PV", "CGX", "CE") => 1.0,
+          (y..., "PA", "ACT", "C2") => 9.0]),                # not read: PA is not in PRC_VINT
+        ("RPC_EMIS", :set, ["R", "P", "COM_GRP"], [("REG1", "PA", "CE"), ("REG1", "PA", "CE2"), ("REG1", "PV", "CE"), ("REG1", "PN", "CE")]),
+        ("FS_EMIT", :set, ["R", "P", "COM", "COM_GRP", "C"],
+         [("REG1", "PA", "CE", "CGX", "C1"), ("REG1", "PA", "CE", "CGX", "C2"),
+          ("REG1", "PA", "CE2", "CGX", "CE"),                # an emission of an emission of the same process
+          ("REG1", "PV", "CE", "CGX", "C2")]),
+        ("COEF_PTRAN", :parameter, ["REG", "ALLYEAR", "PRC", "CG", "C", "CG", "TS"],
+         [("REG1", "2010", "PA", "CGX", "C1", "CE", "S1") => 0.01, ("REG1", "2010", "PA", "CGX", "C2", "CE", "S1") => 0.1,
+          ("REG1", "2010", "PA", "CGX", "CE", "CE2", "S1") => 2.0, ("REG1", "2010", "PV", "CGX", "C2", "CE", "S1") => 0.5]),
+        ("PAR_FLO", :parameter, ["R", "ALLYEAR", "ALLYEAR", "P", "C", "S"], [(y..., "PB", "CX", "S1") => 55.0]),     # cleared by L141
+        ("PAR_FLOM", :parameter, ["R", "ALLYEAR", "ALLYEAR", "P", "C", "S"], [(y..., "PB", "CX", "S1") => 66.0]),    # cleared by L141
+        ("PAR_IRE", :parameter, ["R", "ALLYEAR", "ALLYEAR", "P", "C", "S", "IMPEXP"], [(y..., "PI", "CX", "S1", "IMP") => 77.0]),   # cleared by L13
+        ("PAR_IREM", :parameter, ["R", "ALLYEAR", "ALLYEAR", "P", "C", "S", "IMPEXP"], [(y..., "PI", "CX", "S1", "IMP") => 88.0]),  # cleared by L13
+        ("F_IOSET", :set, ["R", "ALLYEAR", "T", "P", "C", "S", "IO"],
+         [(y..., "PI", "CE", "S1", "OUT"), (y..., "PI", "CX", "S1", "IN"), (y..., "PI", "C2", "S1", "OUT"),
+          ("REG1", "1990", "2010", "PI", "CE", "S1", "OUT")]),   # 1990 is not in V: its F_INOUTS record is not assigned
+        ("IRE_FLOSUM", :parameter, ["REG", "ALLYEAR", "PRC", "COM", "TS", "IE", "COM", "IO"],
+         [("REG1", "2010", "PI", "C1", "S1", "IMP", "CE", "OUT") => 0.1, ("REG1", "2010", "PI", "C1", "S1", "EXP", "CE", "OUT") => 0.5,
+          ("REG1", "2010", "PI", "C1", "S1", "IMP", "C2", "OUT") => :eps]),
+        ("F_INOUTS", :parameter, ["R", "ALLYEAR", "T", "P", "C", "S", "IO"],
+         [(y..., "PI", "CX", "S1", "IN") => 5.0,              # in F_IOSET, the sum is 0: removed
+          ("REG1", "1990", "2010", "PI", "CE", "S1", "OUT") => 3.0,   # in F_IOSET with a sum of 0, but 1990 is not in V: kept
+          (y..., "PA", "C1", "ANNUAL", "IN") => 2.0]),        # not in F_IOSET: left alone
+    ], extra))
+end
+
+solflo_state(dir; switches=Dict{String,String}()) = ReportState(dir; labels=String[], switches)
+function sf_vals(st, n)
+    r = rpt_records(st, n)
+    Dict(k => (r.special["value"][i] == SV_EPS ? :eps : r.values["value"][i]) for (i, k) in enumerate(r.keys))
+end
+function sf_attr(st, n, col)
+    r = rpt_records(st, n)
+    Dict(k => (r.special[col][i] == SV_EPS ? :eps : r.values[col][i]) for (i, k) in enumerate(r.keys))
+end
+function sf_without!(st, name, key)
+    p = rpt_param(st, name)
+    v = copy(p.values)
+    delete!(v, key)
+    rpt_put!(st, name, GamsParam{length(key)}(name, collect(keys(v)), v))
+end
+
+# The values the statements give, as the GAMS expressions (the file header of src/report/sol_flo.jl)
+const SF_ACT_PN = 6.0 * (1 / 2.0) + 4.0 * (1 / 4.0)                              # L25
+const SF_ACT_PK = 9.0 * (1 / 3.0)                                                # L26
+const SF_PA_C2 = 10.0 * 1.0 * (1 + 0.1) * (0.5 * 1.0)                            # L34-37
+const SF_PA_C2_ANNUAL = 10.0 * 1.0 * (1 + 0.0) * (0.25 * 1.0)                    # the EPS term of S2 adds nothing
+const SF_PV_C2 = 2.0 * 1.0 * (1 + 0.1) * (3.0 * (1 + 0.2))                       # the shape entry of a vintaged process
+const SF_PN_CX = SF_ACT_PN * 1.0 * (1 + 0.1) * (2.0 * 1.0)                       # VAR_ACT as L25 set it
+const SF_PA_CE = 20.0 * 1.0 * (1 + 0.1) * 0.01 * 1.0 + SF_PA_C2 * 1.0 * (1 + 0.0) * 0.1 * 1.0   # L40-43, FS_EMIT's order
+const SF_PA_CE2 = 0.3 * 1.0 * (1 + 0.0) * 2.0 * 1.0                              # from CE before L40 (G51), not from SF_PA_CE
+const SF_PV_CE = SF_PV_C2 * 1.0 * (1 + 0.0) * 0.5 * (1 + 1.0)
+
+@testset "sol_flo.red PAR_FLO '' .L: L18, L21, L25-26, L34-37, L40-43" begin
+    y = SF_Y
+    st = solflo_state(solflo_dump(mktempdir()))
+    rpt_put!(st, "PAR_FLO", GamsParam{6}("PAR_FLO", NTuple{6,String}[], Dict{NTuple{6,String},Float64}()))   # L141
+    sol_flo!(st, "PAR_FLO", "", ".L")
+    @test sf_vals(st, "PAR_FLO") == Dict(
+        (y..., "PB", "C2", "S2") => :eps,                                    # L18
+        (y..., "PN", "C1", "S1") => 6.0, (y..., "PN", "C2", "S1") => 4.0, ("REG1", "2000", "2020", "PN", "C1", "S1") => 8.0,
+        (y..., "PA", "C1", "S1") => 10.0 * 2.0, (y..., "PA", "C1", "S2") => :eps, (y..., "PV", "C1", "S1") => 2.0 * 1.0,   # L21
+        (y..., "PA", "C2", "S1") => SF_PA_C2, (y..., "PA", "C2", "ANNUAL") => SF_PA_C2_ANNUAL,                           # L34-37
+        (y..., "PV", "C2", "S1") => SF_PV_C2, (y..., "PN", "CX", "S1") => SF_PN_CX,
+        (y..., "PA", "CE", "S1") => SF_PA_CE, (y..., "PA", "CE2", "S1") => SF_PA_CE2, (y..., "PV", "CE", "S1") => SF_PV_CE)   # L40-43
+    @test SF_PA_CE2 == 0.6 && SF_ACT_PN == 4.0
+    # L25, L26: VAR_ACT.L of the NO_ACT processes; `$=` keeps PN at S2; nothing else changes
+    lv = sf_attr(st, "VAR_ACT", "level")
+    @test lv == Dict((y..., "PA", "S1") => 10.0, (y..., "PA", "S2") => :eps, (y..., "PB", "S1") => 5.0, (y..., "PN", "S2") => 1.5,
+                     (y..., "PJ", "S1") => 6.0, (y..., "PV", "S1") => 2.0, (y..., "PN", "S1") => SF_ACT_PN, (y..., "PK", "S1") => SF_ACT_PK,
+                     ("REG1", "1990", "2010", "PA", "S1") => 7.0, ("REG1", "2000", "2020", "PA", "S1") => 4.0)
+    # a new record has GAMS's defaults for the other attributes; the marginals are not touched
+    @test sf_attr(st, "VAR_ACT", "upper")[(y..., "PN", "S1")] == Inf && sf_attr(st, "VAR_ACT", "marginal")[(y..., "PN", "S1")] == 0.0
+    @test sf_attr(st, "VAR_ACT", "marginal")[(y..., "PA", "S1")] == 3.0
+    @test st.written == Set(["PAR_FLO", "VAR_ACT"])
+    # L25: 1/PRC_ACTFLO is evaluated for every commodity of RPC_PG of a NO_ACT process (G34)
+    st = solflo_state(solflo_dump(mktempdir()))
+    sf_without!(st, "PRC_ACTFLO", ("REG1", "2010", "PN", "C2"))
+    @test_throws DomainError sol_flo!(st, "PAR_FLO", "", ".L")
+    # L21 multiplies: an absent PRC_ACTFLO gives no flow and no error
+    st = solflo_state(solflo_dump(mktempdir()))
+    sf_without!(st, "PRC_ACTFLO", ("REG1", "2010", "PA", "C1"))
+    sol_flo!(st, "PAR_FLO", "", ".L")
+    @test !haskey(sf_vals(st, "PAR_FLO"), (y..., "PA", "C1", "S1"))
+end
+
+@testset "sol_flo.red PAR_FLO M .M: L22, L27-28, the exit at L31" begin
+    y = SF_Y
+    st = solflo_state(solflo_dump(mktempdir()))
+    rpt_put!(st, "PAR_FLOM", GamsParam{6}("PAR_FLOM", NTuple{6,String}[], Dict{NTuple{6,String},Float64}()))  # L141
+    sol_flo!(st, "PAR_FLO", "M", ".M")
+    # L18 does not run (no marginal of a flow variable), L22 alone fills PAR_FLOM; L34-43 do not run
+    @test sf_vals(st, "PAR_FLOM") == Dict((y..., "PA", "C1", "S1") => 3.0 * (1 / 2.0))
+    @test sf_vals(st, "PAR_FLO") == Dict((y..., "PB", "CX", "S1") => 55.0)       # not this call's target
+    mg = sf_attr(st, "VAR_ACT", "marginal")
+    @test mg[(y..., "PN", "S1")] == 0.6 * 2.0 + 0.2 * 4.0                         # L27, RPC_PG's order
+    @test mg[("REG1", "2000", "2020", "PN", "S1")] == 0.7 * 2.0                   # L27 has no RTP_VINTYR
+    @test mg[(y..., "PK", "S1")] == 0.9 * 3.0                                     # L28: IMP only (RP_AIRE)
+    @test mg[(y..., "PA", "S1")] == 3.0 && mg[(y..., "PJ", "S1")] == 1.2 && mg[(y..., "PB", "S1")] == 1.0
+    @test sf_attr(st, "VAR_ACT", "level")[(y..., "PA", "S1")] == 10.0 && sf_attr(st, "VAR_ACT", "level")[(y..., "PN", "S1")] == 0.0
+    @test st.written == Set(["PAR_FLOM", "VAR_ACT"])
+    # L22: 1/PRC_ACTFLO is evaluated for every activity flow (G34)
+    st = solflo_state(solflo_dump(mktempdir()))
+    sf_without!(st, "PRC_ACTFLO", ("REG1", "2010", "PA", "C1"))
+    @test_throws DomainError sol_flo!(st, "PAR_FLO", "M", ".M")
+    # L27 multiplies: an absent PRC_ACTFLO gives no marginal and no error
+    st = solflo_state(solflo_dump(mktempdir()))
+    sf_without!(st, "PRC_ACTFLO", ("REG1", "2000", "PN", "C1"))
+    sol_flo!(st, "PAR_FLO", "M", ".M")
+    @test !haskey(sf_attr(st, "VAR_ACT", "marginal"), ("REG1", "2000", "2020", "PN", "S1"))
+end
+
+@testset "sol_flo.red: %3, %PGPRIM%, RTP_FFCS" begin
+    dir = solflo_dump(mktempdir())
+    @test_throws ArgumentError sol_flo!(solflo_state(dir), "PAR_FLO", "", ".LO")
+    @test sol_pgprim(solflo_state(dir)) == "ACT"
+    @test sol_pgprim(solflo_state(dir; switches=Dict("PGPRIM" => "'c1'"))) == "C1"   # the label as the state spells it
+    # %PGPRIM% names the group of the shape entry in L37: with another group PV's entry is not found
+    st = solflo_state(dir; switches=Dict("PGPRIM" => "CGX"))
+    sol_flo!(st, "PAR_FLO", "", ".L")
+    @test sf_vals(st, "PAR_FLO")[(SF_Y..., "PV", "C2", "S1")] == 2.0 * 1.0 * (1 + 0.1) * (3.0 * (1 + 0.0))
+    # L13-14 and sol_ire.rpt L18: a state that declares RTP_FFCS is refused
+    d2 = solflo_dump(mktempdir(); extra=[("RTP_FFCS", :parameter, ["R", "ALLYEAR", "P", "CG", "CG"], [])])
+    @test_throws "sol_flo.red L13-14" sol_flo!(solflo_state(d2), "PAR_FLO", "", ".L")
+    @test_throws "sol_ire.rpt L18" sol_ire!(solflo_state(d2))
+end
+
+@testset "rptlite.rpt L141-144: sol_flo.red twice, then sol_ire.rpt, as a report step" begin
+    y = SF_Y
+    st = run_reports!(solflo_state(solflo_dump(mktempdir())); steps=[RPTLITE_FLOWS_STEP])
+    @test st.written == Set(["PAR_FLO", "PAR_FLOM", "VAR_ACT", "PAR_IRE", "PAR_IREM", "F_INOUTS"])
+    @test RPTLITE_FLOWS_STEP[3] === rptlite_flows! && occursin("rptlite.rpt L141-144", RPTLITE_FLOWS_STEP[2])
+    # L141: what PAR_FLO and PAR_FLOM held is gone
+    @test length(sf_vals(st, "PAR_FLO")) == 14 && !haskey(sf_vals(st, "PAR_FLO"), (y..., "PB", "CX", "S1"))
+    @test sf_vals(st, "PAR_FLOM") == Dict((y..., "PA", "C1", "S1") => 1.5)
+    # sol_ire.rpt L13-15: PI from its trade variables (an EPS marginal stays, a zero level leaves no
+    # record); PJ and PK from the activity (PK's as sol_flo.red L26 and L28 set it); the old record gone
+    @test sf_vals(st, "PAR_IRE") == Dict((y..., "PI", "C1", "S1", "IMP") => 11.0, (y..., "PJ", "C1", "S1", "EXP") => 6.0 * 4.0,
+                                         (y..., "PK", "C1", "S1", "IMP") => SF_ACT_PK * 3.0, (y..., "PK", "C1", "S1", "EXP") => SF_ACT_PK * 3.0)
+    @test sf_vals(st, "PAR_IREM") == Dict((y..., "PI", "C1", "S1", "IMP") => :eps, (y..., "PI", "C1", "S1", "EXP") => -0.4,
+                                          (y..., "PJ", "C1", "S1", "EXP") => 1.2 / 4.0,
+                                          (y..., "PK", "C1", "S1", "IMP") => (0.9 * 3.0) / 3.0, (y..., "PK", "C1", "S1", "EXP") => (0.9 * 3.0) / 3.0)
+    # L19-20: the sum over RPC_IRE of IRE_FLOSUM times PAR_IRE; EPS stays; a zero sum removes the
+    # record; an entry outside F_IOSET is left alone
+    @test sf_vals(st, "F_INOUTS") == Dict((y..., "PI", "CE", "S1", "OUT") => 0.1 * 11.0 + 0.5 * 0.0, (y..., "PI", "C2", "S1", "OUT") => :eps,
+                                          (y..., "PA", "C1", "ANNUAL", "IN") => 2.0, ("REG1", "1990", "2010", "PI", "CE", "S1", "OUT") => 3.0)
+    # L15 divides only under RPC_AIRE, and there for every member (G34)
+    st = solflo_state(solflo_dump(mktempdir()))
+    sf_without!(st, "PRC_ACTFLO", ("REG1", "2010", "PJ", "C1"))
+    @test_throws DomainError sol_ire!(st)
+    # sol_ire! alone reads VAR_ACT as it stands: without sol_flo.red, PK has no activity
+    st = sol_ire!(solflo_state(solflo_dump(mktempdir())))
+    @test !haskey(sf_vals(st, "PAR_IRE"), (y..., "PK", "C1", "S1", "IMP")) && sf_vals(st, "PAR_IRE")[(y..., "PJ", "C1", "S1", "EXP")] == 24.0
+end
+
+if haskey(ENV, "TIMESJL_LAYER4_REFERENCE")
+    for ref in filter(!isempty, split(ENV["TIMESJL_LAYER4_REFERENCE"], ';'))
+        @testset "rptlite_flows! on postsolve/ against final/ (layer 4): $ref" begin
+            fin = joinpath(ref, "final")
+            before = Set(x.name for x in worklist(layer4(postsolve_state(ref), fin)))
+            st = run_reports!(postsolve_state(ref); steps=[RPTLITE_STEP, RPTLITE_FLOWS_STEP])
+            mine = ["PAR_FLO", "PAR_FLOM", "PAR_IRE", "PAR_IREM", "F_INOUTS", "VAR_ACT"]
+            @test issubset(mine, st.written)
+            for rtol in (1e-6, 0.0)
+                r = layer4(st, fin; rtol)
+                stat = Dict(x.name => x.status for x in r.symbols)
+                @test all(n -> stat[n] == :pass, ["PAR_FLOM", "PAR_IRE", "PAR_IREM", "VAR_ACT"])
+                # the two symbols later report lines change again (the file header)
+                @test issubset([x.name for x in mismatches(r)], ["PAR_FLO", "F_INOUTS"])
+                @test stat["F_INOUTS"] == :pass || !isempty(rpt_set(st, "F_IOSET").keys)
+                @test isempty(setdiff(Set(x.name for x in worklist(r)), before))
+            end
+            # PAR_FLO with rptmisc.rpt L84 applied:
+            #   PAR_FLO(R,V,T,P,C,S)$RPCS_VAR(R,P,C,S) $= VAR_SOUT.L(R,V,T,P,C,S)*STG_EFF(R,V,P);
+            pf = copy(rpt_param(st, "PAR_FLO").values)
+            sout, eff, rpcs = rpt_level(st, "VAR_SOUT"), rpt_param(st, "STG_EFF"), rpt_set(st, "RPCS_VAR")
+            n84 = 0
+            for k in sout.keys
+                (haskey(sout, k) && (k[1], k[4], k[5], k[6]) in rpcs) || continue
+                x = gv(sout, k) * gv(eff, (k[1], k[2], k[4]))
+                iszero(x) || (pf[k] = x.v; n84 += 1)
+            end
+            f = read_symbol(load_dump(fin), "PAR_FLO")
+            ff = Dict(k => (f.special["value"][i] == SV_EPS ? 0.0 : f.values["value"][i]) for (i, k) in enumerate(f.keys))
+            @test pf == ff
+            @test n84 > 0 || isempty(setdiff([x.name for x in mismatches(layer4(st, fin))], ["F_INOUTS"]))
+        end
+    end
+end

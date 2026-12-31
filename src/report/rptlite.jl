@@ -420,3 +420,50 @@ The entry of `rptlite!` for `RPT_STEPS` (src/report/rpt_state.jl), after the ste
 the steps, in GAMS's order.
 """
 const RPTLITE_STEP = ("rptlite", "rptlite.rpt L10-134", rptlite!)
+
+# --- rptlite.rpt L134-144 (M1.6 change 5: docs/m16-plan.md, "The changes", row 5) -----------------
+# L134 (`$IF "%3%SOLVEDA%%3"=="1" $EXIT`) and L135 (`$LABEL REPORT`) are compile-time control flow.
+# For the call of rptmain.mod L26 the arguments are shifted away and the %SOLVEDA% seen here is the
+# run file's (the head of this file), so L134 does not apply and the reports go on. The callers
+# with a fourth argument NO jump from L11 to L135 and run L141 onward without L12-132.
+
+"""
+    rptlite_flows!(st) -> st
+
+"Calculation of solution values for (due to reduction) substituted flows":
+
+```
+L141  OPTION CLEAR=PAR_FLO,CLEAR=PAR_FLOM;
+L142  \$ BATINCLUDE sol_flo.red PAR_FLO '' .L
+L143  \$ BATINCLUDE sol_flo.red PAR_FLO M .M
+L144  \$ BATINCLUDE sol_ire.rpt
+```
+
+PAR_FLO and PAR_FLOM start empty; then `sol_flo!` twice (src/report/sol_flo.jl: the levels into
+PAR_FLO, the marginals of the activity flows into PAR_FLOM, and VAR_ACT of the processes without
+an activity variable), then `sol_ire!` (src/report/sol_ire.jl: PAR_IRE, PAR_IREM, F_INOUTS).
+The order matters: the second call reads the VAR_ACT.M the reports started with, `sol_ire!` the
+VAR_ACT both calls left.
+
+Two symbols written here are changed again by later report lines, so GAMS's end-of-run state
+shows them differently: rptmisc.rpt L84 adds the storage output flows to PAR_FLO, and
+rptmisc.rpt L76 adds to F_INOUTS and L108 clears it.
+
+# GAMS: rptlite.rpt L141-144, v4.9.8
+"""
+function rptlite_flows!(st::ReportState)
+    rpt_clear!(st, "PAR_FLO")                # L141: OPTION CLEAR=PAR_FLO,CLEAR=PAR_FLOM;
+    rpt_clear!(st, "PAR_FLOM")
+    sol_flo!(st, "PAR_FLO", "", ".L")        # L142
+    sol_flo!(st, "PAR_FLO", "M", ".M")       # L143
+    sol_ire!(st)                             # L144
+    return st
+end
+
+"""
+    RPTLITE_FLOWS_STEP
+
+The entry of `rptlite_flows!` for `RPT_STEPS` (src/report/rpt_state.jl), right after `RPTLITE_STEP`.
+Not pushed there by this file: the managing session lists the steps, in GAMS's order.
+"""
+const RPTLITE_FLOWS_STEP = ("rptlite_flows", "rptlite.rpt L141-144; sol_flo.red; sol_ire.rpt", rptlite_flows!)
