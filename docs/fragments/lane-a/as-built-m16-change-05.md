@@ -1,0 +1,37 @@
+kind: as-built
+target: docs/m16-plan.md
+before: ## Gate
+---
+## Change 5 as built (31 Dec 2026)
+
+rptlite.rpt L141-144, sol_flo.red and sol_ire.rpt (`src/report/sol_flo.jl`,
+`src/report/sol_ire.jl`, and `rptlite_flows!` in `src/report/rptlite.jl`).
+
+- **The call.** `rptlite_flows!` clears PAR_FLO and PAR_FLOM (L141), runs
+  `sol_flo!` for `PAR_FLO '' .L` and for `PAR_FLO M .M` (L142-143), then
+  `sol_ire!` (L144). It is a step of its own, `RPTLITE_FLOWS_STEP`, to be
+  listed right after the step of change 4. It is not inside `rptlite!`:
+  the callers of rptlite.rpt with a fourth argument NO jump to L135 and run
+  from L141 without L12-132.
+- **What it writes.** PAR_FLO, PAR_FLOM, PAR_IRE, PAR_IREM, F_INOUTS, and
+  the variable VAR_ACT: sol_flo.red L25-28 give the processes without an
+  activity variable (NO_ACT) an activity level and marginal (G97).
+- **PAR_FLOM** gets the marginals of the activity flows only (L22); no
+  marginal of a flow variable (G96).
+- **Two symbols are not final after this change.** rptmisc.rpt L84 adds
+  the storage output flows to PAR_FLO, and rptmisc.rpt L76 adds to
+  F_INOUTS before L108 clears it. Until those lines are translated, layer
+  4 reports PAR_FLO as a mismatch on a run with storage output (12 of the
+  174 runs; with L84 applied by the proof script it equals `final/`
+  exactly on all 174) and F_INOUTS on a run with auxiliary trade flows
+  (demo12_mrkx, 2 runs: 4 records against none; the proof script confirms
+  those records through F_IN, rptmisc.rpt L79-82, exactly).
+- **Not translated.** The calls with a SOW index (rptmain.stc L117-118)
+  and the factor of `$IF DEFINED RTP_FFCS` (sol_flo.red L13-14, sol_ire.rpt
+  L18): a state that declares RTP_FFCS is refused inside the step. The
+  other deterministic callers (rptmain.rpt, rptmain.tm, rpt_ext.mlf,
+  solprep.msa) pass the same arguments but are not wired or checked.
+- **Checked** on 174 runs of TIMES_Demo demo12 and its crafted cases, both
+  variants, at 1e-6 and exactly: PAR_FLOM, PAR_IRE, PAR_IREM and VAR_ACT
+  pass on all; nothing joins the work list. The lines no run exercises are
+  U29. The core tier has not been run.
