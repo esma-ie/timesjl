@@ -160,6 +160,43 @@ end
     @test gmembers(c, "DAM_NUM", 4) == num0 && gvalues(c, "SUM_OBJ", 2) == so0
 end
 
+@testset "A DAM_COST of EPS records only (eqdamage.mod L28, L68, L73): no OBJDAM in SUM_OBJ or EQ_OBJ, with and without NO" begin
+    # where dam_prep! and the model meet: the fixture's state with every DAM_COST value EPS, through the data
+    # statements and then the model. The fixture's other damage data stay (they are GAMS's from the run with
+    # costs), so this state is not demo12_dameps's; that one is made from its DD files below.
+    ref = dno_model()
+    so0 = gvalues(ref, "SUM_OBJ", 2)
+    generate!(ref)
+    r0, c0 = dno_rows(ref), dno_cols(ref)
+    objdam(n) = startswith(n, "VAR_OBJ(") && occursin("OBJDAM", n)
+    @test count(objdam, keys(c0)) == 2
+    for sw in (Dict{String,String}(), Dict("DAMAGE" => "NO"), Dict("DAMAGE" => "no"))
+        tm = dno_eps_state(sw)
+        @test damage_on(tm)                                              # DEFINED: EPS records are records (L262)
+        dam_prep!(tm)
+        @test isempty(gvalues(tm, "DAM_COST", 4)) && !damage_on(tm)      # L28
+        sb = gvalues(tm, "SUM_OBJ", 2)
+        @test !any(k -> k[1] == "OBJDAM", keys(sb))                      # L68 (and L73 with NO)
+        @test sb == filter(((k, _),) -> k[1] != "OBJDAM", so0)
+        @test ("OBJDAM",) in gset(tm, "OBV")                             # L72: the label stays in OBV
+        @test isempty(gset(tm, "RTDAM").keys) && isempty(gmembers(tm, "DAM_NUM", 4))   # RXX, TRACKC empty (L30-31)
+        generate!(tm)
+        r, c = dno_rows(tm), dno_cols(tm)
+        @test !haskey(tm.eqs.families, "EQ_DAMAGE") && !haskey(tm.eqs.families, "EQ_OBJDAM")
+        @test isempty(tm.vars.families["VAR_DAM"].keys)
+        @test !any(objdam, keys(c))                                      # the two columns the second reading found
+        @test r["EQ_OBJ"][1] == filter(((n, _),) -> !occursin("OBJDAM", n), r0["EQ_OBJ"][1]) && r["EQ_OBJ"][2:3] == r0["EQ_OBJ"][2:3]
+    end
+    # one record that is not EPS: CARD(DAM_COST) is not 0, L68 does nothing and OBJDAM stays without NO
+    tm = dno_state()
+    cost = gvalues(tm, "DAM_COST", 4)
+    k1 = first(sort!(collect(keys(cost))))
+    gput!(tm, "DAM_COST", Dict(k => (k == k1 ? cost[k] : 0.0) for k in keys(cost)))
+    dam_prep!(tm)
+    @test collect(keys(gvalues(tm, "DAM_COST", 4))) == [k1] && damage_on(tm)
+    @test get(gvalues(tm, "SUM_OBJ", 2), ("OBJDAM", "OBJDAM"), 0.0) == 1.0
+end
+
 @testset "DAMAGE NO in a stepped run: still refused with the damage data (solve.stp L212 not translated)" begin
     tm = dno_model(Dict("DAMAGE" => "NO", "TIMESTEP" => "20"))
     u = stp_unported(tm)

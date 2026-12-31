@@ -119,7 +119,7 @@ The data statements of eqdamage.mod (eqmain.mod L262), in order:
     DAM_COEF(RTCS_VARC(R,T,C,S))\$((NOT DAM_COEF(R,T,C,S))\$TRACKC(R,C)) = 1;                        (L64)
     JSUBJ(JJ,J)\$((ORD(J) LE ORD(JJ))\$(ORD(JJ)<=100)) = YES;                                        (L65)
     DAM_STEP(TRACKC(R,C),'FX')\$(DAM_STEP(R,C,'N') EQ 0) = 1+1\$SUM(T\$(DAM_SIZE(R,T,C,'N') GT 0),YES);  (L67)
-    [L68: IF(CARD(DAM_COST)=0,SUM_OBJ('OBJDAM',ITEM)=0); not translated]
+    IF(CARD(DAM_COST)=0,SUM_OBJ('OBJDAM',ITEM)=0);                                                  (L68)
     RTDAM(RXX(R,T,C),'1') = YES;                                                                   (L69, %SWX% = ,'1')
     LOOP(SAMEAS(J,'1'),DAM_NUM(TRACKC(R,C),J+(DAM_STEP(R,C,BD)-1),BD) = YES);                       (L140)
     OPTION CLEAR=TRACKC,CLEAR=RXX,CLEAR=DAM_TVOC;                                                  (L160)
@@ -137,11 +137,23 @@ removes the OBJDAM records of SUM_OBJ. L73 has no other condition than the file 
 is what layer 1 compares and what EQ_OBJ is built from (`sum_obj`, src/model/eqobj.jl, takes its OBJDAM
 record from it).
 
+L68 (M1.5 change 9, third round; it was left out of M1.3 change 56): when L28 leaves DAM_COST no
+record, every record of the data being EPS, the OBJDAM records of SUM_OBJ are removed as under NO,
+and EQ_OBJ has no VAR_OBJ(R,'OBJDAM',CUR). RXX is empty then (L30), so every statement from L30 to
+L69 writes nothing and the model has no row or column of the damage costs. CARD(DAM_COST) is read
+as L28 left it, with the one statement between that can add a record,
+
+    \$IFI %STAGES%==YES OPTION SWW<=SW_TSW; LOOP(SOW,DAM_COST(R,T,C,CUR)\$S_DAM_COST(R,T,C,CUR,'1',SOW) = DAM_COST(R,T,C,CUR)+EPS);   (L29)
+
+which is not translated (change 74): under STAGES YES (`stages_on_stc`) a S_DAM_COST record of
+stage '1' counts as a DAM_COST record for L68, so that L68 does not remove OBJDAM where L29 would
+have kept DAM_COST from being empty.
+
 "Included" is `damage_on` when this function starts: DAM_COST has records, EPS records too, before
 L28 removes them (G35). After L28 `damage_on` can be false in a run that included the file, so nothing
 that follows this function may read it as "eqdamage.mod was included".
 
-GAMS: eqdamage.mod L11-67, L69, L140, L158-161; with %DAMAGE% NO L73 and L75, v4.9.8.
+GAMS: eqdamage.mod L11-69, L140, L158-161; with %DAMAGE% NO L73 and L75, v4.9.8.
 """
 function dam_prep!(tm)
     damage_on(tm) || return tm
@@ -279,9 +291,13 @@ function dam_prep!(tm)
     gput!(tm, "DAM_STEP", step)
     # L69: RTDAM
     gput!(tm, "RTDAM", Set((k..., "1") for k in rxx))
+    # L68: IF(CARD(DAM_COST)=0,SUM_OBJ('OBJDAM',ITEM)=0);  DAM_COST as L28 left it (`cost`); L29, under STAGES YES
+    #      only and not translated, adds an EPS record where S_DAM_COST(R,T,C,CUR,'1',SOW) has one
     # L73: $IF %DAMAGE%==NO SUM_OBJ('OBJDAM',ITEM)=0;  (SUM_OBJ is eqobj.mod L26-28's, `eqobjinv_prep!`).
-    # The one translation of L73: `sum_obj` (EQ_OBJ, eqobj.mod L86) takes the OBJDAM record from this SUM_OBJ
-    if damage_no(tm)
+    # The one translation of both: `sum_obj` (EQ_OBJ, eqobj.mod L86) takes the OBJDAM record from this SUM_OBJ.
+    # No statement between L68 and L73 reads SUM_OBJ (L69 writes RTDAM, L72 is a declaration)
+    card0 = isempty(cost) && !(stages_on_stc(tm) && any(k -> k[5] == "1" && (k[6],) in S("SOW"), keys(gvalues(tm, "S_DAM_COST", 6))))
+    if card0 || damage_no(tm)
         so = gvalues(tm, "SUM_OBJ", 2)
         filter!(((k, _),) -> k[1] != "OBJDAM", so)
         gput!(tm, "SUM_OBJ", so)
