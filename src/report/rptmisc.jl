@@ -1,9 +1,10 @@
 # rptmisc.rpt L11-108 (TIMES v4.9.8): "Miscellaneous shared reportings", first part. M1.6 change 12
 # (docs/m16-plan.md, "The changes", row 12), part 1 of 2: activity levels and marginals, capacity,
 # commodities, process flows, the filter of small values, and the first lines of the timeslice
-# options. Part 2 is L109-163 (the unused commodity variables, the flows at the requested
-# timeslices, VAL_FLO, the completion of PAR_COMPRDL and PAR_COMNETL, cumulative flows, the
-# marginals of dynamic bounds).
+# options. Part 2, below `RPTMISC_STEP_1`, is L109-153 and L159-162 (the unused commodity
+# variables, the flows at the requested timeslices, P_OUT, VAL_FLO, the completion of PAR_COMPRDL
+# and PAR_COMNETL, cumulative flows, PAR_UCMRK). L155-158 (the marginals of the dynamic process
+# bounds) are not translated.
 #
 # Who includes rptmisc.rpt (grep of the v4.9.8 source), with the arguments as written:
 #   rptlite.rpt L156, rptmain.tm L43     '%1' "%3"
@@ -782,3 +783,535 @@ file: the managing session lists the steps, in GAMS's order.
 # GAMS: rptmisc.rpt L11-108, v4.9.8
 """
 const RPTMISC_STEP_1 = ("rptmisc_1", "rptmisc.rpt L11-108", rptmisc_part1!)
+
+# ---------------------------------------------------------------------------------------------
+# Part 2: rptmisc.rpt L109-163 (TIMES v4.9.8), without L155-158. M1.6 change 12, part 2 of 2: the
+# unused commodity variables, the process flows at the requested timeslices, the power levels,
+# VAL_FLO, PAR_COMPRDL and PAR_COMNETL finished, the cumulative flows and costs, the marginals of
+# the market-share constraints. The include arguments are those of part 1 (the file header): `%1`,
+# `%2`, `%3` and `%5` are empty, `%VAR%` is `VAR`.
+#
+# Not translated, a named gap: L155-158, "Marginals of Dynamic process bounds" (EQN_UCRTP.M from
+# EQE_UCRTP.M, PAR_UCRTP). L157 has a division of the shape `x*(1/a)$a`, whose evaluation in GAMS
+# is an open question (plan-q45). After this part PAR_UCRTP and the marginal of EQN_UCRTP are not
+# written.
+#
+# What part 2 reads that part 1 leaves: F_INOUT (L146), PAR_COMBALEM (L138-139), AGG_OUT (L144),
+# F_IN, F_OUT, and RCS, F_INOUTS empty (L108). RTPC (L131) and RTTC (L110) are as the model
+# generator left them: solsetv.v3 L203 clears both, but only in the call of rptmain.mod L48
+# (`solsetv.v3 FINISHUP`, the label of L195), after the reports; the call of rptmain.mod L19 ends
+# at the `$EXIT` of L193. So RTTC still has its members when this part ends, and `final/` shows it
+# empty.
+#
+# Compile-time lines:
+# - L114 `$ IFI %RPT_FLOTS%==ANNUAL RCS(RC,ANNUAL)=YES;` is the whole first branch of the IF of
+#   L113: with RPT_FLOTS not ANNUAL the branch is empty. `$IFI` ignores case.
+# - L136 `$IFI %STAGES%==YES Z = ROUND(Z/10);` is not run: the state of a run with %STAGES% YES is
+#   refused (`rptmisc_part2!`).
+# - `%CUFSCAL%` (L151-152) is 10 unless the run file sets it (eqmain.mod L16).
+#
+# Scratch symbols: the scalars Z and F are local. F_IOS and RVTPC are used and cleared within
+# L118-127; F_INOUTS within L139-141. RTTC and RXX are written to the state as L112 leaves them.
+#
+# Divisions: L131-132 (`/G_YRFR(R,S)/RPT_OPT(U2,'1')`) and L162 (`/COEF_PVT(R,T)`) stop with a
+# `DomainError` where a term is evaluated here and the divisor is zero, absent or EPS. G123 gives
+# the shapes run in GAMS (a `$` on the left; a `$` on a SMIN on the right). The two shapes here (a
+# `$` on the index of the SUM, L131-132; `(a/b)$cond` on the right, L162) were not run in GAMS:
+# they are evaluated here member by member under their condition, and listed as open.
+
+# The place of each label of a one-dimensional set, in the set's order.
+_rm_pos(st::ReportState, name::AbstractString) = Dict{String,Int}(k[1] => i for (i, k) in enumerate(rpt_set(st, name).keys))
+
+"""
+    rptmisc_unused!(st) -> st
+
+"Check for unused COM variables":
+
+```
+L110  RTTC(RTC)\$(NOT SUM(RHS_COMPRD(RTC,S),1)) = YES;
+L111  OPTION CLEAR=RXX; RXX(RTC)\$(NOT SUM(RCS_COMBAL(RTC,S,BD),1))=YES;
+L112  Z = (RPT_OPT('COMPRD','1') LE 0); IF(Z,RTTC(RTC)\$(NOT RXX(RTC))=NO);
+```
+
+- L110: RTTC gets every member of RTC without a production variable (RHS_COMPRD); it is not
+  cleared first (rptlite.rpt L52 declares it without data, and no line before L110 assigns it).
+- L111: RXX is cleared, then gets every member of RTC without a balance equation (RCS_COMBAL).
+- L112: unless RPT_OPT COMPRD.1 is above 0, RTTC keeps only its members that are in RXX.
+
+# GAMS: rptmisc.rpt L109-112, v4.9.8
+"""
+function rptmisc_unused!(st::ReportState)
+    R, C, S, BD = _rl_members(st, "R"), _rl_members(st, "C"), _rl_members(st, "S"), _rl_members(st, "BD")
+    rtc = [k for k in rpt_set(st, "RTC").keys if (k[1],) in R && (k[3],) in C]
+    comprd = Set{NTuple{3,String}}((k[1], k[2], k[3]) for k in rpt_set(st, "RHS_COMPRD").keys if (k[4],) in S)
+    combal = Set{NTuple{3,String}}((k[1], k[2], k[3]) for k in rpt_set(st, "RCS_COMBAL").keys if (k[4],) in S && (k[5],) in BD)
+    rttc = Set{NTuple{3,String}}(rpt_set(st, "RTTC").keys)
+    for k in rtc
+        k in comprd || push!(rttc, k)                                             # L110
+    end
+    rxx = Set{NTuple{3,String}}(k for k in rtc if !(k in combal))                 # L111
+    if !(_rm_opt(st, "COMPRD", "1").v > 0)                                        # L112
+        for k in rtc
+            k in rxx || delete!(rttc, k)
+        end
+    end
+    _rm_putset!(st, "RTTC", rttc)
+    _rm_putset!(st, "RXX", rxx)
+    return st
+end
+
+"""
+    rptmisc_tsflows!(st) -> Bool
+
+The process flows at the requested timeslices, and PAR_COMPRDL of the commodities without a
+production variable. Returns whether RCS had members at L116 (the branch of L117-132).
+
+```
+L113  IF(RPT_OPT('FLO','1')<1,
+L114  \$ IFI %RPT_FLOTS%==ANNUAL RCS(RC,ANNUAL)=YES;
+L115  ELSE RCS(COM_TS)=YES);
+L116  IF(CARD(RCS),
+L118    F_IOS(R,V,T,P,C,S)\$(NOT RCS(R,C,S)) \$= F_IN(R,V,T,P,C,S); OPTION RVTPC<F_IOS;
+L119    F_IN(RVTPC,S)\$F_IOS(RVTPC,S)=0;
+L120    F_IN(RVTPC(R,V,T,P,C),TS)\$RCS(R,C,TS) = F_IN(RVTPC,TS) +
+L121      SUM(RS_TREE(R,TS,S)\$F_IOS(RVTPC,S),RS_FR(R,TS,S)*(1+RTCS_FR(R,T,C,TS,S))*F_IOS(RVTPC,S));
+L122    OPTION CLEAR=RVTPC,CLEAR=F_IOS;
+L123    F_IOS(R,V,T,P,C,S)\$(NOT RCS(R,C,S)) \$= F_OUT(R,V,T,P,C,S); OPTION RVTPC<F_IOS;
+L124    F_OUT(RVTPC,S)\$F_IOS(RVTPC,S)=0;
+L125    F_OUT(RVTPC(R,V,T,P,C),TS)\$RCS(R,C,TS) = F_OUT(RVTPC,TS) +
+L126      SUM(RS_TREE(R,TS,S)\$F_IOS(RVTPC,S),RS_FR(R,TS,S)*(1+RTCS_FR(R,T,C,TS,S))*F_IOS(RVTPC,S));
+L127    OPTION CLEAR=RCS,CLEAR=RVTPC,CLEAR=F_IOS;
+L128    PAR_COMPRDL(RTCS_VARC(RTTC(R,T,C),S)) = SUM((VNT(V,T),P)\$F_OUT(R,V,T,P,C,S),F_OUT(R,V,T,P,C,S));
+L130-132  (the power levels: `rptmisc_pout!`)
+L133  ELSE PAR_COMPRDL(RTTC(R,T,C),ANNUAL)=SUM((VNT(V,T),P,S)\$F_OUT(R,V,T,P,C,S),F_OUT(R,V,T,P,C,S));
+L134  );
+```
+
+- L113-115: RCS (cleared at L108) says at which timeslices each commodity's flows are reported:
+  with RPT_OPT FLO.1 at 1 or more, the commodity's own timeslices (COM_TS); below 1, ANNUAL for
+  every commodity when the run file sets RPT_FLOTS to ANNUAL, and nothing otherwise.
+- L118-127, for F_IN and then F_OUT: the flows at a timeslice outside RCS go to F_IOS and leave
+  the parameter (L119, L124); each (r,v,t,p,c) with such a flow gets, at every timeslice ts of RCS,
+  its flows from the timeslices of RS_TREE(r,ts,.) added, weighted by RS_FR and 1+RTCS_FR. A plain
+  `=`: a sum of zero removes the record. The inner sum runs in RS_TREE's order.
+- L128 (RCS had members) and L133 (it had none): PAR_COMPRDL of the commodities of RTTC, from the
+  output flows, at the timeslices of RTCS_VARC (L128) or at ANNUAL (L133). Plain `=`. The sums run
+  over VNT's vintages of t, then P, then (L133) the timeslices, in the sets' order.
+
+# GAMS: rptmisc.rpt L113-128 and L133-134, v4.9.8
+"""
+function rptmisc_tsflows!(st::ReportState)
+    R, V, T, P, C, S = _rl_members(st, "R"), _rl_members(st, "V"), _rl_members(st, "T"), _rl_members(st, "P"), _rl_members(st, "C"), _rl_members(st, "S")
+    one = GNum(1.0)
+    rcs = Set{NTuple{3,String}}(rpt_set(st, "RCS").keys)
+    if _rm_opt(st, "FLO", "1").v < 1                                              # L113
+        if uppercase(strip(get(st.switches, "RPT_FLOTS", ""), [' ', '\'', '"'])) == "ANNUAL"     # L114
+            for (r, c) in rpt_set(st, "RC").keys, (a,) in rpt_set(st, "ANNUAL").keys
+                push!(rcs, (r, c, a))
+            end
+        end
+    else
+        union!(rcs, rpt_set(st, "COM_TS").keys)                                   # L115
+    end
+    ok5(k) = (k[1],) in R && (k[2],) in V && (k[3],) in T && (k[4],) in P && (k[5],) in C
+    rttc = rpt_set(st, "RTTC")
+    vnt = rpt_set(st, "VNT")
+    vpos, ppos, spos = _rm_pos(st, "LL"), _rm_pos(st, "P"), _rm_pos(st, "S")
+    had = !isempty(rcs)
+    if had                                                                        # L116
+        rcs_by = Dict{NTuple{2,String},Vector{String}}()                          # RCS(R,C,TS) by (r,c)
+        for (r, c, ts) in rcs
+            (ts,) in S && push!(get!(rcs_by, (r, c), String[]), ts)
+        end
+        tree = Dict{NTuple{2,String},Vector{String}}()                            # RS_TREE(R,TS,S) by (r,ts), in its order
+        for (r, ts, s) in rpt_set(st, "RS_TREE").keys
+            (s,) in S && push!(get!(tree, (r, ts), String[]), s)
+        end
+        rs_fr, rtcs_fr = rpt_param(st, "RS_FR"), rpt_param(st, "RTCS_FR")
+        for name in ("F_IN", "F_OUT")                                             # L118-122, L123-127
+            f = _rm_vals(st, name)
+            fios = name == "F_IN" ? _rm_vals(st, "F_IOS") : empty(f)             # L122 has cleared F_IOS before L123
+            for (k, x) in f
+                (ok5(k) && (k[6],) in S && !((k[1], k[5], k[6]) in rcs)) && (fios[k] = x)
+            end
+            rvtpc = Set{NTuple{5,String}}((k[1], k[2], k[3], k[4], k[5]) for k in keys(fios))
+            for k in keys(fios)                                                   # L119, L124
+                (k[6],) in S && delete!(f, k)
+            end
+            for rv in rvtpc                                                       # L120-121, L125-126
+                ok5(rv) || continue
+                r, v, t, p, c = rv
+                for ts in get(rcs_by, (r, c), String[])
+                    y = GZERO
+                    for s in get(tree, (r, ts), String[])
+                        haskey(fios, (rv..., s)) || continue
+                        y += gv(rs_fr, (r, ts, s)) * (one + gv(rtcs_fr, (r, t, c, ts, s))) * _sf_gv(fios, (rv..., s))
+                    end
+                    _sf_assign!(f, (rv..., ts), _sf_gv(f, (rv..., ts)) + y)
+                end
+            end
+            _rm_put!(st, name, f)
+        end
+        for name in ("RCS", "RVTPC", "F_IOS")
+            rpt_clear!(st, name)
+        end
+    end
+    isempty(rttc) && return had
+    f_out = _rm_vals(st, "F_OUT")
+    comprdl = _rm_vals(st, "PAR_COMPRDL")
+    if had                                                                        # L128
+        idx = Dict{NTuple{4,String},Vector{Tuple{Int,Int,NTuple{6,String}}}}()    # F_OUT by (r,t,c,s)
+        for k in keys(f_out)
+            r, v, t, p, c, s = k
+            ((v,) in V && (v, t) in vnt && (p,) in P) || continue
+            push!(get!(idx, (r, t, c, s), Tuple{Int,Int,NTuple{6,String}}[]), (vpos[v], ppos[p], k))
+        end
+        for k in rpt_set(st, "RTCS_VARC").keys
+            r, t, c, s = k
+            ((r, t, c) in rttc && (r,) in R && (t,) in T && (c,) in C && (s,) in S) || continue
+            x = GZERO
+            for e in sort!(get(idx, k, Tuple{Int,Int,NTuple{6,String}}[]))
+                x += _sf_gv(f_out, e[3])
+            end
+            _sf_assign!(comprdl, k, x)
+        end
+    else                                                                          # L133
+        idx3 = Dict{NTuple{3,String},Vector{Tuple{Int,Int,Int,NTuple{6,String}}}}()   # F_OUT by (r,t,c)
+        for k in keys(f_out)
+            r, v, t, p, c, s = k
+            ((v,) in V && (v, t) in vnt && (p,) in P && (s,) in S) || continue
+            push!(get!(idx3, (r, t, c), Tuple{Int,Int,Int,NTuple{6,String}}[]), (vpos[v], ppos[p], spos[s], k))
+        end
+        for k in rttc.keys, (a,) in rpt_set(st, "ANNUAL").keys
+            ((k[1],) in R && (k[2],) in T && (k[3],) in C) || continue
+            x = GZERO
+            for e in sort!(get(idx3, k, Tuple{Int,Int,Int,NTuple{6,String}}[]))
+                x += _sf_gv(f_out, e[4])
+            end
+            _sf_assign!(comprdl, (k..., a), x)
+        end
+    end
+    _rm_put!(st, "PAR_COMPRDL", comprdl)
+    return had
+end
+
+"""
+    rptmisc_pout!(st) -> st
+
+"...optional power levels", inside the branch of L116 where RCS had members:
+
+```
+L130  LOOP(NRG_TYPE(U2)\$RPT_OPT(U2,'1'), F=(ROUND(RPT_OPT(U2,'3'))=2);
+L131   P_OUT(RTPC(R,T,P,C),S)\$(COM_TS(R,C,S)\$NRG_TMAP(R,NRG_TYPE,C))=SUM(VNT(V,T)\$F_OUT(R,V,T,P,C,S),F_OUT(R,V,T,P,C,S)/G_YRFR(R,S)/RPT_OPT(U2,'1'))
+L132      - SUM(VNT(V,T)\$F_IN(R,V,T,P,C,S),F_IN(R,V,T,P,C,S)/G_YRFR(R,S)/RPT_OPT(U2,'1'))\$F);
+```
+
+- For each energy type with an option 1 (the unit conversion): the output of each process of
+  RTPC in the commodities of that type (NRG_TMAP), at the commodity's timeslices, as a power level
+  (flow over the year fraction over the option); net of the input when the type's option 3 rounds
+  to 2. A plain `=`: a level of zero removes the record.
+- RTPC is read as the state has it: the model generator's set (solsetv.v3 L203 clears it only
+  after the reports; the note above part 2).
+- The divisions are made for each term of the sums; a divisor that is zero, absent or EPS is a
+  `DomainError` (GAMS: an execution error where it evaluates the term).
+
+# GAMS: rptmisc.rpt L129-132, v4.9.8
+"""
+function rptmisc_pout!(st::ReportState)
+    rtpc = rpt_set(st, "RTPC")
+    opt = rpt_param(st, "RPT_OPT")
+    o1, o3 = rpt_spelling(st, "1"), rpt_spelling(st, "3")
+    types = [u for (u,) in rpt_set(st, "NRG_TYPE").keys if !iszero(gv(opt, (u, o1)))]
+    (isempty(types) || isempty(rtpc)) && return st
+    R, V, T, P, C, S = _rl_members(st, "R"), _rl_members(st, "V"), _rl_members(st, "T"), _rl_members(st, "P"), _rl_members(st, "C"), _rl_members(st, "S")
+    vnt, tmap, yrfr = rpt_set(st, "VNT"), rpt_set(st, "NRG_TMAP"), rpt_param(st, "G_YRFR")
+    vpos = _rm_pos(st, "LL")
+    f_in, f_out = _rm_vals(st, "F_IN"), _rm_vals(st, "F_OUT")
+    E = Tuple{Int,NTuple{6,String}}
+    function index(f)                                                             # by (r,t,p,c,s), in VNT's order of v
+        d = Dict{NTuple{5,String},Vector{E}}()
+        for k in keys(f)
+            r, v, t, p, c, s = k
+            ((v,) in V && (v, t) in vnt) && push!(get!(d, (r, t, p, c, s), E[]), (vpos[v], k))
+        end
+        foreach(sort!, values(d))
+        return d
+    end
+    iin, iout = index(f_in), index(f_out)
+    com_ts = Dict{NTuple{2,String},Vector{String}}()                              # COM_TS(R,C,S) by (r,c)
+    for (r, c, s) in rpt_set(st, "COM_TS").keys
+        (s,) in S && push!(get!(com_ts, (r, c), String[]), s)
+    end
+    pout = _rm_vals(st, "P_OUT")
+    for u in types
+        z = gv(opt, (u, o1))
+        net = round(gv(opt, (u, o3)).v, RoundNearestTiesAway) == 2                # F
+        for (r, t, p, c) in rtpc.keys
+            ((r,) in R && (t,) in T && (p,) in P && (c,) in C && (r, u, c) in tmap) || continue
+            for s in get(com_ts, (r, c), String[])
+                x = GZERO
+                for (_, k) in get(iout, (r, t, p, c, s), E[])
+                    x += _sf_gv(f_out, k) / gv(yrfr, (r, s)) / z
+                end
+                y = GZERO
+                if net
+                    for (_, k) in get(iin, (r, t, p, c, s), E[])
+                        y += _sf_gv(f_in, k) / gv(yrfr, (r, s)) / z
+                    end
+                end
+                _sf_assign!(pout, (r, t, p, c, s), x - y)
+            end
+        end
+    end
+    return _rm_put!(st, "P_OUT", pout)
+end
+
+"""
+    rptmisc_valflo!(st) -> st
+
+The annual values of the process flows, under RPT_OPT FLO.3:
+
+```
+L135  Z = RPT_OPT('FLO','3');
+L137  IF(Z,
+L138    VAL_FLO(R,V,T,P,C) \$= SUM(S\$F_IN(R,V,T,P,C,S),F_IN(R,V,T,P,C,S)*PAR_COMBALEM(R,T,C,S));
+L139    F_INOUTS(R,V,T,P,C,ANNUAL,'OUT') \$= SUM(S\$F_OUT(R,V,T,P,C,S),F_OUT(R,V,T,P,C,S)*PAR_COMBALEM(R,T,C,S));
+L140    VAL_FLO(R,V,T,P,C)\$F_INOUTS(R,V,T,P,C,'ANNUAL','OUT') = VAL_FLO(R,V,T,P,C)-F_INOUTS(R,V,T,P,C,'ANNUAL','OUT');
+L141    OPTION CLEAR=F_INOUTS;
+L142  );
+```
+
+- L138: the inputs valued at the commodity marginals (PAR_COMBALEM, L62-63). L139-140: the same
+  for the outputs, held in F_INOUTS (empty since L108) and taken off. So VAL_FLO is the value of
+  the inputs less the value of the outputs. L140 is a plain `=`: a difference of zero removes
+  the record. The sums run in the order of the timeslices.
+- L136 (`\$IFI %STAGES%==YES`) is not run.
+
+# GAMS: rptmisc.rpt L135-142, v4.9.8
+"""
+function rptmisc_valflo!(st::ReportState)
+    iszero(_rm_opt(st, "FLO", "3")) && return st
+    R, V, T, P, C, S = _rl_members(st, "R"), _rl_members(st, "V"), _rl_members(st, "T"), _rl_members(st, "P"), _rl_members(st, "C"), _rl_members(st, "S")
+    ok5(k) = (k[1],) in R && (k[2],) in V && (k[3],) in T && (k[4],) in P && (k[5],) in C
+    spos = _rm_pos(st, "S")
+    balem = rpt_param(st, "PAR_COMBALEM")
+    function values_of(f)                                                         # the sum over S, by (r,v,t,p,c)
+        by = Dict{NTuple{5,String},Vector{Tuple{Int,String}}}()
+        for k in keys(f)
+            (ok5(k) && (k[6],) in S) && push!(get!(by, (k[1], k[2], k[3], k[4], k[5]), Tuple{Int,String}[]), (spos[k[6]], k[6]))
+        end
+        out = Dict{NTuple{5,String},GNum}()
+        for (k5, l) in by
+            x = GZERO
+            for (_, s) in sort!(l)
+                x += _sf_gv(f, (k5..., s)) * gv(balem, (k5[1], k5[3], k5[5], s))
+            end
+            out[k5] = x
+        end
+        return out
+    end
+    val = _rm_vals(st, "VAL_FLO")
+    for (k5, x) in values_of(_rm_vals(st, "F_IN"))                                # L138
+        _sf_dassign!(val, k5, x)
+    end
+    inouts = _rm_vals(st, "F_INOUTS")
+    outl, ann = rpt_spelling(st, "OUT"), rpt_spelling(st, "ANNUAL")
+    vout = values_of(_rm_vals(st, "F_OUT"))
+    for (a,) in rpt_set(st, "ANNUAL").keys, (k5, x) in vout                       # L139
+        _sf_dassign!(inouts, (k5..., a, outl), x)
+    end
+    for k in keys(inouts)                                                         # L140
+        (k[6] == ann && k[7] == outl) || continue
+        k5 = (k[1], k[2], k[3], k[4], k[5])
+        ok5(k5) && _sf_assign!(val, k5, _sf_gv(val, k5) - _sf_gv(inouts, k))
+    end
+    _rm_put!(st, "VAL_FLO", val)
+    rpt_clear!(st, "F_INOUTS")                                                    # L141
+    return st
+end
+
+"""
+    rptmisc_comfin!(st) -> st
+
+"Complete COMPRDL & COMNETL reporting":
+
+```
+L144  PAR_COMPRDL(RTTC(R,T,C),S)\$AGG_OUT(RTTC,S) = PAR_COMPRDL(RTTC,S)+AGG_OUT(RTTC,S);
+L145  PAR_COMNETL(RTC(RXX(R,T,C)),S) \$= PAR_COMPRDL(RTC,S);
+L146  PAR_COMNETL(RTCS_VARC(RXX(R,T,C),ANNUAL(S))) = PAR_COMPRDL(R,T,C,S)*PROD(RTTC(R,T,C),COM_IE(RTTC,S))-SUM(RPC_CAPFLO(R,V,P,C)\$VNT(V,T),F_INOUT(R,V,T,P,C,'IN'));
+L147  PAR_COMPRDL(RXX(RTTC(R,T,C)),S)=0;
+L148  VAR_COMNET.L(RTC(RXX(R,T,C)),S) \$= PAR_COMNETL(RTC,S);
+```
+
+- L144: the aggregated production (AGG_OUT, L55-58) joins PAR_COMPRDL for the commodities of RTTC.
+- L145-146: a commodity without a balance equation (RXX) gets its production as its net level;
+  at ANNUAL, under RTCS_VARC, a plain `=`: the production times COM_IE when the commodity is in
+  RTTC (`PROD` over no member is 1), less the capacity-related inputs (F_INOUT, L71-75) of the
+  processes of RPC_CAPFLO; a result of zero removes the record.
+- L147: the commodities in both RXX and RTTC lose their PAR_COMPRDL.
+- L148 changes a variable: VAR_COMNET gets these net levels.
+
+# GAMS: rptmisc.rpt L143-148, v4.9.8
+"""
+function rptmisc_comfin!(st::ReportState)
+    R, V, T, P, C, S = _rl_members(st, "R"), _rl_members(st, "V"), _rl_members(st, "T"), _rl_members(st, "P"), _rl_members(st, "C"), _rl_members(st, "S")
+    rttc, rxx, rtc = rpt_set(st, "RTTC"), rpt_set(st, "RXX"), rpt_set(st, "RTC")
+    ok4(k) = (k[1],) in R && (k[2],) in T && (k[3],) in C && (k[4],) in S
+    k3(k) = (k[1], k[2], k[3])
+    comprdl, comnetl = _rm_vals(st, "PAR_COMPRDL"), _rm_vals(st, "PAR_COMNETL")
+    agg = rpt_param(st, "AGG_OUT")
+    for (k, _) in agg.values                                                      # L144
+        (ok4(k) && k3(k) in rttc) && _sf_assign!(comprdl, k, _sf_gv(comprdl, k) + gv(agg, k))
+    end
+    for k in keys(comprdl)                                                        # L145
+        (ok4(k) && k3(k) in rtc && k3(k) in rxx) && _sf_dassign!(comnetl, k, _sf_gv(comprdl, k))
+    end
+    com_ie, finout, vnt = rpt_param(st, "COM_IE"), rpt_param(st, "F_INOUT"), rpt_set(st, "VNT")
+    inl = rpt_spelling(st, "IN")
+    capflo = Dict{NTuple{2,String},Vector{NTuple{2,String}}}()                    # RPC_CAPFLO(R,V,P,C) by (r,c)
+    for (r, v, p, c) in rpt_set(st, "RPC_CAPFLO").keys
+        ((v,) in V && (p,) in P) && push!(get!(capflo, (r, c), NTuple{2,String}[]), (v, p))
+    end
+    annual = _rl_members(st, "ANNUAL")
+    for k in rpt_set(st, "RTCS_VARC").keys                                        # L146
+        r, t, c, s = k
+        (ok4(k) && (s,) in annual && k3(k) in rxx) || continue
+        x = _sf_gv(comprdl, k) * (k3(k) in rttc ? gv(com_ie, k) : GNum(1.0))
+        y = GZERO
+        for (v, p) in get(capflo, (r, c), NTuple{2,String}[])
+            (v, t) in vnt && (y += gv(finout, (r, v, t, p, c, inl)))
+        end
+        _sf_assign!(comnetl, k, x - y)
+    end
+    for k in collect(keys(comprdl))                                               # L147
+        (ok4(k) && k3(k) in rxx && k3(k) in rttc) && delete!(comprdl, k)
+    end
+    _rm_put!(st, "PAR_COMPRDL", comprdl)
+    _rm_put!(st, "PAR_COMNETL", comnetl)
+    netL = copy(rpt_level(st, "VAR_COMNET").values)                               # L148
+    for (k, x) in comnetl
+        (ok4(k) && k3(k) in rtc && k3(k) in rxx) && (netL[k] = x)
+    end
+    rpt_put_attr!(st, "VAR_COMNET", "level", GamsParam{4}("VAR_COMNET", collect(keys(netL)), netL))
+    return st
+end
+
+"""
+    rptmisc_cum!(st) -> st
+
+"Cumflo results (unscaling)":
+
+```
+L151  PAR_CUMFLOL(R,P,C,YEAR,LL) \$= VAR_CUMFLO.L(R,P,C,YEAR,LL)*%CUFSCAL%;
+L152  PAR_CUMFLOM(R,P,C,YEAR,LL) \$= VAR_CUMFLO.M(R,P,C,YEAR,LL)*(1/%CUFSCAL%);
+L153  PAR_CUMCST(R,YEAR,LL,COSTAGG,CUR) \$= VAR_CUMCST.L(R,YEAR,LL,COSTAGG,CUR);
+```
+
+`%CUFSCAL%` is the scale of the cumulative flow variables: 10 unless the run file sets it
+(eqmain.mod L16, `\$IF NOT SET CUFSCAL \$SETGLOBAL CUFSCAL 10`). L152 multiplies by `1/%CUFSCAL%`,
+a constant, as written.
+
+# GAMS: rptmisc.rpt L149-153, v4.9.8
+"""
+function rptmisc_cum!(st::ReportState)
+    R, P, C = _rl_members(st, "R"), _rl_members(st, "P"), _rl_members(st, "C")
+    cuf = parse(Float64, strip(get(st.switches, "CUFSCAL", "10"), [' ', '\'', '"']))
+    lev, mar = rpt_level(st, "VAR_CUMFLO"), rpt_marginal(st, "VAR_CUMFLO")
+    okc(k) = (k[1],) in R && (k[2],) in P && (k[3],) in C
+    cl = _rm_vals(st, "PAR_CUMFLOL")
+    for (k, _) in lev.values
+        okc(k) && _sf_dassign!(cl, k, gv(lev, k) * GNum(cuf))
+    end
+    _rm_put!(st, "PAR_CUMFLOL", cl)
+    cm = _rm_vals(st, "PAR_CUMFLOM")
+    for (k, _) in mar.values
+        okc(k) && _sf_dassign!(cm, k, gv(mar, k) * GNum(1 / cuf))
+    end
+    _rm_put!(st, "PAR_CUMFLOM", cm)
+    costagg, cur = _rl_members(st, "COSTAGG"), _rl_members(st, "CUR")
+    cst = rpt_level(st, "VAR_CUMCST")
+    cc = _rm_vals(st, "PAR_CUMCST")
+    for (k, _) in cst.values
+        ((k[1],) in R && (k[4],) in costagg && (k[5],) in cur) && _sf_dassign!(cc, k, gv(cst, k))
+    end
+    _rm_put!(st, "PAR_CUMCST", cc)
+    return st
+end
+
+"""
+    rptmisc_ucmrk!(st) -> st
+
+The marginals of the market-share constraints, under RPT_OPT COMPRD.4:
+
+```
+L159  IF(RPT_OPT('COMPRD','4'), PAR_UCMRK(R,T,ITEM,C,S) \$= EQL_FLOMRK.M(R,T,ITEM,C,S);
+L160    PAR_UCMRK(R,T,ITEM,C,S) \$= EQG_FLOMRK.M(R,T,ITEM,C,S);
+L161    PAR_UCMRK(R,T,ITEM,C,S) \$= EQE_FLOMRK.M(R,T,ITEM,C,S);
+L162    PAR_UCMRK(R,T,ITEM,C,S)\$PAR_UCMRK(R,T,ITEM,C,S)=(PAR_UCMRK(R,T,ITEM,C,S)/COEF_PVT(R,T))\$(NOT SUM(RX_MARK(R,LL,ITEM,C,BD),1)));
+```
+
+- L159-161: each `\$=` over the last. ITEM is the universe.
+- L162, for every record: undiscounted (over COEF_PVT) where RX_MARK has no member for the
+  region, the item and the commodity; elsewhere the record becomes 0 and is removed. The division
+  is made only where RX_MARK has no member (G34); a COEF_PVT that is absent or EPS there is a
+  `DomainError`.
+
+# GAMS: rptmisc.rpt L159-162, v4.9.8
+"""
+function rptmisc_ucmrk!(st::ReportState)
+    iszero(_rm_opt(st, "COMPRD", "4")) && return st
+    R, T, C, S, BD, LL = _rl_members(st, "R"), _rl_members(st, "T"), _rl_members(st, "C"), _rl_members(st, "S"), _rl_members(st, "BD"), _rl_members(st, "LL")
+    ok(k) = (k[1],) in R && (k[2],) in T && (k[4],) in C && (k[5],) in S
+    mrk = _rm_vals(st, "PAR_UCMRK")
+    for eq in ("EQL_FLOMRK", "EQG_FLOMRK", "EQE_FLOMRK")                          # L159-161
+        em = rpt_marginal(st, eq)
+        for (k, _) in em.values
+            ok(k) && _sf_dassign!(mrk, k, gv(em, k))
+        end
+    end
+    rx = Set{NTuple{3,String}}((k[1], k[3], k[4]) for k in rpt_set(st, "RX_MARK").keys if (k[2],) in LL && (k[5],) in BD)
+    pvt = rpt_param(st, "COEF_PVT")
+    for k in collect(keys(mrk))                                                   # L162
+        ok(k) || continue
+        _sf_assign!(mrk, k, (k[1], k[3], k[4]) in rx ? GZERO : _sf_gv(mrk, k) / gv(pvt, (k[1], k[2])))
+    end
+    return _rm_put!(st, "PAR_UCMRK", mrk)
+end
+
+"""
+    rptmisc_part2!(st) -> st
+
+rptmisc.rpt L109-163 without L155-158, with the arguments of part 1, in GAMS's order:
+`rptmisc_unused!` (L109-112), `rptmisc_tsflows!` (L113-128, L133-134), `rptmisc_pout!` (L129-132,
+when RCS had members), `rptmisc_valflo!` (L135-142), `rptmisc_comfin!` (L143-148), `rptmisc_cum!`
+(L149-153), `rptmisc_ucmrk!` (L159-162).
+
+Not translated: L155-158, the marginals of the dynamic process bounds (EQN_UCRTP.M, PAR_UCRTP);
+see the note above part 2.
+
+Refused, as in `rptmisc_part1!`: the state of a run with %STAGES% YES (SW_UNPB is declared,
+rptmain.stc L16); L136 belongs to that form.
+
+# GAMS: rptmisc.rpt L109-153 and L159-162, v4.9.8
+"""
+function rptmisc_part2!(st::ReportState)
+    rpt_has(st, "SW_UNPB") &&
+        throw(ArgumentError("rptmisc.rpt as included for a stochastic run (rptmain.stc L95; the prefix S and a " *
+                            "SOW index; SW_UNPB of rptmain.stc L16 is declared) is not translated"))
+    rptmisc_unused!(st)
+    rptmisc_tsflows!(st) && rptmisc_pout!(st)
+    rptmisc_valflo!(st)
+    rptmisc_comfin!(st)
+    rptmisc_cum!(st)
+    rptmisc_ucmrk!(st)
+    return st
+end
+
+"""
+    RPTMISC_STEP_2
+
+The entry of `rptmisc_part2!` for `RPT_STEPS` (src/report/rpt_state.jl), right after
+`RPTMISC_STEP_1`. Its text names the gap: L155-158 are not translated. Not pushed there by this
+file.
+"""
+const RPTMISC_STEP_2 = ("rptmisc_2", "rptmisc.rpt L109-153 and L159-162 (L155-158, the marginals of the dynamic process bounds, are not translated)", rptmisc_part2!)

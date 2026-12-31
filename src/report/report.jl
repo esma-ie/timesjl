@@ -60,4 +60,4 @@ include("vdfiles.jl")     # M1.6 change 2: the .vd, .vde, .vds files parsed and 
 include("rptlite.jl")     # M1.6 change 4: rptlite.rpt L10-134, what is held for all reports (rptlite!, RPTLITE_STEP)
 include("sol_flo.jl")     # M1.6 change 5: sol_flo.red, the flow levels and marginals, substituted flows put back (sol_flo!)
 include("sol_ire.jl")     # M1.6 change 5: sol_ire.rpt, the trade flows and their auxiliary flows (sol_ire!)
-include("rptmisc.jl")     # M1.6 change 12, part 1: rptmisc.rpt L11-108, the miscellaneous reports up to the timeslice options (rptmisc_part1!, RPTMISC_STEP_1)
+include("rptmisc.jl")     # M1.6 change 12: rptmisc.rpt L11-108 (rptmisc_part1!, RPTMISC_STEP_1) and L109-153, L159-162 (rptmisc_part2!, RPTMISC_STEP_2); L155-158 are not translated
