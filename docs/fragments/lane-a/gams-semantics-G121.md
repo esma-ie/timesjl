@@ -1,0 +1,3 @@
+kind: gams-semantics
+---
++ | G121 | `SMIN` over no member is +INF, with no execution error; under a false `$` on the SMIN (`SMIN(set, x)$cond`) the value is 0; and +INF then goes through arithmetic as usual (`a + y*(1-(1+z)$0)` with y = +INF is +INF). With EPS among the terms `SMIN` follows `MIN` (G21): of (2.5, EPS) and of (0, EPS) it is EPS, of (2.5, 0) it is 0. Run as small GAMS programs (GAMS 54.6.1, the second reading of M1.6 change 12, 31 Dec 2026). | rptmisc.rpt L18-19 (`rptmisc_act!`, src/report/rptmisc.jl): for a storage timeslice with no member of RS_BELOW, YKVAL is +INF where NCAP_YES holds and PAR_ACTL becomes +INF there; nothing is assigned where NCAP_YES does not hold. No stop. |

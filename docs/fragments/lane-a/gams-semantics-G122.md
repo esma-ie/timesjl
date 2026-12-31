@@ -1,0 +1,3 @@
+kind: gams-semantics
+---
++ | G122 | `SIGN(EPS)` is EPS, `ABS(EPS)` is EPS, and EPS divided by a constant is EPS: `SIGN(p)/MAX(1E-9,ABS(p))` with p = EPS is an EPS record. A `$=` of a product with an EPS factor stores an EPS record (`pm(t) $= m(t)*rdf(t)` with rdf = EPS), while `ROUND` of that product is a plain 0 and stores none (G38, G115). Run as small GAMS programs (GAMS 54.6.1, the second reading of M1.6 change 12, 31 Dec 2026). | rptmisc.rpt L11 (`rptmisc_rdf!`, src/report/rptmisc.jl): an EPS COEF_PVT gives an EPS R_DF, and L22-24, L38, L51, L53 and L62-64 then store EPS records; L21 stores none. No run of the suite has an EPS COEF_PVT (coef_obj.mod L63-64 makes it a sum of discount factors). |

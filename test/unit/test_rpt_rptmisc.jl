@@ -84,16 +84,19 @@ end # module RptMiscHelpers
 const RM_RET = "RET"      # stands for the second label of PASTCV (one byte, A4 hex, in the GAMS source)
 
 # The state before rptmisc.rpt L11. `opt`: the records of RPT_OPT; `grp`: the members of UC_GRPTYPE;
-# `below`: the members of RS_BELOW; `extra`: more symbols; `scap`: the level of VAR_SCAP(REG1,2010,2020,P2); `pasti`: NCAP_PASTI(REG1,1990,P2).
+# `below`: the members of RS_BELOW; `extra`: more symbols; `scap`: the level of VAR_SCAP(REG1,2010,2020,P2); `pasti`: NCAP_PASTI(REG1,1990,P2);
+# `ncap_yes`: the members of NCAP_YES; `pvt2010`: COEF_PVT(REG1,2010), `:eps` or `nothing` for no record; `actm0`: more records of PAR_ACTM.
 function rptmisc_dump(dir; opt=[], grp=["COMNET", "COMPRD", "ACT", "FLO", "IRE", "CAP", "NCAP", "COMCON", "UCN"],
-                      below=[("REG1", "ANNUAL", "S1"), ("REG1", "ANNUAL", "S2")], scap=0.4, pasti=4.0, extra=[])
+                      below=[("REG1", "ANNUAL", "S1"), ("REG1", "ANNUAL", "S2")], scap=0.4, pasti=4.0, extra=[],
+                      ncap_yes=[("REG1", "2010", "PS")], pvt2010=2.0, actm0=[])
     y = ("REG1", "2010", "2010")
     RptMiscHelpers.write_dump(dir, [
         ("ALL_REG", :set, ["*"], [("REG1",)]), ("REG", :set, ["ALL_REG"], [("REG1",)]), ("R", :alias, "REG"),
-        ("ALLYEAR", :set, ["*"], [("1990",), ("2000",), ("2005",), ("2010",), ("2020",), ("0",)]), ("LL", :alias, "ALLYEAR"),
-        ("MODLYEAR", :set, ["ALLYEAR"], [("1990",), ("2000",), ("2010",), ("2020",)]), ("V", :alias, "MODLYEAR"),
+        ("ALLYEAR", :set, ["*"], [("1980",), ("1990",), ("2000",), ("2005",), ("2010",), ("2020",), ("0",)]), ("LL", :alias, "ALLYEAR"),
+        ("MODLYEAR", :set, ["ALLYEAR"], [("1980",), ("1990",), ("2000",), ("2010",), ("2020",)]), ("V", :alias, "MODLYEAR"),
         ("MILESTONYR", :set, ["ALLYEAR"], [("2010",), ("2020",)]), ("T", :alias, "MILESTONYR"), ("TT", :alias, "MILESTONYR"),
-        ("PASTYEAR", :set, ["ALLYEAR"], [("1990",)]), ("PYR", :alias, "PASTYEAR"), ("PYR_S", :set, ["ALLYEAR"], [("1990",)]),
+        ("PASTYEAR", :set, ["ALLYEAR"], [("1980",), ("1990",)]), ("PYR", :alias, "PASTYEAR"),
+        ("PYR_S", :set, ["ALLYEAR"], [("1990",)]),                       # 1980 is a past year outside PYR_S: its RTFORC is not taken off (L34)
         ("PRC", :set, ["*"], [("P1",), ("P2",), ("PS",), ("PX",)]), ("P", :alias, "PRC"),
         ("COM_GRP", :set, ["*"], [("C1",), ("C2",), ("CAGG",), ("NRG",), ("DEM",), ("ELC",), ("PK",)]), ("CG", :alias, "COM_GRP"),
         ("COM", :set, ["COM_GRP"], [("C1",), ("C2",), ("CAGG",)]), ("C", :alias, "COM"),
@@ -105,7 +108,8 @@ function rptmisc_dump(dir; opt=[], grp=["COMNET", "COMPRD", "ACT", "FLO", "IRE",
         ("COM_TYPE", :set, ["COM_GRP"], [("DEM",), ("NRG",)]), ("NRG_TYPE", :set, ["*"], [("ELC",)]),
         ("RPT_OPT", :parameter, ["*", "*"], opt),
         # L11
-        ("COEF_PVT", :parameter, ["R", "ALLYEAR"], [("REG1", "2010") => 2.0, ("REG1", "2020") => -0.5, ("REG1", "2000") => 4.0]),
+        ("COEF_PVT", :parameter, ["R", "ALLYEAR"],
+         vcat(pvt2010 === nothing ? [] : [("REG1", "2010") => pvt2010], [("REG1", "2020") => -0.5, ("REG1", "2000") => 4.0])),
         ("R_DF", :parameter, ["R", "ALLYEAR"], [("REG1", "2000") => 0.9, ("REG1", "2020") => 7.0]),
         # L13-24
         ("RTP_VINTYR", :set, ["R", "ALLYEAR", "ALLYEAR", "P"], [(y..., "P1"), ("REG1", "2000", "2010", "P1"), (y..., "PS"), ("REG1", "2000", "2010", "PS")]),
@@ -116,7 +120,7 @@ function rptmisc_dump(dir; opt=[], grp=["COMNET", "COMPRD", "ACT", "FLO", "IRE",
           ("REG1", "2000", "2010", "PS", "S1") => (5.0, 0.0), ("REG1", "2000", "2010", "PS", "S2") => (15.0, 0.0),   # (2000,PS) is not in NCAP_YES: no shift (L18)
           (y..., "P1", "S1") => (4.0, 0.123456789), (y..., "P1", "S2") => (:eps, -0.2),
           (y..., "P1", "ANNUAL") => (8.0, 4e-8),                         # ANNUAL is not in PRC_TS of P1; the marginal rounds to 0
-          ("REG1", "2000", "2010", "P1", "S1") => (0.0, 0.5),
+          ("REG1", "2000", "2010", "P1", "S1") => (-3.0, 0.5),            # a negative level: below any threshold of L91
           ("REG1", "2000", "2010", "P1", "S2") => (0.0, 5e-7),           # times R_DF: 2.5e-7, a half at the seventh decimal
           ("REG1", "2020", "2020", "P1", "S1") => (3.0, 0.25),           # not in RTP_VINTYR: a marginal (L21), no level (L15)
           ("REG1", "2005", "2010", "P1", "S1") => (9.0, 0.9)]),          # 2005 is not in V: neither
@@ -128,10 +132,10 @@ function rptmisc_dump(dir; opt=[], grp=["COMNET", "COMPRD", "ACT", "FLO", "IRE",
         ("RS_BELOW", :set, ["ALL_REG", "ALL_TS", "ALL_TS"], below),
         ("TS_MAP", :set, ["ALL_REG", "ALL_TS", "ALL_TS"], [("REG1", "ANNUAL", "ANNUAL"), ("REG1", "ANNUAL", "S1"), ("REG1", "ANNUAL", "S2")]),
         ("VNT", :set, ["ALLYEAR", "ALLYEAR"], [("2010", "2010"), ("2000", "2010"), ("2020", "2020")]),
-        ("NCAP_YES", :set, ["R", "ALLYEAR", "P"], [("REG1", "2010", "PS")]),
+        ("NCAP_YES", :set, ["R", "ALLYEAR", "P"], ncap_yes),
         ("YKVAL", :parameter, ["ALLYEAR", "ALLYEAR"], [("2020", "2020") => 7.0]),
         ("PAR_ACTL", :parameter, ["R", "ALLYEAR", "ALLYEAR", "P", "S"], []),
-        ("PAR_ACTM", :parameter, ["R", "ALLYEAR", "ALLYEAR", "P", "S"], [(y..., "PS", "S1") => 99.0]),
+        ("PAR_ACTM", :parameter, ["R", "ALLYEAR", "ALLYEAR", "P", "S"], vcat([(y..., "PS", "S1") => 99.0], actm0)),
         ("EQL_ACTBND", :equation, ["R", "ALLYEAR", "P", "S"], [("REG1", "2010", "P1", "S1") => (0.0, -0.4), ("REG1", "2010", "P1", "S2") => (0.0, 1.0)]),
         ("EQG_ACTBND", :equation, ["R", "ALLYEAR", "P", "S"], [("REG1", "2010", "P1", "S1") => (0.0, 0.6)]),
         ("EQE_ACTBND", :equation, ["R", "ALLYEAR", "P", "S"], [("REG1", "2020", "P1", "S2") => (0.0, :eps)]),
@@ -148,10 +152,11 @@ function rptmisc_dump(dir; opt=[], grp=["COMNET", "COMPRD", "ACT", "FLO", "IRE",
         ("COEF_CPT", :parameter, ["R", "ALLYEAR", "ALLYEAR", "P"],
          [("REG1", "1990", "2010", "P1") => 0.8, ("REG1", "2010", "2010", "P1") => 1.0, ("REG1", "2010", "2020", "P1") => 0.5,
           ("REG1", "2020", "2020", "P1") => 1.0, ("REG1", "1990", "2010", "P2") => 1.0, ("REG1", "2010", "2010", "P2") => 1.0,
-          ("REG1", "2010", "2020", "P2") => 1.0]),
+          ("REG1", "2010", "2020", "P2") => 1.0, ("REG1", "1980", "2020", "P1") => 0.5]),
         ("VAR_NCAP", :variable, ["R", "ALLYEAR", "P"],
          [("REG1", "2010", "P1") => (3.0, 0.6), ("REG1", "2020", "P1") => (:eps, 0.0), ("REG1", "2010", "P2") => (2.0, -0.9),
           ("REG1", "1990", "P1") => (5.0, 0.1),
+          ("REG1", "2020", "P2") => (-0.7, 0.0),                         # a negative level: below any threshold of L95
           ("REG1", "2005", "P2") => (1.0, 0.0),                          # in RTP, 2005 not in V: no PAR_NCAPL (L43)
           ("REG1", "2005", "P1") => (0.0, 0.4)]),                        # not in RTP: no PAR_NCAPM (L44)
         ("VAR_CAP", :variable, ["R", "ALLYEAR", "P"],
@@ -159,9 +164,10 @@ function rptmisc_dump(dir; opt=[], grp=["COMNET", "COMPRD", "ACT", "FLO", "IRE",
         ("EQE_CPT", :equation, ["R", "ALLYEAR", "P"],
          [("REG1", "2010", "P1") => (0.0, 9.0), ("REG1", "2020", "P1") => (0.0, -0.3), ("REG1", "2010", "P2") => (0.0, 5.0),
           ("REG1", "2020", "P2") => (0.0, 0.8)]),
-        ("NCAP_PASTI", :parameter, ["R", "ALLYEAR", "P"], [("REG1", "1990", "P1") => 10.0, ("REG1", "1990", "P2") => pasti]),
+        ("NCAP_PASTI", :parameter, ["R", "ALLYEAR", "P"], [("REG1", "1990", "P1") => 10.0, ("REG1", "1990", "P2") => pasti, ("REG1", "1980", "P1") => 2.0]),
         ("RTFORC", :parameter, ["R", "ALLYEAR", "ALLYEAR", "P"], [("REG1", "1990", "2010", "P2") => 0.5,
-          ("REG1", "2000", "2010", "P1") => 0.2]),                       # P1 is not in PRC_RCAP: no retirement record (L36)
+          ("REG1", "2000", "2010", "P1") => 0.2,                         # P1 is not in PRC_RCAP: no retirement record (L36)
+          ("REG1", "1980", "2020", "P1") => 0.3]),                       # 1980 is not in PYR_S
         ("PRC_RCAP", :set, ["R", "P"], [("REG1", "P2")]),
         ("VAR_SCAP", :variable, ["R", "ALLYEAR", "ALLYEAR", "P"], [("REG1", "2010", "2020", "P2") => (scap, 0.0), ("REG1", "1990", "2010", "P2") => (1.5, 0.0)]),
         ("VAR_RCAP", :variable, ["R", "ALLYEAR", "ALLYEAR", "P"],
@@ -268,7 +274,7 @@ rm_set(st, n) = Set(rpt_set(st, n).keys)
     # and leaves no record, S2 20+2*(1-6), ANNUAL 1+2*(1-0)
     @test rm_vals(st, "YKVAL") == Dict(("2010", "2010") => 2.0)
     @test rm_vals(st, "PAR_ACTL") == Dict((y..., "PS", "S2") => 20.0 + 2.0 * (1 - (1 + 5.0)), (y..., "PS", "ANNUAL") => 1.0 + 2.0 * 1,
-                                          (y..., "P1", "S1") => 4.0, (y..., "P1", "S2") => :eps,
+                                          (y..., "P1", "S1") => 4.0, (y..., "P1", "S2") => :eps, ("REG1", "2000", "2010", "P1", "S1") => -3.0,
                                           ("REG1", "2000", "2010", "PS", "S1") => 5.0, ("REG1", "2000", "2010", "PS", "S2") => 15.0)
     # L21: rounded to 7 decimals; a marginal that rounds to 0 leaves no record; the old record of PS
     # is replaced. L22-24 under '0': EQG over EQL at S1, an EPS marginal stays
@@ -289,6 +295,7 @@ rm_set(st, n) = Set(rpt_set(st, n).keys)
                                           ("REG1", "2010", "P2") => 2.0, ("REG1", "2020", "P2") => 2.0)
     # L34 under '0' (RTFORC is taken off for a year of PYR_S); L36 under the second label of PASTCV
     @test rm_vals(st, "PAR_PASTI") == Dict(("REG1", "2010", "P1", "0") => 0.8 * 10.0, ("REG1", "2010", "P2", "0") => 1.0 * 4.0 - 0.5,
+                                           ("REG1", "2020", "P1", "0") => 0.5 * 2.0,       # 1980: RTFORC (0.3) stays in
                                            ("REG1", "2010", "P2", RM_RET) => -(1.5 * 1.0 - 0.5), ("REG1", "2020", "P2", RM_RET) => -(0.4 * 1.0))
     @test rm_vals(st, "COEF_CAP") == Dict(("REG1", "2010", "2020", "P2") => 0.4, ("REG1", "1990", "2010", "P2") => 1.5)
     @test isempty(rm_vals(st, "PAR_CUMRET"))                                      # L37: CAP.5 is not set
@@ -297,7 +304,7 @@ rm_set(st, n) = Set(rpt_set(st, n).keys)
     # L39-41: an upper bound of INF is not reported; L40 needs RTP_OFF and RCAP_BND 'N'
     @test rm_vals(st, "PAR_CAPBD") == Dict(("REG1", "2010", "P1", "LO") => 1.0, ("REG1", "2010", "P1", "UP") => 6.0, ("REG1", "2020", "P2", "UP") => 0.7)
     @test rm_vals(st, "PAR_NCAPL") == Dict(("REG1", "2010", "P1") => 3.0, ("REG1", "2020", "P1") => :eps, ("REG1", "2010", "P2") => 2.0,
-                                           ("REG1", "1990", "P1") => 5.0)
+                                           ("REG1", "1990", "P1") => 5.0, ("REG1", "2020", "P2") => -0.7)
     @test rm_vals(st, "PAR_NCAPM") == Dict(("REG1", "2010", "P1") => 0.6 / 2.0, ("REG1", "2010", "P2") => -0.9 / 3.0)   # none without COEF_OBJINV
     # L50-53
     @test rm_vals(st, "PAR_COMPRDL") == Dict(("REG1", "2010", "C1", "S1") => 5.0, ("REG1", "2010", "C1", "S2") => 7.0,
@@ -342,8 +349,34 @@ rm_set(st, n) = Set(rpt_set(st, n).keys)
     @test isempty(rm_vals(st, "F_INOUTS")) && isempty(rm_vals(st, "RTP_CAPVL")) && isempty(rm_set(st, "RVTPC")) && isempty(rm_set(st, "RCS"))
     @test RPTMISC_STEP_1[3] === rptmisc_part1! && occursin("rptmisc.rpt L11-108", RPTMISC_STEP_1[2])
     @test issubset(["PAR_ACTL", "PAR_ACTM", "PAR_CAPL", "PAR_FLO", "F_IN", "F_OUT", "F_INOUTS", "VAR_CAP"], st.written)
-    # L18: a timeslice with no member of RS_BELOW (SMIN over no member) is refused
-    @test_throws "rptmisc.rpt L18" rptmisc_part1!(rm_state(rptmisc_dump(mktempdir(); below=[])))
+    # L18 with no member of RS_BELOW (G121): SMIN over no member is +INF where NCAP_YES holds, so YKVAL(2010,2010) is +INF
+    # and L19 gives +INF for every timeslice of TS_MAP (the factor is 1); the old YKVAL(2020,2020) goes; vintage 2000 is
+    # not in NCAP_YES and keeps the levels of L15. No stop
+    st = rptmisc_part1!(rm_state(rptmisc_dump(mktempdir(); below=[])))
+    @test rm_vals(st, "YKVAL") == Dict(("2010", "2010") => Inf)
+    @test rm_vals(st, "PAR_ACTL") == Dict((y..., "PS", "S1") => Inf, (y..., "PS", "S2") => Inf, (y..., "PS", "ANNUAL") => Inf,
+                                          (y..., "P1", "S1") => 4.0, (y..., "P1", "S2") => :eps, ("REG1", "2000", "2010", "P1", "S1") => -3.0,
+                                          ("REG1", "2000", "2010", "PS", "S1") => 5.0, ("REG1", "2000", "2010", "PS", "S2") => 15.0)
+    # the same without NCAP_YES: under a false `$` SMIN gives 0, YKVAL has no entry and PAR_ACTL is as L15 left it
+    st = rptmisc_part1!(rm_state(rptmisc_dump(mktempdir(); below=[], ncap_yes=[])))
+    @test isempty(rm_vals(st, "YKVAL"))
+    @test rm_vals(st, "PAR_ACTL") == Dict((y..., "PS", "S1") => 10.0, (y..., "PS", "S2") => 20.0, (y..., "PS", "ANNUAL") => 1.0,
+                                          (y..., "P1", "S1") => 4.0, (y..., "P1", "S2") => :eps, ("REG1", "2000", "2010", "P1", "S1") => -3.0,
+                                          ("REG1", "2000", "2010", "PS", "S1") => 5.0, ("REG1", "2000", "2010", "PS", "S2") => 15.0)
+    # L11 with an EPS COEF_PVT (G122): R_DF is an EPS record, every `$=` of a marginal times R_DF stores EPS (L22-24, L38,
+    # L51, L53, L62-64) and L21 stores none (ROUND of EPS is 0): the marginals of 2010 go, the old record of PS too
+    st = rptmisc_part1!(rm_state(rptmisc_dump(mktempdir(); pvt2010=:eps)))
+    @test rm_vals(st, "R_DF") == Dict(("REG1", "2000") => 0.9, ("REG1", "2010") => :eps, ("REG1", "2020") => -1 / 0.5)
+    @test rm_vals(st, "PAR_ACTM") == Dict(("REG1", "2020", "2020", "P1", "S1") => -0.5, ("REG1", "0", "2010", "P1", "S1") => :eps,
+                                          ("REG1", "0", "2010", "P1", "S2") => :eps, ("REG1", "0", "2020", "P1", "S2") => :eps)
+    @test rm_vals(st, "PAR_CAPM")[("REG1", "2010", "P1")] === :eps && rm_vals(st, "PAR_COMPRDM") == Dict(("REG1", "2010", "C1", "S1") => :eps)
+    @test rm_vals(st, "PAR_COMNETM") == Dict(("REG1", "2010", "C2", "ANNUAL") => :eps) && rm_vals(st, "PAR_PEAKM") == Dict(("REG1", "2010", "PK", "S1") => :eps)
+    @test rm_vals(st, "PAR_COMBALEM") == Dict(("REG1", "2010", "C1", "S1") => :eps, ("REG1", "2010", "C2", "ANNUAL") => :eps)
+    # L11 with no COEF_PVT: no R_DF record; L22-24 are `$=`: a product of zero leaves the record that is there
+    st = rptmisc_part1!(rm_state(rptmisc_dump(mktempdir(); pvt2010=nothing, actm0=[("REG1", "0", "2010", "P1", "S1") => 55.0])))
+    @test rm_vals(st, "R_DF") == Dict(("REG1", "2000") => 0.9, ("REG1", "2020") => -1 / 0.5)
+    @test rm_vals(st, "PAR_ACTM") == Dict(("REG1", "2020", "2020", "P1", "S1") => -0.5, ("REG1", "0", "2010", "P1", "S1") => 55.0,
+                                          ("REG1", "0", "2020", "P1", "S2") => :eps)
     # the state of a run with %STAGES% YES (SW_UNPB is declared, rptmain.stc L16) is refused
     @test_throws "rptmain.stc" rptmisc_part1!(rm_state(rptmisc_dump(mktempdir(); extra=[("SW_UNPB", :parameter, ["LL", "*"], [])])))
 end
@@ -355,30 +388,33 @@ end
     @test rm_vals(st, "PAR_ACTM") == Dict(("REG1", "0", "2010", "P1", "S1") => 0.3, ("REG1", "0", "2010", "P1", "S2") => 0.5,
                                           ("REG1", "0", "2020", "P1", "S2") => :eps)
     @test rm_vals(st, "PAR_CUMRET") == Dict(("REG1", "2010", "2020", "P2") => 0.4, ("REG1", "1990", "2010", "P2") => 1.5)
-    # option 9: ACT (an EPS level is below 0.1), CAP above 0.1 (removed from RPT_OPT, no filter), NCAP,
+    # option 9: ACT (an EPS level and a negative level are below 0.1: L91 and L95 compare the signed value), CAP above 0.1 (removed from RPT_OPT, no filter), NCAP,
     # FLO (absolute values), COMPRD
     st = rptmisc_part1!(rm_state(rptmisc_dump(mktempdir(); opt=[("ACT", "9") => 0.1, ("CAP", "9") => 2.5, ("NCAP", "9") => 0.1,
                                                                 ("FLO", "9") => 0.1, ("COMPRD", "9") => 0.1, ("COMNET", "9") => 5.0])))
     @test rm_vals(st, "RPT_OPT") == Dict(("ACT", "9") => 0.1, ("NCAP", "9") => 0.1, ("FLO", "9") => 0.1, ("COMPRD", "9") => 0.1)
-    @test !haskey(rm_vals(st, "PAR_ACTL"), (y..., "P1", "S2")) && length(rm_vals(st, "PAR_ACTL")) == 5
-    @test length(rm_vals(st, "PAR_CAPL")) == 4 && length(rm_vals(st, "PAR_PASTI")) == 4
-    @test !haskey(rm_vals(st, "PAR_NCAPL"), ("REG1", "2020", "P1")) && length(rm_vals(st, "PAR_NCAPL")) == 3
+    @test !haskey(rm_vals(st, "PAR_ACTL"), (y..., "P1", "S2")) && !haskey(rm_vals(st, "PAR_ACTL"), ("REG1", "2000", "2010", "P1", "S1")) &&
+          length(rm_vals(st, "PAR_ACTL")) == 5
+    @test length(rm_vals(st, "PAR_CAPL")) == 4 && length(rm_vals(st, "PAR_PASTI")) == 5
+    @test !haskey(rm_vals(st, "PAR_NCAPL"), ("REG1", "2020", "P1")) && !haskey(rm_vals(st, "PAR_NCAPL"), ("REG1", "2020", "P2")) &&
+          length(rm_vals(st, "PAR_NCAPL")) == 3
     @test !haskey(rm_vals(st, "F_IN"), (y..., "P1", "C1", "S2")) && length(rm_vals(st, "F_IN")) == 6 && length(rm_vals(st, "F_OUT")) == 6
     @test length(rm_vals(st, "PAR_COMPRDL")) == 3 && length(rm_vals(st, "PAR_COMNETL")) == 2
     # CAP.9 at 0.1 (L93-94): PAR_PASTI is compared by its absolute value, and only under the second
     # label of PASTCV: a retirement of -0.4 stays, one of -0.05 goes, a past investment of 0.05 ('0') stays
     st = rptmisc_part1!(rm_state(rptmisc_dump(mktempdir(); opt=[("CAP", "9") => 0.1])))
-    @test length(rm_vals(st, "PAR_CAPL")) == 4 && length(rm_vals(st, "PAR_PASTI")) == 4
+    @test length(rm_vals(st, "PAR_CAPL")) == 4 && length(rm_vals(st, "PAR_PASTI")) == 5
     st = rptmisc_part1!(rm_state(rptmisc_dump(mktempdir(); opt=[("CAP", "9") => 0.1], scap=0.05, pasti=0.55)))
     @test rm_vals(st, "PAR_PASTI") == Dict(("REG1", "2010", "P1", "0") => 0.8 * 10.0, ("REG1", "2010", "P2", "0") => 1.0 * 0.55 - 0.5,
+                                           ("REG1", "2020", "P1", "0") => 0.5 * 2.0,
                                            ("REG1", "2010", "P2", RM_RET) => -(1.5 * 1.0 - 0.5))
-    # L99-100 stand outside the IF of L90: with no option 9 on a member of UC_GRPTYPE they still run
+    # L99-100 stand outside the IF of L90: with no option 9 on any member of UC_GRPTYPE (the IF is false) they still run
     # (a hand-made UC_GRPTYPE without COMPRD and COMNET; in TIMES both are members)
     st = rptmisc_part1!(rm_state(rptmisc_dump(mktempdir(); grp=["ACT", "FLO", "CAP", "NCAP"],
-                                              opt=[("COMPRD", "9") => 6.0, ("COMNET", "9") => 4.5, ("ACT", "9") => :eps])))
+                                              opt=[("COMPRD", "9") => 6.0, ("COMNET", "9") => 4.5])))
     @test rm_vals(st, "PAR_COMPRDL") == Dict(("REG1", "2010", "C1", "S2") => 7.0, ("REG1", "2010", "C2", "ANNUAL") => 6.0) &&
           isempty(rm_vals(st, "PAR_COMNETL"))
-    @test length(rm_vals(st, "PAR_ACTL")) == 6                                    # L91 did not run
+    @test rm_vals(st, "RPT_OPT") == Dict(("COMPRD", "9") => 6.0, ("COMNET", "9") => 4.5)      # L90 did not run: nothing removed
     # L103-106: a commodity type with an option 3, an energy type with an option 1: UNCD1, and FLO.1 = 1
     st = rptmisc_part1!(rm_state(rptmisc_dump(mktempdir(); opt=[("NRG", "3") => -1.0, ("ELC", "1") => 2.0, ("DEM", "1") => 1.0])))
     @test rm_set(st, "UNCD1") == Set([("NRG",), ("ELC",)])
@@ -404,7 +440,8 @@ if haskey(ENV, "TIMESJL_LAYER4_REFERENCE")
             rpt_put_attr!(st, "VAR_NCAP", "marginal", TIMES._column_param("VAR_NCAP", read_symbol(f, "VAR_NCAP"), "marginal"))
             rpt_put_attr!(st, "VAR_SCAP", "level", TIMES._column_param("VAR_SCAP", read_symbol(f, "VAR_SCAP"), "level"))
             run_reports!(st; steps=[RPTMISC_STEP_1])
-            tsopt = !isempty(rpt_param(st, "RPT_OPT").values)
+            # F_IN and F_OUT are final after part 1 unless RCS gets members at L113-115: FLO.1 of 1 or more, or RPT_FLOTS ANNUAL
+            tsopt = gv(rpt_param(st, "RPT_OPT"), ("FLO", "1")).v >= 1 || uppercase(get(st.switches, "RPT_FLOTS", "")) == "ANNUAL"
             for rtol in (1e-6, 0.0)
                 r = layer4(st, fin; rtol)
                 stat = Dict(x.name => x.status for x in r.symbols)

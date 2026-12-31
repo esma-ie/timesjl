@@ -19,25 +19,36 @@
 # (`OPTION CLEAR=COEF_OBJINV`), L149 (rpt_obj.rpt, which includes eqobjvar.rpt and rpt_objc.rpt)
 # and L153 (cost_ann.rpt). Those files write symbols this part reads:
 #   RTP_CAPVL    rpt_obj.rpt L11-12             read at L71-75
-#   NCAP_YES     rpt_obj.rpt L11, L14; cost_ann.rpt L32, L91, L121     read at L18
+#   NCAP_YES     rpt_obj.rpt L11, L14; cost_ann.rpt L32, L42, L91, L121     read at L18
 #   COEF_OBJINV  rpt_objc.rpt L17-18            read at L44
 #   VAR_NCAP.M   rpt_objc.rpt L9                read at L44
-#   VAR_SCAP.L   rpt_obj.rpt L66 (the '0' period, under VNRET)         read at L36, L73
+# rpt_obj.rpt L67 (under VNRET) also assigns VAR_SCAP.L(R,T,'0',P), with '0' in the place of the
+# period: L36 and L73 do not read that record (L36 has T there and L73 has TT); of VAR_SCAP this
+# part reads the solver's levels only.
 # They are read from the state as it stands: this part gives the GAMS values only after the
 # steps of rpt_obj.rpt, rpt_objc.rpt and cost_ann.rpt (M1.6 changes 6 to 11).
 #
 # Compile-time lines:
-# - L36 `$IF DEFINED VNRET` is on the line of two statements and guards both. VNRET is the macro
-#   of prepret.dsc L41, defined when preppm.mod L57 includes prepret.dsc PREP (`$IF SET RETIRE`)
-#   and PRC_RCAP is defined there (L20). A dump does not say whether a macro is defined. Both
-#   statements are run here whenever VAR_SCAP has a level or PRC_RCAP a member, and that is the
-#   same: PRC_RCAP gets members only in prepret.dsc PREP, on the way to L41, so a member means
-#   VNRET is defined; and with VNRET not defined, or with PRC_RCAP empty, there is no VAR_SCAP
-#   column, the first statement copies nothing and the second is under `$PRC_RCAP(R,P)`.
+# - L36 `$IF DEFINED VNRET` is on the line of two statements and guards both (`$IF DEFINED` is
+#   true for a defined macro, false for an unknown name: the second reading's GAMS probes 14 and
+#   15). VNRET is the macro of prepret.dsc L41, defined when preppm.mod L57 includes prepret.dsc
+#   PREP (`$IF SET RETIRE`; RETIRE is YES by default, initmty.mod L454, since PGPRIM is 'ACT' from
+#   L138) and PREP is not left at L20. Under RETIRE YES, L18 shifts, so L20 tests RCAP_BND and L24
+#   makes PRC_RCAP from RCAP_BND; under another value L20 tests PRC_RCAP; under NO, L16 kills it.
+#   A dump does not say whether a macro is defined. Both statements are run here whenever
+#   VAR_SCAP has a level or PRC_RCAP a member, and the result is GAMS's in each case:
+#   - VNRET defined: GAMS runs both, as here. With no VAR_SCAP level and no PRC_RCAP member the
+#     first statement copies nothing and the second is under `$PRC_RCAP(R,P)`: nothing to run.
+#   - VNRET not defined, PRC_RCAP empty: no VAR_SCAP column, neither statement is run here.
+#   - VNRET not defined, PRC_RCAP with members: PRC_RCAP is also user input (initmty.mod L79), and
+#     a run file that sets PGPRIM to another label leaves RETIRE unset, so preppm.mod L57 skips
+#     prepret.dsc. The code then runs L36 where GAMS does not. The result is still the same:
+#     VNTRT is assigned only at prepret.dsc L59 (DECL, under mod_vars.mod L94 `$IF DECLARED
+#     VNRET`), so the sum of L36 over VNTRT is 0, and there is no VAR_SCAP column to copy.
 # - L65 `$IF %1==S %1PAR_COMBALGM(...) $= ...;` with `%1` empty reads `$IF ==S ...`. The line is
-#   taken as not run: PAR_COMBALGM has no record in `final/` on any of the 174 runs of TIMES_Demo
-#   demo12 and its crafted cases, where EQG_COMBAL has levels. Seen on the data, not run as a
-#   GAMS test of its own.
+#   not run (G114): GAMS gives no compile error and does not run the statement (the second
+#   reading's GAMS probe 20), and PAR_COMBALGM has no record in `final/` on any of the 174 runs of
+#   TIMES_Demo demo12 and its crafted cases, where EQG_COMBAL has levels.
 #
 # Scratch symbols. The scalar Z is assigned and read within these lines (L17, L20, L91-100) and
 # again by later lines; it is kept local here and not written to the state. YKVAL (L18) is
@@ -50,7 +61,9 @@
 # arithmetic, `GNum`), G8 and G27 (index filters), G12 (EPS in a comparison is 0), G14 and G21
 # (MAX, MIN), G24 (`$=`; an assignment of 0 removes the record), G26 and G45 (`OPTION a < b`
 # matches from the right), G29 (a lead by a number), G34 (a division by EPS is an error), G38
-# (`ROUND(EPS)` is 0), G47 (a `$IF` on a statement's line guards that line), G51.
+# (`ROUND(EPS)` is 0), G47 (a `$IF` on a statement's line guards that line), G51, G114 (`$IF ==S`),
+# G115 (`ROUND(x,7)`), G121 (`SMIN` over no member), G122 (`SIGN(EPS)`), G123 (where a division is
+# evaluated).
 
 # A copy of a parameter's values, to assign into; and the writers.
 _rm_vals(st::ReportState, name::AbstractString) = copy(rpt_param(st, name).values)
@@ -70,7 +83,10 @@ L11  R_DF(R,T) = SIGN(COEF_PVT(R,T))/MAX(1E-9,ABS(COEF_PVT(R,T)));
 ```
 
 For every region and milestone year: 1/COEF_PVT, with the divisor kept away from zero; no record
-where COEF_PVT is absent or EPS (`SIGN` of both is 0). R_DF entries of other years (coef_alt.lin
+where COEF_PVT is absent (`SIGN(0)` is 0); an EPS record where COEF_PVT is EPS (G122: `SIGN(EPS)`
+and `ABS(EPS)` are EPS, and EPS over 1E-9 is EPS). Every `\$=` of a marginal times R_DF (L22-24,
+L38, L51, L53, L62-64) then stores an EPS record; L21 stores none (`ROUND(EPS,7)` is 0, G38).
+R_DF entries of other years (coef_alt.lin
 L67 fills R_DF(R,V)) are left alone. Row 12 of the plan starts at L13; L11 is translated here
 because every marginal of this file is multiplied by R_DF.
 
@@ -80,8 +96,8 @@ function rptmisc_rdf!(st::ReportState)
     pvt = rpt_param(st, "COEF_PVT")
     rdf = _rm_vals(st, "R_DF")
     for (r,) in rpt_set(st, "R").keys, (t,) in rpt_set(st, "T").keys
-        x = get(pvt.values, (r, t), 0.0)
-        x == 0.0 ? delete!(rdf, (r, t)) : (rdf[(r, t)] = sign(x) / max(1e-9, abs(x)))
+        x = get(pvt.values, (r, t), nothing)                                      # a stored 0.0 is EPS
+        x === nothing ? delete!(rdf, (r, t)) : (rdf[(r, t)] = x == 0.0 ? 0.0 : sign(x) / max(1e-9, abs(x)))
     end
     return _rm_put!(st, "R_DF", rdf)
 end
@@ -107,8 +123,12 @@ L24  PAR_ACTM(R,'0',T,P,S) \$= EQE_ACTBND.M(R,T,P,S)*R_DF(R,T);
 - L17-19 ("Shift up STS activity levels"): for each storage process of RP_STL whose level is
   above DAYNITE, and each timeslice of that level, in the sets' order. YKVAL is assigned over
   all of VNT each time (an exact zero removes the entry); the smallest activity below the
-  timeslice, over Z, is taken with GAMS's MIN (G21). `SMIN` over no member is +INF in GAMS:
-  a timeslice with no member of RS_BELOW is refused here. L19 is a plain `=`.
+  timeslice, over Z, is taken with GAMS's MIN (G21). `SMIN` over no member is +INF, and 0 under
+  a false `\$` (G121): for a timeslice with no member of RS_BELOW, YKVAL is +INF where NCAP_YES
+  holds and has no entry elsewhere, and L19 then gives PAR_ACTL = +INF for the timeslices of
+  TS_MAP (the factor is 1, none being in RS_BELOW). GAMS has no execution error there, and
+  neither has this. The division by Z is made only under NCAP_YES, for each member of
+  RS_BELOW (G123). L19 is a plain `=`.
 - L21: for every VAR_ACT record with a marginal (EPS counts), v in V, t in T: the marginal
   times R_DF, rounded to 7 decimals, halves away from zero; a result of zero (also where R_DF
   has no entry, and `ROUND` of EPS, G38) removes the record; with RPT_OPT ACT.2 below 0 all
@@ -154,14 +174,12 @@ function rptmisc_act!(st::ReportState)
             for ts in get(group, (r, tsl), String[])
                 z = gv(yrfr, (r, ts)) * GNum(365.0) / gv(cycle, (r, ts))          # L17
                 bl = get(below, (r, ts), String[])
-                isempty(bl) && throw(ArgumentError("rptmisc.rpt L18: no timeslice below $ts in region $r (SMIN over " *
-                                                   "no member, +INF in GAMS) is not translated"))
                 inbelow = Set(bl)
                 for (v, t) in vnt                                                 # L18
                     y = GZERO
                     if (r, v, p) in ncap_yes
-                        y = gv(actL, (r, v, t, p, bl[1])) / z
-                        for s in bl[2:end]
+                        y = GNum(Inf)                                             # SMIN over no member (G121)
+                        for s in bl
                             y = gmin(y, gv(actL, (r, v, t, p, s)) / z)
                         end
                     end
@@ -729,11 +747,14 @@ VAR_COMNET.L (L145-148), and, when a timeslice option is set (RCS not empty, L11
 F_OUT (L118-127).
 
 Refused: the state of a run with %STAGES% YES, where rptmisc.rpt is included with the prefix S
-(rptmain.stc L95 with a SOW index, and rptlite.rpt L156 from rptmain.stc L24, L115, L123). It is
-known by SW_UNPB, which only rptmain.stc declares (L16; rptmain.mod L32 includes rptmain.stc under
-%STAGES% YES). Not known by it: the calls of solve.stc in a run without %STAGES% YES (solve.stc L14,
-`\$IF NOT %STAGES%==YES`: the prefix S without rptmain.stc); whether this step runs there is the
-caller's, as for `rptlite!`.
+(rptmain.stc L95 with a SOW index, and rptlite.rpt L156 from rptmain.stc L123, whose fourth
+argument NO jumps from rptlite.rpt L11 to REPORT). It is known by SW_UNPB, which only rptmain.stc
+declares (L16; rptmain.mod L32 includes rptmain.stc under %STAGES% YES). The other calls of
+rptlite.rpt with the prefix S (rptmain.stc L24 and L115, solve.stc L14) never reach L156: SOLVEDA
+is 1 there, so L10 does not shift, `%3` is empty and L134 (`\$IF "%3%SOLVEDA%%3"=="1" \$EXIT`)
+leaves the file. Read from the source, not run on TIMES. A run file that sets SOLVEDA to 1
+itself (not YES) reaches L156 with the prefix S from rptmain.mod L26, without SW_UNPB: whether
+this step runs there is the caller's (M1.6 change 18), as for `rptlite!`.
 
 # GAMS: rptmisc.rpt L11-108, v4.9.8
 """
@@ -757,5 +778,7 @@ end
 The entry of `rptmisc_part1!` for `RPT_STEPS` (src/report/rpt_state.jl): after the steps of
 rpt_obj.rpt and cost_ann.rpt (rptlite.rpt L149, L153), before part 2. Not pushed there by this
 file: the managing session lists the steps, in GAMS's order.
+
+# GAMS: rptmisc.rpt L11-108, v4.9.8
 """
 const RPTMISC_STEP_1 = ("rptmisc_1", "rptmisc.rpt L11-108", rptmisc_part1!)

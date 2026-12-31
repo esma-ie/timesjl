@@ -1630,7 +1630,7 @@ idirs = ["{times_demo}/model", "{crafted}/demo12_rptopt"]
 # TIMES_Demo demo12 + rptmisc.dd (31 Dec 2026): M1.6 change 12, rptmisc.rpt L20-21 (ACT.2), L90-100
 # (the filter of small values), L103-132 (power levels, the flows at the commodity timeslices),
 # L269-279 (the fall-back to ANNUAL, change 14).
-# rptmisc.dd also sets a lower activity bound of 0.05 (COTNGAS1, REG1, 2010), so that the filter
+# rptmisc.dd also sets a lower activity bound of 0.02 (COTNGAS1, REG1, 2010), so that the filter
 # has values below 0.1 to remove.
 [[model]]
 name = "TIMES_Demo-demo12_rptmisc"
