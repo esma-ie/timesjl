@@ -104,6 +104,7 @@ M1.5 change 18), and stops when a file of the run's own sets a name of `UNGUARDE
 # GAMS: the lines of `UNGUARDED_GLOBALS`; setglobs.gms L341-374, v4.9.8
 """
 function gcontrol_set!(g, cmd::AbstractString, k::AbstractString, file, line)
+    gcontrol_late!(g, cmd, k, file, line)
     unguarded = haskey(UNGUARDED_GLOBALS, k)
     (cmd == "SETGLOBAL" || unguarded) || return nothing
     own = !times_file(g, file)
@@ -133,6 +134,7 @@ source's value. A compile made for the table alone (`run_switches`) does not sto
 # GAMS: the `\$SETGLOBAL` lines of the source before maindrv.mod (`SOURCE_GLOBALS` and its docstring), v4.9.8
 """
 function gcontrol_drop!(g, cmd::AbstractString, k::AbstractString, file, line)
+    gcontrol_late!(g, cmd, k, file, line)
     cmd == "DROPGLOBAL" || return nothing
     s = gsnap(g)
     own = !times_file(g, file)
@@ -141,6 +143,54 @@ function gcontrol_drop!(g, cmd::AbstractString, k::AbstractString, file, line)
                             "after it read %$k% as not set, where TIMES.jl takes the source's value)"))
     end
     delete!(s.runset, k)
+    return nothing
+end
+
+"""
+    INIT_READ
+
+The run's controls that initsys.mod (value 1) and initmty.mod (value 2) read, with what the file fixes from
+each while GAMS compiles it (v4.9.8). The files after it do not read the control again for that, so a
+value the run gives the control only after the file is too late for it in GAMS, while the table of
+`maindrv_switches` holds the later value (M1.5 change 18; `gcontrol_late!`, `controls_unported`):
+- initsys.mod: BOTIME, EOTIME (L35-36, L40-43: the years of ALLYEAR), SHELL (L37), MAXSOW (L38), RUNTIMES (L19);
+- initmty.mod: PGPRIM (L138-139: the group in COM_GRP; L454 RETIRE), MACRO (L424, L485-486), VALIDATE (L425),
+  OBJ and OBLONG (L426-432: %CTST%, VARCOST, ALTOBJ), SENSIS, SPINES and STAGES (L435-437: initmty.stc),
+  FIXBOH, TIMESTEP, SPOINT and STEPPED (L440-447: STEPPED, VAR_UC), DSCAUTO (L453), and the switches that
+  load an extension, ETL, ECB, CLI, ABS, DSC, VDA, MCA (L461-470: %EXTEND%, whose files main_ext.mod
+  includes at every stage).
+Left out: RUN_NAME (L494-496 only name the GDX file of a data load that TIMES.jl refuses; run files set it
+after their DD files); DATAGDX, DATAGDXI and INTEXT_ONLY (L479 and L489-490 set a scoped VAR and the global
+DATAGDX, which the table holds as GAMS has it, `SOURCE_GLOBALS`, and the check on setglobs.gms L13, L21
+reads at the maindrv.mod line; L492-506 is the data load TIMES.jl refuses); and the names
+`UNGUARDED_GLOBALS` stops on their own (EXTEND, G2X6, DFLBL).
+
+# GAMS: initsys.mod L19, L35-43; initmty.mod L138-139, L424-432, L435-437, L440-454, L461-470, L485-486, v4.9.8
+"""
+const INIT_READ = Dict{String,Int}(
+    "BOTIME" => 1, "EOTIME" => 1, "SHELL" => 1, "MAXSOW" => 1, "RUNTIMES" => 1,
+    "PGPRIM" => 2, "MACRO" => 2, "VALIDATE" => 2, "OBJ" => 2, "OBLONG" => 2, "SENSIS" => 2, "SPINES" => 2, "STAGES" => 2,
+    "FIXBOH" => 2, "TIMESTEP" => 2, "SPOINT" => 2, "STEPPED" => 2, "DSCAUTO" => 2, "ETL" => 2, "ECB" => 2, "CLI" => 2,
+    "ABS" => 2, "DSC" => 2, "VDA" => 2, "MCA" => 2,
+)
+
+"""
+    gcontrol_late!(g, cmd, name, file, line)
+
+Notes a name of `INIT_READ` that a file of the run's own sets or drops after the file that reads it
+(initsys.mod, initmty.mod) and before maindrv.mod, in a form the files after it see: a `\$SETGLOBAL` or
+`\$DROPGLOBAL` anywhere, a `\$SET`, `\$EVAL` or `\$DROP` in the run file itself. Keeps the value the name
+had just before the first such line. `controls_unported` stops the run when the value at the maindrv.mod
+line is another one.
+
+# GAMS: the lines of `INIT_READ`, v4.9.8
+"""
+function gcontrol_late!(g, cmd::AbstractString, k::AbstractString, file, line)
+    s = gsnap(g)
+    (s.seen >= get(INIT_READ, k, 3) && s.at === nothing) || return nothing
+    (cmd in ("SETGLOBAL", "DROPGLOBAL") || (cmd in ("SET", "EVAL", "DROP") && length(g.stack) == 1)) || return nothing
+    times_file(g, file) && return nothing
+    haskey(s.late, k) || (s.late[k] = (first(gvisible(g, k)), String(basename(file)), Int(line)))
     return nothing
 end
 
@@ -229,8 +279,10 @@ YES only at uc_cap.mod L36-50 and rpt_ext.ier L9.
 
 M1.5 change 18: the translated code takes every control from the table kept at this same place
 (`maindrv_switches`), so a form GAMS reads otherwise (a `\$SETLOCAL`, a `\$SETGLOBAL` behind a `\$SET`,
-quotes, a `\$IF`) no longer gives it another value. Six checks stop the runs in which the table at this
+quotes, a `\$IF`) no longer gives it another value. Seven checks stop the runs in which the table at this
 line does not give the translated code what GAMS reads elsewhere (G93, G95, G119):
+- a control that initsys.mod or initmty.mod reads (`INIT_READ`) and the run sets to another value after
+  that file (`gcontrol_late!`): STEPPED and VAR_UC after a late TIMESTEP, the extensions after a late ETL;
 - OBLONG (initmty.mod L427): the translated code's reading (`oblong_yes`, src/coef/coef_cpt.jl) against
   the value GAMS has here;
 - %CTST% (initmty.mod L426-430): GAMS fixes it inside initmty.mod; `ctst` works it out from OBJ and OBLONG
@@ -389,6 +441,17 @@ function controls_unported(g, file, line)
         push!(out, "init_ext.dsc L15-23 (DSC set YES by the run file's own \$SET on a model without PRC_DSCNCAP: L23 sets the global " *
                    "DSC NO, which the run's \$SET hides (G62), so prep_ext.dsc L12, ppm_ext.dsc L12, equ_ext.dsc L11, mod_ext.dsc L9 " *
                    "and prepret.dsc L39 read YES in GAMS; TIMES.jl follows the global NO. \$SET DSCAUTO YES loads the extension without this)")
+    # M1.5 change 18 (G119). A control initsys.mod or initmty.mod reads (`INIT_READ`), given another value by the run
+    # after that file: what the file fixed from it stays as for the earlier value (the years, %CTST%, STEPPED and
+    # VAR_UC, the extensions loaded), while every later file, and the table TIMES.jl reads, has the later one
+    for k in sort!(collect(keys(gsnap(g).late)))
+        was, lf, ll = gsnap(g).late[k]
+        was == val(k) && continue
+        show(x) = x === nothing ? "not set" : repr(x)
+        push!(out, "$(INIT_READ[k] == 1 ? "initsys.mod" : "initmty.mod") reads %$k% ($k was $(show(was)) there and is $(show(val(k))) where the run " *
+                   "reaches maindrv.mod, changed at $lf L$ll: what the file fixed from the earlier value stays in GAMS, while the " *
+                   "files after it, and TIMES.jl, read the later one. Set $k before \$BATINCLUDE $(INIT_READ[k] == 1 ? "initsys.mod" : "initmty.mod"))")
+    end
     # M1.5 change 18 (G119). A value of the run that keeps quotes of its own (`$SET SPINES "'YES'"`: the value is
     # 'YES' with its single quotes). GAMS's `$IF %X%==YES` takes one pair of quotes off the text, so it is true;
     # a test written `'%X%'==YES` (eqmain.mod L30 SPINES, solve.mod L27 DAMAGE, ...) is then `''YES''==YES`,
@@ -444,6 +507,10 @@ What the reader keeps of the run's control variables (`g.snap`, made by `gsnap`)
   reader's own compile of those lines (test/unit/test_m15_switches.jl);
 - `runset`: the globals a file of the run's own has set with `\$SETGLOBAL` at any time, also those the
   source set again afterwards (`gcontrol_set!`);
+- `seen`: 1 once the run has included initsys.mod, 2 once it has included initmty.mod;
+- `late`: the names of `INIT_READ` a file of the run's own set or dropped after the file that reads them,
+  each with the value it had just before (nothing: not set) and the file and line of that first change
+  (`gcontrol_late!`);
 - `only`: a compile made for the table alone (`run_switches`): it refuses nothing and ends at the include
   of maindrv.mod (`ControlsDone`).
 
@@ -456,8 +523,11 @@ mutable struct ControlSnap
     line::Int
     l45::Union{Nothing,Dict{String,String}}
     runset::Set{String}
+    seen::Int
+    late::Dict{String,Tuple{Union{Nothing,String},String,Int}}
 end
-ControlSnap(only::Bool=false) = ControlSnap(only, nothing, "", 0, nothing, Set{String}())
+ControlSnap(only::Bool=false) = ControlSnap(only, nothing, "", 0, nothing, Set{String}(), 0,
+                                            Dict{String,Tuple{Union{Nothing,String},String,Int}}())
 
 """
 Thrown at the include of maindrv.mod by a compile made for the table of controls alone (`run_switches`).
@@ -660,6 +730,8 @@ before the file is looked for. Stops the run with an `UnportedError`:
 function gcontrol_include!(g, parts, file, line)
     f = lowercase(basename(parts[1]))
     s = gsnap(g)
+    f in ("initsys.mod", "initsys") && (s.seen = max(s.seen, 1))                   # `gcontrol_late!`
+    f in ("initmty.mod", "initmty") && (s.seen = 2)
     if f == "maindrv.mod"
         # M1.5 change 18: the controls as maindrv.mod and its files see them, kept for `maindrv_switches`
         s.at === nothing && (s.at = gvisible_all(g); s.file = String(file); s.line = line)
@@ -681,7 +753,7 @@ function gcontrol_include!(g, parts, file, line)
         end
     elseif f in ("initmty.mod", "initmty")
         # initmty.mod L453 ($IF, case-exact) and L467 ($IFI): the DSC extension is loaded by the switches
-        dsc = isi_visible(g, "DSC", "YES") || first(gvisible(g, "DSCAUTO")) == "YES"
+        dsc = isi_visible(g, "DSC", "YES") || gif_equal(something(first(gvisible(g, "DSCAUTO")), "%DSCAUTO%"), "YES")
         # an argument whose stage files exist nowhere is added to %EXTEND% and includes nothing (main_ext.mod L20)
         found(a) = [basename(p) for p in (gfind(g, "$s.$(lowercase(a))", file) for s in MAIN_EXT_STAGES) if p !== nothing]
         bad = [(a, found(a)) for a in parts[2:end] if !isempty(a) && !(uppercase(a) in INITMTY_ARGS && (uppercase(a) != "DSC" || dsc))]

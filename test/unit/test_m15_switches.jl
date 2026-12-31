@@ -144,29 +144,38 @@ end
     run = c18_run(; subst=[C18_INITMTY => "\$SETGLOBAL OBLONG NO\n" * C18_INITMTY])
     @test c18_table(run)["OBLONG"] == "YES"
     @test c18_refusal(run) === nothing
-    # a $SET OBLONG NO of the run file hides L427's global: GAMS reads NO; the run stops
-    for run in (c18_run(; subst=[C18_INITMTY => "\$SET OBLONG NO\n" * C18_INITMTY]), c18_run(; before="\$SET OBLONG NO"))
-        @test c18_table(run)["OBLONG"] == "NO"
-        m = c18_refusal(run)
-        @test m !== nothing && occursin("initmty.mod L427 (OBLONG is \"NO\" and OBJ \"MOD\" where the run reaches maindrv.mod", m)
-        @test occursin("read OBLONG as not YES; TIMES.jl reads it as YES", m)
+    # The two stops, written so that they hold for any reading of the translated code (`oblong_yes`, `ctst`:
+    # this branch reads OBLONG as YES under OBJ MOD; M1.5 change 21 reads the run's own OBLONG first): the run
+    # stops on OBLONG where the reading differs from GAMS's value at the maindrv.mod line, and on %CTST% where
+    # `ctst` of the table differs from GAMS's %CTST%. GAMS's values: G93 and the second reader's runs of 31 Dec 2026
+    function check(run, gams_oblong_yes, gams_ctst)
+        sw = c18_table(run)
+        m = something(c18_refusal(run), "")
+        @test occursin("initmty.mod L427 (OBLONG is", m) == (oblong_yes(sw) != gams_oblong_yes)
+        @test occursin("initmty.mod L426-430 (%CTST% is", m) == (ctst(sw) != gams_ctst)
+        return sw, m
     end
+    # a $SET OBLONG NO of the run file before initmty.mod hides L427's global: GAMS reads NO, %CTST% is empty
+    sw, m = check(c18_run(; subst=[C18_INITMTY => "\$SET OBLONG NO\n" * C18_INITMTY]), false, "")
+    @test sw["OBLONG"] == "NO"
+    oblong_yes(sw) && @test occursin("read OBLONG as not YES; TIMES.jl reads it as YES", m)
+    # the same line after initmty.mod: %CTST% is `**0` (fixed inside initmty.mod), OBLONG NO for the files after
+    sw, m = check(c18_run(; before="\$SET OBLONG NO"), false, "**0")
+    @test sw["OBLONG"] == "NO" && occursin("initmty.mod reads %OBLONG% (OBLONG was \"YES\" there and is \"NO\"", m)
     # a $SETGLOBAL OBLONG NO after initmty.mod replaces L427's global
-    run = c18_run(; before="\$SETGLOBAL OBLONG NO")
-    @test c18_table(run)["OBLONG"] == "NO"
-    @test occursin("initmty.mod L427", something(c18_refusal(run), ""))
-    @test !occursin("initmty.mod L426-430", c18_refusal(run))            # %CTST% is `**0` on both sides there
-    # OBJ MOD set only after initmty.mod: L427 did not run, GAMS has no OBLONG; TIMES.jl reads YES under OBJ MOD
+    sw, m = check(c18_run(; before="\$SETGLOBAL OBLONG NO"), false, "**0")
+    @test sw["OBLONG"] == "NO" && occursin("initmty.mod reads %OBLONG%", m)
+    # OBJ MOD set only after initmty.mod: L427 did not run, GAMS has no OBLONG and an empty %CTST%
     auto = "\$   SET OBJ                   MOD" => "\$   SET OBJ                   AUTO"
-    m = c18_refusal(c18_run(; subst=[auto], before="\$SET OBJ MOD"))
-    @test m !== nothing && occursin("initmty.mod L427 (OBLONG is \"%OBLONG%\" and OBJ \"MOD\"", m) && occursin("initmty.mod L426-430", m)
+    sw, m = check(c18_run(; subst=[auto], before="\$SET OBJ MOD"), false, "")
+    @test !haskey(sw, "OBLONG") && occursin("initmty.mod reads %OBJ% (OBJ was \"AUTO\" there and is \"MOD\"", m)
     # in any case YES ($IFI at every read): no refusal; and OBJ in another case is MOD too (L427 is $IFI)
-    @test c18_refusal(c18_run(; before="\$SET OBLONG Yes")) === nothing
+    @test c18_refusal(c18_run(; subst=[C18_INITMTY => "\$SET OBLONG Yes\n" * C18_INITMTY])) === nothing
     run = c18_run(; subst=["\$   SET OBJ                   MOD" => "\$   SET OBJ                   Mod"])
     @test c18_table(run)["OBLONG"] == "YES" && c18_refusal(run) === nothing
     # without OBJ MOD an OBLONG NO is the run's own choice
     obj = "\$   SET OBJ                   MOD" => "\$   SET OBJ                   AUTO"
-    run = c18_run(; subst=[obj], before="\$SET OBLONG NO")
+    run = c18_run(; subst=[obj, C18_INITMTY => "\$SET OBLONG NO\n" * C18_INITMTY])
     @test c18_table(run)["OBLONG"] == "NO" && c18_refusal(run) === nothing
     @test !haskey(c18_table(c18_run(; subst=[obj])), "OBLONG")
     # L431: OBLONG with OBJ ALT makes the global VARCOST LIN; the run's own $SET hides it
@@ -199,6 +208,34 @@ end
                 c18_run(; subst=[obj("AUTO"), C18_INITMTY => "\$SET OBLONG YES\n" * C18_INITMTY]),
                 c18_run(; subst=[obj(nothing), C18_INITMTY => "\$SETGLOBAL OBJ LIN\n" * C18_INITMTY]))
         @test !ctstmsg(run)
+    end
+end
+
+@testset "a control initsys.mod or initmty.mod reads, set by the run after that file (INIT_READ)" begin
+    late(run, k) = (m = c18_refusal(run); m !== nothing && occursin(Regex("init(sys|mty)\\.mod reads %$k% \\("), m))
+    # the second reader's tstep_mid, GAMS 54.6.1, 31 Dec 2026: $SET TIMESTEP 10 after initmty.mod leaves STEPPED and
+    # VAR_UC not set (initmty.mod L446-447), where `stepped` and `var_uc` read the table's TIMESTEP
+    @test late(c18_run(; before="\$SET TIMESTEP 10"), "TIMESTEP")
+    @test !late(c18_run(; subst=[C18_INITMTY => "\$SET TIMESTEP 10\n" * C18_INITMTY]), "TIMESTEP")
+    # an extension's switch after initmty.mod loads nothing (L461-470); a $SETGLOBAL in a DD file is as late
+    @test late(c18_run(; before="\$SET ETL YES"), "ETL")
+    @test late(c18_run(; before="\$BATINCLUDE extra.dd", files=Dict("extra.dd" => "\$SETGLOBAL VALIDATE YES\n")), "VALIDATE")
+    @test late(c18_run(; before="\$DROP OBJ"), "OBJ")
+    # initsys.mod: the years (L35-43); between initsys.mod and initmty.mod is late for BOTIME, not for OBJ
+    @test late(c18_run(; subst=[C18_INITMTY => "\$SET BOTIME 1900\n" * C18_INITMTY]), "BOTIME")
+    @test !late(c18_run(; subst=[C18_INITMTY => "\$SET OBJ ALT\n" * C18_INITMTY]), "OBJ")
+    # not stopped: the same value again; a $SET inside a DD file (gone when the file ends); a $SETLOCAL; a name the
+    # two files do not read (RUN_NAME is set after the DD files in every run file of the suite)
+    @test !late(c18_run(; before="\$SET OBJ MOD"), "OBJ")
+    @test !late(c18_run(; before="\$BATINCLUDE extra.dd", files=Dict("extra.dd" => "\$SET VALIDATE YES\n")), "VALIDATE")
+    @test !late(c18_run(; before="\$SETLOCAL TIMESTEP 10"), "TIMESTEP")
+    @test c18_refusal(c18_run(; before="\$SET RUN_NAME other\n\$SET ANNCOST LEV")) === nothing ||
+          !occursin("reads %", c18_refusal(c18_run(; before="\$SET RUN_NAME other\n\$SET ANNCOST LEV")))
+    @test c18_refusal(joinpath(C18_DEMO, "demo12.run")) === nothing
+    # the list against the source: every name of INIT_READ is read by its file
+    for (k, n) in TIMES.INIT_READ
+        t = read(joinpath(times_source(), n == 1 ? "initsys.mod" : "initmty.mod"), String)
+        @test occursin(Regex("%$k%|SET\\s+$k\\b", "i"), t)
     end
 end
 
