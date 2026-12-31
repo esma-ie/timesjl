@@ -46,11 +46,12 @@ end
     varcost(tm) -> String
 
 `%VARCOST%`: the run's value, or LIN when `%OBLONG%%OBJ%` is YESALT
-(initmty.mod L431; OBJ MOD sets OBLONG, L427). Compared case-insensitively.
+(initmty.mod L431; `%OBLONG%` as `oblong_yes` gives it: OBJ MOD sets it, L427,
+unless the run file's own OBLONG hides that). Compared case-insensitively.
 """
 function varcost(tm)
     obj = uppercase(gswitch(tm, "OBJ", ""))
-    oblong = uppercase(gswitch(tm, "OBLONG", "")) == "YES" || obj == "MOD"
+    oblong = oblong_yes(tm)
     (oblong && obj == "ALT") && return "LIN"
     return uppercase(gswitch(tm, "VARCOST", ""))
 end

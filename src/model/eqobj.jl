@@ -59,7 +59,7 @@ the run's OBJ, OBLONG and VARCOST (initmty.mod L426-431, eqobj.mod L59).
 """
 function objective_switches(tm::TimesModel)
     obj = uppercase(gswitch(tm, "OBJ", ""))
-    oblong = uppercase(gswitch(tm, "OBLONG", "")) == "YES" || obj == "MOD"   # initmty.mod L427
+    oblong = oblong_yes(tm)                                                  # initmty.mod L427 (src/coef/coef_cpt.jl)
     ctst = ""                                                                # L426
     obj == "ALT" && (ctst = "**EPS")                                         # L428
     oblong && (ctst = "**0")                                                 # L429

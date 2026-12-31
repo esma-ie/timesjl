@@ -20,21 +20,53 @@
 # place.
 
 """
+    oblong_yes(tm) -> Bool
+
+Whether `%OBLONG%` is YES where the TIMES source tests it (`\$IFI`, any case: initmty.mod L429,
+L431-432; ppmain.mod L159; eqobj.mod L59; coef_alt.lin L43-44, L80, L148).
+- The run file sets OBLONG itself (`\$SET OBLONG ...`): that value, in every file the run file
+  includes. initmty.mod L427 (`\$IFI %OBJ%==MOD \$SETGLOBAL OBLONG YES`) sets the global only, and a
+  run file's own `\$SET` hides a global of the same name (G62). So `\$SET OBJ MOD` with
+  `\$SET OBLONG NO` keeps OBLONG NO (G111; M1.5 change 21).
+- The run file does not set it: YES when OBJ is MOD (L427), else not set.
+
+Two limits, both `run_switches`'s (M1.5 change 18). A run file's `\$SETGLOBAL OBLONG NO` before
+initmty.mod is overwritten by L427 under OBJ MOD; `run_switches` does not tell it from a `\$SET`,
+so it is read here as NO. And the switches do not keep where a line stands: GAMS runs L426-432
+when it includes initmty.mod and sees only what is set by then, so an OBJ or OBLONG line after
+`\$BATINCLUDE initmty.mod` is read here as if it stood before it (by reading; not run on GAMS).
+
+The method on a switch table (upper-case names, as `run_switches` gives them) is for code that
+has the run's switches and no `TimesModel`.
+
+# GAMS: initmty.mod L427, L429, v4.9.8
+"""
+function oblong_yes(switches::AbstractDict)
+    haskey(switches, "OBLONG") && return uppercase(switches["OBLONG"]) == "YES"
+    return uppercase(get(switches, "OBJ", "")) == "MOD"                # initmty.mod L427
+end
+oblong_yes(tm::TimesModel) = oblong_yes(tm.switches)
+
+"""
     ctst(tm) -> String
 
 The value of `%CTST%` (initmty.mod L426-430): `'**EPS'` for OBJ ALT or LIN,
-`'**0'` when OBLONG is YES (OBJ MOD sets OBLONG, L427), `''` otherwise; the
-last applicable line wins, comparisons case-insensitive (`\$IFI`).
+`'**0'` when OBLONG is YES (`oblong_yes`: OBJ MOD sets OBLONG, L427, unless the run
+file's own OBLONG hides it), `''` otherwise; the last applicable line wins, comparisons
+case-insensitive (`\$IFI`).
+
+# GAMS: initmty.mod L426-430, v4.9.8
 """
-function ctst(tm)
-    obj = uppercase(gswitch(tm, "OBJ", ""))
-    oblong = uppercase(gswitch(tm, "OBLONG", "")) == "YES" || obj == "MOD"
-    c = ""
-    obj == "ALT" && (c = "**EPS")
-    oblong && (c = "**0")
-    obj == "LIN" && (c = "**EPS")
+function ctst(switches::AbstractDict)
+    obj = uppercase(get(switches, "OBJ", ""))
+    oblong = oblong_yes(switches)                                      # L427, L429
+    c = ""                                                             # L426
+    obj == "ALT" && (c = "**EPS")                                      # L428
+    oblong && (c = "**0")                                              # L429
+    obj == "LIN" && (c = "**EPS")                                      # L430
     return c
 end
+ctst(tm::TimesModel) = ctst(tm.switches)
 
 """
     coef_cpt_unported(tm) -> Vector{String}
