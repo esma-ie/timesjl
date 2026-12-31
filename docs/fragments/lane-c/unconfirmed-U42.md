@@ -1,3 +1,0 @@
-kind: unconfirmed
----
-+ | U42 | coef_ext.vda L75: %SENSIS% after maindrv.mod L33-36 (M1.3 change 79) | When change 79 was built, three readings were from the text of v4.9.8 alone: (1) with SENSIS YES and SPINES YES, L36 sets SENSIS to NO and L75 clears RPCG_PTRAN; (2) with SENSIS YES and STAGES YES, %STAGES% is `Yes` at L36, SENSIS stays YES and RPCG_PTRAN is kept; (3) what a quoted value does. | Settled (31 Dec 2026) by G116, a GAMS 54.6.1 run of the lines: (1) and (2) hold; (3) GAMS takes 'YES' and "YES" as YES, where `coef_ext!` takes a SENSIS value that still carries its quotes as not YES (unchanged by change 79; M1.5 change 18). |

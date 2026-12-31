@@ -2920,6 +2920,135 @@ follow-up changes: the same order question in `shift!`
 (`src/prep/ppmain_cum.jl`, ppmain.mod L1007, L1014, L1018), and %SENSIS%
 after maindrv.mod L36 at coef_ext.vda L75 (`src/coef/coef_ext.jl`).
 
+### Change 78 as built (31 Dec 2026)
+
+ppmain.mod's six statements of the form
+`X(..,BOHYEAR+BEOH(BOHYEAR),EOHYEAR+BEOH(EOHYEAR),..) $= Y(..,BOHYEAR,EOHYEAR,..)`:
+v4.9.8 L1009 (UC_CUMFLO), L1011 (UC_CUMACT into UC_CUMFLO), L1014
+(FLO_CUM), L1016 (ACT_CUM into FLO_CUM), L1020 (UC_CUMCOM), L1024-1025
+(COM_CUMNET and COM_CUMPRD into COM_CUM). The text is that of v4.9.7
+L1007-1023, two lines lower; the request for this change named the v4.9.7
+numbers.
+
+- Several records of the right side can land on one target: a limit given
+  at BOH and one given at the first year; a limit given at EOH and one
+  given at the last year; and, since EOHYEAR also holds BOH (initsys.mod
+  L44), an end given at BOH and one given at the first year. Up to four
+  records meet. GAMS takes the records by the position of the start in
+  BOHYEAR, then of the end in EOHYEAR, and the last one gives the value
+  (G92 for L1009, L1014 and L1020; G118 for L1011, L1016 and L1024-1025).
+- `shift!` in `src/prep/ppmain_cum.jl` wrote the moved records in the order
+  of a Dict, so which record stayed was chance. It now keeps the two
+  positions with each record and sorts before writing, as `cumflo_stc!`
+  does since change 72.
+- No reference changes. In the v4.9.8 references of the five open suite
+  models only ACT_CUM has records at a label (demo12, OTNYC, OTUS9r), and
+  no two records share a target.
+
+Check (Linux): `test/unit/test_m13_ppmain_cum_order.jl`, 252
+colliding targets on the demo12 prelv checkpoint (the three collisions of
+G92, through each of the six statements, on 12 processes or commodities).
+All 252 have the value G92's rule gives; with the old code 117 did not.
+A second testset holds the cases the second reader ran on GAMS 54.6
+(ppmain.mod L1009-1027 of v4.9.8 verbatim): four records on one target, an
+end at BOH, EPS as the later and as the earlier record, and a target that
+already holds a record. Its expected values are GAMS's results (G118; U41
+is settled by it). The crafted states that GAMS ran before
+(`test/unit/test_m13_ppmain_cum.jl`) pass as before.
+
+### Change 79 as built (31 Dec 2026)
+
+coef_ext.vda L75 (v4.9.8), `$IFI NOT %SENSIS%==YES OPTION CLEAR=RPCG_PTRAN;`,
+with %SENSIS% as maindrv.mod L33-36 leave it.
+
+- L36, `$IF %STAGES% == YES $SET SENSIS 'NO' SET OBJANN NO`, sets SENSIS to
+  NO when %STAGES% is exactly YES by then. L33 writes YES for STAGES YES,
+  L34 `Yes` for SENSIS YES, L35 YES for SPINES YES, in that order. So
+  %STAGES% is YES at L36 in a STAGES run without SENSIS and in any SPINES
+  run; it is `Yes` whenever SENSIS is YES and SPINES is not, also beside
+  STAGES YES.
+- So RPCG_PTRAN is kept when SENSIS is YES in any case (`$IFI`) and SPINES
+  is not YES, and cleared otherwise. `coef_ext!` (`src/coef/coef_ext.jl`)
+  read SENSIS as the run file wrote it; it now also asks that
+  `stages_stc(tm)` is not exactly YES. The one run file the two readings
+  differ on: SENSIS YES with SPINES YES. GAMS clears the set there;
+  TIMES.jl kept it.
+- The request for this change said the same of SENSIS YES beside STAGES
+  YES. That was wrong: L34 comes after L33, %STAGES% is `Yes`, L36 does not
+  fire, and the set is kept, before and after this change.
+- Nothing else changes. The SENSIS value is compared as before (blanks
+  dropped, any case): a value that still carries quotes is not YES at L75,
+  before and after. A run file's single quotes are gone when it is read
+  (`run_switches`); double quotes are not. GAMS takes 'YES' and "YES" as
+  YES (`$SET` drops the quotes: G116), so a value that reaches L75 with
+  its quotes is read differently from GAMS here, as before; that goes
+  with M1.5 change 18. `stages_stc` drops quotes from SPINES and STAGES,
+  as it did.
+- L36 is the only line of TIMES v4.9.8 that sets SENSIS, and it comes
+  before coef_ext.vda (maindrv.mod L72 coefmain, L73 main_ext.mod
+  coef_ext). RPCG_PTRAN is filled in preprocessing; nothing between the
+  ppm checkpoint and L75 adds to it.
+
+Check (Linux): `test/unit/test_m13_coef_ext_sensis.jl`, 15 switch
+combinations (7 cleared, 2 quoted, 6 kept) on the demo12 ppm state with one
+RPCG_PTRAN record put in by hand, and one assertion on the work sets; with
+the old read the three with SENSIS and SPINES fail. The kept and cleared
+results of the unquoted rows are GAMS's: the second reader ran maindrv.mod
+L33-36 and coef_ext.vda L75 on GAMS 54.6.1 for the 64 combinations of
+SENSIS, STAGES and SPINES in unset, YES, yes and NO (G116; no TIMES model
+was run). Every run compiles L75, but
+no reference can show the change: RPCG_PTRAN has no record at the prelv,
+ppm, coef or presolve checkpoint of demo12_sensis, demo12_spines,
+demo12_tradeoff and the five demo12_stc cases, both variants, and none
+sets SENSIS beside SPINES.
+
+### Change 80 as built (31 Dec 2026)
+
+prep_ext.stc L26-27 (v4.9.8): S_COM_CUM gets the records of S_COM_CUMNET
+and S_COM_CUMPRD, moved from the BOH and EOH labels to the first and last
+years.
+
+- The source's domain is (R,BOHYEAR,EOHYEAR,C,BD,J,ALLSOW) (initmty.stc
+  L44-45). The target keeps R, C, BD, J and WW and takes the start as
+  ALLYEAR(BOHYEAR+BEOH(BOHYEAR)) and the end as LL(EOHYEAR+BEOH(EOHYEAR)).
+  The lines have no other condition.
+- Several source records can land on one target: BOH and the first year as
+  a start; EOH and the last year as an end; and BOH and the first year as
+  an end, since EOHYEAR holds BOH (initsys.mod L44). They share R, C, BD, J
+  and WW, so GAMS's order between them is the start's place in BOHYEAR,
+  then the end's place in EOHYEAR, and the last one gives the value, over
+  a record already in S_COM_CUM too. This is the rule of G118; it is now
+  run on GAMS for these two lines as well.
+- The place in the set is GAMS's record order because BOHYEAR and EOHYEAR
+  are in label entry order. GAMS refuses the leads of L26-27 with compile
+  error 198 ("Set used in 'ord' or lag is not ordered") when one of them
+  is not, and v4.9.8 has no $OFFORDER (the second reader's GAMS run: a
+  label entered earlier in a dummy set).
+- `cum_stc!` (`src/ext/stc/prep_ext.jl`) wrote the moved records in the
+  order of a Dict, so which record stayed was chance. It now sorts them by
+  those two positions before writing. The fix is local to that loop.
+- No reference changes. Of the eight stochastic crafted cases only
+  demo12_stc3 has a record in these symbols (one S_COM_CUMNET record, given
+  at two years), and none has a record at a label.
+
+Check (Linux): `test/unit/test_m13_prep_ext_cum_order.jl`. Its first
+testset puts two collisions on 16 commodities, 64 targets, with the value
+the rule gives: with the old code 36 of 64 were wrong. Its second testset
+holds the cases run on GAMS 54.6.1 for this change (L26-27 verbatim on a
+small state, the sets of initsys.mod L40-41 and L44-45 with years 1960 to
+2200, no solve): BOH.EOH with first.last; a
+start at BOH against an end at EOH; four records on one target; an end at
+BOH; EPS as the later record, at EOH and at a year; a target that already
+holds a record, overwritten by a value and by EPS; the same years under
+another SOW and another stage (no shared target); the pair under LO and
+under FX. To these it adds cases of the second reader's GAMS run (L26-29):
+BOH.1960 = 5 with 1960.BOH = 7 gives 1960.1960 = 7, in either entry order;
+2010.2200 = EPS with 2010.EOH = 7 gives 7; BOH.2030 = EPS with 1960.2030 =
+5 gives 5; a target that holds EPS with BOH.EOH = 5 gives 5; and two EPS
+lower limits left by L26-27 (2010.2200 = 7 with 2010.EOH = EPS; a target 9
+with BOH.EOH = EPS), which L29 removes. GAMS's 36 records are the expected
+values, and `cum_stc!` gives exactly those.
+
 ### Time
 
 About four to five working days, longer than the two to three given at the

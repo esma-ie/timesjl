@@ -1404,3 +1404,18 @@ those checks, their figures and their crafted cases are not published
   from the DD files passed layers 1 to 3 on both; from the input dump
   reduce_off passes and as_run waits for the gate script's fix (M1.5
   change 9).
+- 31 Dec 2026: M1.3 change 78. The BOH and EOH statements of ppmain.mod
+  (v4.9.8 L1009-1025) now write records that land on one target in GAMS's
+  order (G92), not in the order of a Dict (`shift!`,
+  `src/prep/ppmain_cum.jl`). No reference has such a pair, so no result of
+  record changes. U41.
+- 31 Dec 2026: M1.3 change 79. coef_ext.vda L75 (v4.9.8) reads %SENSIS%
+  as maindrv.mod L33-36 leave it: RPCG_PTRAN is kept only when SENSIS is
+  YES and SPINES is not (`coef_ext!`, `src/coef/coef_ext.jl`). The readings
+  differed for a run file with SENSIS YES and SPINES YES; no reference has
+  one, and RPCG_PTRAN is empty in every stochastic reference. U42.
+- 31 Dec 2026: M1.3 change 80. prep_ext.stc L26-27 (v4.9.8) now write the
+  records of S_COM_CUMNET and S_COM_CUMPRD that land on one S_COM_CUM
+  record in GAMS's order (G118), not in the order of a Dict (`cum_stc!`,
+  `src/ext/stc/prep_ext.jl`). Checked against a GAMS run of the two lines.
+  No reference has such a pair. U43 (closed).
