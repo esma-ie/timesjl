@@ -3,7 +3,8 @@ kind: status
 - 31 Dec 2026: M1.3 change 74a, the first part of the stochastic model:
   the variables. Under %STAGES% exactly YES, mod_vars.mod L15-87 (v4.9.8)
   declares VAS_X(..., WW) where a deterministic run declares VAR_X
-  (`mod_vars_stc!`, `src/ext/stc/mod_vars.jl`). With these declarations and
+  (`mod_vars_stc!`, `src/ext/stc/mod_vars.jl`, called when the model object
+  is made). With these declarations and
   the SOW tags of change 73, the model generated from GAMS's pre-solve dump
   has GAMS's rows, right-hand sides, coefficients and column names in every
   equation family of demo12_stc, stc3, stclam and stcext, both variants,

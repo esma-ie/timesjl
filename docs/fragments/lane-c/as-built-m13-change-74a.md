@@ -24,8 +24,10 @@ a stochastic run, after L66 (`$IF %STAGES%==YES $%SW_TAGS%`).
   of these families is then not declared, as in GAMS: a builder that names
   one stops with a KeyError.
 - The call is one line in the `TimesModel` constructor
-  (`src/model/equations.jl`), a shared file: it is the managing session's.
-  A run without the stochastic tags is not touched.
+  (`src/model/equations.jl`; claim granted by the managing session,
+  31 Dec 2026), right after the tags are made. A run without the
+  stochastic tags is not touched: the unit suite and the 67 order
+  fingerprints are the same with the line.
 - Not in 74a: the variables the extensions declare with the same tags
   (prepret.dsc L46 `%VAR%_DRCAP(R,ALLYEAR,LL,P%SWD%,J)` and mod_vars.dsc
   L14-15 `%VAR%_DNCAP(R,ALLYEAR,P%SWD%,UNIT)`, where the SOW is not the
