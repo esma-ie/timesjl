@@ -314,6 +314,10 @@ Any mismatch blocks the merge. Justified differences go in
   such check: until the Linux batch script has it, confirm that `gams` is
   GAMS 54 before a reference run (each run's `gams_version` is recorded in
   the reference). References made with GAMS 52.1.0 are rerun.
+- Mixed-integer references (James, 30 Dec 2026; plan-q38): every mixed-integer GAMS reference is solved to
+  a zero gap (`optcr=0`), and the setting is recorded in the reference; ETL keeps its own 1e-6. Without it,
+  a comparison of objectives at 1e-6 means little. `make_reference.py` does not set or record it yet: until
+  it does, a mixed-integer reference is not a reference of record.
 - cuOpt lane (James, 10 Nov 2026; `scripts/cuopt/README.md`): informational
   layer 3 with NVIDIA cuOpt on the GPU, never a merge gate. Nightly on a
   GitHub T4 runner for the public fixtures (GPU-share sweep 25/50/100% with
@@ -380,6 +384,15 @@ Any mismatch blocks the merge. Justified differences go in
   stays within the quiet spread plus a margin James has agreed. Until then
   the quiet window stands. Gate evidence and timings may also run in the
   daytime, at day-rate electricity (James, 29 Dec 2026; plan-q35 a).
+  Around the clock (James, 30 Dec 2026; tq-q9; it replaces the nightly start at 23:01 of plan-q12 and lifts
+  rule K's "no new compute rule" for this change): the queue runs jobs day and night, TIMES.jl's and
+  James's other model runs, on the workstation and, for open models without GAMS, on the second machine.
+  The full check of `main` (the former nightly batch) is queued when `main` gets a new commit, with a daily
+  backstop at 23:01 for a commit that has had none; a job still open from an earlier check is skipped, not
+  a reason to stop. Night-rate electricity is no longer a reason in scheduling. Priority classes, highest
+  first: James's priority for the day; short proofs for lanes; the full check of `main`; long record runs
+  (reference runs and his other models' runs); timings, which run pinned to one socket once the split
+  test has passed (plan-q32) and until then wait for the machine to themselves.
 
 ## Test-model licences
 - Translate, test, debug, profile and improve TIMES.jl only on models with a

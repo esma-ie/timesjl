@@ -80,7 +80,7 @@ const M12_COEF = Tuple(f for (a, _, f) in TIMES.PRESOLVE_STEPS if a == "ppm")   
 "The gate's segments: M1.3's preprocessing, the M1.2 coefficient stage, then the coef -> pre-solve step."
 const GATE_SEGMENTS = [filter(s -> s[1] != "coef", M13_SEGMENTS)..., ("ppm", "coef"), ("coef", "presolve")]
 "The coef -> pre-solve steps up to the equ checkpoint of a stepped run (mod_vars.mod, eqmain.mod, equ_ext.vda)."
-const EQU_STEPS = ("prepret_decl", "eqobjinv_prep", "eqobjfix_prep", "eqobsalv_prep", "eqmain_prep")
+const EQU_STEPS = ("prepret_decl", "eqobjinv_prep", "eqobjfix_prep", "eqobsalv_prep", "eqobjann_prep", "eqmain_prep")
 
 "The steps of the segment `a` -> `b`."
 function gate_steps(a, b="presolve")

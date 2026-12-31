@@ -11,8 +11,13 @@
 # over the years each vintage still operates in each period, times its MULTI
 # row (L22-40, `pp_shapr!`); NCAP_AFX and NCAP_AFM also drive TRACKP
 # (coef_cpt.mod L42-47) and NCAP_AFSX and NCAP_AFSM (L55-58). Checked on the
-# crafted case demo12_afshp. %STAGES% (L11) and %VALIDATE% (L23) are refused
-# as in M1.1.
+# crafted case demo12_afshp. %VALIDATE% (L23) is refused as in M1.1.
+#
+# %STAGES% YES in any case (M1.3 change 72): maindrv.mod L65 (v4.9.8),
+# `$IFI %STAGES%==YES $BATINCLUDE stages.stc`, comes between ppm_ext and
+# coefmain.mod, and coefmain.mod L11 (`$IFI NOT %STAGES%==YES`) is then not
+# compiled: `coef_cpt!` calls `stages_stc!` (src/ext/stc/stages.jl) in its
+# place.
 
 """
     ctst(tm) -> String
@@ -40,7 +45,6 @@ translated (see the file header); empty when coef_cpt! can run.
 function coef_cpt_unported(tm)
     out = String[]
     yes(n) = uppercase(gswitch(tm, n, "")) == "YES"
-    yes("STAGES") && push!(out, "coefmain.mod L11 (STAGES YES)")
     yes("VALIDATE") && push!(out, "coef_cpt.mod L23 (VALIDATE YES)")
     isempty(gset_opt(tm.data, "RTP_ISHPR", 3)) ||
         push!(out, "pp_shapr.mod L19-40 (RTP_ISHPR not empty on entry)")
@@ -56,7 +60,13 @@ storing every set and parameter they assign: SOW, SW_T, B, E, M, D, FIL,
 PASTSUM, COEF_CPT, MY_TS, NCAP_AF, NCAP_AFS, TRACKP, NCAP_AFBX, FIL2,
 RTP_ISHPR, COEF_AF, RP_PRC and RTPS_BD.
 
-GAMS: coefmain.mod L11; coef_cpt.mod L13-63; pp_shapr.mod L15-46, v4.9.7.
+In a run with %STAGES% YES in any case (a STAGES, SPINES or SENSIS run,
+`stages_on_stc`), stages.stc runs in the place of coefmain.mod L11
+(maindrv.mod L65, v4.9.8; coefmain.mod L11 is under `\$IFI NOT %STAGES%==YES`):
+`stages_stc!` builds SOW, SW_T and the rest of the event tree.
+
+GAMS: maindrv.mod L65, v4.9.8; coefmain.mod L11; coef_cpt.mod L13-63;
+pp_shapr.mod L15-46, v4.9.7.
 """
 function coef_cpt!(tm)
     u = coef_cpt_unported(tm)
@@ -66,15 +76,20 @@ function coef_cpt!(tm)
     inT(t) = (t,) in milestonyr
     inV(v) = (v,) in modlyear
 
-    # coefmain.mod L11: SOW(ALLSOW)=DIAG(ALLSOW,'1'); SW_T(T,ALLSOW)=SOW(ALLSOW)
-    allsow = S1("ALLSOW")
-    sow = Set{NTuple{1,String}}(k for k in allsow.keys if k[1] == "1")
-    gput!(tm, "SOW", sow)
-    sw_t = Set(k for k in gmembers(tm, "SW_T", 2) if !inT(k[1]))
-    for (t,) in milestonyr.keys, (w,) in sow
-        push!(sw_t, (t, w))
+    if stages_on_stc(tm)
+        # maindrv.mod L65: $IFI %STAGES%==YES $BATINCLUDE stages.stc; coefmain.mod L11 is not compiled ($IFI NOT %STAGES%==YES)
+        stages_stc!(tm)
+    else
+        # coefmain.mod L11: SOW(ALLSOW)=DIAG(ALLSOW,'1'); SW_T(T,ALLSOW)=SOW(ALLSOW)
+        allsow = S1("ALLSOW")
+        sow = Set{NTuple{1,String}}(k for k in allsow.keys if k[1] == "1")
+        gput!(tm, "SOW", sow)
+        sw_t = Set(k for k in gmembers(tm, "SW_T", 2) if !inT(k[1]))
+        for (t,) in milestonyr.keys, (w,) in sow
+            push!(sw_t, (t, w))
+        end
+        gput!(tm, "SW_T", sw_t)
     end
-    gput!(tm, "SW_T", sw_t)
 
     # L13-16: copy the period values into the years within the period
     B, E, M, D = (gvalues(tm, n, 1) for n in ("B", "E", "M", "D"))
