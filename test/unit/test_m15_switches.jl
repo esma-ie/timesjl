@@ -397,12 +397,14 @@ end
                  "late.dds" => "\$SETGLOBAL TIMESTEP 5\n", "quiet.dds" => "* nothing\n")
     top = "\$BATINCLUDE scen.dds\n\$BATINCLUDE scen2.dd\n\$BATINCLUDE opts.inc"
     # the run in a folder of its own, and the run inside a copy of the TIMES source (a folder that holds maindrv.mod)
+    inside_dir = mktempdir()                       # one copy of the source, used by each case in turn
+    foreach(f -> isfile(joinpath(src, f)) && !startswith(f, ".") && cp(joinpath(src, f), joinpath(inside_dir, f)), readdir(src))
     function m7_run(inside; before, more=Dict{String,String}())
         run = c18_run(; top, before, files=merge(files, more))
-        inside && foreach(f -> cp(joinpath(src, f), joinpath(dirname(run), f)), there_files)
-        return run
+        inside || return run
+        foreach(f -> cp(joinpath(dirname(run), f), joinpath(inside_dir, f); force=true), readdir(dirname(run)))
+        return joinpath(inside_dir, "demo12.run")
     end
-    there_files = [f for f in readdir(src) if isfile(joinpath(src, f)) && !startswith(f, ".")]
     for inside in (false, true)
         run = m7_run(inside; before="\$BATINCLUDE late.dds")
         @test times_file(joinpath(dirname(run), "initmty.mod")) == inside && !times_file(joinpath(dirname(run), "opts.inc"))
