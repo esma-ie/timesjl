@@ -1,0 +1,7 @@
+* TIMES.jl crafted case demo12_anncnt (reference/crafted.toml; M1.6 change 9, 31 Dec 2026): the
+* report option OBJ.2 = 1 without ANNCOST LEV, so that cost_ann.rpt (v4.9.8) has CNT 1 and ACL 0:
+* levelized annual investment costs (L19-25), and fixed costs year by year (L91, L93-104 with the
+* terms under CNT at L96 and L98). Only a report option: the optimum is the one of demo12_anncst.
+PARAMETER RPT_OPT /
+  OBJ.2     1
+/;

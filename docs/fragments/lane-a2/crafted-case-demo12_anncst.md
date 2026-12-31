@@ -1,0 +1,3 @@
+kind: crafted-case
+---
++ | `demo12_anncst/` | TIMES_Demo demo12 (`etsap-TIMES/TIMES_Demo` @ `962db86`, CC BY 4.0) and `demo12_bndcst/bndcst.dd` | `demo12_anncst.run`: `demo12.run` with the includes of `bndcst.dd` (taxes, subsidies, decommissioning, shapes) and `anncst.dd`. `anncst.dd`: NCAP_DLAGC on ELCTNOIL01 and ELCNNNUC01 (REG1), rising over the years; on the existing coal plant ELCTECOA00 NCAP_COST, NCAP_ITAX, NCAP_ISUB, NCAP_FTAX and NCAP_FSUB, and multipliers over the years (NCAP_FOMM, NCAP_FTAXM, NCAP_FSUBM) | M1.6 change 9, 31 Dec 2026: cost_ann.rpt L83-84 (the cost of the decommissioning lag) and L59-62 and L110-113 (taxes, subsidies and multipliers of a residual capacity). Reference to be made |

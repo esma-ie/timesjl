@@ -1,0 +1,66 @@
+* TIMES.jl crafted case demo12_anncst (reference/crafted.toml; M1.6 change 9, 31 Dec 2026): what
+* cost_ann.rpt L15-123 (v4.9.8) reads and no other open case has, added to TIMES_Demo demo12
+* (etsap-TIMES/TIMES_Demo @ 962db86, CC BY 4.0) with demo12_bndcst/bndcst.dd.
+* - NCAP_DLAGC, the cost of keeping a plant between its end of life and its decommissioning, on the
+*   two plants to which bndcst.dd gives a decommissioning lag (ELCTNOIL01, ELCNNNUC01; REG1):
+*   OBJ_SUMIVS, L84. It rises over the years, so the year it is read at shows.
+* - ELCTECOA00 in both regions, an existing plant with residual capacity (PRC_RESID): an investment
+*   cost, tax and subsidy, a fixed tax and subsidy, and a multiplier over the years (NCAP_FOMM and
+*   NCAP_FTAXM 2, NCAP_FSUBM 3: the MULTI rows of bndcst.dd): L59-62, L110-113.
+* None of these changes what the optimum may do: the amounts on the residual capacity are paid
+* whatever is built, and the cost of the lag is small.
+$ONEMPTY
+$ONEPS
+$ONWARNING
+PARAMETER
+NCAP_DLAGC ' '/
+REG1.2005.ELCTNOIL01.MEuro05 2
+REG1.2050.ELCTNOIL01.MEuro05 4
+REG1.2005.ELCNNNUC01.MEuro05 10
+REG1.2050.ELCNNNUC01.MEuro05 20
+/
+
+PARAMETER
+NCAP_COST ' '/
+REG1.2005.ELCTECOA00.MEuro05 10
+REG2.2005.ELCTECOA00.MEuro05 10
+/
+
+PARAMETER
+NCAP_ITAX ' '/
+REG1.2005.ELCTECOA00.MEuro05 3
+/
+
+PARAMETER
+NCAP_ISUB ' '/
+REG1.2005.ELCTECOA00.MEuro05 1
+REG2.2005.ELCTECOA00.MEuro05 2
+/
+
+PARAMETER
+NCAP_FTAX ' '/
+REG1.2005.ELCTECOA00.MEuro05 0.5
+/
+
+PARAMETER
+NCAP_FSUB ' '/
+REG1.2005.ELCTECOA00.MEuro05 0.2
+REG2.2005.ELCTECOA00.MEuro05 0.2
+/
+
+PARAMETER
+NCAP_FOMM ' '/
+REG1.2005.ELCTECOA00 2
+REG2.2005.ELCTECOA00 2
+/
+
+PARAMETER
+NCAP_FTAXM ' '/
+REG1.2005.ELCTECOA00 2
+/
+
+PARAMETER
+NCAP_FSUBM ' '/
+REG1.2005.ELCTECOA00 3
+REG2.2005.ELCTECOA00 3
+/
