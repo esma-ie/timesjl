@@ -442,8 +442,8 @@ L144  \$ BATINCLUDE sol_ire.rpt
 PAR_FLO and PAR_FLOM start empty; then `sol_flo!` twice (src/report/sol_flo.jl: the levels into
 PAR_FLO, the marginals of the activity flows into PAR_FLOM, and VAR_ACT of the processes without
 an activity variable), then `sol_ire!` (src/report/sol_ire.jl: PAR_IRE, PAR_IREM, F_INOUTS).
-The order matters: the second call reads the VAR_ACT.M the reports started with, `sol_ire!` the
-VAR_ACT both calls left.
+The calls are in GAMS's order. No call reads a value an earlier one wrote into VAR_ACT in a
+TIMES run (the header of src/report/sol_flo.jl: NO_ACT against RP_PGACT and RPC_AIRE).
 
 Two symbols written here are changed again by later report lines, so GAMS's end-of-run state
 shows them differently: rptmisc.rpt L84 adds the storage output flows to PAR_FLO, and

@@ -49,7 +49,12 @@ L20    SUM(RPC_IRE(R,P,C,IE),IRE_FLOSUM(R,T,P,C,S,IE,COM,IO)*(PAR_IRE(R,V,T,P,C,
   so the division of L15 runs only under RPC_AIRE, and there for every member of the domain: an
   absent or EPS PRC_ACTFLO is GAMS's execution error (G34), a `DomainError` here. A value of
   exact zero leaves no record (G24); EPS stays.
-  VAR_ACT is read as sol_flo.red L25-28 left it (rptlite.rpt L142-143 come first).
+  The division of L15 has no multiplication around it (`x/a`, not `x*(1/a)`): the second
+  reader of this change ran it in GAMS 54.6.1 and it is an error for every member under
+  RPC_AIRE where PRC_ACTFLO is absent (G113), as here.
+  VAR_ACT is read as it stands after rptlite.rpt L142-143 (GAMS's order). Those lines write
+  VAR_ACT only for NO_ACT, which holds no process with a commodity in RPC_AIRE (the header
+  of src/report/sol_flo.jl), so in a TIMES run L14-15 read the solver's VAR_ACT.
 - L19-20: "emissions & auxiliary flows from IRE". For every member of F_IOSET (rptlite.rpt
   L130), the sum over the (c,ie) of RPC_IRE(r,p,.,.), in the set's order, of IRE_FLOSUM times
   the PAR_IRE of L14. A plain `=`: a member whose sum is an exact zero keeps no record. An
