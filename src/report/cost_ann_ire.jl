@@ -367,5 +367,9 @@ The entry of `cost_ann_ire!` for `RPT_STEPS` (src/report/rpt_state.jl), with the
 rptlite.rpt L153 when the run file's SOLVEDA is not 1. Its place: after sol_ire.rpt (M1.6 change 5), rpt_obj.rpt
 (changes 6 to 8) and cost_ann.rpt L18-123 (change 9), before cost_ann.rpt L163-209 (change 11).
 Not pushed there by this file: the managing session lists the steps, in GAMS's order.
+
+As defined it covers only the callers that give empty %1 and %2. For the others (a run file with
+SOLVEDA 1, rptmain.stc, solve.stc) whoever registers the step must pass `prefix` and `index2` from
+the run file's SOLVEDA and the caller.
 """
 const COST_ANN_IRE_STEP = ("cost_ann_ire", "cost_ann.rpt L124-161", st -> cost_ann_ire!(st))

@@ -31,7 +31,12 @@ change 11.
   open references), `S` and `'1',` when it is 1 and from rptmain.stc L123,
   `S` and the loop's member of ALLSOW from solve.stc. rptmain.stc L89
   passes `S SOW,`. The other three includes are MACRO paths (rptmain.tm
-  L39, rpt_ext.mlf L28, solprep.msa L22). L152, the copy to SPAR_IPRIC, is
+  L39, rpt_ext.mlf L28, solprep.msa L22). rptlite.rpt is also reached from
+  rpt_ext.ecb L68-69 and solve.msa L167-168 with empty arguments.
+  `COST_ANN_IRE_STEP` as defined covers only the callers with empty %1 and
+  %2; whoever registers the step must pass `prefix` and `index2` from the
+  run file's SOLVEDA and the caller. No statement of L124-161 sums or loops
+  over SOW, so nothing depends on which members that set has. L152, the copy to SPAR_IPRIC, is
   compiled only with the prefix S. The lines read no other compile-time control.
 - **Work symbols are read as they are.** L128 adds to CG_GRP and L148 and
   L150 add to PRC_YMAX and REG_IREC without clearing them first, so the
