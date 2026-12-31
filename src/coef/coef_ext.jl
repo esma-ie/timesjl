@@ -28,7 +28,8 @@
 # - L55-57: user constraints with UC_TIME(UCN,R,'0') = -13 switched off.
 # - L60, L71-76: singleton ACT_EFF groups (RPG_1ACE) become COEF_PTRAN
 #   records, their ACT_EFF is zeroed, RPCC_FFUNC gains the group pairs;
-#   RPCG_PTRAN cleared unless SENSIS; work sets cleared.
+#   RPCG_PTRAN cleared unless SENSIS is still YES after maindrv.mod L36
+#   (v4.9.8; M1.3 change 79); work sets cleared.
 # - L78-80: eqlducs.vda and eqashar.vda are included. eqlducs.vda L12-41,
 #   the unit-commitment preparation, is `eqlducs_prep!`
 #   (src/ext/vda/eqlducs.jl): RP_UPT, RP_DP, RP_DPL, the start-up costs and
@@ -68,10 +69,11 @@ pruning (RCS_COMBAL, RTCS_VARC, RPC_CONLY, TOP_IRE), UC_TIME/UC_ON, the
 singleton ACT_EFF groups as COEF_PTRAN with RPCC_FFUNC and ACT_EFF zeroed,
 COEF_PVT defaulted to FPD, VDA_DISC and COEF_ILED; TRACKP, TRACKC, RCS,
 TRACKPC, RP_GRP, CG_GRP, RP_DCGG, RTP_CAPYR, RP_CGC (and RPCG_PTRAN unless
-SENSIS) left cleared; then the "advanced" flow shares ([`eqashar_prep!`](@ref):
+SENSIS is still YES after maindrv.mod L36) left cleared; then the "advanced" flow shares ([`eqashar_prep!`](@ref):
 RPCG_ASHAR, FLO_ASHAR levelled, UNCD7).
 
-GAMS: coef_ext.vda L12-83 (maindrv.mod L73), v4.9.7.
+GAMS: coef_ext.vda L12-83 (maindrv.mod L73), v4.9.7; L75 with maindrv.mod L33-36 as in v4.9.8
+(M1.3 change 79; G116).
 """
 function coef_ext!(tm)
     u = coef_ext_unported(tm)
@@ -382,7 +384,14 @@ function coef_ext!(tm)
     end
     gput!(tm, "RPCC_FFUNC", rpcc_ffunc)
     # L75: $IFI NOT %SENSIS%==YES OPTION CLEAR=RPCG_PTRAN; L76: work sets cleared
-    uppercase(strip(gswitch(tm, "SENSIS", ""))) == "YES" || gput!(tm, "RPCG_PTRAN", Set{NTuple{6,String}}())
+    # %SENSIS% is read here as maindrv.mod L33-36 (v4.9.8) leave it, not as the run file wrote it: L36,
+    # `$IF %STAGES% == YES $SET SENSIS 'NO'`, the only line of TIMES that sets SENSIS, comes before coef_ext.vda
+    # (maindrv.mod L72-73) and sets it to NO when %STAGES% is exactly YES by then (`stages_stc`: YES under SPINES
+    # YES, L35, also beside SENSIS YES; `Yes` under SENSIS YES without SPINES, L34, also beside STAGES YES, so L36
+    # does not fire there). The test itself is `$IFI`: any case of YES. The SENSIS value is compared as before
+    # this change (blanks dropped, quotes not): a value that still carries quotes is not YES here (M1.3 change 79; GAMS takes it as YES, G116: M1.5 change 18).
+    (stages_stc(tm) != "YES" && uppercase(strip(gswitch(tm, "SENSIS", ""))) == "YES") ||
+        gput!(tm, "RPCG_PTRAN", Set{NTuple{6,String}}())
     for (n, N) in (("TRACKPC", 3), ("RP_GRP", 3), ("CG_GRP", 4), ("RP_DCGG", 6), ("RTP_CAPYR", 4), ("RP_CGC", 4))
         gput!(tm, n, Set{NTuple{N,String}}())
     end
