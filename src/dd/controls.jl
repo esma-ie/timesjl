@@ -457,16 +457,15 @@ function controls_unported(g, file, line)
     # L31 is written `'%SOLMIP%'==YES`: a value with a blank or quotes of its own (`"YES "`) is YES for the unquoted
     # test made here and not YES at L31, where GAMS then keeps the LP. The stop is wider than GAMS for such a
     # value (M1.5 change 18: left so, with a message that says it)
-    if is("SOLMIP", "YES")
-        sv = lit("SOLMIP")
-        push!(out, gif_equal("'" * sv * "'", "YES") ?
-            "solve.mod L31 (SOLMIP YES: L31 makes the method a MIP for the solve GAMS runs unless SOLVE_NOW NO skips it (L22); " *
-            "refused until the mixed-integer features are translated)" :
-            "solve.mod L31 (SOLMIP is $(repr(sv)), YES but for a blank or quotes of its own: L31 is written '%SOLMIP%'==YES, which " *
-            "$(gif_quoted(sv))$(startswith(gif_quoted(sv), "is false") ? ", so that line does not make GAMS's solve a MIP" : ""). " *
-            "TIMES.jl stops on every SOLMIP that an unquoted test reads as YES, which is wider than GAMS here: write SOLMIP YES, " *
-            "or leave it out)")
-    end
+    sv = lit("SOLMIP")
+    splain = gif_equal("'" * sv * "'", "YES")                   # L31 as written
+    is("SOLMIP", "YES") && splain &&
+        push!(out, "solve.mod L31 (SOLMIP YES: L31 makes the method a MIP for the solve GAMS runs unless SOLVE_NOW NO skips it (L22); " *
+                   "refused until the mixed-integer features are translated)")
+    is("SOLMIP", "YES") && !splain &&
+        push!(out, "solve.mod L31 (SOLMIP is $(repr(sv)), YES but for a blank or quotes of its own: L31 is written '%SOLMIP%'==YES, which " *
+                   "$(gif_quoted(sv)): L31 does not make GAMS's solve a MIP for it. TIMES.jl stops on every SOLMIP that an unquoted " *
+                   "test reads as YES, which is wider than GAMS here: write SOLMIP YES, or leave it out)")
     # d1. the user's hooks: www_in.cgi before the preprocessing, www_out.cgi after every SOLVE
     is("GAMS_CGI", "WWW") &&
         push!(out, "maindrv.mod L50, solve.mod L44 (GAMS_CGI WWW: the user's files www_in.cgi and www_out.cgi)")

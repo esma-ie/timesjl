@@ -313,7 +313,7 @@ end
     # SOLMIP with a blank (the second reader's w_solmip_blank): solve.mod L31 is written '%SOLMIP%'==YES, false in
     # GAMS for "YES "; the stop stays, and its message no longer says that L31 makes a MIP
     m = c18_refusal(c18_run(; subst=[C18_INITMTY => "\$SET SOLMIP \"YES \"\n" * C18_INITMTY]))
-    @test occursin("solve.mod L31 (SOLMIP is \"YES \"", m) && occursin("which is false for this value, so that line does not make", m) &&
+    @test occursin("solve.mod L31 (SOLMIP is \"YES \"", m) && occursin("which is false for this value: L31 does not make GAMS's solve a MIP for it", m) &&
           occursin("wider than GAMS here", m) && !occursin("L31 makes the method a MIP", m)
     m = c18_refusal(c18_run(; subst=[C18_INITMTY => "\$SET SOLMIP YES\n" * C18_INITMTY]))
     @test occursin("solve.mod L31 (SOLMIP YES: L31 makes the method a MIP", m) && !occursin("wider than GAMS", m)
