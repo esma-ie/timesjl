@@ -32,10 +32,13 @@
 #
 # Not translated, refused with a message (`objann_unported`):
 # - DAM_COST data: eqobjcst.tm L55-56 (the damage costs in EQ_ANNVAR);
-# - %TIMESED% YES with a demand aggregate (MI_DMAS): eqobjcst.tm L57-61. The
-#   refusal is wider than the term of L59-61, which needs MI_ESUB(R,T,COM)
-#   and so MI_AGC (bnd_elas.mod L30): a run with MI_DMAS records and no
-#   MI_ESUB has no such term and is refused all the same;
+# - %TIMESED% YES with a demand aggregate (MI_DMAS) that has no MI_ESUB
+#   record in any period (an EPS record is one): the term of eqobjcst.tm
+#   L57-61 (`annvar_dmas!`) is then empty for it. By the source GAMS
+#   generates such a run, with an empty term (bnd_elas.mod L19 and L30
+#   assign nothing without MI_ESUB); the refusal is a choice, for want of
+#   a GAMS reference, not something the source asks for (M1.5 change 22 b:
+#   the term itself is translated; its crafted case is demo12_objannagg);
 # - a stepped run (TIMESTEP): the rows are over R,T (not %R_T%) and solve.stp
 #   does not include eqobjann.tm again;
 # - SENSIS YES (above).
@@ -73,9 +76,16 @@ end
 What a run with OBJANN YES would need that is not translated (the file
 header lists each with its GAMS lines). Empty without OBJANN YES.
 
-The test on MI_DMAS is wider than the term of eqobjcst.tm L59-61: that term
-needs MI_ESUB(R,T,COM) (and MI_AGC, bnd_elas.mod L30), so a TIMESED YES run
-with MI_DMAS records and no MI_ESUB has none and is refused all the same.
+The term of eqobjcst.tm L57-61 is translated (`annvar_dmas!`). What stays
+refused of it is a TIMESED YES run with an aggregate COM of MI_DMAS(R,COM,C)
+that has no MI_ESUB(R,T,COM) record in any period (pp_micro.mod L39: no
+COM_ELAST 'N' on the aggregate): the term is empty for it and the rest is
+translated. By the source GAMS generates such a run, with an empty term
+(bnd_elas.mod L19 and L30 assign nothing without MI_ESUB), so the refusal
+is a choice for want of a GAMS reference, not something the source asks
+for. An EPS record counts as a record, as in GAMS: `\$MI_ESUB` holds for
+EPS, and ABS(EPS) is EPS (pp_micro.mod L39), so bnd_elas.mod L30 assigns
+MI_AGC and eqobjcst.tm L59 generates the term; such a run is not refused.
 
 The test on DAM_COST reads the data as they stand when it is called.
 eqdamage.mod L28 removes the EPS records of DAM_COST at eqmain.mod L262,
@@ -84,7 +94,8 @@ after eqobj.mod. So with a DAM_COST that holds only EPS records,
 `eq_objann!` on a pre-solve dump (written after it) does not.
 
 GAMS: eqobjcst.tm L55-56, L57-61; maindrv.mod L34, L36; solve.stp L127;
-bnd_elas.mod L30; eqdamage.mod L28 (eqmain.mod L262), v4.9.8.
+pp_micro.mod L39; bnd_elas.mod L19, L30; eqdamage.mod L28 (eqmain.mod
+L262), v4.9.8.
 """
 function objann_unported(tm::TimesModel)
     out = String[]
@@ -96,8 +107,11 @@ function objann_unported(tm::TimesModel)
         push!(out, "OBJANN YES in a stepped run (eqobjcst.tm L17, L32, L49: the rows are over R,T, not %R_T%; solve.stp does not include eqobjann.tm again)")
     hasdata(tm, "DAM_COST", 4) &&
         push!(out, "OBJANN YES with damage costs (eqobjcst.tm L55-56: eqdamage.mod E in EQ_ANNVAR)")
-    (timesed_on(tm) && !isempty(gset_opt(d, "MI_DMAS", 3))) &&
-        push!(out, "OBJANN YES with elastic demand aggregates (eqobjcst.tm L57-61: the MI_DMAS term of EQ_ANNVAR; refused on any MI_DMAS record, also where no MI_ESUB makes the term empty)")
+    if timesed_on(tm)
+        esub = Set((k[1], k[3]) for k in keys(gparam_opt(d, "MI_ESUB", 3).values))   # (r,com) with an MI_ESUB(r,t,com) record, EPS included
+        any(k -> !((k[1], k[2]) in esub), gset_opt(d, "MI_DMAS", 3).keys) &&
+            push!(out, "OBJANN YES with an elastic demand aggregate that has no elasticity of substitution (eqobjcst.tm L57-61: MI_DMAS(R,COM,C) with no MI_ESUB(R,T,COM), pp_micro.mod L39; no GAMS reference of such a run)")
+    end
     return out
 end
 
@@ -401,6 +415,53 @@ function objann_fix_ctx(tm::TimesModel)
 end
 
 """
+    annvar_dmas!(tm) -> (rhs, r, t, cur) -> rhs
+
+The term of the demand aggregates in EQ_ANNVAR(R,T,CUR), subtracted from
+the side of VAR_ANNCST; a function that does nothing unless %TIMESED% is
+YES (eqobjcst.tm L57, a case-exact `\$IF`: `timesed_on`).
+
+    - SUM((MI_DMAS(R,COM,C),BDNEQ(BD))\$MI_ESUB(R,T,COM), BDSIG(BD) *
+        SUM(RTCS_VARC(R,T,C,S)\$COM_STEP(R,C,BD), COEF_PVT(R,T) * COM_BPRICE(R,T,C,S,CUR) *
+          SUM(RCJ(R,C,J,BD),%VART%_ELAST(R,T,C,S,J,BD %SWS%) * MI_AGC(R,T,COM,C,J,BD))))
+
+MI_DMAS(R,COM,C) maps the aggregate COM to its component C (pp_micro.mod
+L18, L39: MI_ESUB is on the aggregate). The sums run in the order written:
+MI_DMAS, BDNEQ, RTCS_VARC of the row's period, RCJ. A step whose MI_AGC has
+no record (every step of the first period, bnd_elas.mod L30) gives no
+term; L31-34 then give the CES components (MI_DOPE) their value. %VART% and %SWS% are plain here: STAGES and SPINES set OBJANN to NO
+(maindrv.mod L36).
+
+GAMS: eqobjcst.tm L57-61; bnd_elas.mod L30-34; pp_micro.mod L18, L39, v4.9.8.
+"""
+function annvar_dmas!(tm::TimesModel)
+    timesed_on(tm) || return (rhs, r, t, cur) -> rhs                    # L57
+    d = tm.data
+    dmas = gset_opt(d, "MI_DMAS", 3)
+    isempty(dmas.keys) && return (rhs, r, t, cur) -> rhs
+    esub, agc = gparam_opt(d, "MI_ESUB", 3), gparam_opt(d, "MI_AGC", 6)
+    step, pvt, bprice = gparam_opt(d, "COM_STEP", 3), gparam(tm, "COEF_PVT"), gparam_opt(d, "COM_BPRICE", 5)
+    bdneq = [k[1] for k in gset(tm, "BDNEQ").keys]
+    dmas_of = indexby(dmas, (1,))                                       # (r,) -> MI_DMAS(r,com,c)
+    varc_of = indexby(gset(tm, "RTCS_VARC"), (1, 2, 3))                 # (r,t,c) -> RTCS_VARC(r,t,c,s)
+    rcj_of = indexby(gset_opt(d, "RCJ", 4), (1, 2, 4))                  # (r,c,bd) -> RCJ(r,c,j,bd)
+    return function (rhs, r, t, cur)
+        for (_, com, c) in get(dmas_of, (r,), NTuple{3,String}[]), b in bdneq
+            iszero(gv(esub, (r, t, com))) && continue                   # $MI_ESUB(R,T,COM)
+            iszero(gv(step, (r, c, b))) && continue                     # $COM_STEP(R,C,BD)
+            for (_, _, _, s) in get(varc_of, (r, t, c), NTuple{4,String}[])
+                k0 = GNum(bdsig(b)) * gv(pvt, (r, t)) * gv(bprice, (r, t, c, s, cur))
+                for (_, _, j, _) in get(rcj_of, (r, c, b), NTuple{4,String}[])
+                    haskey(agc.values, (r, t, com, c, j, b)) || continue   # no MI_AGC record: no term
+                    addterm!(rhs, -(k0 * gv(agc, (r, t, com, c, j, b))), tm, "VAR_ELAST", r, t, c, s, j, b; tagged=false)
+                end
+            end
+        end
+        return rhs
+    end
+end
+
+"""
     eq_objann!(tm) -> Int
 
 Generate EQ_OBJANN, EQ_ANNINV, EQ_ANNFIX and EQ_ANNVAR, the rows that take
@@ -426,23 +487,38 @@ the place of EQ_OBJINV, EQ_OBJFIX, EQ_OBJSALV and EQ_OBJVAR under OBJANN YES
 
     EQ_ANNVAR(R,T,CUR)\$RDCUR(R,CUR)..                                                   (eqobjcst.tm L49-63)
       \$BATINCLUDE eqobjvar.mod mod *
-      OBJ_PVT(R,T,CUR) * VAR_ANNCST('OBJVAR',R,T,CUR);
+      OBJ_PVT(R,T,CUR) * VAR_ANNCST('OBJVAR',R,T,CUR)
+      \$IF NOT %TIMESED%==YES \$GOTO DONELS                                              (L57)
+      - SUM((MI_DMAS(R,COM,C),BDNEQ(BD))\$MI_ESUB(R,T,COM), BDSIG(BD) *                  (L58-61)
+          SUM(RTCS_VARC(R,T,C,S)\$COM_STEP(R,C,BD), COEF_PVT(R,T) * COM_BPRICE(R,T,C,S,CUR) *
+            SUM(RCJ(R,C,J,BD),VAR_ELAST(R,T,C,S,J,BD) * MI_AGC(R,T,COM,C,J,BD))))
+      ;
 
 In EQ_ANNVAR the second argument `*` comments out L22 and L113 of
 eqobjvar.mod (its row header and its right-hand side), so the left-hand side
 is the body of EQ_OBJVAR (eqobjvar.mod L25-107) with T controlled by the row:
 every sum of that body over T has the row's period only. `eq_objvar!` builds
 it, with its `rows` argument. The same holds for prepret.dsc OBJFIX
-(L134-156) in EQ_ANNFIX (`objfix_ret!` with its `period` argument). The
-damage term (eqobjcst.tm L55-56) and the term of the demand aggregates
-(L57-61) are refused (`objann_unported`).
+(L134-156) in EQ_ANNFIX (`objfix_ret!` with its `period` argument).
+
+The term of the demand aggregates (eqobjcst.tm L57-61, under %TIMESED% YES)
+stands after the `=E=` of eqobjvar.mod L109, so on the side of VAR_ANNCST,
+with its minus (`annvar_dmas!`). It is not the MI_AGC term of EQ_OBJELS
+(eqobjels.mod L28): its condition is MI_ESUB(R,T,COM) on the aggregate COM,
+not MI_DOPE(R,T,C) on the component; it has no test on COM_ELAST; MI_AGC
+has no record in the first period (bnd_elas.mod L30: `T(TT+1)`). EQ_OBJELS
+stays in the model under OBJANN (mod_equa.mod L30 is before L31), so where
+both conditions hold the same product is in EQ_OBJ through VAR_OBJELS and
+through VAR_OBJ(R,'OBJVAR',CUR): translated as written (D73, a candidate).
+The damage term (eqobjcst.tm L55-56) is refused (`objann_unported`).
 
 NCAP_PASTI has no PASTYEAR test in these rows. V is MODLYEAR, T and TT are
 MILESTONYR (G8). "DEFINED VNRET" is early retirement on (`rcap_ctx`). The
 rows carry no %SOW% or %VAR% tag in the source (STAGES and SPINES set OBJANN
 to NO, maindrv.mod L36).
 
-GAMS: eqobjann.tm L18-31; eqobjcst.tm L17-63; mod_equa.mod L31, L49, v4.9.8.
+GAMS: eqobjann.tm L18-31; eqobjcst.tm L17-63; mod_equa.mod L30-31, L49;
+eqobjvar.mod L109; bnd_elas.mod L30-34, v4.9.8.
 """
 function eq_objann!(tm::TimesModel)
     u = objann_unported(tm)
@@ -511,12 +587,14 @@ function eq_objann!(tm::TimesModel)
     end
 
     # EQ_ANNVAR (eqobjcst.tm L49-63): the body of eqobjvar.mod with T controlled by the row
+    dmas! = annvar_dmas!(tm)
     n += eq_objvar!(tm; rows = function (body!)
         m = 0
         for r in regs, (t,) in x.t, cur in curs_of_r[r]
             lhs, rhs = JuMP.AffExpr(0.0), JuMP.AffExpr(0.0)
             body!(lhs, r, cur, t)
             addterm!(rhs, gv(obj_pvt, (r, t, cur)), tm, "VAR_ANNCST", "OBJVAR", r, t, cur; tagged=false)
+            dmas!(rhs, r, t, cur)                                       # L57-61
             gconstraint!(tm, "EQ_ANNVAR", (r, t, cur), "E", lhs, rhs) === nothing || (m += 1)
         end
         m

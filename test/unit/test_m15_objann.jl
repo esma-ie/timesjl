@@ -11,7 +11,8 @@
 
 using Test
 using TIMES: TimesModel, generate!, eq_objvar!, eqobjann_prep!, eqobjann_prep_symbols, eqobjinv_prep_symbols,
-             eqobsalv_prep_symbols, objann_on, objann_unported, gset, gparam, gset_opt, gparam_opt, UnportedError
+             eqobsalv_prep_symbols, objann_on, objann_unported, gset, gparam, gset_opt, gparam_opt, UnportedError,
+             annvar_dmas!, gput!
 using TIMES.Reference: canonical_from_jump
 import TOML, JSON, JuMP
 
@@ -23,6 +24,11 @@ let fx = only(v for v in TOML.parsefile(joinpath(FIXTURES, "public_fixtures.toml
         TimesModel(joinpath(FIXTURES, prefix * "_presolve"); reduce=f["reduce"], switches=merge(f["switches"], sw))
     objinv(sw=Dict{String,String}()) = model("demo12_objinv", fx, sw)
     fam(r) = first(split(r, "("))
+    # OBJ_PVT(R,T,CUR) of the row EQ_ANNVAR(R,T,CUR): the coefficient of VAR_ANNCST on its side of the row
+    function pvt_anncst(tm, row)
+        r, t, cur = split(row[length("EQ_ANNVAR(")+1:end-1], ",")
+        only(Float64(v isa Number ? v : v.v) for (k, v) in gparam(tm, "OBJ_PVT").values if k[1] == r && k[2] == t && uppercase(k[3]) == cur)
+    end
 
     @testset "the switch: \$IFI YES, and maindrv.mod L33-36" begin
         on(sw) = objann_on(objinv(sw))
@@ -143,6 +149,59 @@ let fx = only(v for v in TOML.parsefile(joinpath(FIXTURES, "public_fixtures.toml
         @test nterms > 5000
     end
 
+    @testset "EQ_ANNVAR: the term of the demand aggregates (eqobjcst.tm L57-61)" begin
+        yes = Dict("OBJANN" => "YES")
+        ed = model("demo12_edagg", variants["demo12_edagg"], yes)
+        # the expected coefficients, from MI_AGC's records (not from MI_DMAS, as `annvar_dmas!` loops)
+        val(x) = x isa Number ? Float64(x) : Float64(x.v)
+        P(n) = Dict(k => val(v) for (k, v) in gparam(ed, n).values)
+        agc, esub, step, pvt, bprice = P("MI_AGC"), P("MI_ESUB"), P("COM_STEP"), P("COEF_PVT"), P("COM_BPRICE")
+        dmas, varc, rcj = Set(gset(ed, "MI_DMAS").keys), gset(ed, "RTCS_VARC").keys, Set(gset(ed, "RCJ").keys)
+        sig = Dict("LO" => 1.0, "UP" => -1.0)                                 # BDSIG (setglobs.gms L248; coef_obj.mod L186-189: L189 `1-2$BDUPX`)
+        t1 = first(gset(ed, "MILESTONYR").keys)[1]
+        @test !isempty(agc) && !any(k -> k[2] == t1, keys(agc))               # bnd_elas.mod L30: T(TT+1)
+        expect = Dict{Tuple{String,String},Float64}()
+        for ((r, t, com, c, j, b), a) in agc, (r2, t2, c2, s) in varc, (r3, cur) in gset(ed, "RDCUR").keys
+            (r2 == r && t2 == t && c2 == c && r3 == r) || continue
+            ((r, com, c) in dmas && haskey(sig, b) && get(esub, (r, t, com), 0.0) != 0 &&
+             get(step, (r, c, b), 0.0) != 0 && (r, c, j, b) in rcj) || continue
+            k = -sig[b] * pvt[(r, t)] * get(bprice, (r, t, c, s, cur), 0.0) * a
+            k == 0 || (expect[("EQ_ANNVAR($r,$t,$(uppercase(cur)))", "VAR_ELAST($r,$t,$c,$s,$j,$b)")] = k)
+        end
+        @test length(expect) == 60 && !any(k -> occursin(",$t1,", k[1]), keys(expect))
+        # the function alone: one period's terms, none in the first period, none without TIMESED YES
+        f = annvar_dmas!(ed)
+        r, cur = first(k for k in gset(ed, "RDCUR").keys if k[1] == "REG1")
+        @test isempty(f(JuMP.AffExpr(0.0), r, t1, cur).terms)
+        t2 = gset(ed, "MILESTONYR").keys[2][1]
+        e2 = f(JuMP.AffExpr(0.0), r, t2, cur)
+        @test length(e2.terms) == count(k -> occursin(",$t2,", k[1]), keys(expect)) > 0 && e2.constant == 0
+        # the two conditions of L59-60, each on changed data
+        nterms(tm, t) = length(annvar_dmas!(tm)(JuMP.AffExpr(0.0), r, t, cur).terms)
+        @test nterms(ed, t2) == 12
+        a = model("demo12_edagg", variants["demo12_edagg"], yes)             # $MI_ESUB(R,T,COM): no record in one period, MI_AGC kept
+        gput!(a, "MI_ESUB", Dict(k => v for (k, v) in gparam(a, "MI_ESUB").values if k[2] != t2))
+        @test nterms(a, t2) == 0 && nterms(a, gset(a, "MILESTONYR").keys[3][1]) == 12
+        b = model("demo12_edagg", variants["demo12_edagg"], yes)             # $COM_STEP(R,C,BD): one component's LO steps
+        gput!(b, "COM_STEP", Dict(k => v for (k, v) in gparam(b, "COM_STEP").values if k != ("REG1", "DRAP", "LO")))
+        @test nterms(b, t2) == 9
+        off = annvar_dmas!(model("demo12_edagg", variants["demo12_edagg"], merge(yes, Dict("TIMESED" => "NO"))))
+        @test all(t -> isempty(off(JuMP.AffExpr(0.0), r, t[1], cur).terms), gset(ed, "MILESTONYR").keys)
+        # in the generated model: on the side of VAR_ANNCST with the minus, so with the plus sign once
+        # the row is written body - OBJ_PVT*VAR_ANNCST + term = 0 (canonical form: left minus right)
+        ed = model("demo12_edagg", variants["demo12_edagg"], yes)
+        eqobjann_prep!(ed)
+        generate!(ed)
+        lp = canonical_from_jump(ed.model)
+        mine = Dict(k => x for (k, x) in lp.coefs if fam(k[1]) == "EQ_ANNVAR" && fam(k[2]) == "VAR_ELAST")
+        @test keys(mine) == keys(expect)
+        anncst(row) = lp.coefs[(row, replace(row, "EQ_ANNVAR(" => "VAR_ANNCST(OBJVAR,"))]
+        # the sign is that of -OBJ_PVT*VAR_ANNCST's side reversed: term and VAR_ANNCST stand on the same side
+        @test all(k -> isapprox(mine[k] / anncst(k[1]), expect[k] / pvt_anncst(ed, k[1]); rtol=1e-12), keys(expect))
+        # EQ_OBJELS stays in the model (mod_equa.mod L30), with its own MI_AGC term (eqobjels.mod L28): D73
+        @test any(k -> fam(k[1]) == "EQ_OBJELS" && fam(k[2]) == "VAR_ELAST", keys(lp.coefs))
+    end
+
     @testset "what stays refused, each with its GAMS lines" begin
         msg(tm) = join(objann_unported(tm), "; ")
         yes = Dict("OBJANN" => "YES")
@@ -153,8 +212,20 @@ let fx = only(v for v in TOML.parsefile(joinpath(FIXTURES, "public_fixtures.toml
         @test occursin("eqobjcst.tm L55-56", msg(dam))
         @test_throws UnportedError eqobjann_prep!(dam)
         @test_throws UnportedError generate!(dam)
+        # M1.5 change 22 b: a demand aggregate with MI_ESUB is translated (`annvar_dmas!`); one without stays refused
         ed = model("demo12_edagg", variants["demo12_edagg"], yes)
-        @test occursin("eqobjcst.tm L57-61", msg(ed))
+        @test isempty(objann_unported(ed))
+        gput!(ed, "MI_ESUB", empty(gparam(ed, "MI_ESUB").values))
+        @test occursin("eqobjcst.tm L57-61", msg(ed)) && occursin("no MI_ESUB", msg(ed))
+        @test_throws UnportedError eqobjann_prep!(ed)
+        ed = model("demo12_edagg", variants["demo12_edagg"], yes)
+        # an EPS record is an MI_ESUB record, as in GAMS (`$MI_ESUB` holds for EPS; ABS(EPS) is EPS, pp_micro.mod L39):
+        # not refused, and the term is generated
+        gput!(ed, "MI_ESUB", Dict(k => 0.0 for k in keys(gparam(ed, "MI_ESUB").values)))
+        @test isempty(objann_unported(ed))
+        let f = annvar_dmas!(ed), (r, cur) = first(k for k in gset(ed, "RDCUR").keys if k[1] == "REG1")
+            @test sum(length(f(JuMP.AffExpr(0.0), r, t[1], cur).terms) for t in gset(ed, "MILESTONYR").keys) == 60
+        end
         # elastic demands without a demand aggregate are not refused (EQ_OBJELS stays in the model, mod_equa.mod L30)
         @test isempty(objann_unported(model("demo12_ed", variants["demo12_ed"], yes)))
         # under STAGES or SPINES OBJANN is NO (maindrv.mod L36): nothing of this file is asked for
