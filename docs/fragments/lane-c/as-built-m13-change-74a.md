@@ -1,0 +1,47 @@
+kind: as-built
+target: docs/m13-plan.md
+before: ### Time
+---
+### Change 74a as built (31 Dec 2026)
+
+Change 74 is built in parts, by GAMS file or equation family. 74a is the
+variables: mod_vars.mod L15-87 of v4.9.8 as maindrv.mod L77 includes it in
+a stochastic run, after L66 (`$IF %STAGES%==YES $%SW_TAGS%`).
+
+- SW_TAGS (stages.stc L12) has `SET VAR 'VAS'` and `SET SWD ',WW'`; WW is
+  the alias of ALLSOW (initmty.stc L22). So every `%VAR%_X(... %SWD%)` line
+  (L19-23, L28-31, L36-38, L43-44, L49-56, L65-66, L82-87) declares
+  VAS_X(..., WW), the SOW last, and no VAR_X. `VAS_UPDEV(ALLSOW)` (L67),
+  `OBJz` (L76) and `VAS_EXPOBJ` (L77) carry no tag.
+- `mod_vars_stc()` (`src/ext/stc/mod_vars.jl`) is that list, built from
+  `MOD_VARS`. `mod_vars_stc!(tm)` puts each VAS_ family in the place of its
+  VAR_ family in the model's variable store, when the SOW tags are the
+  stochastic ones (`tm.tags.stochastic`: %STAGES% exactly YES, so not in a
+  SENSIS run, where maindrv.mod L34 gives `Yes`). A literal VAR_X of these
+  families is then not declared, as in GAMS: a builder that names one stops
+  with a KeyError.
+- The call is one line in the `TimesModel` constructor
+  (`src/model/equations.jl`), a shared file: it is the managing session's.
+  A run without the stochastic tags is not touched.
+- Not in 74a: the variables the extensions declare with the same tags
+  (prepret.dsc L46 `%VAR%_DRCAP(R,ALLYEAR,LL,P%SWD%,J)` and mod_vars.dsc
+  L14-15 `%VAR%_DNCAP(R,ALLYEAR,P%SWD%,UNIT)`, where the SOW is not the
+  last index; `%VAR%_SNCAP`; powerflo.vda L209-211).
+
+Check (host w1, Ubuntu; v4.9.8 references made under Windows). The model
+is generated from GAMS's pre-solve dump by every builder of `generate!` but
+the objective and the bounds, and compared with GAMS's matrix family by
+family at 1e-9, by name: the same rows, right-hand sides and coefficients,
+and the same column names. demo12_stc, stc3 and stclam: 17 to 19 families
+(ES_ACTFLO, ESL_ACTBND, ESL_CAPACT, ESE_CPT, ES_CUMFLO, ES_CUMNET,
+ESE/ESG_COMBAL, ESE_COMPRD, ESE/ESG_INSHR, ESE/ESG_OUTSHR, ES_IRE, ES_PEAK,
+ES_PTRANS, ESE_UCRT, ESE_UCRTS, ESE_ACTEFF). demo12_stcext adds the storage,
+dispatching and unit commitment families (ES_STGTSS, ESG_STGOUT,
+EQL_STGCCL, ESE/ESL_ACTUPS, ESL_ACTUPC, ES_ACTPL, ES_ACTRAMP, ES_ACTRMPC,
+ES_CAPLOAD, ESE_UCRS): 28 or 29. One exception, kept in the test as a known
+gap: the right-hand side of 9 ESG_COMBAL rows (14 on stc3), where the
+uncertain demand S_COM_PROJ enters (eqcombal.mod L109). Not compared: the
+objective families, the bounds of the columns, and the order of rows and
+columns. The other four cases wait for other parts: demo12_stcmx (the MX
+macros), demo12_spines (change 75), demo12_tradeoff and demo12_sensis
+(GAMS's matrix there is of one solve of a loop: change 76).
