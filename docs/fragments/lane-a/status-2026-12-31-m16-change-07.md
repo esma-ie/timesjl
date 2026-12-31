@@ -9,6 +9,7 @@ kind: status
   applied on the 4 runs with costs of commodity balances, and with
   change 6's 'INVX' and 'FIXX' taken from `final/`), and the
   statements of eqobjvar.rpt through CST_ACTC, CST_FLOC, CST_FLOX, CST_COMC
-  and CST_COMX (G109). The step is not yet in `RPT_STEPS` and needs the
+  and CST_COMX (G109); CST_PVP of `ACT` and `FLO` exact on the 2 runs of
+  demo12_rptobj. The step is not yet in `RPT_STEPS` and needs the
   step of change 6 before it; the core tier is still to run; U36 lists the
   lines no run exercises.

@@ -18,7 +18,9 @@ eqobjvar.rpt L13-107 and rpt_obj.rpt L128-147 (`src/report/eqobjvar_rpt.jl`,
   not set, four things rpt_obj.rpt L11-127 leave: the scalar MY_F (L15),
   the set UNCD1 (L127), REG_WOBJ's 'INVX' and 'FIXX' (L75, L112) and
   CST_PVP (L81, L117). The dump after the solve holds other values of MY_F
-  and UNCD1, so the step is wrong when it runs without change 6's.
+  and UNCD1, so the step is wrong when it runs without change 6's. It also
+  reads OBJ_VFLO as rptlite.rpt L126-127 (change 4) leave it: restricted to
+  RDCUR, with 'TAX' having taken in 'SUB'; eqobjvar.rpt L80-97 depend on it.
   %TPULSE% (rpt_obj.rpt L121-125, text only) is read by this change's own
   `eqobjvar_tpulse`, from the switches OBJ, OBLONG and VARCOST.
 - **What a reference shows (G109).** cost_ann.rpt L198 clears PAR_ACTC,
@@ -36,10 +38,16 @@ eqobjvar.rpt L13-107 and rpt_obj.rpt L128-147 (`src/report/eqobjvar_rpt.jl`,
   demo12_pfcst), and rpt_dam.mod adds the damage items to REG_WOBJ (8 runs).
 - **%TIMESED% at L146.** `rpt_timesed`: YES after maindrv.mod L25-26; NO
   and 0 stay; any other value becomes YES when readbprice.mod loaded the
-  base prices (its L23), read here from SOL_BPRICE in the state (U36).
+  base prices (its L23), read here from SOL_BPRICE in the state. That is
+  wrong for a price file that loads with no record (GAMS says YES there):
+  the wiring of the reports (change 18) is to pass the compile's %TIMESED%
+  (U36).
 - **Not translated.** The calls with a SOW index (rptmain.stc L85) and the
   lines of eqobjvar.rpt under `$IFI %STAGES%==YES` (L15, L39-40): both
-  functions stop on a run with STAGES, SENSIS or SPINES. The legacy report
+  functions stop on a run with STAGES, SENSIS or SPINES; the stochastic
+  form also changes cal_caps.mod's %VARV%, %VARM% and %SWS% (L21, L26) and
+  rpt_obj.rpt's %VAR% and `%3` (L141-146). The form of a run file's own
+  SOLVEDA 1 (`%1` = `S`, `%2` = `'1',`) has no guard. The legacy report
   (eqobjvar.rpt L108-182, from rptmain.rpt L74). rpt_obj.rpt L148
   (`$IFI %5==0 $EXIT`) is compile-time control flow: whether rpt_objc.rpt
   (L151) follows is the registration of the steps.
@@ -47,4 +55,5 @@ eqobjvar.rpt L13-107 and rpt_obj.rpt L128-147 (`src/report/eqobjvar_rpt.jl`,
   On the 174 runs of demo12 and its crafted cases, both variants: REG_WOBJ's
   INV, FIX, VAR, VARX and ELS exact (with powerflo.vda L438 applied on 4
   runs, and with change 6's 'INVX' and 'FIXX' taken from `final/`); the five CST parameters exact; the sum of all entries against
-  VAR_OBJ to 1e-13. U36 lists the lines no run exercises.
+  VAR_OBJ to 1e-13. On the 2 runs of demo12_rptobj (RPT_OPT('OBJ','1')):
+  CST_PVP of `ACT` and `FLO` exact. U36 lists the lines no run exercises.
