@@ -1,3 +1,0 @@
-kind: gams-semantics
----
-+ | G84 | The report files' declarations and data statements are in GAMS's memory before the solve, their executable statements are not run: `postsolve/` (dumped at solve.mod L44) of TIMES_Demo demo12 has every symbol rptlite.rpt L12-120 declare, with the data of SYSUC, SYSUCMAP, SUCMAP, RNGMAP, PASTCV, RPM, SYSONE and the scalars OBJVAL_1 and OBJVAL_2, while RNGLIM (`OPTION RNGLIM < RNGMAP;`, L57, an executable statement among the declarations) is empty there and has its two labels in `final/` (GAMS 54.6.1; 156 runs of demo12 and its crafted cases, 30 Dec 2026). | `rptlite.rpt` L12-120 are `compile_run`'s; `rptlite_rnglim!` (L57) (M1.6 change 4). |

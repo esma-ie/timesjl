@@ -1363,3 +1363,17 @@ those checks, their figures and their crafted cases are not published
   model (change 74); demo12_stcmx still stops at ppm_ext.vda L76-83 on
   TIMES.jl's own steps (change 71b). G89 to G92, D64, D65, U25, U26.
 - 30 Dec 2026: M1.5 change 11: the run option OBJANN YES, the annualised objective (eqobjann.tm, eqobjcst.tm; eqobj.mod L70, mod_equa.mod L31 and L49): `src/model/eqobjann.jl`. Layers 1 to 3 on the crafted cases demo12_objann and demo12_objannret (workstation, reduce_off and as_run; HiGHS against GAMS/CPLEX's objective). Still refused with a message: OBJANN with DAM_COST data, with elastic demand aggregates, in a stepped run, with SENSIS.
+- 30 Dec 2026: M1.6 change 4: rptlite.rpt L10-134, what is held for all
+  reports (`src/report/rptlite.jl`: RPT_OPT, RNGLIM, SALV_INV, OBJ_VFLO,
+  SYSINV, F_IOSET, COEF_RTP). Layer 4 at 1e-6 on 156 runs of demo12 and the
+  crafted cases, both variants: no mismatch, RNGLIM and SYSINV off the
+  work list everywhere. The declarations of L12-120 are `compile_run`'s and
+  equal `postsolve/`. L17-19 pass on the two crafted cases made for them
+  (demo12_rptflots, demo12_rptopt). The step is not yet in `RPT_STEPS`;
+  L124 is checked on hand-made dumps only (U22).
+- 31 Dec 2026: M1.5 change 10: the run option SOLVE_NOW NO (#223 d1;
+  solve.mod L22, maindrv.mod L114): `run_model` reads the run's own value
+  as maindrv.mod would see it (`run_solve_now`, `src/run.jl`) and, with NO,
+  ends after the model is generated, with no solve, no solution and no
+  base prices. Crafted case demo12_solvenow; unit tests only, its GAMS
+  reference is still to make.
