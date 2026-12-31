@@ -1,3 +1,0 @@
-kind: crafted-case
----
-+ | `demo12_objannstp/` | TIMES_Demo demo12 (`etsap-TIMES/TIMES_Demo` @ `962db86`, CC BY 4.0) and `demo12_objinv/objinv.dd` | `demo12_objannstp.run`: `demo12_objann.run` with `$SET TIMESTEP 20` after `$SET OBJANN YES`. No DD file of its own | M1.5 change 22 c, 31 Dec 2026: the annualised objective in a stepped run, three steps as in demo12_step. Its per-step reference is to show what GAMS holds: COEF_OBINV and COEF_OBFIX are computed once (eqobjann.tm L37-100), before solve.stp's loop and after eqobsalv.mod L23-25 has skipped the salvage preparation, and EQ_ANNINV, EQ_ANNFIX and EQ_ANNVAR are over R,T, not %R_T%. TIMES.jl refuses it until then. No reference yet |

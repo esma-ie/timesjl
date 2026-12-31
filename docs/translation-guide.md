@@ -1419,3 +1419,26 @@ those checks, their figures and their crafted cases are not published
   record in GAMS's order (G118), not in the order of a Dict (`cum_stc!`,
   `src/ext/stc/prep_ext.jl`). Checked against a GAMS run of the two lines.
   No reference has such a pair. U43 (closed).
+- 31 Dec 2026: M1.5 change 22, first part: three crafted cases for the
+  OBJANN YES combinations that change 11 refuses (demo12_objanndam,
+  demo12_objannagg, demo12_objannstp), each an existing case plus one
+  switch. With DAM_COST data GAMS stops at compile time (eqobjcst.tm L56
+  reaches eqdamage.mod L96-104 before its declarations; read first, then
+  run on demo12_objanndam: G107, U35), so D58's double count never
+  arises and the refusal stays; that run file is kept outside the crafted
+  list.
+- 31 Dec 2026: M1.5 change 22 b: the term of the demand aggregates in
+  EQ_ANNVAR (eqobjcst.tm L57-61, OBJANN YES with TIMESED YES) is
+  translated (`annvar_dmas!`), and the refusal of OBJANN YES with MI_DMAS
+  is narrowed to an aggregate with no MI_ESUB record (EPS is a record),
+  which GAMS would generate with an empty term: refused by choice, for
+  want of a reference. CI checks the term on demo12_edagg's fixture; the reference of
+  demo12_objannagg and layers 1 to 3 are to come. The term seems to count
+  a cost that EQ_OBJELS already holds (D73, a candidate).
+- 31 Dec 2026: M1.5 change 23: a DAM_COST that is DEFINED with no record
+  (eqmain.mod L262; eqdamage.mod L68, L72). `dam_prep!` now runs whenever
+  eqdamage.mod was included, read from OBJDAM in OBV, so L68 takes OBJDAM
+  out of SUM_OBJ and the two unused VAR_OBJ(R,'OBJDAM',CUR) columns are
+  gone. Crafted case demo12_damempty; unit tests against demo12_dameps.
+  GAMS's reference of the case equals demo12_dameps's but for DAM_COST;
+  the gate on it is to come.

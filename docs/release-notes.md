@@ -245,8 +245,8 @@ Every `UnportedError` with a message written in the source, and every message of
 | `src/model/eqobj.jl` | `objective_unported` | stochastic objective (STAGES) |
 | `src/model/eqobjann.jl` | `objann_unported` | OBJANN YES in a stepped run (eqobjcst.tm L17, L32, L49: the rows are over R,T, not %R_T%; solve.stp does not include eqobjann.tm again) |
 | `src/model/eqobjann.jl` | `objann_unported` | OBJANN YES with SENSIS YES (maindrv.mod L34 sets STAGES to 'Yes', which L36 does not read as YES, so OBJANN stays on in a sensitivity run: eqobj.mod L70, eqobjann.tm) |
+| `src/model/eqobjann.jl` | `objann_unported` | OBJANN YES with an elastic demand aggregate that has no elasticity of substitution (eqobjcst.tm L57-61: MI_DMAS(R,COM,C) with no MI_ESUB(R,T,COM), pp_micro.mod L39; no GAMS reference of such a run) |
 | `src/model/eqobjann.jl` | `objann_unported` | OBJANN YES with damage costs (eqobjcst.tm L55-56: eqdamage.mod E in EQ_ANNVAR) |
-| `src/model/eqobjann.jl` | `objann_unported` | OBJANN YES with elastic demand aggregates (eqobjcst.tm L57-61: the MI_DMAS term of EQ_ANNVAR; refused on any MI_DMAS record, also where no MI_ESUB makes the term empty) |
 | `src/model/eqobjfix_prep.jl` | `eqobsalv_prep!` | eqobsalv.mod L65-67: %ETL% YES |
 | `src/model/eqobjfix_prep.jl` | `eqobsalv_step!` | eqobsalv.mod L65-67: %ETL% YES |
 | `src/model/eqobjinv_prep.jl` | `eqobjinv_prep_unported` | eqobjinv.mod L115, L144, L266: %VALIDATE% YES |
