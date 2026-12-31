@@ -52,8 +52,10 @@
 # - solve.stc L125: the one ALLSOW the loop is at (L117 clears SOW and adds it).
 # - rpt_ext.ecb L69 and solve.msa L168: no loop over SOW and no assignment to it in either file. Where
 #   L17-18 are compiled there, the members that the statements before have left. The same for
-#   rpt_ext.mlf L27 (its L12 declares SOW again, as /1/) and solprep.msa L21. rptmain.tm L38 never has
-#   L17-18: stages.stc L9 stops a run with stages and MACRO YES.
+#   rpt_ext.mlf L27 and solprep.msa L21. (rpt_ext.mlf L12, `SET SOW / 1 /`, assigns nothing at that
+#   line: GAMS takes such data at compile time, as members the set starts with; run on GAMS 54.6.1.)
+#   rptmain.tm L38 never has L17-18: rptmain.mod L29 includes that file only for MACRO YES, and with
+#   stages maindrv.mod L65 includes stages.stc, whose L9 stops the compilation for MACRO YES.
 # The three calls of solve.stc are compiled only when %STAGES% is not exactly YES (L54, L85, L124 jump
 # over them), which in solve.stc is the `Yes` above: they need `stages=true`.
 # `sow` is `nothing` only where L17-18 are not compiled (no stages).

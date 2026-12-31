@@ -43,7 +43,7 @@ is change 8.
   their loop is at as %2; rpt_ext.ecb L69 and solve.msa L168 give an empty
   %1 and %2. Each has
   its call of `rpt_obj!`; only the first is checked on references, the
-  others on hand-made states. rpt_obj.rpt has five includes: also
+  others on hand-made states at most. rpt_obj.rpt has five includes: also
   rptmain.tm L38, rpt_ext.mlf L27 and solprep.msa L21 (the MACRO paths,
   with %5 = 0); at rptmain.tm L38 %4 is empty while L27 reads
   %SYSPREFIX%, hence the two arguments. `rpt_obj!` returns the two pairs through

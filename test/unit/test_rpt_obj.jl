@@ -576,7 +576,7 @@ end
     sdecl = ["SCAP_NEW" => (["ALLSOW", "R", "ALLYEAR", "P", "T", "SYSUC"], ROH.none(6)),
              "SREG_WOBJ" => (["ALLSOW", "REG", "ITEM", "CUR"], ROH.none(4)), "SCST_PVP" => (["ALLSOW", "SYSUC", "R", "P"], ROH.none(4))]
     tsw(k) = "SW_TSW" => (["ALLSOW", "ALLYEAR", "ALLSOW"], k)
-    osic(d) = "OBJ_SIC" => (["R", "ALLYEAR", "P", "ALLSOW"], Dict(("R1", "2010", "P2", w) => x for (w, x) in d))
+    osic(d) = "OBJ_SIC" => (["R", "ALLYEAR", "P", "ALLSOW"], Dict(("R1", t, "P2", w) => x for ((t, w), x) in d))
     function lumpinv(data, sow; index2="1")
         st = ROH.base(vcat(data, sdecl))
         rpt_obj!(st; ro_std(stages=true)..., prefix="S", index2, sow)
@@ -585,9 +585,11 @@ end
     end
     lump(past) = 30.0 * (1.0 + past) * 4.0 * 1.1 / 2.0
     # two SOWs, each its own unique SOW in 2010
-    two = [tsw([("1", "2010", "1"), ("2", "2010", "2")]), osic(["1" => 0.5, "2" => 9.0])]
-    # three SOWs; SOWs 1 and 2 share the unique SOW 1 in 2010
-    three = [tsw([("1", "2010", "1"), ("2", "2010", "1"), ("3", "2010", "3")]), osic(["1" => 0.5, "3" => 0.25])]
+    two = [tsw([("1", "2010", "1"), ("2", "2010", "2")]), osic([("2010", "1") => 0.5, ("2010", "2") => 9.0])]
+    # three SOWs; SOWs 1 and 2 share the unique SOW 1 in 2010, each is its own in 2020: the 2020 entries of SW_TSW
+    # and OBJ_SIC stay out of the sum for 2010
+    three = [tsw([("1", "2010", "1"), ("2", "2010", "1"), ("3", "2010", "3"), ("1", "2020", "1"), ("2", "2020", "2"), ("3", "2020", "3")]),
+             osic([("2010", "1") => 0.5, ("2010", "3") => 0.25, ("2020", "1") => 1.0, ("2020", "2") => 9.0, ("2020", "3") => 0.125])]
     for (what, data, index2, sow, past) in (
             ("rptmain.stc L123: L122 SOW(W)=AUXSOW(W), AUXSOW /1/, SOW 1 and 2 before", two, "1", ["1"], 0.5),
             ("a loop over SOW (rptmain.stc L33) at 1", two, "1", ["1"], 0.5),
