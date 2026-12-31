@@ -75,3 +75,4 @@ include("recurrin.jl")     # M1.3 change 71: %STAGES% as maindrv.mod sets it, re
 include("prep_ext.jl")     # M1.3 change 71: prep_ext.stc (preppm.mod L216)
 include("fillsow.jl")      # M1.3 change 72: fillsow.stc (stages.stc L189-205)
 include("stages.jl")       # M1.3 change 72: stages.stc (maindrv.mod L65), the event tree
+include("mod_vars.jl")     # M1.3 change 74a: mod_vars.mod L15-87 under SW_TAGS, the VAS_ variable families (maindrv.mod L77)
