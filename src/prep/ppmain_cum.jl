@@ -67,6 +67,9 @@ function ppmain_cum!(tm)
     # also by EPS, and kept when none does). So the moved records are sorted by those two positions before they are
     # written (M1.3 change 78; before, they were written in the order of the Dict). Records that land on one target
     # differ in nothing else: `to` only adds a fixed label, so the other indexes need no place in the sort.
+    # The place in the set is GAMS's record order because both sets are in label entry order: GAMS refuses the leads
+    # of these statements with compile error 198 ("Set used in 'ord' or lag is not ordered") when BOHYEAR or EOHYEAR
+    # is not, and v4.9.8 has no $OFFORDER (run on GAMS by the second reader of M1.3 change 80).
     function shift!(dst, src, bp, ok; to=k -> k, yearok=(b, e) -> true)
         put = Tuple{Int,Int,Any,Float64}[]
         for (k, x) in src
