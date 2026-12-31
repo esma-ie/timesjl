@@ -31,7 +31,8 @@ over EQ_DAMAGE (L79-87), EQ_OBJDAM (L93-110), the DAM_NUM assignment (L140) and 
 form. An unset DAMAGE leaves the text `%DAMAGE%`, which is not NO. A value set in quotes
 (`\$SET DAMAGE 'NO'` or `"NO"`) is NO, as for the DD reader, which takes either kind of quote off a
 `\$SET` value (`gsetvalue`, src/dd/compile.jl) and off both sides of `\$IF a==b`; `run_switches`
-takes off single quotes only, so both kinds are taken off here, as the other readers of a switch do.
+takes off single quotes only, so a matched pair of either kind is taken off here. Quotes that do not
+match (`'NO"`, `"NO`) are not taken off: such a value is not NO.
 
 The value is the one `run_switches` (src/run.jl) reads from the run file. Where that differs from what
 GAMS's files see (a run file's own `\$SETLOCAL DAMAGE NO`, which the files maindrv.mod includes do not
@@ -40,7 +41,7 @@ is M1.5 change 18 for every switch, not handled here.
 
 GAMS: eqdamage.mod L72-75, L158; mod_equa.mod L209-210, v4.9.8.
 """
-damage_no(tm) = strip(gswitch(tm, "DAMAGE", ""), ['\'', '"']) == "NO"
+damage_no(tm) = gswitch(tm, "DAMAGE", "") in ("NO", "\"NO\"", "'NO'")
 
 function damage_unported(tm)
     damage_on(tm) || return nothing
@@ -118,7 +119,7 @@ The data statements of eqdamage.mod (eqmain.mod L262), in order:
     DAM_COEF(RTCS_VARC(R,T,C,S))\$((NOT DAM_COEF(R,T,C,S))\$TRACKC(R,C)) = 1;                        (L64)
     JSUBJ(JJ,J)\$((ORD(J) LE ORD(JJ))\$(ORD(JJ)<=100)) = YES;                                        (L65)
     DAM_STEP(TRACKC(R,C),'FX')\$(DAM_STEP(R,C,'N') EQ 0) = 1+1\$SUM(T\$(DAM_SIZE(R,T,C,'N') GT 0),YES);  (L67)
-    IF(CARD(DAM_COST)=0,SUM_OBJ('OBJDAM',ITEM)=0);                                                  (L68)
+    [L68: IF(CARD(DAM_COST)=0,SUM_OBJ('OBJDAM',ITEM)=0); not translated]
     RTDAM(RXX(R,T,C),'1') = YES;                                                                   (L69, %SWX% = ,'1')
     LOOP(SAMEAS(J,'1'),DAM_NUM(TRACKC(R,C),J+(DAM_STEP(R,C,BD)-1),BD) = YES);                       (L140)
     OPTION CLEAR=TRACKC,CLEAR=RXX,CLEAR=DAM_TVOC;                                                  (L160)
@@ -131,9 +132,16 @@ which is behind the `\$GOTO FINISH` of L75, and before it
 
     \$IF %DAMAGE%==NO SUM_OBJ('OBJDAM',ITEM)=0;                                                    (L73)
 
-removes the OBJDAM records of SUM_OBJ.
+removes the OBJDAM records of SUM_OBJ. L73 has no other condition than the file being included
+(eqmain.mod L262) and is translated here alone, whatever DAM_COST holds after L28: the stored SUM_OBJ
+is what layer 1 compares and what EQ_OBJ is built from (`sum_obj`, src/model/eqobj.jl, takes its OBJDAM
+record from it).
 
-GAMS: eqdamage.mod L11-69, L140, L158-161; with %DAMAGE% NO L73 and L75, v4.9.8.
+"Included" is `damage_on` when this function starts: DAM_COST has records, EPS records too, before
+L28 removes them (G35). After L28 `damage_on` can be false in a run that included the file, so nothing
+that follows this function may read it as "eqdamage.mod was included".
+
+GAMS: eqdamage.mod L11-67, L69, L140, L158-161; with %DAMAGE% NO L73 and L75, v4.9.8.
 """
 function dam_prep!(tm)
     damage_on(tm) || return tm
@@ -271,7 +279,8 @@ function dam_prep!(tm)
     gput!(tm, "DAM_STEP", step)
     # L69: RTDAM
     gput!(tm, "RTDAM", Set((k..., "1") for k in rxx))
-    # L73: $IF %DAMAGE%==NO SUM_OBJ('OBJDAM',ITEM)=0;  (SUM_OBJ is eqobj.mod L26-28's, `eqobjinv_prep!`)
+    # L73: $IF %DAMAGE%==NO SUM_OBJ('OBJDAM',ITEM)=0;  (SUM_OBJ is eqobj.mod L26-28's, `eqobjinv_prep!`).
+    # The one translation of L73: `sum_obj` (EQ_OBJ, eqobj.mod L86) takes the OBJDAM record from this SUM_OBJ
     if damage_no(tm)
         so = gvalues(tm, "SUM_OBJ", 2)
         filter!(((k, _),) -> k[1] != "OBJDAM", so)

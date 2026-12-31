@@ -7,8 +7,12 @@
 #
 # These tests need no GAMS reference of the case: they compare TIMES.jl with DAMAGE NO against
 # TIMES.jl without it, on demo12_dam's pre-solve state (the public fixture), and say what the GAMS
-# source predicts for the difference. Parity with GAMS is the gate's, on the crafted case
-# demo12_damno (reference/crafted.toml), once its reference exists.
+# source predicts for the difference. Parity with GAMS is the gate's, on the crafted cases
+# demo12_damno, demo12_dameps and demo12_damepsno (reference/crafted.toml).
+#
+# Third round (31 Dec 2026): SUM_OBJ('OBJDAM',ITEM)=0 (L68 when L28 leaves DAM_COST no record, L73 with NO)
+# is a data statement, translated in dam_prep! alone; EQ_OBJ takes the OBJDAM record from the stored
+# SUM_OBJ (sum_obj). So a state with NO is made here as the preprocessing makes it: dam_prep!, then generate!.
 using Test
 import JuMP, TOML
 using TIMES: TimesModel, generate!, gparam, gset, gput!, gmembers, gvalues, damage_on, damage_no, dam_prep!, run_model,
@@ -20,6 +24,20 @@ const DNO_FX = only(v for v in TOML.parsefile(joinpath(DNO_FIXTURES, "public_fix
 
 dno_model(sw=Dict{String,String}()) =
     TimesModel(joinpath(DNO_FIXTURES, "demo12_dam_presolve"); reduce=DNO_FX["reduce"], switches=merge(DNO_FX["switches"], sw))
+
+"demo12_dam's pre-solve state with DAM_NUM emptied, as before eqdamage.mod L140: what `dam_prep!` starts from."
+function dno_state(sw=Dict{String,String}())
+    tm = dno_model(sw)
+    gput!(tm, "DAM_NUM", Set{NTuple{4,String}}())
+    return tm
+end
+
+"The same with every DAM_COST value EPS (a stored zero), as the DD files of demo12_dameps give it."
+function dno_eps_state(sw=Dict{String,String}())
+    tm = dno_state(sw)
+    gput!(tm, "DAM_COST", Dict(k => 0.0 for k in keys(gvalues(tm, "DAM_COST", 4))))
+    return tm
+end
 
 "Each row of the generated model by name: its terms by column name, its sense and its right-hand side."
 function dno_rows(tm)
@@ -51,8 +69,13 @@ end
     # sides of $IF a==b; run_switches takes off single quotes only, so damage_no takes off both
     @test damage_no(dno_model(Dict("DAMAGE" => "\"NO\""))) && damage_no(dno_model(Dict("DAMAGE" => "'NO'")))
     @test !damage_no(dno_model(Dict("DAMAGE" => "\"No\""))) && !damage_no(dno_model(Dict("DAMAGE" => "'no'")))
+    # only a matched pair is taken off: mismatched or single quotes leave a value that is not NO
+    for v in ("'NO\"", "\"NO'", "\"NO", "NO\"", "'NO", "NO'", "\"'NO'\"", "''NO''")
+        @test !damage_no(dno_model(Dict("DAMAGE" => v)))
+    end
     for (line, isno) in (("\$SET DAMAGE \"NO\"", true), ("\$SET DAMAGE 'NO'", true), ("\$   SET DAMAGE NO", true), ("\$SETGLOBAL DAMAGE NO", true),
-                         ("\$SET DAMAGE \"no\"", false), ("\$SET DAMAGE NLP", false), ("* \$SET DAMAGE NO", false))
+                         ("\$SET DAMAGE \"no\"", false), ("\$SET DAMAGE NLP", false), ("* \$SET DAMAGE NO", false),
+                         ("\$SET DAMAGE 'NO\"", false), ("\$SET DAMAGE \"NO'", false), ("\$SET DAMAGE \"NO", false))
         f = joinpath(mktempdir(), "x.run")
         write(f, line * "\n")
         @test damage_no(dno_model(run_switches(f))) == isno
@@ -70,7 +93,8 @@ end
 end
 
 @testset "DAMAGE NO: the model without EQ_DAMAGE, EQ_OBJDAM and VAR_DAM; every other row as without NO" begin
-    a, b = dno_model(), dno_model(Dict("DAMAGE" => "NO"))
+    # without NO: the fixture as GAMS left it; with NO: the data statements under NO (dam_prep!), then the model
+    a, b = dno_model(), dam_prep!(dno_state(Dict("DAMAGE" => "NO")))
     na, nb = generate!(a), generate!(b)
     ra, rb = dno_rows(a), dno_rows(b)
     ca, cb = dno_cols(a), dno_cols(b)
@@ -84,7 +108,7 @@ end
     @test na - nb == count(dam, keys(ra))
     # the rows: those without NO, less the two families
     @test Set(keys(rb)) == Set(n for n in keys(ra) if !dam(n))
-    # every row but EQ_OBJ is the same (EQ_OBJ loses VAR_OBJ(R,'OBJDAM',CUR): eqdamage.mod L73, in sum_obj)
+    # every row but EQ_OBJ is the same (EQ_OBJ loses VAR_OBJ(R,'OBJDAM',CUR): eqdamage.mod L73, in dam_prep!)
     @test all(n -> n == "EQ_OBJ" || rb[n] == ra[n], keys(rb))
     # eqdamage.mod L73 with eqobj.mod L86: EQ_OBJ is the one without NO less its two VAR_OBJ(R,'OBJDAM',CUR) terms,
     # and those columns, which no other row reads once EQ_OBJDAM is gone, are not in the model
@@ -101,18 +125,18 @@ end
     # with VAR_COMNET, so EQE_COMBAL of TOTCO2 is there as without NO
     @test any(n -> startswith(n, "EQE_COMBAL(") && occursin("TOTCO2", n), keys(rb))
     # a value that is not NO as written builds the linear form
-    c = dno_model(Dict("DAMAGE" => "No"))
+    c = dam_prep!(dno_state(Dict("DAMAGE" => "No")))
     @test generate!(c) == na
     @test dno_rows(c) == ra && dno_cols(c) == ca
+    # the model follows the stored SUM_OBJ, not the switch: the switch alone, on a state whose data statements ran
+    # without NO, changes only what L75 and mod_equa.mod L209-210 jump over (EQ_OBJ keeps its OBJDAM terms)
+    d = dno_model(Dict("DAMAGE" => "NO"))
+    generate!(d)
+    @test dno_rows(d)["EQ_OBJ"] == ra["EQ_OBJ"]
 end
 
 @testset "DAMAGE NO: the data statements (dam_prep!): DAM_NUM stays as declared (L140 not reached), SUM_OBJ loses OBJDAM (L73)" begin
-    # demo12_dam's pre-solve state with DAM_NUM emptied, as before eqdamage.mod L140
-    function state(sw)
-        tm = dno_model(sw)
-        gput!(tm, "DAM_NUM", Set{NTuple{4,String}}())
-        return tm
-    end
+    state = dno_state
     num0 = gmembers(dno_model(), "DAM_NUM", 4)
     so0 = gvalues(dno_model(), "SUM_OBJ", 2)
     @test !isempty(num0) && get(so0, ("OBJDAM", "OBJDAM"), 0.0) == 1.0
@@ -153,5 +177,5 @@ end
     @test !any(k -> k[1] == "OBJDAM", keys(gparam(tm, "SUM_OBJ").values))
     @test !isempty(gset(tm, "RTDAM").keys) && !isempty(gparam(tm, "DAM_SIZE").values)
     @test any(k -> k[3] == "TOTCO2", tm.eqs.families["EQE_COMBAL"].keys)
-    @test !any(k -> k[2] == "OBJDAM", tm.vars.families["VAR_OBJ"].keys)      # L73 in EQ_OBJ (sum_obj)
+    @test !any(k -> k[2] == "OBJDAM", tm.vars.families["VAR_OBJ"].keys)      # L73 in EQ_OBJ (dam_prep!; sum_obj reads it)
 end

@@ -93,15 +93,20 @@ SUM_OBJ(ITEM,ITEM), the summation weights of the objective components:
 In the second statement OBV controls both positions, so only
 SUM_OBJ('OBJSAL','OBJSAL') becomes -1. Under OBJANN YES (`objann_on`)
 eqobjann.tm L17, included at eqobj.mod L70, sets that one to zero
-(`SUM_OBJ(OBV('OBJSAL'),OBV) = 0`): it has no record then. With DAM_COST
-DEFINED and %DAMAGE% NO (`damage_on`, `damage_no`, src/model/eqdamage.jl) the
-OBJDAM records are removed, as eqdamage.mod does after eqobj.mod (eqmain.mod
-L262):
+(`SUM_OBJ(OBV('OBJSAL'),OBV) = 0`): it has no record then.
 
-    \$IF %DAMAGE%==NO SUM_OBJ('OBJDAM',ITEM)=0;
+The OBJDAM record is the one exception to the rebuilding: eqdamage.mod,
+included after eqobj.mod (eqmain.mod L262), sets `SUM_OBJ('OBJDAM',ITEM)=0`
+in two of its statements. They are data statements, translated once, in
+`dam_prep!` (src/model/eqdamage.jl), which writes the stored SUM_OBJ. EQ_OBJ
+reads SUM_OBJ as those statements left it (eqobj.mod L86:
+`SUM((ITEM,OBV)\$SUM_OBJ(ITEM,OBV), ...)`), so the OBJDAM record is here
+only while the stored SUM_OBJ has it. A state with no stored SUM_OBJ at all
+(none of GAMS's dumps from the pre-solve on, and no state `eqobjinv_prep!`
+has run on) keeps the rebuilt record.
 
-GAMS: eqobj.mod L26-28, v4.9.7; eqobj.mod L70, eqobjann.tm L17 and
-eqdamage.mod L73, v4.9.8.
+GAMS: eqobj.mod L26-28, v4.9.7; eqobj.mod L70 and L86, eqobjann.tm L17,
+v4.9.8.
 """
 function sum_obj(tm::TimesModel)
     get!(tm.cache, "SUM_OBJ") do
@@ -114,8 +119,10 @@ function sum_obj(tm::TimesModel)
         for (r, _, _, _) in gset_opt(tm.data, "RCJ", 4)
             s[(r, "OBJELS")] = 1.0
         end
-        # eqdamage.mod L73, v4.9.8 (eqmain.mod L262, with DAM_COST DEFINED): $IF %DAMAGE%==NO SUM_OBJ('OBJDAM',ITEM)=0;
-        (damage_on(tm) && damage_no(tm)) && filter!(((k, _),) -> k[1] != "OBJDAM", s)
+        # SUM_OBJ('OBJDAM',ITEM) as the data statements of eqdamage.mod left it (`dam_prep!`): eqobj.mod L86
+        # reads SUM_OBJ as it stands when the model is generated
+        stored = gparam_opt(tm.data, "SUM_OBJ", 2).values
+        (isempty(stored) || any(k -> k[1] == "OBJDAM", keys(stored))) || filter!(((k, _),) -> k[1] != "OBJDAM", s)
         s
     end::Dict{Tuple{String,String},Float64}
 end
