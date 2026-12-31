@@ -27,7 +27,7 @@ numbers.
   models only ACT_CUM has records at a label (demo12, OTNYC, OTUS9r), and
   no two records share a target.
 
-Check (host w1, Ubuntu): `test/unit/test_m13_ppmain_cum_order.jl`, 252
+Check (Linux): `test/unit/test_m13_ppmain_cum_order.jl`, 252
 colliding targets on the demo12 prelv checkpoint (the three collisions of
 G92, through each of the six statements, on 12 processes or commodities).
 All 252 have the value G92's rule gives; with the old code 117 did not.
