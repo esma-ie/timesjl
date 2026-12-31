@@ -262,7 +262,7 @@ value the run gives the control only after the file is too late for it in GAMS, 
   VAR_UC), DSCAUTO (L453), DSC (L455: RCAP_BLK), and the switches that load an extension, ETL, ECB, CLI,
   ABS, DSC, VDA, MCA (L461-470: %EXTEND%, whose files main_ext.mod includes at every stage).
 Left out: ERR_ABORT (err_stat.mod L47, which initmty.mod L480 includes: under ERR_ABORT NO it jumps over
-the statement given to it, a declaration of the variable OBJZ, which mod_vars.mod L71-76 declares as well,
+the statement given to it, a declaration of the variable OBJZ, which mod_vars.mod L70-76 declares as well,
 and over the abort on a compile error; an ERR_ABORT NO where the run reaches maindrv.mod is refused); RUN_NAME
 (L494-496 only name the GDX file of a data load that TIMES.jl refuses; run files set it after their DD
 files); DATAGDX, DATAGDXI and INTEXT_ONLY (L479 and L489-490 set a scoped VAR and the global
@@ -271,7 +271,7 @@ reads at the maindrv.mod line; L492-506 is the data load TIMES.jl refuses); and 
 `UNGUARDED_GLOBALS` stops on their own (EXTEND, G2X6, DFLBL).
 
 # GAMS: initsys.mod L19, L35-43; initmty.mod L138-141, L421-432, L435-437, L440-455, L461-470, L478-480,
-# L485-486; err_stat.mod L47-52; mod_vars.mod L71-76, v4.9.8
+# L485-486; err_stat.mod L47-52; mod_vars.mod L70-76, v4.9.8
 """
 const INIT_READ = Dict{String,Int}(
     "BOTIME" => 1, "EOTIME" => 1, "SHELL" => 1, "MAXSOW" => 1, "RUNTIMES" => 1,
@@ -288,7 +288,8 @@ Notes a name of `INIT_READ` that a file of the run's own sets or drops after the
 `\$DROP`, in the run file or in any file it includes, at any depth (a `\$SETLOCAL` is seen by no other
 file). Keeps the value the name had just before the first such line, which is the value the init file
 read: so before the file's own `\$SET` when a `\$SETGLOBAL` of the same name follows it. `controls_unported`
-stops the run when the value at the maindrv.mod line is another one. That covers a `\$SET` in a file that
+stops the run when the value at the maindrv.mod line is another one; its message names that first line, which
+need not be the one that changed the value. That covers a `\$SET` in a file that
 itself includes maindrv.mod (the value is still there at that line) and leaves alone a `\$SET` in a DD
 file that has ended (the value went with the file, G62). Not noted, so not stopped: a value that changes
 with no such line after the init file, as when a file of the run sets a control with `\$SET`, includes
@@ -326,9 +327,11 @@ For the messages of `controls_unported`: what GAMS makes of a test written `'%X%
 of X is one that the unquoted test `%X%==YES` reads as YES without being YES as written, in words that
 follow "which". Such a value is YES with blanks (`"YES "`), or YES in quotes of its own. GAMS 54.6.1, 31 Dec
 2026 (G119): `'YES '==YES`, `' YES'==YES` and `'"YES"'==YES` compile and are false; `''YES''==YES` is
-error 409.
+error 409. In the form `'%X%%OBJ%'==YESALT` with OBJ ALT, `'YES ALT'` and `'"YES"ALT'` are false and `''YES'ALT'`
+is error 409.
 
-# GAMS: the quoted tests the messages cite (solve.mod L31; ppmain.mod L159, eqobj.mod L59, coef_alt.lin L43), v4.9.8
+# GAMS: the quoted tests the messages cite: `'%SOLMIP%'==YES` (solve.mod L31), `'%OBLONG%'==YES` (ppmain.mod L159,
+# coef_alt.lin L80, L148), `'%OBLONG%%OBJ%'==YESALT` (eqobj.mod L59, coef_alt.lin L43), v4.9.8
 """
 gif_quoted(x::AbstractString) = length(x) >= 2 && x[1] == '\'' && x[end] == '\'' ?
     "GAMS cannot compile for this value (error 409)" : "is false for this value"
@@ -531,12 +534,14 @@ function controls_unported(g, file, line)
     # OBJ became MOD only after initmty.mod. Stop when the two readings differ
     sw = switch_table(gvisible_all(g), gsnap(g).runset)
     ojl, ogams = oblong_yes(sw), isi("OBLONG", "YES")
-    # (ogams is the unquoted reading, initmty.mod L429. The files after maindrv.mod test `'%OBLONG%'`, which differs
-    # from it for a value with a blank or quotes of its own, `"YES "`: the message then says what each line reads)
+    # (ogams is the unquoted reading, initmty.mod L429. The files after maindrv.mod test `'%OBLONG%'==YES` (ppmain.mod
+    # L159, coef_alt.lin L80, L148) or `'%OBLONG%%OBJ%'==YESALT` (eqobj.mod L59, coef_alt.lin L43), which differ from it
+    # for a value with a blank or quotes of its own, `"YES "`: the message then says what each line reads)
     oq = gif_equal("'" * lit("OBLONG") * "'", "YES"; ci=true)
     oreads = ogams == oq ? "the GAMS files after it read OBLONG as $(ogams ? "" : "not ")YES" :
         "initmty.mod L429, written %OBLONG%==YES, reads OBLONG as YES, while for the files after it the test is written " *
-        "'%OBLONG%' (ppmain.mod L159, eqobj.mod L59, coef_alt.lin L43), which $(gif_quoted(lit("OBLONG")))"
+        "'%OBLONG%'==YES (ppmain.mod L159, coef_alt.lin L80, L148) or '%OBLONG%%OBJ%'==YESALT (eqobj.mod L59, coef_alt.lin L43), " *
+        "which $(gif_quoted(lit("OBLONG")))"
     ojl != ogams &&
         push!(out, "initmty.mod L427 (OBLONG is $(repr(lit("OBLONG"))) and OBJ $(repr(lit("OBJ"))) where the run reaches maindrv.mod, so " *
                    "$oreads; TIMES.jl reads it as $(ojl ? "" : "not ")YES. " *
@@ -595,7 +600,8 @@ function controls_unported(g, file, line)
         was == val(k) && continue
         show(x) = x === nothing ? "not set" : repr(x)
         push!(out, "$(INIT_READ[k] == 1 ? "initsys.mod" : "initmty.mod") reads %$k% ($k was $(show(was)) there and is $(show(val(k))) where the run " *
-                   "reaches maindrv.mod, changed at $lf L$ll: what the file fixed from the earlier value stays in GAMS, while the " *
+                   "reaches maindrv.mod; the first line of the run after $(INIT_READ[k] == 1 ? "initsys.mod" : "initmty.mod") that sets or " *
+                   "drops $k, local values apart, is $lf L$ll: what the file fixed from the earlier value stays in GAMS, while the " *
                    "files after it, and TIMES.jl, read the later one. Set $k before \$BATINCLUDE $(INIT_READ[k] == 1 ? "initsys.mod" : "initmty.mod"))")
     end
     # M1.5 change 18 (G119). A value of the run that keeps quotes of its own (`$SET SPINES "'YES'"`: the value is

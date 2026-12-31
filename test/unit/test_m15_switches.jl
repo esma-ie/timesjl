@@ -175,7 +175,8 @@ end
     sw, m = check(c18_run(; subst=[auto, C18_INITMTY => "\$SET OBLONG \"YES \"\n" * C18_INITMTY]), true, "**0")
     @test sw["OBLONG"] == "YES " && !oblong_yes(sw)
     @test occursin("initmty.mod L429, written %OBLONG%==YES, reads OBLONG as YES, while for the files after it the test is " *
-                   "written '%OBLONG%' (ppmain.mod L159, eqobj.mod L59, coef_alt.lin L43), which is false for this value; " *
+                   "written '%OBLONG%'==YES (ppmain.mod L159, coef_alt.lin L80, L148) or '%OBLONG%%OBJ%'==YESALT (eqobj.mod L59, " *
+                   "coef_alt.lin L43), which is false for this value; " *
                    "TIMES.jl reads it as not YES", m)
     @test !occursin("the GAMS files after it read OBLONG as", m)
     @test gif_quoted("YES ") == gif_quoted("\"YES\"") == "is false for this value"
@@ -257,7 +258,8 @@ end
     @test late(tail_run("\$SET PGPRIM NRG"), "PGPRIM")
     @test late(tail_run("\$SET ETL YES"), "ETL")
     @test late(tail_run("\$SET BOTIME 1900"), "BOTIME")
-    @test occursin("PGPRIM was \"'ACT'\" there and is \"NRG\" where the run reaches maindrv.mod, changed at tail.dd L1",
+    @test occursin("PGPRIM was \"'ACT'\" there and is \"NRG\" where the run reaches maindrv.mod; the first line of the run after " *
+                   "initmty.mod that sets or drops PGPRIM, local values apart, is tail.dd L1:",
                    c18_refusal(tail_run("\$SET PGPRIM NRG")))
     # not stopped there: the same value again, a name the two files do not read, and a plain move of the include
     @test !late(tail_run("\$SET OBJ MOD"), "OBJ")
@@ -270,8 +272,13 @@ end
     @test late(dd("\$SET PGPRIM NRG\n\$SETGLOBAL PGPRIM NRG\n"), "PGPRIM")
     @test late(dd("\$SET ETL YES\n\$SETGLOBAL ETL YES\n"), "ETL")
     @test late(dd("\$SET FIXBOH 2030\n\$SETGLOBAL FIXBOH 2030\n"), "FIXBOH")
-    @test occursin("PGPRIM was \"'ACT'\" there and is \"NRG\" where the run reaches maindrv.mod, changed at extra.dd L1",
+    @test occursin("PGPRIM was \"'ACT'\" there and is \"NRG\" where the run reaches maindrv.mod; the first line of the run after " *
+                   "initmty.mod that sets or drops PGPRIM, local values apart, is extra.dd L1:",
                    c18_refusal(dd("\$SET PGPRIM NRG\n\$SETGLOBAL PGPRIM NRG\n")))
+    # the message names the first line after initmty.mod, which need not be the one that changed the value (the third
+    # reader's m6b_noop_then: a $DROP of a name that is not set, then the $SETGLOBAL of the run file)
+    @test occursin("that sets or drops TIMESTEP, local values apart, is extra.dd L1:",
+                   c18_refusal(c18_run(; before="\$BATINCLUDE extra.dd\n\$SETGLOBAL TIMESTEP 5", files=Dict("extra.dd" => "\$DROP TIMESTEP\n"))))
     # not stopped: the global the DD file sets is hidden by the run file's own $SET OBJ MOD, as before the file
     @test !late(dd("\$SET OBJ ALT\n\$SETGLOBAL OBJ ALT\n"), "OBJ")
     # the list against the source: every name of INIT_READ is read by its file
@@ -412,7 +419,7 @@ end
         @test sw["TA"] == "dds" && sw["TB"] == "dd" && sw["DAMAGE"] == "NO" && sw["TIMESTEP"] == "5"
         m = c18_refusal(run)
         @test m !== nothing && occursin("initmty.mod reads %TIMESTEP% (TIMESTEP was not set there and is \"5\"", m) &&
-              occursin("changed at late.dds L1", m)
+              occursin("after initmty.mod that sets or drops TIMESTEP, local values apart, is late.dds L1:", m)
         run = m7_run(inside; before="\$BATINCLUDE quiet.dds")
         @test c18_refusal(run) === nothing
         @test c18_table(run) == merge(c18_table(joinpath(C18_DEMO, "demo12.run")), Dict("TA" => "dds", "TB" => "dd", "DAMAGE" => "NO"))

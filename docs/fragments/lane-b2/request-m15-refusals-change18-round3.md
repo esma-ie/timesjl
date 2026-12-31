@@ -30,8 +30,12 @@ second reading, for James's list with change 18's PR. Each stops the run where i
    rather than guess" of plan-q48. No file of the pinned source or of the reference harness is such a
    file. `run_switches`, which refuses nothing, takes the file as the run's own.
 
-No known difference is introduced. No run file of the suite newly stops: the 113 run files of the open
+No known difference is introduced by this round. One older difference from GAMS is neither stopped nor
+logged: a file of the run that sets a control with `$SET`, includes initmty.mod itself and then ends. It is
+the open item at the end of the fragment `status-m15-change18-open.md`, for James's list with change 18's
+PR. No run file of the suite newly stops: the 113 run files of the open
 models (the crafted cases, TIMES_Demo, OTCGEN, OTNYC, OTUS9r, TIMES-NZ) compiled to the maindrv.mod line
-alone and with their DD files, and 937 run files of the reference sets compiled alone, give the same
-outcome as before the round. The SOLMIP stop has a second message, for a value that is YES but for a
+alone and with their DD files, and 937 run files compiled alone, give the same outcome as before the
+round. The 937 are the 935 of the status line of change 18 without `reference/templates` (1 file) and with
+the three run files of TIMES_Demo's `model-ge`, two of which are refused before and after (MACRO MLF). The SOLMIP stop has a second message, for a value that is YES but for a
 blank or quotes of its own; it stops the same runs as before.

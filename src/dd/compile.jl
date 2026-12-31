@@ -91,7 +91,8 @@ compile_error(file, line, msg) = throw(DDSyntaxError(file, line, msg))
 # ---- compile-time variables ---------------------------------------------------------------------
 
 # %name%: a local of the current level, then a scoped variable of this or an enclosing level, then a
-# global (GAMS manual, "Compile-Time Variables": local, scoped and global, searched in that order)
+# global (GAMS manual, "Compile-Time Variables": local, scoped and global, searched in that order; G119: a
+# $SET value is read before a global of the same name, whichever line comes last)
 function gvar(g::GamsCompile, name::AbstractString)
     k = uppercase(name)
     isempty(g.stack) || haskey(g.stack[end].locals, k) && return g.stack[end].locals[k]
