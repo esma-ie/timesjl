@@ -32,11 +32,11 @@ right after `RPTMISC_STEP_1`).
   So at L131 RTPC is as the model generator left it, and P_OUT is written
   for its processes. RTTC keeps the members of L110-112 after this step
   and has none in `final/`: layer 4 shows RTTC as a mismatch on every run
-  where L110-112 leave a member (164 of 174) until change 15 is built.
+  where L110-112 leave a member (172 of 182) until change 15 is built.
 - **RXX on a run with damage costs.** rpt_dam.mod L16 (rptmain.mod L38,
   under `$IF DEFINED DAM_COST`) clears RXX and writes it again, after the
   reports of rptlite.rpt. On the 8 runs with DAM_COST layer 4 shows RXX
-  as a mismatch for that reason; on the other 166 it passes.
+  as a mismatch for that reason; on the other 174 it passes.
 - **What it writes.** RTTC, RXX, F_IN and F_OUT (at the requested
   timeslices), PAR_COMPRDL, P_OUT, VAL_FLO, PAR_COMNETL, the level of
   VAR_COMNET, PAR_CUMFLOL, PAR_CUMFLOM, PAR_CUMCST, PAR_UCMRK; it leaves
@@ -57,7 +57,11 @@ right after `RPTMISC_STEP_1`).
   GAMS evaluates them member by member, as the code does, is open. The
   `_sf_inv` rule of change 5 is not used. L152 multiplies by the constant
   `1/%CUFSCAL%`.
-- **Lines no reference exercises** (31 Dec 2026): L112 with COMPRD.1
-  above 0, L114, L130-132 and L159-162; the crafted cases
-  `demo12_rptmisc`, `demo12_rptannual` and `demo12_rptmrk` are written
-  for them, references to make.
+- **The four crafted cases** (references made on 31 Dec 2026, w1) pass
+  layer 4 in the same way, at 1e-6 and exact. `demo12_rptmisc`: L112
+  with COMPRD.1 above 0, L115-128, and L130-132 in the net form (980
+  P_OUT records, 983 with REDUCE off). `demo12_rptannual`: L114.
+  `demo12_rptmrk`: L159-162 run, and PAR_UCMRK is empty in `final/` and
+  in the state, so the division of L162 has still not been made on a
+  record. F_IN and F_OUT pass on `demo12_rptmisc` although DEM.3 is set:
+  L269-279 change nothing on that case.

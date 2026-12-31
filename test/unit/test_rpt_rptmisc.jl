@@ -442,11 +442,13 @@ if haskey(ENV, "TIMESJL_LAYER4_REFERENCE")
             run_reports!(st; steps=[RPTMISC_STEP_1])
             # F_IN and F_OUT are final after part 1 unless RCS gets members at L113-115: FLO.1 of 1 or more, or RPT_FLOTS ANNUAL
             tsopt = gv(rpt_param(st, "RPT_OPT"), ("FLO", "1")).v >= 1 || uppercase(get(st.switches, "RPT_FLOTS", "")) == "ANNUAL"
+            # with COMPRD.1 above 0, L112 keeps in RTTC the commodities with a balance, and L128 or L133 write their PAR_COMPRDL
+            comprd1 = gv(rpt_param(st, "RPT_OPT"), ("COMPRD", "1")).v > 0
             for rtol in (1e-6, 0.0)
                 r = layer4(st, fin; rtol)
                 stat = Dict(x.name => x.status for x in r.symbols)
                 @test stat["PAR_FLO"] == :pass && stat["F_INOUTS"] in (:pass, :unchanged)
-                allowed = tsopt ? ["PAR_COMNETL", "F_IN", "F_OUT"] : ["PAR_COMNETL"]
+                allowed = vcat(["PAR_COMNETL"], tsopt ? ["F_IN", "F_OUT"] : String[], comprd1 ? ["PAR_COMPRDL"] : String[])
                 @test issubset([x.name for x in mismatches(r)], allowed)
             end
         end
