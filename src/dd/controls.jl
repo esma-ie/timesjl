@@ -100,6 +100,7 @@ function gcontrol_set!(g, cmd::AbstractString, k::AbstractString, file, line)
     own = !times_file(file)
     cmd == "SETGLOBAL" && (g.setby[k] = own)
     own && unguarded || return nothing
+    gsnap(g).only && return nothing             # `run_switches`: the table only, no refusal
     why = k == "CTST" ?
         "a name the TIMES source sets itself at these lines; setglobs.gms L367-368 stops a run file's own \$SET CTST, " *
         "and keeps a \$SETGLOBAL made after initmty.mod (L367 saves it, L369 puts it back)" :
@@ -176,8 +177,14 @@ or a `\$SETGLOBAL DSC YES` after `\$BATINCLUDE initmty.mod` where the DSC extens
 that init_ext.dsc does not run; change 18); and MIXLP, NONLP and SOLMIP are wider than
 GAMS under the run's own SOLVE_NOW NO (solve.mod L22), which the compile cannot tell from run_model's line; and
 VDA set YES in another case (`Yes`) is refused on every model, deliberately wider than GAMS, which differs from
-YES only at uc_cap.mod L36-50 and rpt_ext.ier L9. A name the translated code takes from
-`run_switches` set in a form GAMS reads otherwise is M1.5 change 18's.
+YES only at uc_cap.mod L36-50 and rpt_ext.ier L9.
+
+M1.5 change 18: the translated code takes every control from the table kept at this same place
+(`maindrv_switches`), so a form GAMS reads otherwise (a `\$SETLOCAL`, a `\$SETGLOBAL` behind a `\$SET`,
+quotes, a `\$IF`) no longer gives it another value. Three checks stop the runs in which a line of the
+source that the translated code applies itself would not have its usual effect in GAMS, because a
+scoped `\$SET` of the run file hides the source's global (G93, G95): OBLONG under OBJ MOD (initmty.mod L427),
+RETIRE under PGPRIM ACT (L454), the loading of the DSC extension (L453, L467), and DSC after init_ext.dsc L23.
 """
 function controls_unported(g, file, line)
     out = String[]
@@ -232,18 +239,9 @@ function controls_unported(g, file, line)
                    "equations (L23, \$IFI) and the rest of uc_cap.mod (L36-50: the ON-line capacity and reserve-flow terms of a user " *
                    "constraint); TIMES.jl follows VDA YES, initmty.vda L8)")
     end
-    # d1. pp_qack.mod L212 ($IFI '%DEBUG%'==YES $SET XTQA YES), L213 ($IFI NOT '%VDA%%XTQA%'==YESYES $GOTO FINISH):
-    # the extended QA checks. TIMES.jl takes the three from the run file's own $SET lines (src/model/qack_prep.jl
-    # L317-318). Nothing else sets them after maindrv.mod; initmty.vda L8 sets the global VDA YES before it
-    sw = run_file_switches(g)
-    jyes(k) = uppercase(get(sw, k, "")) == "YES"     # as qack_prep.jl L317-318 compare run_switches' raw value (src/run.jl L84 strips ' only)
-    gx = uppercase(lit("VDA") * (isi("DEBUG", "YES") ? "YES" : lit("XTQA"))) == "YESYES"
-    jx = jyes("VDA") && (jyes("XTQA") || jyes("DEBUG"))
-    gx != jx &&
-        push!(out, "pp_qack.mod L212-213 (the extended QA checks: GAMS $(gx ? "runs" : "skips") them, with VDA, XTQA and DEBUG as its " *
-                   "files see them (VDA is YES from initmty.vda L8 unless the run file's own \$SET hides it); TIMES.jl " *
-                   "$(jx ? "runs" : "skips") them, reading the three from the run file's own \$SET lines. A run file " *
-                   "without `\$SET VDA YES` is the usual cause)")
+    # pp_qack.mod L212-213 (the extended QA checks) had a refusal here until M1.5 change 18: TIMES.jl read VDA,
+    # XTQA and DEBUG from the run file's own lines and GAMS from its compiled state. Both now read the compiled
+    # values (`maindrv_switches`; src/model/qack_prep.jl L317-318), VDA being YES from initmty.vda L8.
     # d1. init_ext.vda L134-135: with grid data the source sets the global POWERFLO YES, which a run file's
     # own $SET hides (G62); TIMES.jl turns POWERFLO on from the data (data_switches!, src/model/equations.jl).
     # GAMS still includes powerflo.vda DECL where PRC_REACT is DEFINED (mod_vars.mod L95; G72)
@@ -273,26 +271,248 @@ function controls_unported(g, file, line)
                        "GAMS pastes the run's text into the trade balance)")
         end
     end
+    # M1.5 change 18 (G93). initmty.mod L427 (`$IFI %OBJ%==MOD $SETGLOBAL OBLONG YES`): the translated code takes
+    # OBLONG as YES under OBJ MOD (`... || obj == "MOD"`: src/prep/ppmain.jl L352, src/coef/coef_cpt.jl L31,
+    # coef_obj.jl L53, coef_alt.jl L45, L411, src/model/eqobj.jl L62). GAMS reads the global of L427 only where no
+    # scoped `$SET OBLONG` of the run file hides it, and a `$SETGLOBAL OBLONG` after initmty.mod replaces it
+    isi("OBJ", "MOD") && !isi("OBLONG", "YES") &&
+        push!(out, "initmty.mod L427 (OBJ MOD with OBLONG $(repr(lit("OBLONG"))) where GAMS reads it: L427 sets the global OBLONG YES " *
+                   "under OBJ MOD, but the run's own \$SET OBLONG hides it, or a \$SETGLOBAL OBLONG after initmty.mod replaces it, " *
+                   "so GAMS runs OBJ MOD without OBLONG (L429 leaves %CTST% empty); TIMES.jl takes OBLONG as YES under OBJ MOD)")
+    # M1.5 change 18 (G93). initmty.mod L454 (`$IF %PGPRIM%==ACT $SETGLOBAL RETIRE 'YES'`, case-exact, PGPRIM being
+    # `'ACT'` from L138 unless the run set it): `retire_switch` (src/ext/dsc/prepret.jl L24-27) takes RETIRE as YES
+    # when PGPRIM is ACT in any case, else as the run's value. GAMS reads %RETIRE% with `$IFI` (prepret.dsc L16, L18,
+    # L39-40) and `$IF SET` (preppm.mod L57): the global of L454 unless the run file's own `$SET RETIRE` hides it
+    pgj = uppercase(strip(something(val("PGPRIM"), "'ACT'"), ['\'', '"']))
+    rg = uppercase(something(val("RETIRE"), ""))
+    rj = pgj == "ACT" ? "YES" : rg
+    rj != rg &&
+        push!(out, "initmty.mod L454 (RETIRE is $(repr(lit("RETIRE"))) where GAMS reads it, with PGPRIM $(repr(lit("PGPRIM"))): L454 sets " *
+                   "the global RETIRE YES when PGPRIM is exactly ACT, and the run file's own \$SET RETIRE hides it; TIMES.jl takes " *
+                   "RETIRE as YES whenever PGPRIM is ACT in any case)")
+    # M1.5 change 18 (G95). The DSC extension. initmty.mod L453 (`$IF %DSCAUTO%==YES $SETGLOBAL DSC YES`, case-exact)
+    # and L467 (`$IFI '%DSC%' == YES`: DSC joins %EXTEND%, whose files main_ext.mod then includes at every stage);
+    # `dsc_loaded` (src/ext/dsc/init_ext.jl L60) decides the same from DSC and DSCAUTO as they are here. The two
+    # differ when a value was set or hidden between L453 and this line
+    ext = "DSC" in split(uppercase(something(val("EXTEND"), "")))
+    jl = isi("DSC", "YES") || is("DSCAUTO", "YES")
+    ext != jl &&
+        push!(out, "initmty.mod L453, L467 (the DSC extension: GAMS $(ext ? "loaded" : "did not load") it at initmty.mod L467-476 " *
+                   "(%EXTEND% is $(repr(lit("EXTEND")))), while DSC is $(repr(lit("DSC"))) and DSCAUTO $(repr(lit("DSCAUTO"))) where the run " *
+                   "reaches maindrv.mod, from which TIMES.jl $(jl ? "runs" : "leaves out") init_ext.dsc: a value set after " *
+                   "initmty.mod, or a \$SET of the run file that hides the global of L453)")
+    # init_ext.dsc L15, L18, L23: `$SETGLOBAL DSC %DSC%`, NO on a model without PRC_DSCNCAP, which TIMES.jl follows
+    # (init_ext_dsc!, src/ext/dsc/init_ext.jl L55). A scoped `$SET DSC YES` of the run file hides that global (G62):
+    # the files after it read YES (prep_ext.dsc L12, ppm_ext.dsc L12, equ_ext.dsc L11, mod_ext.dsc L9, prepret.dsc L39)
+    dv, _, dscoped = gvisible(g, "DSC")
+    ext && jl && dscoped && dv !== nothing && uppercase(dv) == "YES" && !first(gcondition1(g, "DEFINED PRC_DSCNCAP", false, file, line)) &&
+        push!(out, "init_ext.dsc L15-23 (DSC set YES by the run file's own \$SET on a model without PRC_DSCNCAP: L23 sets the global " *
+                   "DSC NO, which the run's \$SET hides (G62), so prep_ext.dsc L12, ppm_ext.dsc L12, equ_ext.dsc L11, mod_ext.dsc L9 " *
+                   "and prepret.dsc L39 read YES in GAMS; TIMES.jl follows the global NO. \$SET DSCAUTO YES loads the extension without this)")
     return out
 end
 
-"The run file's own `\$SET` lines as `run_switches` (src/run.jl) reads them: the file at the bottom of the include stack."
-run_file_switches(g) = isempty(g.stack) || !isfile(g.stack[1].file) ? Dict{String,String}() : run_switches(g.stack[1].file)
+# ---- M1.5 change 18: the controls as GAMS compiles them -----------------------------------------
+
+"""
+    ControlSnap
+
+What the reader keeps of the run's control variables (`g.snap`, made by `gsnap`):
+- `at`: every name with a value where the run reaches `\$BATINCLUDE maindrv.mod`, as `gvisible` gives it
+  (value, origin, scoped): the value maindrv.mod and the files it includes see (G62);
+- `file`, `line`: that line;
+- `l45`: the same names where maindrv.mod reaches its L45 (a compile with `full=true`), after setglobs.gms
+  (L23) and maindrv.mod L24-41: kept to check `maindrv_switches` and `maindrv_controls` against the
+  reader's own compile of those lines (test/unit/test_m15_switches.jl);
+- `only`: a compile made for the table alone (`run_switches`): it refuses nothing and ends at the include
+  of maindrv.mod (`ControlsDone`).
+"""
+mutable struct ControlSnap
+    only::Bool
+    at::Union{Nothing,Dict{String,Tuple{String,Symbol,Bool}}}
+    file::String
+    line::Int
+    l45::Union{Nothing,Dict{String,String}}
+end
+ControlSnap(only::Bool=false) = ControlSnap(only, nothing, "", 0, nothing)
+
+"Thrown at the include of maindrv.mod by a compile made for the table of controls alone (`run_switches`)."
+struct ControlsDone <: Exception end
+
+"The compile's `ControlSnap`, made on first use."
+gsnap(g) = (g.snap === nothing && (g.snap = ControlSnap()); g.snap::ControlSnap)
+
+"Every name with a value a file included from the current one sees, as `gvisible` gives it."
+function gvisible_all(g)
+    names = Set{String}(keys(g.globals))
+    foreach(l -> union!(names, keys(l.scoped)), g.stack)
+    out = Dict{String,Tuple{String,Symbol,Bool}}()
+    for k in names
+        v, o, s = gvisible(g, k)
+        v === nothing || (out[k] = (v, o, s))
+    end
+    return out
+end
+
+"""
+    SOURCE_GLOBALS
+
+The names whose `\$SETGLOBAL` by the TIMES source, made before maindrv.mod, `maindrv_switches` keeps, with
+the lines (v4.9.8). Each carries a choice of the run to the files that read the name, and the translated
+code reads it with GAMS's meaning:
+- VDA: initmty.vda L8 (YES in every run; the extended QA checks, pp_qack.mod L213);
+- OBLONG: initmty.mod L427 (YES under OBJ MOD); VARCOST: L431 (LIN under OBLONG with OBJ ALT);
+- VAR_UC: initmty.mod L447 (a stepped run), L448 (a GAMS licence of level 2);
+- DSC: initmty.mod L453 (DSCAUTO exactly YES), initmty.dsc L8 (the extension is loaded);
+- DATAGDX: initmty.mod L489 (DATAGDXI YES).
+Every other global the source sets before maindrv.mod is left out of the table, as before M1.5 change 18:
+the translated code has it as a constant or works it out itself, and some readers test whether a name is
+set at all (STEPPED and RPOINT in src/model/bndmain.jl L136-139; MACRO, `N` from initmty.mod L485, in
+src/ext/vda/prep_ext.jl L41 and src/coef/coef_ext.jl L57). They are: initsys.mod L35-36 BOTIME and
+EOTIME (the readers' defaults), initmty.mod L20-22 G2X6 and OBMAC, L138 PGPRIM (the readers' default), L367
+DFLBL, L415-417 GDXPATH, SYSPREFIX and PRF, L426-430 CTST (`ctst`, src/coef/coef_alt.jl), L441 RPOINT,
+L445-446 STEPPED (`stepped`), L454 RETIRE and DSCAUTO (`retire_switch`, src/ext/dsc/prepret.jl), L458-473
+EXTEND, L485 MACRO; and the globals the extension files set when they are named as arguments of
+`\$BATINCLUDE initmty.mod` or loaded by a switch: initmty.stc L10 STAGES (also under SENSIS and SPINES,
+initmty.mod L435-437, where the translated code works STAGES out from the run's three values as maindrv.mod
+L33-35 do), initmty.mlf L9-10 and initmty.tm L8 MACRO and SPOINT, initmty.abs L8 ABS, initmty.cli L10 CLI.
+"""
+const SOURCE_GLOBALS = Dict{String,Vector{Pair{String,Int}}}(
+    "VDA" => ["initmty.vda" => 8],
+    "OBLONG" => ["initmty.mod" => 427],
+    "VARCOST" => ["initmty.mod" => 431],
+    "VAR_UC" => ["initmty.mod" => 447, "initmty.mod" => 448],
+    "DSC" => ["initmty.mod" => 453, "initmty.dsc" => 8],
+    "DATAGDX" => ["initmty.mod" => 489],
+)
+
+"""
+    maindrv_switches(g) -> Dict{String,String}
+
+The run's control variables as the translated code takes them (`TimesModel(...; switches)`, `gswitch`): the
+value each name the run set has in GAMS where the run reaches `\$BATINCLUDE maindrv.mod`, as the files
+included from there see it. The reader compiled the run file, initsys.mod, initmty.mod, the extension
+files initmty.* and the DD files to that line as GAMS does, so (G62, G93, G94):
+- a `\$SET` of the run file is seen, and hides a `\$SETGLOBAL` of the same name, whoever made it and when;
+- a `\$SETLOCAL` of the run file is not seen, and a `\$SET` inside an included file is gone when it ends;
+- a `\$SETGLOBAL` of the run (the run file or a DD file) is seen unless hidden, with its last value, and
+  not at all when the source set the name again after it;
+- a line behind a false `\$IF` or jumped over by a `\$GOTO` is not read; quotes of either kind are taken
+  off; a line after the include of maindrv.mod is not seen by it.
+
+Of the globals the TIMES source sets itself, the table holds the six of `SOURCE_GLOBALS`, unless a `\$SET`
+of the run file hides them. TIMESED: setglobs.gms L339 (`\$SETGLOBAL TIMESED 0`), in the first file
+maindrv.mod includes (L23), sets the global again, so a global TIMESED of the run never reaches a file
+that reads it: the value is the run file's own `\$SET`, else 0 (G94). A name given to the compile from
+outside (`compile_run`'s `globals`: `run_model` gives RUN_NAME) is left out, as before this change (U27).
+
+The lines of maindrv.mod after L23 are not applied here: the translated steps apply L25-26, L33-36 and
+L71 where they read the names, and make the source's later settings themselves (init_ext.dsc L23,
+init_ext.vda L134-135, stages.stc L20). `maindrv_controls` applies L25-26 and L33-36 for the report code.
+
+# GAMS: initmty.mod L427, L431, L447-448, L453, L489, initmty.dsc L8, initmty.vda L8, setglobs.gms L339,
+# maindrv.mod L23, v4.9.8
+"""
+function maindrv_switches(g)
+    s = gsnap(g)
+    s.at === nothing && throw(ArgumentError("maindrv_switches: the compile did not reach \$BATINCLUDE maindrv.mod"))
+    sw = Dict{String,String}()
+    for (k, (v, origin, scoped)) in s.at
+        (origin === :run || (origin === :times && haskey(SOURCE_GLOBALS, k))) || continue
+        k == "TIMESED" && !scoped && (v = "0")                                     # setglobs.gms L339
+        sw[k] = v
+    end
+    return sw
+end
+
+"""
+    maindrv_controls(switches) -> Dict{String,String}
+
+The table `switches` (`maindrv_switches`, `run_switches`: the controls where the run reaches the include
+of maindrv.mod) after maindrv.mod L25-26 and L33-36, which `\$SET` in maindrv.mod's own scope, so that
+every file it includes afterwards reads these values (ppmain.mod at L56 to rptmain.mod at L120):
+- L25 `\$IFI %MICRO%%TIMESED%==YES0 \$SET TIMESED YES`; a table without TIMESED has the 0 of setglobs.gms L339;
+- L26 `\$IFI %MACRO%==YES \$SET MACRO 'YES' SET TIMESED 0`;
+- L33 `\$IFI %STAGES% == YES \$SET STAGES YES`, L34 `\$IFI %SENSIS% == YES \$SET STAGES Yes`,
+  L35 `\$IFI %SPINES% == YES \$SET STAGES YES`;
+- L36 `\$IF %STAGES% == YES \$SET SENSIS 'NO' SET OBJANN NO` (case-exact: not after L34's `Yes`).
+A name that is not set is in GAMS its own text (`%MICRO%`), which equals no value tested here.
+
+# GAMS: maindrv.mod L25-26, L33-36, setglobs.gms L339, v4.9.8
+"""
+function maindrv_controls(switches::AbstractDict)
+    c = Dict{String,String}(uppercase(String(k)) => String(v) for (k, v) in switches)
+    haskey(c, "TIMESED") || (c["TIMESED"] = "0")                                  # setglobs.gms L339
+    lit(k) = get(c, k, "%$k%")
+    isi(k) = uppercase(lit(k)) == "YES"
+    uppercase(lit("MICRO") * lit("TIMESED")) == "YES0" && (c["TIMESED"] = "YES")   # L25
+    isi("MACRO") && (c["MACRO"] = "YES"; c["TIMESED"] = "0")                       # L26
+    isi("STAGES") && (c["STAGES"] = "YES")                                         # L33
+    isi("SENSIS") && (c["STAGES"] = "Yes")                                         # L34
+    isi("SPINES") && (c["STAGES"] = "YES")                                         # L35
+    lit("STAGES") == "YES" && (c["SENSIS"] = "NO"; c["OBJANN"] = "NO")             # L36
+    return c
+end
+
+"""
+    REPORT_CONTROLS
+
+The controls rptmain.mod L14-22 and solsetv.v3 read at compile time: STAGES (rptmain.mod L14, L22 and
+solsetv.v3 L11: `\$IF`, case-exact), VDA (rptmain.mod L17, `\$IFI`), SENSIS (L18, `\$IFI`), MACRO (L20, `\$IFI`),
+PGPRIM (solsetv.v3 L178-179, pasted as text), PUNITS (L183, `\$IFI`); and SPINES, which decides STAGES at
+maindrv.mod L35.
+"""
+const REPORT_CONTROLS = ("VDA", "STAGES", "SENSIS", "SPINES", "MACRO", "PUNITS", "PGPRIM")
+
+"""
+    report_controls(switches) -> Dict{String,Union{String,Nothing}}
+
+The seven `REPORT_CONTROLS` as rptmain.mod (maindrv.mod L120) and solsetv.v3 (rptmain.mod L19) read them:
+the table `switches` (`maindrv_switches`, `run_switches`, a model's `tm.switches`) after maindrv.mod
+L25-26 and L33-36 (`maindrv_controls`); `nothing` for a name that is not set (GAMS then compares the
+text `%NAME%`). Nothing in the source sets one of the seven between maindrv.mod L36 and L120 in a scope
+rptmain.mod sees (readbprice.mod L20 and rpt_ext.mlf set MACRO and TIMESED in their own scope). VDA is YES
+from initmty.vda L8 and PGPRIM `'ACT'` from initmty.mod L138 unless the run set them.
+
+# GAMS: rptmain.mod L14-22, solsetv.v3 L11, L178-179, L183, maindrv.mod L25-26, L33-36, L120, v4.9.8
+"""
+function report_controls(switches::AbstractDict)
+    c = maindrv_controls(switches)
+    return Dict{String,Union{String,Nothing}}(k => get(c, k, nothing) for k in REPORT_CONTROLS)
+end
 
 """
     gcontrol_include!(g, parts, file, line)
 
 Called by the reader for every `\$BATINCLUDE` and `\$INCLUDE` (`parts`: the file and its arguments),
 before the file is looked for. Stops the run with an `UnportedError`:
-- at `maindrv.mod`, when the run uses an option of `controls_unported`;
+- at `maindrv.mod`, when the run uses an option of `controls_unported`; there it first keeps the table of
+  controls (`ControlSnap`, `maindrv_switches`; M1.5 change 18);
 - at `initmty.mod`, for an argument TIMES.jl does not take (`INITMTY_ARGS`; initmty.mod L473, L476);
 - at initmty.mod L502, the `\$INCLUDE _dd_.dd` of the data loaded from a GDX file (DATAGDX, L492-506).
 """
 function gcontrol_include!(g, parts, file, line)
     f = lowercase(basename(parts[1]))
+    s = gsnap(g)
     if f == "maindrv.mod"
+        # M1.5 change 18: the controls as maindrv.mod and its files see them, kept for `maindrv_switches`
+        s.at === nothing && (s.at = gvisible_all(g); s.file = String(file); s.line = line)
+        s.only && throw(ControlsDone())
         u = controls_unported(g, file, line)
         isempty(u) || throw(UnportedError(join(u, "; ")))
+    elseif f == "err_stat.mod" && lowercase(basename(file)) == "maindrv.mod" && s.at !== nothing && s.l45 === nothing
+        s.l45 = Dict(k => first(v) for (k, v) in gvisible_all(g))      # maindrv.mod L45: after setglobs.gms and L24-41
+    elseif s.only
+        # the table only: no refusal. But an extension named as an argument of initmty.mod sets globals the table
+        # leaves out (`SOURCE_GLOBALS`: initmty.stc L10 STAGES, initmty.mlf L9-10 MACRO and SPOINT, initmty.abs L8,
+        # initmty.cli L10), so the table would not say what the run chose: stop
+        if f in ("initmty.mod", "initmty")
+            bad = [a for a in parts[2:end] if !isempty(a) && !(uppercase(a) in INITMTY_ARGS) &&
+                   gfind(g, "initmty.$(lowercase(a))", file) !== nothing]
+            isempty(bad) || throw(ArgumentError("run_switches: $(basename(file)) L$line names the extension $(join(bad, ", ")) as an " *
+                "argument of \$BATINCLUDE initmty.mod; initmty.$(lowercase(bad[1])) sets controls with \$SETGLOBAL that the table of " *
+                "switches does not hold (initmty.mod L473, L476). Set the extension's switch in the run file instead"))
+        end
     elseif f in ("initmty.mod", "initmty")
         # initmty.mod L453 ($IF, case-exact) and L467 ($IFI): the DSC extension is loaded by the switches
         dsc = isi_visible(g, "DSC", "YES") || first(gvisible(g, "DSCAUTO")) == "YES"

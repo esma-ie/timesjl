@@ -71,20 +71,72 @@ const PRESOLVE_STEPS = Tuple{String,String,Function}[
 ]
 
 """
-    run_switches(runfile) -> Dict{String,String}
+    run_switches(runfile; dirs=String[], licence_level=0) -> Dict{String,String}
 
-The `\$SET`, `\$SETGLOBAL` and `\$SETLOCAL` switches written in a run file (upper-case names), less
-comment lines: the switches `TimesModel` takes (OBJ, REDUCE, TIMESTEP, ...). Switches set in a file
-the run file includes are not read.
+The control variables of a run file (upper-case names) as GAMS has them where the run reaches
+`\$BATINCLUDE maindrv.mod`, for the files included from there: the table `TimesModel` takes
+(OBJ, REDUCE, TIMESTEP, ...). It is the table `run_model` uses (`maindrv_switches`), made the same
+way: the DD reader compiles the run file, initsys.mod, initmty.mod and the files they include up to
+that line (`gdollar!`, src/dd/compile.jl), so `\$SET`, `\$SETGLOBAL` and `\$SETLOCAL`, `\$IF` lines,
+`\$GOTO`, quotes and the names the TIMES source sets itself are read as GAMS reads them (G62, G93).
+Until M1.5 change 18 this was a pattern over the run file's lines that kept the last `\$SET`,
+`\$SETGLOBAL` or `\$SETLOCAL` of a name.
+
+The compile is made for the table alone: it refuses nothing and ends at the include of maindrv.mod.
+`dirs` are the folders of the DD files, searched after the run file's own folder. When a DD file
+(`.dd`, `.dds`) is found in none of them, the run file is compiled alone, with every DD file read as
+an empty file, so that the table can be made for a run file kept without its data (a reference
+folder's `raw/tjl_<run>.run`): a control a DD file sets with `\$SETGLOBAL` is then not seen, and
+neither is data a `\$IF` line of the run file tests (U28). With the DD files at hand the table is GAMS's.
+
+A run file that includes initmty.tm (MACRO YES) stops with the DD reader's `UnportedError`, and one
+that does not reach maindrv.mod with its `DDSyntaxError`.
+
+# GAMS: the run file; initsys.mod L35-36, initmty.mod L138, L415-490, initmty.*, setglobs.gms L339, v4.9.8
 """
-function run_switches(path::AbstractString)
-    sw = Dict{String,String}()
-    for ln in eachline(path)
-        startswith(lstrip(ln), "*") && continue
-        m = match(r"^\s*\$\s*set(?:global|local)?\s+(\w+)\s+'?([^'\s]*)'?"i, ln)
-        m === nothing || (sw[uppercase(m[1])] = m[2])
+function run_switches(path::AbstractString; dirs=String[], licence_level::Integer=0)
+    run = abspath(path)
+    isfile(run) || throw(ArgumentError("no run file $run"))
+    datafile(f) = lowercase(splitext(f)[2]) in (".dd", ".dds") && !isabspath(f) && !occursin("..", f)
+    missing_dd(e) = (m = e isa DDSyntaxError ? match(r"^\$(?:BAT)?INCLUDE: (.+) not found$", e.msg) : nothing;
+                     m !== nothing && datafile(m[1]) ? String(m[1]) : nothing)
+    function table(runfile, dd)
+        g = GamsCompile(; dirs=[times_source(); dd], licencelevel=Int(licence_level), full=false)
+        g.snap = ControlSnap(true)
+        try
+            gams_compile!(g, runfile)
+        catch e
+            e isa ControlsDone && return maindrv_switches(g)
+            rethrow()
+        end
+        throw(ArgumentError("run_switches: $run was compiled without reaching \$BATINCLUDE maindrv.mod"))
     end
-    return sw
+    # with every DD file at hand: the run as it is
+    try
+        return table(run, abspath.(String.(dirs)))
+    catch e
+        missing_dd(e) === nothing && rethrow()
+    end
+    # a DD file is not at hand: the run file alone, in a folder of its own, with every DD file read as empty
+    # (some of them without the others would be data without its sets)
+    alone = mktempdir()
+    copy = joinpath(alone, basename(run))
+    cp(run, copy)
+    stub!(f) = (mkpath(joinpath(alone, dirname(f))); write(joinpath(alone, f), "* a DD file read as empty by run_switches\n"))
+    for ln in eachline(run)
+        m = match(r"^\$\s*(?:bat)?include\s+['\"]?([^\s'\"]+)"i, ln)
+        m === nothing || !datafile(m[1]) || stub!(m[1])
+    end
+    for _ in 1:1000
+        try
+            return table(copy, String[])
+        catch e
+            f = missing_dd(e)
+            (f === nothing || isfile(joinpath(alone, f))) && rethrow()
+            stub!(f)
+        end
+    end
+    throw(ArgumentError("run_switches: $run includes more than 1000 DD files that are not at hand"))
 end
 
 """
@@ -224,7 +276,7 @@ function run_model(runfile::AbstractString; dd=String[], out=nothing, solve::Boo
     tw = @elapsed write_dump(g, out; source="$name: compiled from its DD files by TIMES.jl")
     say("== $name: compiled in $(round(t; digits=1)) s ($(g.warnings) compile warnings), input written to $out in ",
         round(tw; digits=1), " s")
-    sw = run_switches(run)
+    sw = maindrv_switches(g)                       # the controls as GAMS compiled them (M1.5 change 18)
     tm = TimesModel(out; switches=sw, reduce=uppercase(get(sw, "REDUCE", "NO")) == "YES")
     qa_warnings!(tm, g.warnings)                  # $IF WARNINGS (ppmain.mod L35)
 

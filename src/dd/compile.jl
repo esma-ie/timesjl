@@ -77,12 +77,13 @@ mutable struct GamsCompile
     gdxin::String                     # readbprice.mod: the base-price folder $GDXIN opened ("" when none; q1, 19 Nov 2026)
     errors::Int                       # compile errors not yet cleared ($LOAD without a file; ERRORFREE, $CLEARERROR)
     setby::Dict{String,Bool}          # a global's last $SETGLOBAL: true when a file of the run's own set it (src/dd/controls.jl)
+    snap::Any                         # the controls kept where the run reaches maindrv.mod (ControlSnap, src/dd/controls.jl; M1.5 change 18)
 end
 
 function GamsCompile(; dirs=String[], licencelevel::Int=0, full::Bool=false)
     GamsCompile(Dict{String,String}(), GLevel[], Dict{String,GSym}(), 0, LabelTable(),
         false, false, false, false, 0, String[], Tuple{GSym,Vector{String}}[], Tuple{String,Int,String}[], String.(dirs), false, licencelevel,
-        full, false, "", 0, "", Tuple{Int,String}[], Set{String}(), Set{String}(), "", 0, Dict{String,Bool}())
+        full, false, "", 0, "", Tuple{Int,String}[], Set{String}(), Set{String}(), "", 0, Dict{String,Bool}(), nothing)
 end
 
 compile_error(file, line, msg) = throw(DDSyntaxError(file, line, msg))
