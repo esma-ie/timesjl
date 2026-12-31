@@ -382,7 +382,13 @@ function coef_ext!(tm)
     end
     gput!(tm, "RPCC_FFUNC", rpcc_ffunc)
     # L75: $IFI NOT %SENSIS%==YES OPTION CLEAR=RPCG_PTRAN; L76: work sets cleared
-    uppercase(strip(gswitch(tm, "SENSIS", ""))) == "YES" || gput!(tm, "RPCG_PTRAN", Set{NTuple{6,String}}())
+    # %SENSIS% is read here as maindrv.mod L33-36 (v4.9.8) leave it, not as the run file wrote it: L36,
+    # `$IF %STAGES% == YES $SET SENSIS 'NO'`, sets it to NO when %STAGES% is exactly YES by then (`stages_stc`:
+    # YES under SPINES YES, L35, also beside SENSIS YES; `Yes` under SENSIS YES without SPINES, L34, also beside
+    # STAGES YES, so L36 does not fire there). The test itself is `$IFI`: any case of YES. Quotes and blanks
+    # around the value are dropped, as `stages_stc` and `sensis_stc` drop them (M1.3 change 79; U42).
+    (stages_stc(tm) != "YES" && uppercase(strip(gswitch(tm, "SENSIS", ""), ['\'', '"', ' '])) == "YES") ||
+        gput!(tm, "RPCG_PTRAN", Set{NTuple{6,String}}())
     for (n, N) in (("TRACKPC", 3), ("RP_GRP", 3), ("CG_GRP", 4), ("RP_DCGG", 6), ("RTP_CAPYR", 4), ("RP_CGC", 4))
         gput!(tm, n, Set{NTuple{N,String}}())
     end
