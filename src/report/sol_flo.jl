@@ -59,8 +59,8 @@
 # not evaluated), G47, G51 (the right-hand side is read from the values before the statement),
 # G113 (where GAMS evaluates `x*(1/a)` with `a` absent: `_sf_inv_actflo`).
 #
-# One known difference from GAMS (docs/known-differences.md, the row of sol_flo.red L22, L25,
-# L26): the stop of `_sf_inv_actflo`.
+# One known difference from GAMS (docs/known-differences.md, K5: sol_flo.red L22, L25, L26): the
+# stop of `_sf_inv_actflo`.
 
 # A value of a Dict that holds a parameter or an attribute with GamsParam's semantics (absent:
 # an exact zero; present 0.0: EPS).
@@ -113,9 +113,9 @@ with a `DomainError` whose message names the line and the entry, whether or not 
 each with the index filters of `sol_flo!` (r in R, v in V, t in T, p in P, c in C, s in ALL_TS,
 ie in IE).
 
-This is a known difference from GAMS (docs/known-differences.md, the row of sol_flo.red L22,
-L25, L26). What GAMS 54.6.1 does, run on 31 Dec 2026 with sol_flo.red itself (v4.9.8) included
-after the solve of a small model made for it, the same for each of the three lines (G113):
+This is a known difference from GAMS (docs/known-differences.md, K5). What GAMS 54.6.1 does,
+run on 31 Dec 2026 with sol_flo.red itself (v4.9.8) included after the solve of a small model
+made for it, the same for each of the three lines (G113):
 
 | PRC_ACTFLO(k) | the variable at that member | GAMS |
 | --- | --- | --- |
@@ -139,7 +139,7 @@ function _sf_inv_actflo(actflo, k::NTuple{4,String}, line::AbstractString)
     a.v == 0 && throw(DomainError(k, "sol_flo.red $line (TIMES v4.9.8) divides by PRC_ACTFLO(" * join(k, ",") * "), which is " *
                                      (a.eps ? "EPS" : "absent") * ". GAMS has an execution error (division by zero) there, or " *
                                      "skips the term, by what its memory holds; TIMES.jl stops whenever PRC_ACTFLO is absent or " *
-                                     "EPS for a member of the statement's domain (docs/known-differences.md)"))
+                                     "EPS for a member of the statement's domain (docs/known-differences.md, K5)"))
     return GNum(1.0) / a
 end
 
@@ -214,7 +214,7 @@ L43           COEF_PTRAN(R,V,P,CG1,COM,C,TS)*(1+RTP_FFCX(R,V,T,P,CG1,C)\$PRC_VIN
   statement's domain stops the report with a `DomainError` naming the line and the entry, also
   where the variable has no record. A known difference from GAMS, which has an execution error
   there or skips the term, by what its memory holds: `_sf_inv_actflo` (G113;
-  docs/known-differences.md). L21, L27 and L28 multiply: an absent PRC_ACTFLO gives no term.
+  docs/known-differences.md, K5). L21, L27 and L28 multiply: an absent PRC_ACTFLO gives no term.
 - L25 to L28 are `\$=`: VAR_ACT keeps its value where the sum is an exact zero. L25 and L26 run
   over RTP_VINTYR, L27 and L28 over every (r,v,t,p,s). The sums run in the order of RPC_PG
   (L25, L27) and RPC_IRE (L26, L28). A key without a VAR_ACT record gets one, its other

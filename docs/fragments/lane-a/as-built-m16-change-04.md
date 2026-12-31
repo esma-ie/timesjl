@@ -45,7 +45,7 @@ of two kinds, and only one needed new code.
 Checks. Layer 4 at 1e-6 and exact, with the step registered for the run, on
 156 runs with `postsolve/` and `final/`: TIMES_Demo demo12 `reduce_off` and
 `as_run` of the v4.9.8 suite reference, and the 77 cases of the crafted
-reference set (demo12 itself among them), both variants (w1, 30 Dec 2026): 0
+reference set (demo12 itself among them), both variants (a Linux workstation, 30 Dec 2026): 0
 mismatches; the 7 symbols written pass on every run; RNGLIM and SYSINV leave
 the work list on every run, OBJ_VFLO on demo12_bndcst and demo12_ucattr,
 F_IOSET on demo12_bndcst and demo12_mrkx; no symbol joins it. Compile time
@@ -59,7 +59,7 @@ Hand-made dumps (CI): every branch of the seven statements.
 L17-19 have two crafted cases of their own, made for this change
 (`reference/dd/demo12_rptflots/`: RPT_FLOTS COM and two RPT_OPT entries
 entered as 0 under `$ONEPS`; `reference/dd/demo12_rptopt/`:
-`$SET RPT_OPT 'FLO.3 1'`), references made on w1 (Linux), 30 Dec 2026.
+`$SET RPT_OPT 'FLO.3 1'`), references made on a Linux workstation, 30 Dec 2026.
 On both variants of each, `postsolve/` holds RPT_OPT as the data statements
 leave it (ACT.9 and FLO.1 EPS; FLO.3 = 1), `rptlite_opt!` gives FLO.1 = 1
 alone and FLO.1 = 1 with FLO.3 = 1, and both equal `final/` exactly: L17

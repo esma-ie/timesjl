@@ -19,8 +19,8 @@ rptlite.rpt L141-144, sol_flo.red and sol_ire.rpt (`src/report/sol_flo.jl`,
 - **PAR_FLOM** gets the marginals of the activity flows only (L22); no
   marginal of a flow variable (G96).
 - **Divisions by PRC_ACTFLO** (sol_flo.red L22, L25, L26: `x*(1/a)`): a
-  known difference from GAMS (docs/known-differences.md, the row of these
-  lines; James, 31 Dec 2026, plan-q45). The step stops with a `DomainError`
+  known difference from GAMS (docs/known-differences.md, K5;
+  James, 31 Dec 2026, plan-q45). The step stops with a `DomainError`
   naming the line and the entry whenever PRC_ACTFLO is absent or EPS for a
   member of the statement's domain, whether or not the variable has a
   record. GAMS has an execution error there, or skips the term, by which
@@ -29,7 +29,8 @@ rptlite.rpt L141-144, sol_flo.red and sol_ire.rpt (`src/report/sol_flo.jl`,
   (a stop everywhere without the rule being stated; a skip where the dump
   has no variable record) failed their readings and are gone.
   sol_ire.rpt L15 (`x/a`) divides for every member under RPC_AIRE, as GAMS
-  does: not part of the difference.
+  does: not part of the difference. Its stop has the general message of a
+  division, which names neither the line nor the entry.
 - **Two symbols are not final after this change.** rptmisc.rpt L84 adds
   the storage output flows to PAR_FLO, and rptmisc.rpt L76 adds to
   F_INOUTS before L108 clears it. Until those lines are translated, layer
@@ -45,5 +46,11 @@ rptlite.rpt L141-144, sol_flo.red and sol_ire.rpt (`src/report/sol_flo.jl`,
   solprep.msa) pass the same arguments but are not wired or checked.
 - **Checked** on 174 runs of TIMES_Demo demo12 and its crafted cases, both
   variants, at 1e-6 and exactly: PAR_FLOM, PAR_IRE, PAR_IREM and VAR_ACT
-  pass on all; nothing joins the work list. The lines no run exercises are
+  pass on all; nothing joins the work list. The 174 are the lane's count of
+  run folders of v4.9.8 references: 2 of the suite reference (demo12), 154 of
+  the Windows-made crafted set (77 cases, demo12 among them) and 18 of the
+  Linux-made one (9 cases). No division stops on any of them. The second
+  reader's own count: no stop on the 149 run folders that load of 180 (demo12
+  and the Linux-made crafted set), nor on the 156 of demo12 and the
+  Windows-made crafted set, all of which load. The lines no run exercises are
   U29. The core tier has not been run.
