@@ -27,7 +27,8 @@
 #   parameters with the year index moved last (coef_obj.mod L156-168; OBMAC is
 #   YES on GAMS >= 23), e.g. OBJ_ICOST(r,y,p,m) = OB_ICOST(r,p,m,y).
 # - %CTST% (initmty.mod L426-430): '**EPS' for OBJ ALT or LIN, '**0' when
-#   OBLONG is YES (OBJ MOD implies OBLONG, L427), '' otherwise. When it is
+#   OBLONG is YES (OBJ MOD sets OBLONG, L427, unless the run file's own
+#   OBLONG hides it: `oblong_yes`), '' otherwise. When it is
 #   not '', coef_alt.lin is included from eqobjinv.mod L239 and
 #   eqobjfix.mod L164 and sets %CAPJD% = `OBJ_JD(R,CUR,K_EOH,JOT)*` and
 #   %CAPWD% = `OBJ_WD(R,CUR,K_EOH,JOT,K)*` (coef_alt.lin L91, L107); both are

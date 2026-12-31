@@ -5,7 +5,16 @@
 #
 # The switch logic on the synthetic tiny_dump (no model data is read), then the crafted case
 # demo12_oblno (TIMES_Demo demo12, CC BY 4.0, with `$SET OBLONG NO` after `$SET OBJ MOD`) from its
-# DD files to the generated model. No GAMS run is behind the second part.
+# DD files to the generated model. This file compares nothing with GAMS. The case's GAMS reference
+# exists (Linux crafted set, both variants) and the gate from its DD files passed layers 1 to 3 on
+# both (31 Dec 2026).
+#
+# Three of the lines that now call `oblong_yes` cannot be turned red by a test, because the old
+# rule (OBLONG YES, or OBJ MOD) and the new one differ only under OBJ MOD with the run's own OBLONG
+# not YES: `varcost` (initmty.mod L431) and `linacc` (coef_alt.lin L43) also need OBJ ALT, and the
+# test of coef_alt.lin L80 in `coef_alt!` is reached only with a non-empty %CTST% (L59 ends the
+# include before it), which under OBJ MOD means OBLONG YES by both rules. They call `oblong_yes`
+# so that one rule is written once. `ctst`, `objective_switches` and `ppmain_years!` do turn red.
 using Test
 import JuMP
 using TIMES: TimesModel, ctst, oblong_yes, objective_switches, varcost, linacc, linflo, times_demo_dir, run_switches,
@@ -53,6 +62,17 @@ let demo = times_demo_dir(),
           split(replace(base, "\$   SET OBJ                   MOD\n" => "\$   SET OBJ                   MOD\n\$   SET OBLONG                NO\n"), '\n')
     sw = run_switches(crafted)
     @test sw["OBJ"] == "MOD" && sw["OBLONG"] == "NO"
+    # the forms a run file may use, through `run_switches`: single quotes go (`$SET` keeps none), any case, and a
+    # `$SET OBLONG ` with a space and no value is set and empty, which hides L427's global: OBLONG not YES, %CTST% empty
+    mktempdir() do d
+        sw_of(line) = (f = joinpath(d, "r.run"); write(f, "\$SET OBJ MOD\n" * line * "\n\$BATINCLUDE maindrv.mod mod\n"); run_switches(f))
+        for (line, val, yes) in (("\$SET OBLONG 'NO'", "NO", false), ("\$SET OBLONG 'YES'", "YES", true), ("\$   SET OBLONG   'Yes'  ", "Yes", true),
+                                 ("\$SET OBLONG 'no'", "no", false), ("\$SET OBLONG ", "", false))
+            s = sw_of(line)
+            @test s["OBJ"] == "MOD" && s["OBLONG"] == val
+            @test oblong_yes(s) == yes && ctst(s) == (yes ? "**0" : "")
+        end
+    end
     r = run_model(crafted; dd=[demo], solve=false, verbose=false)
     @test r.ok && r.status == :generated
     @test ctst(r.model) == "" && !oblong_yes(r.model)
