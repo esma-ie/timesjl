@@ -90,6 +90,25 @@ end
     @test c18_table(c18_run(; before="\$SET ANNCOST LEV\n\$SETGLOBAL ANNCOST NO"))["ANNCOST"] == "LEV"
     @test c18_table(c18_run(; before="\$SETGLOBAL ANNCOST NO\n\$SET ANNCOST LEV"))["ANNCOST"] == "LEV"
     @test c18_table(c18_run(; before="\$SETGLOBAL ANNCOST NO\n\$SETGLOBAL ANNCOST LEV"))["ANNCOST"] == "LEV"
+    # a $SETGLOBAL of the run that the source sets again keeps its place in the table, with the source's value:
+    # initmty.abs L8 (loaded by the run's own switch, initmty.mod L469), initmty.stc L10 (L437)
+    # (CLI is the same case, initmty.cli L10, but the DD reader stops at the TABLE of initmty.cli L120 before any table is made)
+    for k in ("ABS", "STAGES")
+        sw = c18_table(c18_run(; subst=[C18_INITMTY => "\$SETGLOBAL $k YES\n" * C18_INITMTY]))
+        @test get(sw, k, nothing) == "YES"
+        @test get(c18_table(c18_run(; subst=[C18_INITMTY => "\$SETGLOBAL $k yes\n" * C18_INITMTY])), k, nothing) == "YES"
+        @test get(c18_table(c18_run(; subst=[C18_INITMTY => "\$SET $k yes\n" * C18_INITMTY])), k, nothing) == "yes"   # hides the global
+        @test get(c18_table(c18_run(; subst=[C18_INITMTY => "\$SETGLOBAL $k NO\n" * C18_INITMTY])), k, nothing) == "NO"
+    end
+    # initmty.mod L441 sets the global RPOINT NO again; L415 the global GDXPATH
+    @test c18_table(c18_run(; subst=[C18_INITMTY => "\$SETGLOBAL RPOINT YES\n" * C18_INITMTY]))["RPOINT"] == "NO"
+    @test c18_table(c18_run(; subst=[C18_INITMTY => "\$SET RPOINT YES\n" * C18_INITMTY]))["RPOINT"] == "YES"
+    @test c18_table(c18_run(; subst=[C18_INITMTY => "\$SETGLOBAL GDXPATH 'x/'\n" * C18_INITMTY]))["GDXPATH"] == ""
+    # SENSIS alone: initmty.mod L435-437 bring in initmty.stc, whose global STAGES YES the run did not set: not in the table
+    sw = c18_table(c18_run(; before="\$SET SENSIS YES"))
+    @test sw["SENSIS"] == "YES" && !haskey(sw, "STAGES")
+    sw = c18_table(c18_run(; subst=[C18_INITMTY => "\$SET SENSIS YES\n" * C18_INITMTY]))
+    @test sw["SENSIS"] == "YES" && !haskey(sw, "STAGES")
     # a $SET inside a DD file is gone when the file ends; its $SETGLOBAL stays
     dd = Dict("extra.dd" => "\$SET ANNCOST LEV\n\$SETGLOBAL MID_YEAR YES\n")
     sw = c18_table(c18_run(; before="\$BATINCLUDE extra.dd", files=dd))

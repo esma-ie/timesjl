@@ -99,6 +99,7 @@ function gcontrol_set!(g, cmd::AbstractString, k::AbstractString, file, line)
     (cmd == "SETGLOBAL" || unguarded) || return nothing
     own = !times_file(file)
     cmd == "SETGLOBAL" && (g.setby[k] = own)
+    cmd == "SETGLOBAL" && own && push!(gsnap(g).runset, k)       # M1.5 change 18: `maindrv_switches`
     own && unguarded || return nothing
     gsnap(g).only && return nothing             # `run_switches`: the table only, no refusal
     why = k == "CTST" ?
@@ -325,6 +326,8 @@ What the reader keeps of the run's control variables (`g.snap`, made by `gsnap`)
 - `l45`: the same names where maindrv.mod reaches its L45 (a compile with `full=true`), after setglobs.gms
   (L23) and maindrv.mod L24-41: kept to check `maindrv_switches` and `maindrv_controls` against the
   reader's own compile of those lines (test/unit/test_m15_switches.jl);
+- `runset`: the globals a file of the run's own has set with `\$SETGLOBAL` at any time, also those the
+  source set again afterwards (`gcontrol_set!`);
 - `only`: a compile made for the table alone (`run_switches`): it refuses nothing and ends at the include
   of maindrv.mod (`ControlsDone`).
 """
@@ -334,8 +337,9 @@ mutable struct ControlSnap
     file::String
     line::Int
     l45::Union{Nothing,Dict{String,String}}
+    runset::Set{String}
 end
-ControlSnap(only::Bool=false) = ControlSnap(only, nothing, "", 0, nothing)
+ControlSnap(only::Bool=false) = ControlSnap(only, nothing, "", 0, nothing, Set{String}())
 
 "Thrown at the include of maindrv.mod by a compile made for the table of controls alone (`run_switches`)."
 struct ControlsDone <: Exception end
@@ -396,13 +400,16 @@ included from there see it. The reader compiled the run file, initsys.mod, initm
 files initmty.* and the DD files to that line as GAMS does, so (G62, G93, G94):
 - a `\$SET` of the run file is seen, and hides a `\$SETGLOBAL` of the same name, whoever made it and when;
 - a `\$SETLOCAL` of the run file is not seen, and a `\$SET` inside an included file is gone when it ends;
-- a `\$SETGLOBAL` of the run (the run file or a DD file) is seen unless hidden, with its last value, and
-  not at all when the source set the name again after it;
+- a `\$SETGLOBAL` of the run (the run file or a DD file) is seen unless hidden, with its last value, or
+  with the source's value when the source set the name again after it;
 - a line behind a false `\$IF` or jumped over by a `\$GOTO` is not read; quotes of either kind are taken
   off; a line after the include of maindrv.mod is not seen by it.
 
-Of the globals the TIMES source sets itself, the table holds the six of `SOURCE_GLOBALS`, unless a `\$SET`
-of the run file hides them. TIMESED: setglobs.gms L339 (`\$SETGLOBAL TIMESED 0`), in the first file
+Of the globals the TIMES source sets itself, the table holds the six of `SOURCE_GLOBALS`, and any other
+name the run also set with `\$SETGLOBAL` before the source set it again, with the source's value, which is
+the one GAMS reads (a run's `\$SETGLOBAL ABS YES`, CLI or STAGES before initmty.mod, set again by initmty.abs
+L8, initmty.cli L10, initmty.stc L10; its RPOINT, set to NO by initmty.mod L441); unless a `\$SET` of the run
+file hides them. TIMESED: setglobs.gms L339 (`\$SETGLOBAL TIMESED 0`), in the first file
 maindrv.mod includes (L23), sets the global again, so a global TIMESED of the run never reaches a file
 that reads it: the value is the run file's own `\$SET`, else 0 (G94). A name given to the compile from
 outside (`compile_run`'s `globals`: `run_model` gives RUN_NAME) is left out, as before this change (U27).
@@ -419,7 +426,7 @@ function maindrv_switches(g)
     s.at === nothing && throw(ArgumentError("maindrv_switches: the compile did not reach \$BATINCLUDE maindrv.mod"))
     sw = Dict{String,String}()
     for (k, (v, origin, scoped)) in s.at
-        (origin === :run || (origin === :times && haskey(SOURCE_GLOBALS, k))) || continue
+        (origin === :run || (origin === :times && (haskey(SOURCE_GLOBALS, k) || k in s.runset))) || continue
         k == "TIMESED" && !scoped && (v = "0")                                     # setglobs.gms L339
         sw[k] = v
     end
