@@ -12,11 +12,13 @@ v4.9.8 L1009 (UC_CUMFLO), L1011 (UC_CUMACT into UC_CUMFLO), L1014
 L1007-1023, two lines lower; the request for this change named the v4.9.7
 numbers.
 
-- Two records of the right side can land on one target: a limit given at
-  BOH and one given at the first year, or a limit given at EOH and one
-  given at the last year. GAMS takes the records by the position of the
-  start in BOHYEAR, then of the end in EOHYEAR, and the last one gives the
-  value (G92).
+- Several records of the right side can land on one target: a limit given
+  at BOH and one given at the first year; a limit given at EOH and one
+  given at the last year; and, since EOHYEAR also holds BOH (initsys.mod
+  L44), an end given at BOH and one given at the first year. Up to four
+  records meet. GAMS takes the records by the position of the start in
+  BOHYEAR, then of the end in EOHYEAR, and the last one gives the value
+  (G92 for L1009, L1014 and L1020; G118 for L1011, L1016 and L1024-1025).
 - `shift!` in `src/prep/ppmain_cum.jl` wrote the moved records in the order
   of a Dict, so which record stayed was chance. It now keeps the two
   positions with each record and sorts before writing, as `cumflo_stc!`
@@ -29,6 +31,9 @@ Check (host w1, Ubuntu): `test/unit/test_m13_ppmain_cum_order.jl`, 252
 colliding targets on the demo12 prelv checkpoint (the three collisions of
 G92, through each of the six statements, on 12 processes or commodities).
 All 252 have the value G92's rule gives; with the old code 117 did not.
-The expected values are the rule, not a GAMS run of this state (U41). The
-crafted states that GAMS ran (`test/unit/test_m13_ppmain_cum.jl`) pass as
-before.
+A second testset holds the cases the second reader ran on GAMS 54.6
+(ppmain.mod L1009-1027 of v4.9.8 verbatim): four records on one target, an
+end at BOH, EPS as the later and as the earlier record, and a target that
+already holds a record. Its expected values are GAMS's results (G118; U41
+is settled by it). The crafted states that GAMS ran before
+(`test/unit/test_m13_ppmain_cum.jl`) pass as before.
