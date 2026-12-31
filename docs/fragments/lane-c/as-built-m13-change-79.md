@@ -33,7 +33,7 @@ with %SENSIS% as maindrv.mod L33-36 leave it.
   coef_ext). RPCG_PTRAN is filled in preprocessing; nothing between the
   ppm checkpoint and L75 adds to it.
 
-Check (host w1, Ubuntu): `test/unit/test_m13_coef_ext_sensis.jl`, 16 switch
+Check (Linux): `test/unit/test_m13_coef_ext_sensis.jl`, 16 switch
 combinations on the demo12 ppm state with one RPCG_PTRAN record put in by
 hand; with the old read the three with SENSIS and SPINES fail. The expected
 values are the lines as read, not a GAMS run. Every run compiles L75, but
