@@ -421,8 +421,10 @@ end
     # L35: `$RDCUR`, RTP, the K and Y filters of OBJ_SUMIII, and the `$OBJ_DCOST(R,T,P,CUR)` at the period, not at K
     _, tr = run(["OBJ_SUMIII" => (["R", "ALLYEAR", "P", "ALLYEAR", "ALLYEAR", "ALLYEAR"], [("R1", "2010", "P1", "2010", "2012", "2013"),
                                                                                          ("R1", "2010", "P1", "2010", "2012", "2016")]),
-                 "Y" => (["ALLYEAR"], [(y,) for y in OC.YEARS[1:7]])])
-    @test tr["PAR_OBJSAL@L35"] == Dict(k1 => 0.375)
+                 "Y" => (["ALLYEAR"], [(y,) for y in OC.YEARS[1:7]]),
+                 "OBJ_DISC" => (["R", "ALLYEAR", "CUR"], Dict(("R1", "2010", OCE) => 1.0, ("R1", "2011", OCE) => 0.5, ("R1", "2012", OCE) => 0.25,
+                                                              ("R1", "2013", OCE) => 0.125, ("R1", "2014", OCE) => 0.0625, ("R1", "2016", OCE) => 1.0))])
+    @test tr["PAR_OBJSAL@L35"] == Dict(k1 => 0.375)             # 2016 has a discount factor and is not in Y
     _, tr = run(["EACHYEAR" => (["ALLYEAR"], [(y,) for y in OC.YEARS if y != "2012"])])
     @test isempty(tr["PAR_OBJSAL@L35"])
     _, tr = run(["OB_DCC" => (["R", "P", "CUR", "ALLYEAR"], Dict(("R1", "P1", OCE, "2012") => 6.0))])
@@ -490,6 +492,51 @@ end
     # L9: CNT is the value of RPT_OPT('NCAP','1'), not 1
     st, _ = run(Pair{String,Any}[]; cnt=-2.0)
     @test oc_vals(st, "CNT") == Dict(() => -2.0) && oc_vals(st, "COEF_RTP")[oc_p2] == 4.0
+    # L15: SALV_INV is read at Y and OBJ_DISC at K: a member of INVSPRED with Y 2011 and K 2012
+    _, tr = run(["INVSPRED" => (["ALLYEAR", "AGE", "ALLYEAR", "ALLYEAR"], [("2010", "1", "2010", "2010"), ("2010", "1", "2011", "2012")])]; cnt=0.0)
+    @test tr["PAR_OBJCAP@L13"][k1] == 1.5 * (1.0 + (1 - 0.25) * 0.25)
+    # Two currencies. L17: the loop over G_RCUR runs in its order and `MY_ARRAY(T) =` writes over: the last pair
+    # (R1,USD) has no discount factor, so MY_ARRAY loses its milestone years and COEF_OBJINV keeps only what L18 gives.
+    # L89: `CUR$PAR_OBJCAP`: P1 has a cost in EUR only; its salvage value in USD (0.5*2*0.75) is not taken off.
+    usd = ["CUR" => (["*"], [(OCE,), ("USD",)]), "RDCUR" => (["R", "CUR"], [("R1", OCE), ("R1", "USD")]),
+           "G_RCUR" => (["R", "CUR"], [("R1", OCE), ("R1", "USD")]),
+           "OBJSCC" => (D4, Dict(k1 => 0.5, k2 => 0.9, (oc_p1..., "USD") => 0.5)),
+           "OBJ_DCEOH" => (["R", "CUR"], Dict(("R1", OCE) => 0.5, ("R1", "USD") => 2.0))]
+    st, _ = run(usd)
+    @test oc_vals(st, "MY_ARRAY") == Dict(("2009",) => 77.0)
+    @test oc_vals(st, "COEF_OBJINV") == Dict(oc_p1 => 1.5 * 1.375, oc_p2 => 1.5)
+    @test oc_vals(st, "PAR_OBJSAL") == Dict(k1 => 0.375, (oc_p1..., "USD") => 0.75)
+    @test oc_vals(st, "COEF_RTP") == Dict(oc_p1 => 31.25 - 0.375, oc_p2 => 4.0)
+    # L41 clears PAR_OBJSAL before L43: without a fixed cost (not in OBJ_FCUR) P1's 0.375 of L35 is added once, at L38
+    st, _ = run(["OBJ_FCUR" => (D4, [("R1", "2009", "P1", OCE), k2])])
+    @test oc_vals(st, "PAR_OBJCAP")[k1] == 28.5 + 0.375 + 0.125
+    # L54: the shape of the subsidy (class '3'): at (2011,2011) the subsidy 2 is times 1.5 at age 1 and times 1 at age 2
+    _, tr = run(vcat(fx[1:2], ["RTP_SHAPE" => (["R", "ALLYEAR", "P", "J", "J", "J"], [("R1", "2010", "P2", "1", "2", "3"), ("R1", "2010", "P2", "2", "2", "3"),
+                                                                                    ("R1", "2010", "P2", "3", "2", "3")])]))
+    @test tr["PAR_OBJSAL@L43"][k2] == ((1.0 * (4.0 * 1.0 + 1.0 * 1.0) + 0.5 * (4.0 * 3.0 + 1.0 * 3.0)) + (0.5 * (4.0 * 1.5 - 2.0 * 1.5) + 0.25 * (4.0 * 1.0 - 2.0))) / 7
+    # L58: `PAR_OBJCAP(RTP(R,T,P),CUR)`: outside RTP the fixed cost is not added (L26 has no RTP: the 2.0 stays)
+    st, _ = run(["RTP" => (D3, [oc_p1, ("R1", "2012", "P1"), ("R1", "2010", "P4")])])
+    @test oc_vals(st, "PAR_OBJCAP")[k2] == 2.0
+    # L61: `RTP(R,T,P)`: a cost of 2009, not a milestone year, with a member of OBJ_SUMIVS gives nothing
+    st, _ = run(["OB_DLC" => (["R", "P", "CUR", "ALLYEAR"], Dict(("R1", "P1", OCE, "2010") => 3.0, ("R1", "P1", OCE, "2013") => 2.0, ("R1", "P1", OCE, "2009") => 1.0)),
+                 "OBJ_SUMIVS" => (["R", "ALLYEAR", "P", "ALLYEAR", "ALLYEAR"], [("R1", "2010", "P1", "2013", "2014"), ("R1", "2009", "P1", "2013", "2014")])])
+    @test !haskey(oc_vals(st, "PAR_OBJCAP"), ("R1", "2009", "P1", OCE)) && oc_vals(st, "PAR_OBJCAP")[k1] == 28.5 + 0.375 + 2.25 + 0.125
+    # L62, L86: the K of OBJ_SUMIVS(R,T,P,K,Y)
+    st, _ = run(["EACHYEAR" => (["ALLYEAR"], [(y,) for y in OC.YEARS if y != "2013"])])
+    @test oc_vals(st, "PAR_OBJCAP")[k1] == 28.5 + 0.375 + 2.25 && oc_vals(st, "PAR_OBJSAL")[k1] == 0.1875 + 0.125
+    # L66-75: the Y_EOH of %TPULSE%: without 2013, F(2012) = 0.25*3; `RTP(R,V(TT),P)`: a milestone year outside V gets nothing
+    _, tr = run(["Y_EOH" => (["ALLYEAR"], [("2010",), ("2011",), ("2012",), ("2014",)])])
+    @test tr["PASTSUM@L66"][oc_p1] == (2.0 * 2.5 + 1.0 * 0.75) + 1.25
+    _, tr = run(["MODLYEAR" => (["ALLYEAR"], [("2009",), ("2012",)])])
+    @test !haskey(tr["PASTSUM@L66"], oc_p1)
+    # L66 without any RPC_CAPFLO: the sum is 0 for every RTP(R,V(TT),P), so an old entry of one goes
+    _, tr = run(["RPC_CAPFLO" => (["R", "ALLYEAR", "P", "C"], OC.noset(4)),
+                 "PASTSUM" => (D3, Dict(oc_p2 => 5.0, ("R1", "2009", "P1") => 6.0))])
+    @test tr["PASTSUM@L66"] == Dict(("R1", "2009", "P1") => 6.0)
+    # L89: ROUND(x,7) takes a half away from zero (GAMS 54.6.1: ROUND(2.5e-7,7) is 3e-7, ROUND(-2.5,0) is -3)
+    st, _ = run(["OB_ICOST" => (["R", "P", "CUR", "ALLYEAR"], Dict(("R1", "P2", OCE, "2010") => 2.5e-7)),
+                 "OB_FOM" => (["R", "P", "CUR", "ALLYEAR"], OC.none(4))])
+    @test oc_vals(st, "PAR_OBJCAP")[k2] == 2.5e-7 && oc_vals(st, "COEF_RTP")[oc_p2] == 3.0 / 1e7
 end
 
 # With GAMS: what rpt_objc.rpt leaves in `final/`. The symbols rpt_obj.rpt writes before the include (M1.6 change 6, not
@@ -502,7 +549,10 @@ let refs = filter(!isempty, split(get(ENV, "TIMESJL_LAYER4_REFERENCE", ""), ';')
             fd = TIMES.Reference.load_dump(joinpath(String(dir), "final"))
             sw(k) = uppercase(strip(get(st.switches, k, ""), ['\'', '"', ' ']))
             obj = sw("OBJ")
-            ctst = obj in ("ALT", "LIN", "MOD") || sw("OBLONG") == "YES"
+            # %CTST% (initmty.mod L426-430): OBJ ALT or LIN, or %OBLONG% YES; OBJ MOD sets OBLONG YES unless the
+            # run file sets OBLONG itself
+            oblong = haskey(st.switches, "OBLONG") ? sw("OBLONG") : obj == "MOD" ? "YES" : ""
+            ctst = obj in ("ALT", "LIN") || oblong == "YES"
             tp = sw("VARCOST") == "LIN" ? :varcost_lin : obj == "LIN" ? :lin : obj == "ALT" ? :alt : :periodyr
             @test sw("STAGES") != "YES"                          # a stochastic reference needs the caller's SOW
             lvl = rpt_attr(st, "VAR_NCAP", "level").values
