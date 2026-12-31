@@ -59,3 +59,4 @@ include("layer4.jl")      # M1.6 change 2: layer 4, the state after the reports 
 include("vdfiles.jl")     # M1.6 change 2: the .vd, .vde, .vds files parsed and compared
 include("rptlite.jl")     # M1.6 change 4: rptlite.rpt L10-134, what is held for all reports (rptlite!, RPTLITE_STEP)
 include("rpt_obj.jl")     # M1.6 change 6: the objective by component, investment and fixed costs, lump-sum investments (rpt_obj.rpt L1-127)
+include("cost_ann_ire.jl") # M1.6 change 10: cost_ann.rpt L124-161, the marginal costs of trade: PAR_IPRIC, REG_IREC, CST_IREC (cost_ann_ire!)
