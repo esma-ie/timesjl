@@ -13,7 +13,7 @@ using Test
 using TIMES: TimesModel, generate!, eq_objvar!, eqobjann_prep!, eqobjann_prep_symbols, eqobjinv_prep_symbols,
              eqobsalv_prep_symbols, objann_on, objann_unported, gset, gparam, gset_opt, gparam_opt, UnportedError,
              annvar_dmas!, gput!
-using TIMES.Reference: canonical_from_jump
+using TIMES.Reference: canonical_from_jump, has_symbol
 import TOML, JSON, JuMP
 
 let fx = only(v for v in TOML.parsefile(joinpath(FIXTURES, "public_fixtures.toml"))["fixture"] if v["prefix"] == "demo12_objinv"),
@@ -215,6 +215,15 @@ let fx = only(v for v in TOML.parsefile(joinpath(FIXTURES, "public_fixtures.toml
             @test_throws UnportedError eqobjann_prep!(stp)
             @test isempty(objann_unported(objinv(yes) |> t -> (gput!(t, "PRC_RCAP", Set([("REG1", "ELCNNNUC01")])); t)))   # not stepped: translated
         end
+        # the RP_RTF disjunct alone: the fixture of demo12_scapin declares RP_RTF (no record), so VNRET is defined
+        # (prepret.dsc L22, L41), and PRC_RCAP is emptied here, as prepret.dsc L49 does where no member is in PRC_CAP
+        let ret(sw) = (t = model("demo12_scapin", variants["demo12_scapin"], merge(yes, sw)); gput!(t, "PRC_RCAP", Set{NTuple{2,String}}()); t),
+            stp = ret(Dict("TIMESTEP" => "20"))
+            @test isempty(gset_opt(stp.data, "PRC_RCAP", 2).keys) && has_symbol(stp.data.dump, "RP_RTF")
+            @test occursin("stepped run with early retirements", msg(stp))
+            @test_throws UnportedError eqobjann_prep!(stp)
+            @test isempty(objann_unported(ret(Dict{String,String}())))                                 # not stepped: translated
+        end
         dam = model("demo12_dam", variants["demo12_dam"], yes)
         @test occursin("eqobjcst.tm L55-56", msg(dam))
         @test_throws UnportedError eqobjann_prep!(dam)
@@ -242,8 +251,10 @@ end
 
 # M1.5 change 22 c: OBJANN YES in a stepped run, on the crafted case demo12_objannstp (demo12_objann with TIMESTEP 20),
 # from its DD files, TIMES.jl alone and without a solve: the state before the loop of solve.stp and the model of the
-# first step (later steps need the levels of the step before). What GAMS's steps hold is the gate's, on the
-# reference: the row and column counts below are those of its first step (as run).
+# first step (later steps need the levels of the step before). The numbers of records below (448, 444, 120) compare
+# TIMES.jl's demo12_objannstp with TIMES.jl's demo12_objann; only the size of the first step's model (2,235 rows,
+# 3,039 columns, 12,744 nonzeros) is GAMS's own figure here (as run). GAMS's reference of the two cases agrees with all of
+# them; what its later steps hold is checked by the gate on the reference (scripts/m13_gate.jl), not here.
 import TIMES
 @testset "OBJANN YES in a stepped run: demo12_objannstp from its DD files, the first step (no solve)" begin
     demo = TIMES.times_demo_dir()
@@ -256,13 +267,23 @@ import TIMES
     plain = run("demo12_objann").model
     # eqobsalv.mod L23-25 before eqobjann.tm (eqobj.mod L65, L70): no salvage share in COEF_OBINV (L53)
     @test isempty(gparam(tm, "SALV_INV").values) && !isempty(gparam(plain, "SALV_INV").values)
+    # and COR_SALVD (assigned only at eqobsalv.mod L73) has no record yet: no decommissioning term either (L59-60; G126)
+    @test isempty(gparam(tm, "COR_SALVD").values) && !isempty(gparam(plain, "COR_SALVD").values)
     num(x) = Float64(x isa Number ? x : x.v)
     a, b = gparam(tm, "COEF_OBINV").values, gparam(plain, "COEF_OBINV").values
+    # TIMES.jl against TIMES.jl (demo12_objann, not stepped)
     @test length(b) == 448 && length(a) == 444 && issubset(keys(a), keys(b))
-    @test all(k -> k[3] == "ELCREHYD00" && k[2] in ("1960", "1980"), setdiff(keys(b), keys(a)))     # the past vintages with decommissioning costs only
+    @test all(k -> k[3] == "ELCREHYD00" && k[2] in ("1960", "1980"), setdiff(keys(b), keys(a)))     # the past vintages whose only cost in COEF_OBINV is decommissioning (G126)
     higher = [k for k in keys(a) if !isapprox(num(a[k]), num(b[k]); rtol=1e-9)]
     @test length(higher) == 120 && all(k -> num(a[k]) > num(b[k]), higher)
     @test Set(k[2] for k in higher) == Set(k[2] for k in keys(gparam(plain, "SALV_INV").values))     # the vintages with a salvage share
+    # REG1's ELCNNNUC01 has a salvage share and a decommissioning cost: without the share the stepped value is still below
+    # demo12_objann's, by the decommissioning term (G126); REG2's has no decommissioning cost, and the two are equal
+    salv(r, v, p) = only(num(x) for (k, x) in gparam(plain, "SALV_INV").values if k[1:3] == (r, v, p))
+    for (reg, equal) in (("REG1", false), ("REG2", true)), k in filter(k -> k[1] == reg && k[3] == "ELCNNNUC01" && k in higher, collect(keys(a)))
+        lesssalv = num(a[k]) * (1 - salv(k[1], k[2], k[3]))
+        @test equal ? isapprox(lesssalv, num(b[k]); rtol=1e-9) : lesssalv < num(b[k]) * (1 - 1e-3)
+    end
     fx(d) = Dict(k => num(v) for (k, v) in d)
     @test fx(gparam(tm, "COEF_OBFIX").values) == fx(gparam(plain, "COEF_OBFIX").values)
     # the first step: the rows of the three families for every period, not only the step's (eqobjcst.tm L17, L32, L49)
@@ -279,5 +300,5 @@ import TIMES
     @test length(st.eqs.families["EQ_OBJANN"].keys) == 6 && length(st.vars.families["VAR_ANNCST"].keys) == 36
     @test all(v -> !JuMP.is_fixed(v) && JuMP.lower_bound(v) == 0 && !JuMP.has_upper_bound(v), values(st.vars.families["VAR_ANNCST"].refs))
     lp = canonical_from_jump(st.model)
-    @test (length(lp.rows), length(lp.cols), length(lp.coefs)) == (2235, 3039, 12744)                # GAMS's first step, as run
+    @test (length(lp.rows), length(lp.cols), length(lp.coefs)) == (2235, 3039, 12744)                # GAMS's own figures: its first step, as run
 end

@@ -1716,8 +1716,10 @@ work_files = ["{crafted}/demo12_ed/com_bprice.gdx"]
 # demo12_objann's run file with the control switch TIMESTEP 20 (31 Dec 2026; M1.5 change 22 c): the
 # annualised objective in a stepped (myopic) run. eqobjann.tm L37-100 computes COEF_OBINV and
 # COEF_OBFIX once, before solve.stp's loop and after eqobsalv.mod L23-25 has skipped the salvage
-# preparation; EQ_ANNINV, EQ_ANNFIX and EQ_ANNVAR are over R,T, not %R_T%. TIMES.jl refuses it until
-# its GAMS reference shows what the steps hold. No DD file of its own.
+# preparation, so without salvage shares and decommissioning costs (G126); EQ_ANNINV, EQ_ANNFIX and
+# EQ_ANNVAR are over R,T, not %R_T%, and their contents follow the step's V, Y_EOH and fixes. TIMES.jl
+# translates it (refused only with early retirements: `objann_unported`, src/model/eqobjann.jl). No DD
+# file of its own.
 [[model]]
 name = "TIMES_Demo-demo12_objannstp"
 threads = 6
