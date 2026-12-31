@@ -1,0 +1,3 @@
+kind: map-row
+---
++ | `eqobjvar.rpt` | L13-107, as included at rpt_obj.rpt L128 (`PAR J(UNCD1), "J('2')," Y_EOH SUM`) and at cost_ann.rpt L167 (`PAR J('1'), J('2'), T`) | `src/report/eqobjvar_rpt.jl` (`eqobjvar_rpt!`, `eqobjvar_tpulse`, `rpt_stages`) | M1.6 (7) | built, called from `rpt_obj_var!` only (the form of cost_ann.rpt L167 is wired nowhere yet); the lines under `$IFI %STAGES%==YES` (L15, L39-40) stop the run; the legacy report (L108-182, rptmain.rpt L74) not translated | exact on 174 runs of demo12 and the crafted cases (w1, not CI) through CST_ACTC, CST_FLOC, CST_FLOX, CST_COMC and CST_COMX of `final/` (G109); the lines no run exercises: U36 |
