@@ -2,12 +2,13 @@
 # rptlite.rpt L141-144 include them, TIMES v4.9.8 (src/report/sol_flo.jl, src/report/sol_ire.jl,
 # `rptlite_flows!` in src/report/rptlite.jl).
 #
-# 1. A hand-made dump (Arrow format v1), in a temporary folder. One region, eleven processes:
+# 1. A hand-made dump (Arrow format v1), in a temporary folder. One region, twelve processes:
 #    PA  an activity variable, its flows substituted (RP_PGACT, RPC_ACT, RPC_FFUNC, RPC_EMIS)
 #    PB  in RPC_ACT but not in RP_PGACT: its flows are flow variables (L18 only)
 #    PN  no activity variable (NO_ACT), ordinary flows (L25, L27); a FLO_FUNC flow from the
-#        activity L25 sets (L34 after L25). It is in NO_ACT and in RPC_ACT: only pp_chp.mod
-#        L62 could make that, and it was not traced (the header of src/report/sol_flo.jl).
+#        activity L25 sets (L34 after L25). It is in NO_ACT and in RPC_ACT, a combination no
+#        TIMES run makes: ppmain.mod L839 clears RPC_ACT, and after it pp_reduce.red L65 and
+#        L87 write it for no NO_ACT process (the header of src/report/sol_flo.jl).
 #    PK  no activity variable, a trade process (L26, L28), with its commodity in RPC_AIRE. A
 #        combination pp_reduce.red cannot make: RPC_AIRE is on processes of RP_PGACT (L68), and
 #        NO_ACT holds none of those (L71, L76; ppm_ext.vda L73-74). It is here to show that the
@@ -16,13 +17,16 @@
 #        PRC_ACTFLO but not in NO_ACT: L26 and L28 give it no activity (NO_ACT alone)
 #    PJ  a trade process whose trade flow REDUCE gave by the activity (RPC_AIRE)
 #    PV  a vintaged process with shape entries (RTP_FFCX under PRC_VINT)
-#    PF  NO_ACT with a flow of RPC_PG, but not in RP_FLO: L25 and L27 give it no activity
+#    PF  NO_ACT with a flow of RPC_PG, but not in RP_FLO: L25 and L27 give it no activity; in
+#        RPC_IRE for EXP, but not in RP_AIRE: nor do L26 and L28
 #    PG  in RP_FLO with a flow of RPC_PG, but not in NO_ACT: L25 and L27 give it no activity
 #    PH  NO_ACT, a trade flow under RP_AIRE, but its commodity not in RPC_PG: L26 and L28 give
 #        it no activity. In RPC_IRE and RTP_VINTYR but not in RTPCS_VARF: no PAR_IRE (L14)
 #    PM  NO_ACT with a flow term (L25, L27) and a trade term (L26, L28): at S1 both, so L26
 #        replaces what L25 gave (`$=`, not a sum of the two); at S2 the trade sum is zero, so
 #        L26 leaves what L25 gave. A hand-made combination (RP_FLO and RPC_IRE on one process).
+#    PT  in RP_PGACT and RPC_ACT, but with no timeslice in PRC_TS and no PRC_ACTFLO: outside
+#        the domain of L21 and L22
 #    The values the tests expect are written as the GAMS expression, in its order.
 #    Conditions with a row that only the condition excludes:
 #    - at L18 each of R, V, T, P, C and S; v in V on RTP_VINTYR (L21); membership of
@@ -30,19 +34,31 @@
 #    - L21, L22 `$PRC_TS`: VAR_ACT of PV at S2 (PRC_TS has S1 only);
 #    - L21 `$=` against `=`: VAR_FLO of PA for CE2 at S2, written by L18; L21's sum is zero
 #      there (CE2 is not in RPC_ACT) and no later line assigns it;
-#    - L25, L27 RP_FLO (PF) and NO_ACT (PG); L26, L28 RPC_PG (PH) and NO_ACT (PI);
+#    - L25, L27 RP_FLO (PF) and NO_ACT (PG); L26, L28 RPC_PG (PH), NO_ACT (PI) and RP_AIRE
+#      (the EXP flow of PK); L22 RP_PGACT (PB) and, for its stop, PRC_TS (PT);
 #    - L26 `$=` after L25, L28 after L27 (PM);
 #    - L34 RTPCS_VARF: PV's C2 at ANNUAL has an ACT_FLO and an activity below it but is not
 #      in RTPCS_VARF; sol_ire.rpt L14 RTPCS_VARF (PH).
 #    Each was checked on 31 Dec 2026 by taking the condition out of the code, one at a time:
 #    a test turns red.
-#    Conditions with no row of their own: the index filters on RS_TREE, FS_EMIT, RPC_ACT,
-#    RPC_PG and RPC_IRE, and r, t, p on RTP_VINTYR. In this code a member they exclude is
-#    looked up only under an index that another filter has already restricted.
-#    Where `1/PRC_ACTFLO` is evaluated (G113; `_sf_inv`): the dump has places with no
-#    PRC_ACTFLO and no variable record (vintage 2000 of PV for L22 and of PM for L25 and L26;
-#    CX of PN for L25), so every test on it shows "no error, nothing assigned"; the tests add
-#    a record there (a level of 0 with a marginal, or a level alone) or an EPS PRC_ACTFLO.
+#    Index filters with no row of their own. Each was taken out of the code on 31 Dec 2026, one
+#    at a time, and every test stayed green: the dump has no member that only that filter
+#    excludes.
+#    - src/report/sol_flo.jl: r, t and p on RTP_VINTYR; r, p and c on RPC_ACT (L21, L22); s on
+#      PRC_TS; r, p and c on RPC_PG (L25, L27); r, p, c and ie on RPC_IRE (L26, L28); s on the
+#      records of VAR_FLO and VAR_IRE that L25 to L28 read; r, v, t and p on the records L27
+#      and L28 run over; r, s and ts on RS_TREE; r, t, p, c and s on RTPCS_VARF (L34, L40); com
+#      on RPC_ACT (L35); cg1 and com on FS_EMIT.
+#    - src/report/sol_ire.jl: r, p, c and ie on RPC_IRE; r, t, p, c and s on RTPCS_VARF; r, t,
+#      p, com, s and io on F_IOSET.
+#    The divisions of sol_flo.red L22, L25 and L26 (a known difference: `_sf_inv_actflo`, the row
+#    of these lines in docs/known-differences.md). The dump has a PRC_ACTFLO for every member
+#    of the three domains, also where the variable has no record (vintage 2000 of PV for L22,
+#    CX of PN and vintage 2000 of PM for L25, vintage 2000 of PK and of PM for L26), and none
+#    or one that the tests remove just outside them (PB, PT, vintages 1990 and 2000 of PA for
+#    L22; PF, PG, vintage 2000 of PN for L25; PF, PH, PI for L26). The tests take one entry out
+#    or make it EPS: a stop naming the line inside a domain, with or without a variable
+#    record; no stop and the same values outside.
 # 2. With ENV["TIMESJL_LAYER4_REFERENCE"] (reference run folders of TIMES_Demo demo12 or of a
 #    crafted case, `;` between them), not in CI: `rptlite!` and `rptlite_flows!` on `postsolve/`
 #    against `final/` (layer 4, 1e-6 and exact). PAR_FLOM, PAR_IRE, PAR_IREM and VAR_ACT pass.
@@ -128,7 +144,7 @@ function solflo_dump(dir; extra=[], act=[], flo=[], ire=[])
         ("V", :alias, "MODLYEAR"),
         ("MILESTONYR", :set, ["ALLYEAR"], [("2010",), ("2020",)]),
         ("T", :alias, "MILESTONYR"),
-        ("PRC", :set, ["*"], [("PA",), ("PB",), ("PN",), ("PK",), ("PI",), ("PJ",), ("PV",), ("PF",), ("PG",), ("PH",), ("PM",)]),
+        ("PRC", :set, ["*"], [("PA",), ("PB",), ("PN",), ("PK",), ("PI",), ("PJ",), ("PV",), ("PF",), ("PG",), ("PH",), ("PM",), ("PT",)]),
         ("P", :alias, "PRC"),
         ("COM_GRP", :set, ["*"], [("ACT",), ("C1",), ("C2",), ("CE",), ("CE2",), ("CX",), ("CGX",)]),
         ("CG1", :alias, "COM_GRP"),
@@ -142,12 +158,14 @@ function solflo_dump(dir; extra=[], act=[], flo=[], ire=[])
         ("IN_OUT", :set, ["*"], [("IN",), ("OUT",)]),
         ("IO", :alias, "IN_OUT"),
         ("RTP_VINTYR", :set, ["REG", "ALLYEAR", "ALLYEAR", "PRC"],
-         vcat([(y..., p) for p in ("PA", "PB", "PN", "PK", "PI", "PJ", "PV", "PF", "PG", "PH", "PM")],
+         vcat([(y..., p) for p in ("PA", "PB", "PN", "PK", "PI", "PJ", "PV", "PF", "PG", "PH", "PM", "PT")],
               [("REG1", "1990", "2010", "PA"),                # 1990 is not in V: no activity flow of that vintage (L21)
-               ("REG1", "2000", "2010", "PV"),                # no PRC_ACTFLO and no VAR_ACT record: L22 is not evaluated
-               ("REG1", "2000", "2010", "PM")])),             # no PRC_ACTFLO, no VAR_FLO or VAR_IRE record: nor L25, L26
-        ("RP_PGACT", :set, ["R", "P"], [("REG1", "PA"), ("REG1", "PV")]),
-        ("RPC_ACT", :set, ["REG", "PRC", "CG"], [("REG1", "PA", "C1"), ("REG1", "PB", "C1"), ("REG1", "PN", "C1"), ("REG1", "PV", "C1")]),
+               ("REG1", "2000", "2010", "PV"),                # no VAR_ACT record: in the domain of L22 all the same
+               ("REG1", "2000", "2010", "PM"),                # no VAR_FLO or VAR_IRE record: in the domains of L25 and L26
+               ("REG1", "2000", "2010", "PK")])),             # no VAR_IRE record: in the domain of L26
+        ("RP_PGACT", :set, ["R", "P"], [("REG1", "PA"), ("REG1", "PV"), ("REG1", "PT")]),
+        ("RPC_ACT", :set, ["REG", "PRC", "CG"], [("REG1", "PA", "C1"), ("REG1", "PB", "C1"), ("REG1", "PN", "C1"), ("REG1", "PV", "C1"),
+                                                 ("REG1", "PT", "C1")]),
         ("PRC_TS", :set, ["ALL_REG", "PRC", "ALL_TS"], [("REG1", "PA", "S1"), ("REG1", "PA", "S2"), ("REG1", "PB", "S1"), ("REG1", "PV", "S1")]),
         ("PRC_ACTFLO", :parameter, ["REG", "ALLYEAR", "PRC", "CG"],
          [("REG1", "2010", "PA", "C1") => 2.0, ("REG1", "1990", "PA", "C1") => 2.0, ("REG1", "2000", "PA", "C1") => 2.0,
@@ -155,16 +173,20 @@ function solflo_dump(dir; extra=[], act=[], flo=[], ire=[])
           ("REG1", "2010", "PN", "C2") => 4.0, ("REG1", "2000", "PN", "C1") => 2.0, ("REG1", "2010", "PK", "C1") => 3.0,
           ("REG1", "2010", "PJ", "C1") => 4.0, ("REG1", "2010", "PF", "C1") => 2.0, ("REG1", "2010", "PG", "C1") => 2.0,
           ("REG1", "2010", "PH", "C1") => 2.0, ("REG1", "2010", "PM", "C1") => 2.0, ("REG1", "2010", "PM", "C2") => 4.0,
-          ("REG1", "2010", "PI", "C1") => 5.0]),
+          ("REG1", "2010", "PI", "C1") => 5.0,
+          # the members of the three domains where the variable has no record
+          ("REG1", "2000", "PV", "C1") => 1.0, ("REG1", "2010", "PN", "CX") => 8.0, ("REG1", "2000", "PM", "C1") => 2.0,
+          ("REG1", "2000", "PM", "C2") => 4.0, ("REG1", "2000", "PK", "C1") => 3.0]),
         ("NO_ACT", :set, ["R", "P"], [("REG1", "PN"), ("REG1", "PK"), ("REG1", "PF"), ("REG1", "PH"), ("REG1", "PM")]),
         ("RP_FLO", :set, ["R", "P"], [("REG1", "PA"), ("REG1", "PB"), ("REG1", "PN"), ("REG1", "PV"), ("REG1", "PG"), ("REG1", "PM")]),
         ("RPC_PG", :set, ["R", "P", "C"], [("REG1", "PA", "C1"), ("REG1", "PN", "C1"), ("REG1", "PN", "C2"), ("REG1", "PK", "C1"),
-          ("REG1", "PN", "CX"),                               # no PRC_ACTFLO and no VAR_FLO record: L25 is not evaluated
+          ("REG1", "PN", "CX"),                               # no VAR_FLO record: in the domain of L25 all the same
           ("REG1", "PF", "C1"), ("REG1", "PG", "C1"), ("REG1", "PM", "C1"), ("REG1", "PM", "C2"), ("REG1", "PI", "C1")]),
         ("RP_AIRE", :set, ["R", "P", "IE"], [("REG1", "PK", "IMP"), ("REG1", "PH", "IMP"), ("REG1", "PM", "IMP"), ("REG1", "PI", "IMP")]),
         ("RPC_IRE", :set, ["ALL_REG", "P", "C", "IE"],
          [("REG1", "PK", "C1", "IMP"), ("REG1", "PK", "C1", "EXP"), ("REG1", "PI", "C1", "IMP"), ("REG1", "PI", "C1", "EXP"),
-          ("REG1", "PJ", "C1", "EXP"), ("REG1", "PH", "C1", "IMP"), ("REG1", "PM", "C2", "IMP")]),
+          ("REG1", "PJ", "C1", "EXP"), ("REG1", "PH", "C1", "IMP"), ("REG1", "PM", "C2", "IMP"),
+          ("REG1", "PF", "C1", "EXP")]),                      # EXP is not in RP_AIRE of PF: outside L26 and L28
         ("RPC_AIRE", :set, ["ALL_REG", "PRC", "COM"], [("REG1", "PK", "C1"), ("REG1", "PJ", "C1")]),
         ("VAR_ACT", :variable, ["R", "ALLYEAR", "ALLYEAR", "P", "S"],
          vcat(act, [(y..., "PA", "S1") => (10.0, 3.0), (y..., "PA", "S2") => (:eps, 0.0), (y..., "PB", "S1") => (5.0, 1.0),
@@ -292,8 +314,8 @@ const SF_PV_CE = SF_PV_C2 * 1.0 * (1 + 0.0) * 0.5 * (1 + 1.0)
     @test SF_PA_CE2 == 0.6 && SF_ACT_PN == 4.0 && SF_ACT_PM_S1 == 2.0 && 6.0 * (1 / 2.0) == 3.0
     # L25, L26: VAR_ACT.L of the NO_ACT processes; `$=` keeps PN at S2; L26 replaces L25's value of PM
     # at S1 and leaves it at S2; no record for PF (not in RP_FLO), PG and PI (not in NO_ACT), PH
-    # (not in RPC_PG), nor where neither PRC_ACTFLO nor the variable has a record (vintage 2000 of
-    # PV and PM); nothing else changes
+    # (not in RPC_PG), nor where the variable has no record (vintage 2000 of PM and PK); nothing
+    # else changes
     lv = sf_attr(st, "VAR_ACT", "level")
     @test lv == Dict((y..., "PA", "S1") => 10.0, (y..., "PA", "S2") => :eps, (y..., "PB", "S1") => 5.0, (y..., "PN", "S2") => 1.5,
                      (y..., "PJ", "S1") => 6.0, (y..., "PV", "S1") => 2.0, (y..., "PV", "S2") => 3.0,
@@ -304,25 +326,46 @@ const SF_PV_CE = SF_PV_C2 * 1.0 * (1 + 0.0) * 0.5 * (1 + 1.0)
     @test sf_attr(st, "VAR_ACT", "upper")[(y..., "PN", "S1")] == Inf && sf_attr(st, "VAR_ACT", "marginal")[(y..., "PN", "S1")] == 0.0
     @test sf_attr(st, "VAR_ACT", "marginal")[(y..., "PA", "S1")] == 3.0
     @test st.written == Set(["PAR_FLO", "VAR_ACT"])
-    # L25: 1/PRC_ACTFLO is evaluated where the flow variable has a record (G113): absent, an error
-    st = solflo_state(solflo_dump(mktempdir()))
-    sf_without!(st, "PRC_ACTFLO", ("REG1", "2010", "PN", "C2"))
-    @test_throws DomainError sol_flo!(st, "PAR_FLO", "", ".L")
-    # ... also where the record has a level of 0 and only a marginal, or an EPS level (CX of PN has
-    # no PRC_ACTFLO; without a record there, above, no error and nothing assigned)
-    for rec in ((0.0, 0.3), (:eps, 0.0))
-        st = solflo_state(solflo_dump(mktempdir(); flo=[(y..., "PN", "CX", "S1") => rec]))
+    # the same call on the dump as it is (PAR_FLO not cleared first), to compare with below
+    st = sol_flo!(solflo_state(solflo_dump(mktempdir())), "PAR_FLO", "", ".L")
+    base = (sf_vals(st, "PAR_FLO"), sf_attr(st, "VAR_ACT", "level"))
+    @test base[2] == lv && length(base[1]) == 20
+    # L25 and L26 divide by PRC_ACTFLO (a known difference, `_sf_inv_actflo`): absent or EPS for a
+    # member of the statement's domain, a stop that names the line and the entry, whether the
+    # variable has a record there (C2 of PN for L25; vintage 2010 of PK for L26) or none (CX of PN
+    # for L25; vintage 2000 of PK for L26). PN is in the domain of L25 alone, PK of L26 alone.
+    for (key, line) in ((("REG1", "2010", "PN", "C2"), "L25"), (("REG1", "2010", "PN", "CX"), "L25"),
+                        (("REG1", "2010", "PK", "C1"), "L26"), (("REG1", "2000", "PK", "C1"), "L26")), eps in (false, true)
+        st = solflo_state(solflo_dump(mktempdir()))
+        eps ? sf_with!(st, "PRC_ACTFLO", key, 0.0) : sf_without!(st, "PRC_ACTFLO", key)
         @test_throws DomainError sol_flo!(st, "PAR_FLO", "", ".L")
+        @test_throws "sol_flo.red $line (TIMES v4.9.8) divides by PRC_ACTFLO($(join(key, ","))), which is $(eps ? "EPS" : "absent")" sol_flo!(st, "PAR_FLO", "", ".L")
+        @test st.written == Set(["PRC_ACTFLO"])                              # the test wrote it; the stop comes before any write
     end
-    # L26: the same for the trade variable (vintage 2000 of PM has no PRC_ACTFLO)
-    st = solflo_state(solflo_dump(mktempdir(); ire=[("REG1", "2000", "2010", "PM", "C2", "S1", "IMP") => (0.0, 0.2)]))
-    @test_throws DomainError sol_flo!(st, "PAR_FLO", "", ".L")
-    # an EPS PRC_ACTFLO is an error also with no variable record (L25 and L26 share the code)
+    # a member of both domains (vintage 2000 of PM, C2): L25 runs first
     st = solflo_state(solflo_dump(mktempdir()))
-    sf_with!(st, "PRC_ACTFLO", ("REG1", "2000", "PM", "C1"), 0.0)
-    @test_throws DomainError sol_flo!(st, "PAR_FLO", "", ".L")
+    sf_without!(st, "PRC_ACTFLO", ("REG1", "2000", "PM", "C2"))
+    @test_throws "sol_flo.red L25" sol_flo!(st, "PAR_FLO", "", ".L")
+    # no stop outside the two domains, and the same values: PF (NO_ACT, not in RP_FLO; its trade
+    # flow not under RP_AIRE), PG (RP_FLO, not NO_ACT), PH (its commodity not in RPC_PG), PI (not
+    # NO_ACT), vintage 2000 of PN (a flow record, but not in RTP_VINTYR), and the entries L22
+    # divides by, which this call does not run (L21 multiplies): vintage 2000 of PV
+    for key in (("REG1", "2010", "PF", "C1"), ("REG1", "2010", "PG", "C1"), ("REG1", "2010", "PH", "C1"), ("REG1", "2010", "PI", "C1"),
+                ("REG1", "2000", "PN", "C1"), ("REG1", "2000", "PV", "C1")), eps in (false, true)
+        st = solflo_state(solflo_dump(mktempdir()))
+        eps ? sf_with!(st, "PRC_ACTFLO", key, 0.0) : sf_without!(st, "PRC_ACTFLO", key)
+        sol_flo!(st, "PAR_FLO", "", ".L")
+        @test (sf_vals(st, "PAR_FLO"), sf_attr(st, "VAR_ACT", "level")) == base
+    end
+    # an EPS PRC_ACTFLO outside the domains, with every member of them present: no stop (GAMS has
+    # none either: G113), the same values
+    st = solflo_state(solflo_dump(mktempdir()))
+    sf_with!(st, "PRC_ACTFLO", ("REG1", "2010", "PB", "C1"), 0.0)
+    sol_flo!(st, "PAR_FLO", "", ".L")
+    @test (sf_vals(st, "PAR_FLO"), sf_attr(st, "VAR_ACT", "level")) == base
     # a VAR_ACT record with no PRC_ACTFLO is no error in this call: L21 multiplies, L22 does not run
     st = solflo_state(solflo_dump(mktempdir(); act=[("REG1", "2000", "2010", "PV", "S1") => (5.0, 0.0)]))
+    sf_without!(st, "PRC_ACTFLO", ("REG1", "2000", "PV", "C1"))
     sol_flo!(st, "PAR_FLO", "", ".L")
     @test !haskey(sf_vals(st, "PAR_FLO"), ("REG1", "2000", "2010", "PV", "C1", "S1"))
     # L21 multiplies: an absent PRC_ACTFLO gives no flow and no error
@@ -338,7 +381,8 @@ end
     rpt_put!(st, "PAR_FLOM", GamsParam{6}("PAR_FLOM", NTuple{6,String}[], Dict{NTuple{6,String},Float64}()))  # L141
     sol_flo!(st, "PAR_FLO", "M", ".M")
     # L18 does not run (no marginal of a flow variable), L22 alone fills PAR_FLOM; L34-43 do not run.
-    # Nothing for PV at S2 (not in PRC_TS), nor for its vintage 2000 (no PRC_ACTFLO, no VAR_ACT record)
+    # Nothing for PV at S2 (not in PRC_TS), nor for its vintage 2000 (no VAR_ACT record), nor for
+    # PT (no timeslice in PRC_TS)
     @test sf_vals(st, "PAR_FLOM") == Dict((y..., "PA", "C1", "S1") => 3.0 * (1 / 2.0))
     @test sf_vals(st, "PAR_FLO") == Dict((y..., "PB", "CX", "S1") => 55.0)       # not this call's target
     mg = sf_attr(st, "VAR_ACT", "marginal")
@@ -354,22 +398,45 @@ end
                                                       (y..., "PM", "S1"), (y..., "PM", "S2")])
     @test sf_attr(st, "VAR_ACT", "level")[(y..., "PA", "S1")] == 10.0 && sf_attr(st, "VAR_ACT", "level")[(y..., "PN", "S1")] == 0.0
     @test st.written == Set(["PAR_FLOM", "VAR_ACT"])
-    # L22: 1/PRC_ACTFLO is evaluated where VAR_ACT has a record (G113): absent, an error
-    st = solflo_state(solflo_dump(mktempdir()))
-    sf_without!(st, "PRC_ACTFLO", ("REG1", "2010", "PA", "C1"))
-    @test_throws DomainError sol_flo!(st, "PAR_FLO", "M", ".M")
-    # ... also where the record has a level and no marginal (vintage 2000 of PV has no PRC_ACTFLO;
-    # without a record there, above, no error and nothing assigned)
-    st = solflo_state(solflo_dump(mktempdir(); act=[("REG1", "2000", "2010", "PV", "S1") => (5.0, 0.0)]))
-    @test_throws DomainError sol_flo!(st, "PAR_FLO", "M", ".M")
-    # an EPS PRC_ACTFLO is an error also with no VAR_ACT record
-    st = solflo_state(solflo_dump(mktempdir()))
-    sf_with!(st, "PRC_ACTFLO", ("REG1", "2000", "PV", "C1"), 0.0)
-    @test_throws DomainError sol_flo!(st, "PAR_FLO", "M", ".M")
-    # L27, L28 multiply: a flow record with only a marginal and no PRC_ACTFLO is no error
+    # the same call on the dump as it is (PAR_FLOM not cleared first), to compare with below
+    st = sol_flo!(solflo_state(solflo_dump(mktempdir())), "PAR_FLO", "M", ".M")
+    base = (sf_vals(st, "PAR_FLOM"), sf_attr(st, "VAR_ACT", "marginal"))
+    @test base[2] == mg && length(base[1]) == 2
+    # L22 divides by PRC_ACTFLO (a known difference, `_sf_inv_actflo`): absent or EPS for a member
+    # of the statement's domain, a stop that names the line and the entry, whether VAR_ACT has a
+    # record there (vintage 2010 of PA) or none (vintage 2000 of PV)
+    for key in (("REG1", "2010", "PA", "C1"), ("REG1", "2000", "PV", "C1")), eps in (false, true)
+        st = solflo_state(solflo_dump(mktempdir()))
+        eps ? sf_with!(st, "PRC_ACTFLO", key, 0.0) : sf_without!(st, "PRC_ACTFLO", key)
+        @test_throws DomainError sol_flo!(st, "PAR_FLO", "M", ".M")
+        @test_throws "sol_flo.red L22 (TIMES v4.9.8) divides by PRC_ACTFLO($(join(key, ","))), which is $(eps ? "EPS" : "absent")" sol_flo!(st, "PAR_FLO", "M", ".M")
+        @test st.written == Set(["PRC_ACTFLO"])
+    end
+    # no stop outside the domain, and the same values: vintage 1990 of PA (in RTP_VINTYR, but 1990
+    # is not in V), vintage 2000 of PA (a VAR_ACT record, but not in RTP_VINTYR), PB (in RPC_ACT,
+    # not in RP_PGACT) and PT (no timeslice in PRC_TS), which have no PRC_ACTFLO in the dump at all
+    for key in (("REG1", "1990", "PA", "C1"), ("REG1", "2000", "PA", "C1"), ("REG1", "2010", "PB", "C1"), ("REG1", "2010", "PT", "C1")),
+        eps in (false, true)
+        st = solflo_state(solflo_dump(mktempdir()))
+        eps ? sf_with!(st, "PRC_ACTFLO", key, 0.0) : sf_without!(st, "PRC_ACTFLO", key)
+        sol_flo!(st, "PAR_FLO", "M", ".M")
+        @test (sf_vals(st, "PAR_FLOM"), sf_attr(st, "VAR_ACT", "marginal")) == base
+    end
+    # L27, L28 multiply, and L25, L26 do not run in this call: an absent PRC_ACTFLO in their domains
+    # is no stop. A flow record with only a marginal and no PRC_ACTFLO (CX of PN) adds nothing;
     st = solflo_state(solflo_dump(mktempdir(); flo=[(y..., "PN", "CX", "S1") => (0.0, 0.3)]))
+    sf_without!(st, "PRC_ACTFLO", (y[1], y[2], "PN", "CX"))
     sol_flo!(st, "PAR_FLO", "M", ".M")
     @test sf_attr(st, "VAR_ACT", "marginal")[(y..., "PN", "S1")] == 0.6 * 2.0 + 0.2 * 4.0
+    # with its PRC_ACTFLO it is a term of L27
+    st = solflo_state(solflo_dump(mktempdir(); flo=[(y..., "PN", "CX", "S1") => (0.0, 0.3)]))
+    sol_flo!(st, "PAR_FLO", "M", ".M")
+    @test sf_attr(st, "VAR_ACT", "marginal")[(y..., "PN", "S1")] == 0.6 * 2.0 + 0.2 * 4.0 + 0.3 * 8.0
+    # the trade process the same (L28; vintage 2010 of PK has a VAR_IRE record)
+    st = solflo_state(solflo_dump(mktempdir()))
+    sf_without!(st, "PRC_ACTFLO", ("REG1", "2010", "PK", "C1"))
+    sol_flo!(st, "PAR_FLO", "M", ".M")
+    @test !haskey(sf_attr(st, "VAR_ACT", "marginal"), (y..., "PK", "S1"))
     # L27 multiplies: an absent PRC_ACTFLO gives no marginal and no error
     st = solflo_state(solflo_dump(mktempdir()))
     sf_without!(st, "PRC_ACTFLO", ("REG1", "2000", "PN", "C1"))
@@ -413,7 +480,8 @@ end
     # record; an entry outside F_IOSET is left alone
     @test sf_vals(st, "F_INOUTS") == Dict((y..., "PI", "CE", "S1", "OUT") => 0.1 * 11.0 + 0.5 * 0.0, (y..., "PI", "C2", "S1", "OUT") => :eps,
                                           (y..., "PA", "C1", "ANNUAL", "IN") => 2.0, ("REG1", "1990", "2010", "PI", "CE", "S1", "OUT") => 3.0)
-    # L15 divides only under RPC_AIRE, and there for every member (`x/a`, not `x*(1/a)`: G113)
+    # L15 divides only under RPC_AIRE, and there for every member, as GAMS does (`x/a`, not
+    # `x*(1/a)`: G113); this is GAMS's own error, not the known difference of sol_flo.red
     st = solflo_state(solflo_dump(mktempdir()))
     sf_without!(st, "PRC_ACTFLO", ("REG1", "2010", "PJ", "C1"))
     @test_throws DomainError sol_ire!(st)

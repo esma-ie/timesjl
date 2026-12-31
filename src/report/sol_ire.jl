@@ -50,9 +50,11 @@ L20    SUM(RPC_IRE(R,P,C,IE),IRE_FLOSUM(R,T,P,C,S,IE,COM,IO)*(PAR_IRE(R,V,T,P,C,
   so the division of L15 runs only under RPC_AIRE, and there for every member of the domain: an
   absent (G113) or EPS (G34) PRC_ACTFLO is GAMS's execution error, a `DomainError` here. A value of
   exact zero leaves no record (G24); EPS stays.
-  The division of L15 has no multiplication around it (`x/a`, not `x*(1/a)`): the second
-  reader of this change ran it in GAMS 54.6.1 and it is an error for every member under
-  RPC_AIRE where PRC_ACTFLO is absent (G113), as here.
+  The division of L15 has no multiplication around it (`x/a`, not `x*(1/a)`). Run in GAMS
+  54.6.1 with sol_ire.rpt itself on a small solved model (G113): an execution error for every
+  member under RPC_AIRE where PRC_ACTFLO is absent or EPS, also where VAR_ACT has no column;
+  as here. This is GAMS's own outcome, not the known difference of sol_flo.red L22, L25 and
+  L26 (`_sf_inv_actflo`, src/report/sol_flo.jl).
   VAR_ACT is read as it stands after rptlite.rpt L142-143 (GAMS's order). Those lines write
   VAR_ACT only for NO_ACT, which holds no process with a commodity in RPC_AIRE (the header
   of src/report/sol_flo.jl), so in a TIMES run L14-15 read the solver's VAR_ACT.

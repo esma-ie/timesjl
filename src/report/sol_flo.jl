@@ -26,16 +26,24 @@
 # - `%5` and `%6` are empty.
 #
 # The statements, in GAMS's order, which this file keeps. L25-28 write VAR_ACT between the lines
-# that read it (L21, L22 before; L35-36 and sol_ire.rpt L14-15 after), but L21, L22 and sol_ire.rpt
-# read no value L25-28 wrote: they read VAR_ACT of a process in RP_PGACT (L21, L22) or with a
-# commodity in RPC_AIRE (a subset of RP_PGACT's processes, pp_reduce.red L68), and L25-28 write
-# only for NO_ACT, which holds no process of RP_PGACT (pp_reduce.red L71 takes RP_PGACT out of
-# PRC_ACT; L76, the only statement that adds to NO_ACT, takes members of PRC_ACT; ppm_ext.vda
-# L73-74 only remove; RP_PGACT is assigned at ppmain.mod L612-613 alone, before these: a search
-# of every use of the three sets in the v4.9.8 source). Whether a NO_ACT process can have a
-# commodity in RPC_ACT, which L35 needs, is open by one route only: pp_reduce.red L65 writes
-# RPC_ACT for RP_PGACT's processes, L87 writes the group of ACTCG (not a commodity) after L83
-# took NO_ACT out of PRC_ACT, and pp_chp.mod L62 (CHP processes of RP_XRED) was not traced.
+# that read it (L21, L22 before; L35-36 and sol_ire.rpt L14-15 after). In a TIMES run no line
+# reads a value L25-28 wrote (read from the v4.9.8 source; a search of every assignment of
+# RPC_ACT, NO_ACT, PRC_ACT and RP_PGACT):
+# - L25-28 write only for NO_ACT. pp_reduce.red L76 alone adds to NO_ACT, from PRC_ACT, after
+#   L71 took RP_PGACT out of PRC_ACT; ppm_ext.vda L73-74 only remove. RP_PGACT is assigned at
+#   ppmain.mod L612-613 alone, before these. So NO_ACT holds no process of RP_PGACT.
+# - L21, L22 read VAR_ACT of a process in RP_PGACT; sol_ire.rpt L14-15 read it for a commodity
+#   in RPC_AIRE, which pp_reduce.red L68 writes on RP_PGACT's processes only.
+# - L35-36 read VAR_ACT of a process with a member in RPC_ACT. ppmain.mod L839 clears RPC_ACT
+#   (`OPTION CLEAR=RPC_ACT`), after ppmain.mod L599-600 and pp_chp.mod L62 (included at
+#   ppmain.mod L823) wrote it and before pp_reduce.red (included at ppmain.mod L1343). After
+#   the clear only pp_reduce.red L65 and L87 write it: L65 for RP_PGACT's processes; L87 for
+#   processes of PRC_ACT, after L83 took NO_ACT out of PRC_ACT. So no NO_ACT process has a
+#   member in RPC_ACT.
+#   L87 writes the member ACTCG, which is `%PGPRIM%` (initmty.mod L140). `%PGPRIM%` is also a
+#   member of COM (initmty.mod L141), and C is an alias of COM (initsys.mod L99), so L35's
+#   `RPC_ACT(R,P,COM)` does run over L87's entries: the processes with an activity variable
+#   whose flows REDUCE gave by FLO_FUNC.
 #   L18      target $= VAR_FLO.L                      first call only (`$IF '%2'==''`)
 #   L21      the activity flows, levels               `$IF '%3'=='.L'`
 #   L22      the activity flows, marginals            `$IF '%3'=='.M'`
@@ -50,7 +58,10 @@
 # (`$=` assigns where the right-hand side is nonzero or EPS; an assignment of 0 removes the
 # record), G34 (a division by EPS is an execution error; a term under a false `$`-condition is
 # not evaluated), G47, G51 (the right-hand side is read from the values before the statement),
-# G113 (where `x*(1/a)` is evaluated: `_sf_inv`).
+# G113 (where GAMS evaluates `x*(1/a)` with `a` absent: `_sf_inv_actflo`).
+#
+# One known difference from GAMS (docs/known-differences.md, the row of sol_flo.red L22, L25,
+# L26): the stop of `_sf_inv_actflo`.
 
 # A value of a Dict that holds a parameter or an attribute with GamsParam's semantics (absent:
 # an exact zero; present 0.0: EPS).
@@ -88,39 +99,49 @@ function _sf_no_ffcs(st::ReportState, where::AbstractString)
 end
 
 """
-    _sf_inv(actflo, k, hasrec) -> GNum or nothing
+    _sf_inv_actflo(actflo, k, line) -> GNum
 
-`1/PRC_ACTFLO(k)` inside `x*(1/PRC_ACTFLO(k))` (sol_flo.red L22, L25, L26), where GAMS evaluates
-it; `hasrec` says whether the variable `x` has a record there. `nothing`: GAMS does not evaluate
-the term (no error, nothing assigned). A `DomainError`: GAMS's execution error.
+`1/PRC_ACTFLO(k)` of `x*(1/PRC_ACTFLO(k))` in sol_flo.red L22, L25 or L26 (`line`), for one
+member of the statement's domain. A PRC_ACTFLO that is absent or EPS there stops the report
+with a `DomainError` whose message names the line and the entry, whether or not the variable
+`x` has a record, a level or a marginal. `sol_flo!` calls it for every member of the domain:
 
-| PRC_ACTFLO(k) | the variable has a record | here |
+- L22: (r,v,t,p) in RTP_VINTYR, s in PRC_TS(r,p), (r,p) in RP_PGACT, c in RPC_ACT(r,p);
+- L25: (r,v,t,p) in RTP_VINTYR, (r,p) in NO_ACT and RP_FLO, c in RPC_PG(r,p);
+- L26: (r,v,t,p) in RTP_VINTYR, (r,p) in NO_ACT, c in RPC_PG(r,p), (r,p,c,ie) in RPC_IRE with
+  (r,p,ie) in RP_AIRE;
+
+each with the index filters of `sol_flo!` (r in R, v in V, t in T, p in P, c in C, s in ALL_TS,
+ie in IE).
+
+This is a known difference from GAMS (docs/known-differences.md, the row of sol_flo.red L22,
+L25, L26). What GAMS 54.6.1 does, run on 31 Dec 2026 with sol_flo.red itself (v4.9.8) included
+after the solve of a small model made for it, the same for each of the three lines (G113):
+
+| PRC_ACTFLO(k) | the variable at that member | GAMS |
 | --- | --- | --- |
-| a number | either | `1/a` |
-| EPS | either | `DomainError` |
-| absent | yes, whatever its level and marginal | `DomainError` |
-| absent | no | `nothing` |
+| a number | any | the value |
+| EPS | any, also no column | execution error (division by zero), the target is UNDF |
+| absent | a column of the solved model, also one with every attribute at its default | the same execution error |
+| absent | no column, and PRC_ACTFLO has no EPS entry anywhere | no error, nothing assigned |
+| absent | no column, and PRC_ACTFLO has an EPS entry somewhere, also outside the domain | the same execution error |
 
-Run in GAMS 54.6.1 by the second reader of this change (small programs, not TIMES; G113):
-`p(i) \$= x(i)*(1/a(i))` with `x` and `a` both absent gives no error and assigns nothing (the
-same with `=`, and with the operands swapped); `sum(..., v.m(i)*(1/a(i)))` (L22's shape) with no
-variable record gives no error; L25's shape with the divisor absent and no flow record for that
-commodity gives no error; a division by zero is an execution error where the variable has a
-record, also one with a level of 0 and only a marginal, and where the multiplier is EPS; an EPS
-divisor is an error also with no multiplier record.
-
-Inferred from those runs, not run as such: (1) the rule of the table, "the term is evaluated
-where either operand has a record", for all three lines; (2) that a record of the variable in
-the state (a record of the dump: some attribute is not at its default) stands for a record in
-GAMS's memory at this point. A column of the solved model whose attributes are all at their
-defaults has no record in a dump; if GAMS holds one in memory and its PRC_ACTFLO is absent,
-GAMS stops and this code does not.
+The report state cannot tell the last three rows apart: a column with every attribute at its
+default has no record in a dump. So TIMES.jl stops in every row but the first. It is never
+laxer than GAMS; it is stricter in the fourth row only. ppmain.mod L608-610 give PRC_ACTFLO a
+value (1 by default) wherever it is absent for a commodity of the primary group (RTP x RPC_PG),
+so the preprocessing leaves no entry absent there; an EPS entry can only be one the model's
+data holds.
 
 # GAMS: sol_flo.red L22, L25, L26, v4.9.8
 """
-function _sf_inv(actflo, k, hasrec::Bool)
-    (haskey(actflo, k) || hasrec) || return nothing
-    return GNum(1.0) / gv(actflo, k)
+function _sf_inv_actflo(actflo, k::NTuple{4,String}, line::AbstractString)
+    a = gv(actflo, k)
+    a.v == 0 && throw(DomainError(k, "sol_flo.red $line (TIMES v4.9.8) divides by PRC_ACTFLO(" * join(k, ",") * "), which is " *
+                                     (a.eps ? "EPS" : "absent") * ". GAMS has an execution error (division by zero) there, or " *
+                                     "skips the term, by what its memory holds; TIMES.jl stops whenever PRC_ACTFLO is absent or " *
+                                     "EPS for a member of the statement's domain (docs/known-differences.md)"))
+    return GNum(1.0) / a
 end
 
 # RTP_VINTYR(R,V,T,P) with r in R, v in V, t in T and p in P, in the set's order.
@@ -140,18 +161,15 @@ end
 
 # The sums of sol_flo.red L25-28 for one statement: for each (r,v,t,p) of `rvtps` and each column
 # `col` of `cols(r, p)` (a commodity, or a commodity and IMP/EXP), in order, the records
-# `by[(r,v,t,p,col...)]` (a list of timeslice => value: every record of the variable there, also
-# one whose value is zero) times `factor(r, v, p, c, hasrec)`, summed by timeslice. `factor` is
-# called once per (r,v,t,p) and column, with `hasrec` true when the variable has a record there;
-# a `factor` of `nothing` is a term GAMS does not evaluate (`_sf_inv`).
+# `by[(r,v,t,p,col...)]` (a list of timeslice => value) times `factor(r, v, p, c)`, summed by
+# timeslice. `factor` is called once per (r,v,t,p) and column, also where the variable has no
+# record: every member of the statement's domain (`_sf_inv_actflo`).
 function _sf_noact_sums(rvtps, cols, by, factor)
     out = Dict{NTuple{5,String},GNum}()
     for (r, v, t, p) in rvtps
         for col in cols(r, p)
-            recs = get(by, (r, v, t, p, col...), ())
-            f = factor(r, v, p, col[1], !isempty(recs))
-            f === nothing && continue
-            for (s, x) in recs
+            f = factor(r, v, p, col[1])
+            for (s, x) in get(by, (r, v, t, p, col...), ())
                 k = (r, v, t, p, s)
                 out[k] = get(out, k, GZERO) + x * f
             end
@@ -193,12 +211,11 @@ L43           COEF_PTRAN(R,V,P,CG1,COM,C,TS)*(1+RTP_FFCX(R,V,T,P,CG1,C)\$PRC_VIN
   second call: PAR_FLOM gets no marginal of a flow variable, only L22.
 - L21, L22: the sum has at most one term, since r, p and c are fixed by the left-hand side:
   the term is there when (r,p) is in RP_PGACT and (r,p,c) in RPC_ACT.
-- L22, L25, L26: `1/PRC_ACTFLO` is evaluated where PRC_ACTFLO has a record or the variable it
-  multiplies has one (VAR_ACT at (r,v,t,p,s) for L22; VAR_FLO or VAR_IRE at some timeslice of
-  (r,v,t,p,c) or (r,v,t,p,c,ie) for L25, L26), whatever that record's level and marginal. There
-  an absent or EPS PRC_ACTFLO is GAMS's execution error and a `DomainError` here. Where neither
-  has a record the term is not evaluated: no error, nothing assigned. What of this was run in
-  GAMS and what is inferred: `_sf_inv` (G113).
+- L22, L25, L26 divide by PRC_ACTFLO. A PRC_ACTFLO that is absent or EPS for any member of the
+  statement's domain stops the report with a `DomainError` naming the line and the entry, also
+  where the variable has no record. A known difference from GAMS, which has an execution error
+  there or skips the term, by what its memory holds: `_sf_inv_actflo` (G113;
+  docs/known-differences.md). L21, L27 and L28 multiply: an absent PRC_ACTFLO gives no term.
 - L25 to L28 are `\$=`: VAR_ACT keeps its value where the sum is an exact zero. L25 and L26 run
   over RTP_VINTYR, L27 and L28 over every (r,v,t,p,s). The sums run in the order of RPC_PG
   (L25, L27) and RPC_IRE (L26, L28). A key without a VAR_ACT record gets one, its other
@@ -230,7 +247,6 @@ function sol_flo!(st::ReportState, target::AbstractString, suffix::AbstractStrin
     out = copy(rpt_param(st, name).values)
     flo = rpt_attr(st, "VAR_FLO", col)
     act = copy(rpt_attr(st, "VAR_ACT", col).values)        # VAR_ACT%3, written by L25-28
-    actrec = Set(rpt_attr(st, "VAR_ACT", col).keys)        # the records of VAR_ACT, whatever their attributes
 
     # L18: $IF '%2'=='' %1(R,V,T,P,C,S) $= VAR_FLO%3(R,V,T,P,C,S);
     if suffix == ""
@@ -256,13 +272,8 @@ function sol_flo!(st::ReportState, target::AbstractString, suffix::AbstractStrin
             cs === nothing && continue
             for s in get(prcts, (r, p), String[]), c in cs
                 a = _sf_gv(act, (r, v, t, p, s))
-                if attr == ".L"
-                    x = a * gv(actflo, (r, v, p, c))                              # L21
-                else
-                    f = _sf_inv(actflo, (r, v, p, c), (r, v, t, p, s) in actrec)  # L22
-                    f === nothing && continue
-                    x = a * f
-                end
+                x = attr == ".L" ? a * gv(actflo, (r, v, p, c)) :                 # L21
+                    a * _sf_inv_actflo(actflo, (r, v, p, c), "L22")               # L22
                 _sf_dassign!(out, (r, v, t, p, c, s), x)
             end
         end
@@ -281,31 +292,30 @@ function sol_flo!(st::ReportState, target::AbstractString, suffix::AbstractStrin
             ((r,) in R && (p,) in P && (c,) in C && (ie,) in IE && (r, p) in no_act && (r, p, c) in rpc_pg && (r, p, ie) in rp_aire) &&
                 push!(get!(irec, (r, p), NTuple{2,String}[]), (c, ie))
         end
-        # the records of VAR_FLO and VAR_IRE of those processes (every record, also one whose %3 is
-        # zero: `_sf_inv`), with their %3, by all indices but the timeslice
+        # VAR_FLO%3 and VAR_IRE%3 of those processes, by all indices but the timeslice
         floby = Dict{NTuple{5,String},Vector{Pair{String,GNum}}}()
         for k in flo.keys
-            (haskey(pgc, (k[1], k[4])) && (k[6],) in S) || continue
+            (haskey(flo, k) && haskey(pgc, (k[1], k[4])) && (k[6],) in S) || continue
             push!(get!(floby, (k[1], k[2], k[3], k[4], k[5]), Pair{String,GNum}[]), k[6] => gv(flo, k))
         end
         ire = rpt_attr(st, "VAR_IRE", col)
         ireby = Dict{NTuple{6,String},Vector{Pair{String,GNum}}}()
         for k in ire.keys
-            (haskey(irec, (k[1], k[4])) && (k[6],) in S) || continue
+            (haskey(ire, k) && haskey(irec, (k[1], k[4])) && (k[6],) in S) || continue
             push!(get!(ireby, (k[1], k[2], k[3], k[4], k[5], k[7]), Pair{String,GNum}[]), k[6] => gv(ire, k))
         end
         cols_flo = (r, p) -> get(pgc, (r, p), Tuple{String}[])
         cols_ire = (r, p) -> get(irec, (r, p), NTuple{2,String}[])
         if attr == ".L"
-            inv = (r, v, p, c, hasrec) -> _sf_inv(actflo, (r, v, p, c), hasrec)
-            for (k, x) in _sf_noact_sums(vintyr, cols_flo, floby, inv)            # L25
+            inv = line -> ((r, v, p, c) -> _sf_inv_actflo(actflo, (r, v, p, c), line))
+            for (k, x) in _sf_noact_sums(vintyr, cols_flo, floby, inv("L25"))     # L25
                 _sf_dassign!(act, k, x)
             end
-            for (k, x) in _sf_noact_sums(vintyr, cols_ire, ireby, inv)            # L26
+            for (k, x) in _sf_noact_sums(vintyr, cols_ire, ireby, inv("L26"))     # L26
                 _sf_dassign!(act, k, x)
             end
         else
-            mul = (r, v, p, c, hasrec) -> gv(actflo, (r, v, p, c))
+            mul = (r, v, p, c) -> gv(actflo, (r, v, p, c))
             # every (r,v,t,p) with r in R, v in V, t in T, p in P that has a record: no RTP_VINTYR here
             rvtp = by -> unique!(sort!([(k[1], k[2], k[3], k[4]) for k in keys(by)
                                         if (k[1],) in R && (k[2],) in V && (k[3],) in T && (k[4],) in P]))
