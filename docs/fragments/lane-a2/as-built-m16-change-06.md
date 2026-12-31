@@ -10,25 +10,41 @@ investments with DISCSHIFT: rpt_obj.rpt L1-127, in `src/report/rpt_obj.jl`
 is change 8.
 
 - **Not a step of the reports yet.** `rpt_obj!` is not in `RPT_STEPS`.
-  rpt_obj.rpt is included at rptlite.rpt L149, after three statements of
-  change 4 that it relies on: L124 (SALV_INV of the past investments), L128
-  (`SYSINV(SYSUC)$=SYSONE(SYSUC)`, read at L81) and L132
-  (`OPTION CLEAR=COEF_RTP`; L29 assigns COEF_RTP only for processes of
-  PRC_CAP). They are not repeated here. On the open references the first
-  changes nothing (SALV_INV is the same in `postsolve/` and `final/`), the
-  third finds COEF_RTP empty, and the second only shows in SYSINV. The step
+  rpt_obj.rpt is included at rptlite.rpt L149, after four statements of
+  change 4 that it relies on: L18 (the EPS entries of RPT_OPT are removed;
+  L13 reads RPT_OPT('CAP','9') as "has an entry"), L124 (SALV_INV of the
+  past investments), L128 (`SYSINV(SYSUC)$=SYSONE(SYSUC)`, read at L81) and
+  L132 (`OPTION CLEAR=COEF_RTP`; L29 assigns COEF_RTP only for processes of
+  PRC_CAP). They are not repeated here. On the open references L124
+  changes nothing (SALV_INV is the same in `postsolve/` and `final/`), L132
+  finds COEF_RTP empty, and L128 only shows in SYSINV. The step
   is registered once change 4 is merged, after its step.
 - **The run's compile-time facts are arguments** of `rpt_obj!`: `discshift`
   (%DISCSHIFT%: 0, or 0.5 with MID_YEAR YES), `stages`, `etl`, `vnret`
   (VNRET is defined: early retirements), `capjd` and `capwd` (the OBJ_JD and
   OBJ_WD factors of coef_alt.lin, compiled when OBJ is ALT, LIN or MOD or
-  OBLONG is YES), `sysprefix`, and the include's own `prefix`, `sow` and
-  `var`. The file reads no run file. How a run's controls are read as GAMS
+  OBLONG is YES), `sysprefix`, and the include's own `prefix` (%1),
+  `index2` (%2), `index3` (%3), `label_prefix` (%4) and `var`, with `sow`
+  for the SOW a loop of the caller is at. MID_YEAR YES gives 0.5 whatever
+  DISCSHIFT the run file set (maindrv.mod L71 is a `$SET`), and `etl` is
+  for exactly YES (L37 is `$IF`, not `$IFI`). The file reads no run file. How a run's controls are read as GAMS
   compiles them is M1.5 change 18; the caller that registers the step gives
   the facts.
-- **The include's arguments are empty in a standard run** (G98): CAP_NEW,
-  REG_WOBJ and CST_PVP have no S prefix and no SOW index, and L78 and L115
-  display OBJVAL_1 and OBJVAL_2. `rpt_obj!` returns the two pairs through
+- **The include's arguments are empty when the run file's SOLVEDA is not
+  1** (G98; the open references set YES): CAP_NEW, REG_WOBJ and CST_PVP
+  have no S prefix and no first index, and L78 and L115 display OBJVAL_1
+  and OBJVAL_2. %2 and %3 are independent: rptlite.rpt L149 passes its own
+  third argument as %2 and the control variable %SOW% as %3. A run file
+  with `$SET SOLVEDA 1` gives %1 = S and %2 = `'1',` with an empty %3
+  (SCAP_NEW('1',...), `VAR_OBJ.L` with no SOW index, no display);
+  rptmain.stc L85 gives the loop's SOW to both; rptmain.stc L123 gives
+  `'1',` and no %3 outside the loop, so L18 sums over every SOW; solve.stc
+  L56, L86 and L125 give the member of ALLSOW their loop is at. Each has
+  its call of `rpt_obj!`; only the first is checked on references, the
+  others on hand-made states. rpt_obj.rpt has five includes: also
+  rptmain.tm L38, rpt_ext.mlf L27 and solprep.msa L21 (the MACRO paths,
+  with %5 = 0); at rptmain.tm L38 %4 is empty while L27 reads
+  %SYSPREFIX%, hence the two arguments. `rpt_obj!` returns the two pairs through
   its `display` argument, so the proof compares them with GAMS's listing.
 - **What `final/` can prove.** Later report lines write over most of what
   this file writes: NCAP_YES, RTP_OBJ, RTP_NPV, COEF_CRF and PAR_OBJCAP
@@ -51,16 +67,20 @@ is change 8.
   of L43-44, so LUMPINV holds the whole cost and INV+ is never written.
   The references confirm that side: in OTCGEN `as_run` 5,096 of the 6,256
   LUMPINV records have a hurdle share above 0, and `final/` holds the
-  whole cost for each. The side with the option set waits for the
-  reference of the crafted case `demo12_rptobj`.
+  whole cost for each. The side with the option set is shown by the
+  crafted case `demo12_rptobj` (reference made on Linux, 31 Dec 2026):
+  CAP_NEW with its INV+, INVX+ and LUMPIX records equals `final/` exactly
+  on both variants.
 - **GAMS's own check of the fixed costs does not always agree.** L113-114
   compute the fixed costs twice, from the report's sums and from VAR_OBJ.
   On runs with early retirements, and on demo12_objann, GAMS displays two
   different values. TIMES.jl gives the same two values.
 - **Checked on hand-made states only** (no open reference reaches them):
-  RPT_OPT('OBJ','1') (CST_PVP, the label INV+, the hurdle share in LUMPINV),
-  RPT_OPT('NCAP','7') and ('NCAP','9'), %STAGES% YES with its EPS in MY_F
-  (U30), %ETL% YES, and the S prefix with a SOW index. The references do
+  RPT_OPT('NCAP','7') with a past investment inside a period and
+  ('NCAP','9'), %STAGES% YES with its EPS in MY_F (G117), %ETL% YES, and
+  the S prefix with a first index. RPT_OPT('OBJ','1') (CST_PVP, the label
+  INV+, the hurdle share in LUMPINV) is on the crafted case
+  `demo12_rptobj`. The references do
   reach the hurdle rates (with the option at 0), the lead times, the
   DISCSHIFT of MID_YEAR (OTUS9r, TIMES-NZ), the investment taxes and
   subsidies (three crafted cases), the early retirements, and both forms of

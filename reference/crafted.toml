@@ -1599,8 +1599,9 @@ idirs = ["{times_demo}/model", "{crafted}/demo12_v498q"]
 # rpt_obj.rpt L1-127 reads and no other reference sets: RPT_OPT('OBJ','1') (the hurdle-rate
 # split of the lump-sum investments, INV+ and INVX+, CST_PVP by process) and RPT_OPT('NCAP','7')
 # (read; demo12 has no past investment inside a period), with small hurdle rates, an investment
-# tax and an investment subsidy on two processes demo12 builds: M1.6 change 6. Layer 4 compares CAP_NEW, CST_PVP, OBJVAL_1, OBJVAL_2 and REG_WOBJ of
-# `final/`.
+# tax and an investment subsidy on two processes demo12 builds: M1.6 change 6. The step is not
+# registered yet: `rpt_obj!` is applied by hand (test/unit/test_rpt_obj.jl with
+# TIMESJL_LAYER4_REFERENCE) and CAP_NEW, OBJVAL_1 and OBJVAL_2 are compared with `final/`.
 [[model]]
 name = "TIMES_Demo-demo12_rptobj"
 threads = 6

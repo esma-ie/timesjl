@@ -10,8 +10,8 @@
 * - a small investment tax (NCAP_ITAX) on ELCTNCOA01 and a small investment subsidy (NCAP_ISUB)
 *   on ELCRNWIN01 of REG1: LUMPIX, and INVX+ with the hurdle rate.
 * The hurdle rates, the tax and the subsidy change the LP; the two options do not. The rates
-* and amounts are kept small so that the LP still builds the two processes; whether it does is
-* seen in the reference.
+* and amounts are kept small so that the LP still builds the two processes: it does (reference
+* of 31 Dec 2026: CAP_NEW has INV+, INVX+ and LUMPIX records).
 $ONEMPTY
 $ONEPS
 $ONWARNING
