@@ -246,7 +246,7 @@ function controls_unported(g, file, line)
         push!(out, "solve.mod L31 (SOLMIP YES: L31 makes the method a MIP for the solve GAMS runs unless SOLVE_NOW NO skips it (L22); " *
                    "refused until the mixed-integer features are translated)")
     # m15-q1 (M1.5 change 24): a SENSIS run that sets SOLVE_NOW NO, which GAMS does not compile
-    push!(out, solve_now_unported(g)...)
+    append!(out, solve_now_unported(g))
     # d1. the user's hooks: www_in.cgi before the preprocessing, www_out.cgi after every SOLVE
     is("GAMS_CGI", "WWW") &&
         push!(out, "maindrv.mod L50, solve.mod L44 (GAMS_CGI WWW: the user's files www_in.cgi and www_out.cgi)")
