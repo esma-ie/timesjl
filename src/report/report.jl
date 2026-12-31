@@ -57,3 +57,4 @@ include("gdx_labels.jl")  # M1.6 change 2: the label table of a GDX file (GAMS's
 include("rpt_state.jl")   # M1.6 change 2: ReportState, the state the reports read and write; RPT_STEPS, run_reports!
 include("layer4.jl")      # M1.6 change 2: layer 4, the state after the reports against GAMS's final/
 include("vdfiles.jl")     # M1.6 change 2: the .vd, .vde, .vds files parsed and compared
+include("rpt_objc.jl")    # M1.6 change 8: rpt_objc.rpt L1-89, L127-128, the objective coefficients of VAR_NCAP (rpt_objc!; RPT_OBJC_STEP, not registered)
