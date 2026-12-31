@@ -538,13 +538,13 @@ let refs = filter(!isempty, split(get(ENV, "TIMESJL_LAYER4_REFERENCE", ""), ';')
             yesf = Set(TIMES.Reference.read_symbol(fd, "NCAP_YES").keys)
             teg = rpt_has(st, "TEG") ? Set(k[1] for k in rpt_set(st, "TEG").keys) : Set{String}()
             T, rdcur = rpt_set(st, "T"), rpt_set(st, "RDCUR")
-            mine = Dict{NTuple{3,String},Float64}()
+            acc = Dict{NTuple{3,String},TIMES.GNum}()              # GAMS's EPS arithmetic: an EPS product is a record
             for k in rpt_set(st, "OBJ_ICUR").keys
                 (r, t, p, cur) = k
-                ((t,) in T && (r, cur) in rdcur && !(p in teg) && haskey(sal, k) && (r, t, p) in yesf) || continue
-                v = sal[k] * get(lvl, (r, t, p), 0.0)
-                v != 0.0 && (mine[(r, t, p)] = get(mine, (r, t, p), 0.0) + v)
+                ((t,) in T && (r, cur) in rdcur && !(p in teg) && (r, t, p) in yesf) || continue
+                acc[(r, t, p)] = get(acc, (r, t, p), TIMES.GZERO) + TIMES._oc_g(sal, k) * TIMES._oc_g(lvl, (r, t, p))
             end
+            mine = Dict(k => v.v for (k, v) in acc if !iszero(v))
             c = TIMES.Reference.read_symbol(fd, "CST_SALV")
             theirs = Dict(k => v for (k, v) in zip(c.keys, c.values["value"]) if !(k[3] in teg))
             @test keys(mine) == keys(theirs)
