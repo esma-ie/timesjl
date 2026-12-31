@@ -1,20 +1,41 @@
 # The objective by component: investment and fixed costs, and the lump-sum investments with
 # DISCSHIFT (M1.6 change 6: docs/m16-plan.md, "The changes", row 6).
 #
-# GAMS: rpt_obj.rpt L1-127, v4.9.8 (included at rptlite.rpt L149, and at rptmain.stc L85 inside
-# the loop over SOW). L128-149 (the variable costs, eqobjvar.rpt, and the last REG_WOBJ lines)
-# are change 7 and L151 (rpt_objc.rpt) is change 8: they are not here.
+# GAMS: rpt_obj.rpt L1-127, v4.9.8. L128-149 (the variable costs, eqobjvar.rpt, and the last
+# REG_WOBJ lines) are change 7 and L151 (rpt_objc.rpt) is change 8: they are not here.
 #
-# The arguments of the include. rptlite.rpt L149 is
-# `$ BATINCLUDE rpt_obj.rpt '%1' "%3" "%SOW%" %SYSPREFIX%`, with rptlite.rpt's own %1 and %3.
-# rptmain.mod L26 calls rptlite.rpt with `S WW, "'1',"`, but rptlite.rpt L10
-# (`$IF NOT %SOLVEDA%==1 $SHIFT SHIFT SHIFT`) drops the three when %SOLVEDA% is not 1 there, and
-# rptmain.mod L17 sets it to 1 with `$SETLOCAL`, which an included file does not see. So in a
-# standard run rpt_obj.rpt's %1, %2 and %3 are empty: the parameters are CAP_NEW, REG_WOBJ and
-# CST_PVP with no SOW index, %VAR%_OBJ has none, and L78 and L115 display OBJVAL_1 and OBJVAL_2.
-# The open references agree: `final/` holds CAP_NEW and no SCAP_NEW, and the listing file has the
-# two displays. rptmain.stc L85 passes `S SOW, ,SOW`: SCAP_NEW(SOW,...), SREG_WOBJ(SOW,...),
-# SCST_PVP(SOW,...), %VAR%_OBJ.L(R,OBV,CUR,SOW), no display. Here: `prefix`, `sow` and `var`.
+# The five includes of rpt_obj.rpt, and its arguments (L7-9: %1 is S or empty; %2 is `SOW,`,
+# `'1',` or empty; %3 is `,SOW` or empty; %4 is the prefix of the labels at L80 and L117; %5 = 0
+# stops the file at L148):
+# - rptlite.rpt L149: `$ BATINCLUDE rpt_obj.rpt '%1' "%3" "%SOW%" %SYSPREFIX%`. rpt_obj.rpt's %1
+#   and %2 are rptlite.rpt's own %1 and %3; its %3 is the control variable %SOW%, which does not
+#   depend on them; its %4 is %SYSPREFIX%.
+# - rptmain.stc L85, inside the loop over SOW: `S SOW, ,SOW %SYSPREFIX%`.
+# - rptmain.tm L38 (`'%1' "%3" '' '' 0`), rpt_ext.mlf L27 and solprep.msa L21
+#   (`'' "" '' '%SYSPREFIX%' 0`): the MACRO paths. At rptmain.tm L38 %4 is empty while L27 still
+#   reads %SYSPREFIX%, so the two are separate arguments here (`sysprefix`, `label_prefix`).
+# What rptlite.rpt's own arguments are, by its callers:
+# - rptmain.mod L26 calls it with `S WW, "'1',"`, and rptlite.rpt L10
+#   (`$IF NOT %SOLVEDA%==1 $SHIFT SHIFT SHIFT`) drops the three when %SOLVEDA% is not 1 there.
+#   rptmain.mod L17 sets it to 1 with `$SETLOCAL`, which an included file does not see. So when
+#   the run file's own SOLVEDA is not 1 (the open references: YES), rpt_obj.rpt's %1, %2 and %3
+#   are empty: CAP_NEW, REG_WOBJ and CST_PVP have no first index, %VAR%_OBJ has no SOW index, and
+#   L78 and L115 display OBJVAL_1 and OBJVAL_2 (G98). The open references agree: `final/` holds
+#   CAP_NEW and no SCAP_NEW, and the listing file has the two displays.
+# - A run file with `$SET SOLVEDA 1`: no shift. %1 is S and %2 is `'1',`, while %3 (%SOW%) is
+#   still empty in a run without stages: SCAP_NEW('1',...), SREG_WOBJ('1',...), SCST_PVP('1',...),
+#   `%VAR%_OBJ.L(R,OBV,CUR)` with no SOW index, no display (rpt_dam.mod L11 expects the case).
+# - rptmain.stc L123 (`S WW, "'1'," NO`, after the loop over SOW, with %SOW% set empty at
+#   L120): %1 is S, %2 is `'1',`, %3 is empty, and no loop controls SOW, so L18's
+#   `SUM(SW_TSW(SOW,T,WW),...)` runs over every SOW. (rptmain.stc L24 and L115, `S WW,`, leave
+#   rptlite.rpt at its L134, before the include.)
+# - solve.stc L56, L86 and L125 (`S WW, ALLSOW, NO`, without stages): each is inside a loop over
+#   ALLSOW (L35, L80, L116), so %2 puts the member that loop is at first.
+# - rptmain.stc L85 itself: %2 and %3 are both the SOW the loop is at.
+# Here: `prefix` (%1), `index2` (the label %2 puts first, or nothing), `index3` (the SOW label %3
+# puts last in %VAR%_OBJ.L, or nothing), `sow` (the SOW a loop of the caller is at, or nothing
+# when none controls it: L18), `var` (%VAR%). Only the first case is checked against GAMS
+# references; the others on hand-made states.
 #
 # The compile-time facts. Which text GAMS compiles depends on controls this file does not read
 # from a run file: the caller gives each one as an argument of `rpt_obj!` (how a run's controls
@@ -29,16 +50,22 @@
 #   `OBJ_WD(R,CUR,K_EOH,JOT,K)*` when coef_alt.lin was included (%CTST% not empty: OBJ ALT, LIN
 #   or OBLONG YES, which OBJ MOD sets, initmty.mod L426-430; coef_alt.lin L91, L107), else empty (setglobs.gms L360); `objective_switches` in
 #   src/model/eqobj.jl decides the same for the objective's equations;
-# - %SYSPREFIX% (L27, and %4 at L80 and L117).
+# - %SYSPREFIX% (L27), and %4 (L80, L117), which is %SYSPREFIX% in every include but that of
+#   rptmain.tm L38 (empty there).
+# maindrv.mod L71 is a `$SET`, so MID_YEAR YES gives 0.5 whatever DISCSHIFT the run file set; the
+# run's own value counts only without MID_YEAR YES. %ETL% is compared as written
+# (`$IF '%ETL%'==YES`, L37, not `$IFI`): the caller passes `etl=true` only for exactly YES.
 # OBJ_ICOST, OBJ_ITAX, OBJ_ISUB, OBJ_FOM, OBJ_FTX, OBJ_FSB, OBJ_DCOST and OBJ_DLAGC are the
 # macros of coef_obj.mod L157-164 over OB_ICOST, OB_ITAX, OB_ISUB, OB_FOM, OB_FTX, OB_FSB, OB_DCC
 # and OB_DLC, with the year moved last: OBJ_ICOST(r,y,p,cur) is OB_ICOST(r,p,cur,y) (%OBMAC% YES,
 # as in src/model/eqobj.jl).
 #
 # What the state must hold already. rptlite.rpt L10-134 (M1.6 change 4) runs before this file.
-# Three of its statements prepare what is read here: L124 (SALV_INV of the past investments),
-# L128 (`SYSINV(SYSUC)$=SYSONE(SYSUC)`, read at L81) and L132 (`OPTION CLEAR=COEF_RTP`; L29
-# assigns COEF_RTP only for processes of PRC_CAP). They are not repeated here.
+# Four of its statements prepare what is read here: L18 (the EPS entries of RPT_OPT are removed,
+# so that L13's `$RPT_OPT('CAP','9')`, read here as "has an entry", holds only for a value), L124
+# (SALV_INV of the past investments), L128 (`SYSINV(SYSUC)$=SYSONE(SYSUC)`, read at L81) and L132
+# (`OPTION CLEAR=COEF_RTP`; L29 assigns COEF_RTP only for processes of PRC_CAP). They are not
+# repeated here.
 #
 # Index names. T and TT are MILESTONYR, V is MODLYEAR, K is EACHYEAR, LL and YEAR are ALLYEAR,
 # JOT and LIFE are AGE, JJ is J, C is COM, R is REG, P is PRC; Y, Y_EOH and K_EOH are sets of
@@ -53,12 +80,14 @@
 # 'LUMPINV' record of CAP_NEW with EPS (seen in `final/` of the OTCGEN and OTNYC references). In the
 # dictionaries below an entry of 0.0 is EPS, as in `GamsParam`; `$`-conditions hold for it (G3).
 #
-# Divisions. GAMS stops with an execution error on a division by zero or by EPS; the divisions of
-# this file that no `$` guards stop here with an error that names the entry (`_ro_div`).
+# Divisions. On a division by zero or by EPS GAMS 54.6.1 does not stop at once: it logs an
+# execution error, stores UNDF and goes on, and the run ends with return code 3. TIMES.jl stops
+# instead: the divisions of this file that no `$` guards stop here with an error that names the
+# entry (`_ro_div`), and no UNDF is written.
 
-"`a / b` as GAMS evaluates it: a division by zero is an execution error, raised here; `what()` names the entry."
+"`a / b`; a division by zero, an execution error in GAMS (which stores UNDF and goes on), stops here; `what()` names the entry."
 function _ro_div(a::GNum, b::GNum, what::Function)
-    b.v == 0.0 && throw(ArgumentError("division by zero, which GAMS stops on: " * what()))
+    b.v == 0.0 && throw(ArgumentError("division by zero, an execution error in GAMS: " * what()))
     return a / b
 end
 _ro_div(a, b, what::Function) = _ro_div(GNum(a), GNum(b), what)
@@ -147,7 +176,8 @@ end
 
 """
     rpt_obj!(st::ReportState; discshift, stages, etl, vnret, capjd, capwd, sysprefix="",
-             prefix="", sow=nothing, var="VAR", display=nothing) -> st
+             label_prefix=sysprefix, prefix="", index2=nothing, index3=nothing, sow=nothing,
+             var="VAR", display=nothing) -> st
 
 The objective function reporter up to the variable costs: rpt_obj.rpt L11-127 on the state `st`
 (a state after rptlite.rpt L10-134; the head of this file).
@@ -155,9 +185,13 @@ The objective function reporter up to the variable costs: rpt_obj.rpt L11-127 on
 The arguments are the compile-time facts of the run (the head of this file): `discshift`
 (%DISCSHIFT%), `stages` (%STAGES% is YES in any case, L17-18), `etl` (%ETL% is YES, L37), `vnret`
 (VNRET is defined, L66), `capjd` and `capwd` (%CAPJD% and %CAPWD% are the OBJ_JD and OBJ_WD
-factors), `sysprefix` (%SYSPREFIX%), and the include's arguments: `prefix` (%1: "" or "S"), `sow`
-(the SOW label of %2 and %3, or `nothing`) and `var` (%VAR%). `display`, a vector, receives what
-L78 and L115 display when %1 is not S: `(line, OBJVAL_1, OBJVAL_2)`.
+factors), `sysprefix` (%SYSPREFIX%, L27), and the include's arguments: `prefix` (%1: "" or "S"),
+`index2` (the label %2 puts first in CAP_NEW, REG_WOBJ and CST_PVP: a SOW or '1'; `nothing` for
+an empty %2), `index3` (the SOW label %3 puts last in %VAR%_OBJ.L; `nothing` for an empty %3),
+`label_prefix` (%4, L80 and L117) and `var` (%VAR%). %2 and %3 are independent: the head of this
+file lists the callers. `sow` is the SOW a loop of the caller is at, for L18's SW_TSW; with
+`nothing` L18 sums over every SOW. `display`, a vector, receives what L78 and L115 display when
+%1 is not S: `(line, OBJVAL_1, OBJVAL_2)`.
 
 What each line does:
 
@@ -197,20 +231,24 @@ What each line does:
 - L117-118: with MY_F above 0, CST_PVP('%4FIX',r,p); PASTSUM and TRACKP are cleared.
 - L127: UNCD1 is cleared; '1' is a member if MY_F + ACL is not 0.
 
-EPS in MY_F (only with `stages`, L18): taken as true at L44 (`IF(NOT MY_F`: `NOT EPS` is false,
-G38) and L80 (`IF(MY_F`), as not above 0 at L81 and L117 (G12), and as a member at L127. L80 and
-L127 are not confirmed on a GAMS run (U30). ROUND at L15 gives 0 for EPS (G38).
+EPS in MY_F (only with `stages`, L18): taken as true at L44 (`IF(NOT MY_F` does not run) and
+L80 (`IF(MY_F` runs), as not above 0 at L81 and L117, and as a member at L127 (`UNCD1('1') =
+MY_F+ACL` with ACL 0). ROUND at L15 rounds a tie away from zero and gives 0 for EPS. All
+confirmed on GAMS 54.6.1 (G117).
 
 GAMS: rpt_obj.rpt L11-127, v4.9.8.
 """
 function rpt_obj!(st::ReportState; discshift::Real, stages::Bool, etl::Bool, vnret::Bool, capjd::Bool, capwd::Bool,
-                  sysprefix::AbstractString="", prefix::AbstractString="", sow::Union{Nothing,AbstractString}=nothing,
+                  sysprefix::AbstractString="", label_prefix::AbstractString=sysprefix, prefix::AbstractString="",
+                  index2::Union{Nothing,AbstractString}=nothing, index3::Union{Nothing,AbstractString}=nothing,
+                  sow::Union{Nothing,AbstractString}=nothing,
                   var::AbstractString="VAR", display::Union{Nothing,AbstractVector}=nothing)
     labels = _ro_labels(st)
     lab(s) = get(labels, label_key(s), String(s))
     D(name) = _ro_dict(st, name)
     S(name) = rpt_set(st, name)
-    sw = sow === nothing ? () : (String(sow),)                   # %2 (first index) and %3 (last index)
+    sw = index2 === nothing ? () : (String(index2),)             # %2: the first index of CAP_NEW, REG_WOBJ, CST_PVP
+    sw3 = index3 === nothing ? () : (String(index3),)            # %3: the last index of %VAR%_OBJ.L
     shift = Float64(discshift)
 
     RTP, T, V, K = S("RTP"), S("T"), S("V"), S("K")
@@ -272,7 +310,7 @@ function rpt_obj!(st::ReportState; discshift::Real, stages::Bool, etl::Bool, vnr
         my_f = 0.0
     end
     sic(r, v, p) = stages ? 1.0 + _ro_g(pastsum, (r, v, p)) : GNum(1.0)     # %SIC%
-    my_f_true = my_f != 0.0 || my_f_eps                                  # IF(MY_F ...), U30
+    my_f_true = my_f != 0.0 || my_f_eps                                  # IF(MY_F ...): EPS is true (G117)
 
     # ---- L21-23: hurdle rates
     #   COEF_CRF(OBJ_ICUR(NCAP_YES(R,V,P),CUR))$(NCAP_DRATE(R,V,P)>0) = MAX(0,1-
@@ -385,7 +423,7 @@ function rpt_obj!(st::ReportState; discshift::Real, stages::Bool, etl::Bool, vnr
     n0 = length(sw)
     for j in uncd1
         inst = [k for k in keys(cap_new) if k[n0+5] == instcap && inT(k[n0+2]) && inT(k[n0+4]) &&
-                (sow === nothing || k[1] == sow)]
+                (index2 === nothing || k[1] == index2)]
         for k in inst, (u,) in get(sucmap_of, (j,), NTuple{1,String}[])
             r, t, p, tt = k[n0+1], k[n0+2], k[n0+3], k[n0+4]
             x = GZERO
@@ -520,7 +558,7 @@ function rpt_obj!(st::ReportState; discshift::Real, stages::Bool, etl::Bool, vnr
     reg_wobj = copy(D(prefix * "REG_WOBJ"))
     wkey(r, item, cur) = (sw..., r, item, cur)
     obj_l = rpt_level(st, var * "_OBJ").values
-    objl(r, obv, cur) = _ro_g(obj_l, (r, obv, cur, sw...))
+    objl(r, obv, cur) = _ro_g(obj_l, (r, obv, cur, sw3...))
     sum_obj = D("SUM_OBJ")
     OBV = S("OBV")
     regs = [k[1] for k in S("R").keys]
@@ -554,7 +592,7 @@ function rpt_obj!(st::ReportState; discshift::Real, stages::Bool, etl::Bool, vnr
 
     # ---- L80: IF(MY_F, SYSINV('%4INV+')=YES);
     sysinv = Set{NTuple{1,String}}(S("SYSINV").keys)
-    my_f_true && push!(sysinv, (lab(sysprefix * "INV+"),))
+    my_f_true && push!(sysinv, (lab(label_prefix * "INV+"),))
     # ---- L81: IF(MY_F>0,OPTION TRACKP<RTP_OBJ; %1CST_PVP(%2SYSINV,TRACKP(R,P))=SUM((J,V,CUR)$RTP_OBJ(J,R,V,P,CUR),RTP_OBJ(J,R,V,P,CUR)*ABS(SYSONE(SYSINV)-COEF_CRF(R,V,P,CUR))));
     cst_pvp = copy(D(prefix * "CST_PVP"))
     trackp = Set{NTuple{2,String}}(S("TRACKP").keys)
@@ -681,7 +719,7 @@ function rpt_obj!(st::ReportState; discshift::Real, stages::Bool, etl::Bool, vnr
     display !== nothing && prefix != "S" && push!(display, (line="L115", OBJVAL_1=objval_1.v, OBJVAL_2=objval_2.v))
     # ---- L117: IF(MY_F>0,OPTION TRACKP<RTP_NPV; %1CST_PVP(%2'%4FIX',TRACKP(R,P))=SUM((J,V,CUR)$RTP_NPV(J,R,V,P,CUR),RTP_NPV(J,R,V,P,CUR)));
     if my_f > 0
-        fix = lab(sysprefix * "FIX")
+        fix = lab(label_prefix * "FIX")
         trackp = Set{NTuple{2,String}}((k[2], k[4]) for k in keys(rtp_npv))
         acc2 = Dict{NTuple{2,String},GNum}()
         for (j, r, v, p, cur) in keys(rtp_npv)

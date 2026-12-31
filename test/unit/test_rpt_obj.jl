@@ -289,7 +289,7 @@ end
         rpt_obj!(st; ro_std(discshift=shift)...)
         @test ro_vals(st, "COEF_CRF")[("R1", "2010", "P2", RO_E)] ≈ crf(m) rtol = 1e-13
     end
-    # a division GAMS stops on: OBJ_RFR 0
+    # a division by zero (OBJ_RFR 0): an execution error in GAMS, which stores UNDF and goes on; TIMES.jl stops
     st = ROH.base(["NCAP_DRATE" => (["REG", "ALLYEAR", "PRC"], Dict(("R1", "2010", "P2") => 0.10))])
     @test_throws ArgumentError rpt_obj!(st; ro_std()...)
 end
@@ -486,7 +486,7 @@ end
                                                                  ("R1", "OBJFIX", RO_E, "1") => 4.0, ("R1", "OBJINV", RO_E, "2") => 1000.0))]
     st = ROH.base(stc)
     disp = Any[]
-    rpt_obj!(st; ro_std(stages=true)..., prefix="S", sow="1", var="VAS", display=disp)
+    rpt_obj!(st; ro_std(stages=true)..., prefix="S", index2="1", index3="1", sow="1", var="VAS", display=disp)   # rptmain.stc L85: S SOW, ,SOW
     # %SIC%: the cost of P2 times 1 + PASTSUM, PASTSUM = OBJ_SIC of the SOW's SW_TSW entries (0.5); the taxes not
     cap = ro_vals(st, "SCAP_NEW")
     @test cap[("1", "R1", "2010", "P2", "2010", "INSTCAP")] == 8.0
@@ -498,7 +498,7 @@ end
     @test o[("2", "R1", "2010", "P2", RO_E)] ≈ (3.0 - 0.9 * 0.75) * 4.0 * 1.1 / 2.0 rtol = 1e-14
     @test o[("1", "R1", "2010", "P1", RO_E)] == 200.0                                       # no OBJ_SIC: factor 1
     @test haskey(ro_vals(st, "SREG_WOBJ"), ("1", "R1", "INVX", RO_E)) && !haskey(ro_vals(st, "REG_WOBJ"), ("R1", "INVX", RO_E))
-    # MY_F = EPS$MY_F (U30): true at L80, not above 0 at L81 and L117, a member at L127
+    # MY_F = EPS$MY_F (G117): true at L80, not above 0 at L81 and L117, a member at L127
     r = rpt_records(st, "MY_F")
     @test length(r.keys) == 1 && r.special["value"][1] == TIMES.Reference.SV_EPS
     @test ro_keys(st, "SYSINV") == Set([("INV",), ("INV+",)])
@@ -515,6 +515,217 @@ end
     @test cap[("R1", "2010", "P2", "2010", "LUMPINV")] ≈ 100.0 * 1.1 + 30.0 * 4.0 * 1.1 / 2.0 rtol = 1e-14
     @test cap[("R1", "2010", "P2", "2010", "LUMPIX")] ≈ 100.0 * 1.1 + 2.0 * 4.0 * 1.1 / 2.0 rtol = 1e-14
     @test cap[("R1", "2010", "P1", "2020", "LUMPINV")] == 200.0                              # not in SEG
+end
+
+@testset "rpt_obj.rpt: %2 and %3 are separate arguments (the callers of rptlite.rpt and rpt_obj.rpt)" begin
+    hurdle = ["NCAP_DRATE" => (["REG", "ALLYEAR", "PRC"], Dict(("R1", "2010", "P2") => 0.10)),
+              "NCAP_ELIFE" => (["REG", "ALLYEAR", "PRC"], Dict(("R1", "2010", "P2") => 20.0)),
+              "OBJ_RFR" => (["REG", "ALLYEAR", "CUR"], Dict(("R1", "2010", RO_E) => 0.05)),
+              "RPT_OPT" => (["ITEM", "J"], Dict(("OBJ", "1") => 1.0))]
+    sdecl = ["SCAP_NEW" => (["ALLSOW", "R", "ALLYEAR", "P", "T", "SYSUC"], ROH.none(6)),
+             "SREG_WOBJ" => (["ALLSOW", "REG", "ITEM", "CUR"], ROH.none(4)), "SCST_PVP" => (["ALLSOW", "SYSUC", "R", "P"], ROH.none(4))]
+    # a standard run whose run file has `$SET SOLVEDA 1`: rptlite.rpt L10 does not shift, rpt_obj.rpt gets
+    # %1 = S, %2 = '1', and an empty %3 (%SOW%): the S parameters with '1' first, VAR_OBJ.L(R,OBV,CUR), no display
+    st0 = ROH.base(hurdle)
+    d0 = Any[]
+    rpt_obj!(st0; ro_std()..., display=d0)
+    st = ROH.base(vcat(hurdle, sdecl))
+    disp = Any[]
+    rpt_obj!(st; ro_std()..., prefix="S", index2="1", display=disp)
+    @test ro_vals(st, "SCAP_NEW") == Dict(("1", k...) => v for (k, v) in ro_vals(st0, "CAP_NEW"))
+    @test ro_vals(st, "SCST_PVP") == Dict(("1", k...) => v for (k, v) in ro_vals(st0, "CST_PVP"))
+    @test !isempty(ro_vals(st, "SCST_PVP")) && isempty(ro_vals(st, "CAP_NEW")) && isempty(ro_vals(st, "CST_PVP"))
+    w0 = ro_vals(st0, "REG_WOBJ")
+    @test ro_vals(st, "SREG_WOBJ") == Dict(("1", "R1", u, RO_E) => w0[("R1", u, RO_E)] for u in ("INVX", "FIXX"))
+    @test ro_vals(st, "REG_WOBJ") == Dict(("R1", "VAR", RO_E) => 7.0)
+    @test isempty(disp) && length(d0) == 2                               # L78, L115: `$IF NOT %1==S`
+    @test ro_scalar(st, "OBJVAL_2") == 44.0 == d0[2].OBJVAL_2            # L114 reads VAR_OBJ.L(R,OBV,CUR): no SOW index
+    @test ro_scalar(st, "OBJVAL_1") == d0[2].OBJVAL_1
+    # with %3 given and a variable that has no SOW index nothing is found: the two are not one argument
+    st = ROH.base(vcat(hurdle, sdecl))
+    rpt_obj!(st; ro_std()..., prefix="S", index2="1", index3="1")
+    @test ro_scalar(st, "OBJVAL_2") == 0.0 && isempty(ro_vals(st, "OBJVAL_2"))
+
+    # rptmain.stc L123 (`S WW, "'1'," NO`, after the loop over SOW, %SOW% empty): %2 = '1', %3 empty, and no loop
+    # controls SOW, so L18 sums OBJ_SIC over the SW_TSW entries of every SOW: 0.5 + 9
+    stc = ["SW_TSW" => (["ALLSOW", "ALLYEAR", "ALLSOW"], [("1", "2010", "1"), ("2", "2010", "2")]),
+           "OBJ_SIC" => (["R", "ALLYEAR", "P", "ALLSOW"], Dict(("R1", "2010", "P2", "1") => 0.5, ("R1", "2010", "P2", "2") => 9.0))]
+    st = ROH.base(vcat(stc, sdecl))
+    rpt_obj!(st; ro_std(stages=true)..., prefix="S", index2="1")
+    @test ro_vals(st, "SCAP_NEW")[("1", "R1", "2010", "P2", "2010", "LUMPINV")] ≈ 30.0 * 10.5 * 4.0 * 1.1 / 2.0 rtol = 1e-14
+    @test ro_scalar(st, "OBJVAL_2") == 44.0
+    # the same with the loop's SOW given: only its entries
+    st = ROH.base(vcat(stc, sdecl))
+    rpt_obj!(st; ro_std(stages=true)..., prefix="S", index2="1", sow="2")
+    @test ro_vals(st, "SCAP_NEW")[("1", "R1", "2010", "P2", "2010", "LUMPINV")] ≈ 30.0 * 10.0 * 4.0 * 1.1 / 2.0 rtol = 1e-14
+
+    # L43: `%1CAP_NEW(%2R,T,P,TT,%P1%)` is read under %2 only: an INSTCAP record another SOW left (here at another
+    # commissioning year) gives no record under '1', and stays as it was
+    other = ("9", "R1", "2010", "P2", "2020", "INSTCAP")
+    st = ROH.base(vcat(hurdle, ["SCAP_NEW" => (["ALLSOW", "R", "ALLYEAR", "P", "T", "SYSUC"], Dict(other => 5.0))], sdecl[2:3]))
+    rpt_obj!(st; ro_std()..., prefix="S", index2="1")
+    cap = ro_vals(st, "SCAP_NEW")
+    @test Dict(k => v for (k, v) in cap if k[1] == "1") == Dict(("1", k...) => v for (k, v) in ro_vals(st0, "CAP_NEW"))
+    @test Dict(k => v for (k, v) in cap if k[1] != "1") == Dict(other => 5.0)
+
+    # %4 apart from %SYSPREFIX% (rptmain.tm L38 passes '' as %4): L27 reads %SYSPREFIX%, L80 and L117 read %4
+    st = ROH.base(vcat(hurdle, ["SYSUC" => (["*"], [("INV",), ("INV+",), ("FIX",), ("XINSTCAP",), ("XLUMPINV",), ("XLUMPIX",)]),
+                                "SYSUCMAP" => (["SYSUC", "*"], [("INV", "INV"), ("INV+", "INV+"), ("FIX", "FIX")]),
+                                "SUCMAP" => (["J", "SYSUC"], [("2", "XLUMPINV"), ("1", "XLUMPIX")])]))
+    rpt_obj!(st; ro_std(sysprefix="X", label_prefix="")...)
+    @test ro_vals(st, "CAP_NEW")[("R1", "2010", "P2", "2010", "XINSTCAP")] == 8.0
+    @test ro_keys(st, "SYSINV") == Set([("INV",), ("INV+",)])
+    @test haskey(ro_vals(st, "CST_PVP"), ("FIX", "R1", "P2"))
+end
+
+@testset "rpt_obj.rpt: single conditions, one row each" begin
+    E = RO_E
+    opt(d) = "RPT_OPT" => (["ITEM", "J"], d)
+    lump(s) = s * 4.0 * 1.1 / 2.0
+    # L15: ROUND, not a truncation; a tie goes away from zero (G117)
+    for (x, m) in ((0.6, 1.0), (0.5, 1.0), (2.5, 3.0), (1.5, 2.0))
+        st = ROH.base([opt(Dict(("OBJ", "1") => x))])
+        rpt_obj!(st; ro_std()...)
+        @test ro_scalar(st, "MY_F") == m
+    end
+    st = ROH.base([opt(Dict(("OBJ", "1") => 0.4))])
+    rpt_obj!(st; ro_std()...)
+    @test isempty(ro_vals(st, "MY_F"))
+    # L14: above Z, not equal to it. Z = 16/8 = 2: P1's 2 is out
+    st = ROH.base([opt(Dict(("NCAP", "9") => 16.0, ("CAP", "9") => 1.0))])
+    rpt_obj!(st; ro_std()...)
+    @test ro_keys(st, "NCAP_YES") == Set([("R1", "2000", "P1"), ("R1", "2010", "P2")])
+    # L29: `$PRC_CAP(R,P)`: P1 is not a capacity process, no COEF_RTP and no INSTCAP for it
+    st = ROH.base(["PRC_CAP" => (["REG", "PRC"], [("R1", "P2")])])
+    rpt_obj!(st; ro_std()...)
+    cap = ro_vals(st, "CAP_NEW")
+    @test !haskey(cap, ("R1", "2010", "P1", "2020", "INSTCAP")) && cap[("R1", "2010", "P2", "2010", "INSTCAP")] == 8.0
+    # L30: `$F`: without RPT_OPT('NCAP','7') a past investment of a period year does not join
+    pasti = "NCAP_PASTI" => (["REG", "ALLYEAR", "PRC"], Dict(("R1", "2000", "P1") => 3.0, ("R1", "2009", "P2") => 6.0))
+    st = ROH.base([pasti])
+    rpt_obj!(st; ro_std()...)
+    @test ro_vals(st, "CAP_NEW")[("R1", "2010", "P2", "2010", "INSTCAP")] == 8.0
+    # L30: PERIODYR(T,Y_EOH): a year of the period that is not in Y_EOH (2000) does not join either
+    st = ROH.base([opt(Dict(("NCAP", "7") => 1.0)),
+                   "NCAP_PASTI" => (["REG", "ALLYEAR", "PRC"], Dict(("R1", "2000", "P1") => 3.0, ("R1", "2000", "P2") => 6.0)),
+                   "PERIODYR" => (["ALLYEAR", "ALLYEAR"], [("2010", "2009"), ("2010", "2010"), ("2010", "2011"), ("2020", "2020"), ("2010", "2000")])])
+    rpt_obj!(st; ro_std()...)
+    @test ro_vals(st, "CAP_NEW")[("R1", "2010", "P2", "2010", "INSTCAP")] == 8.0
+    # L31 is `$=`: with no COEF_RTP (P1 has no new capacity) an INSTCAP record from before stays
+    st = ROH.base(["VAR_NCAP" => (:var, ["R", "ALLYEAR", "P"], Dict(("R1", "2010", "P2") => 4.0)),
+                   "CAP_NEW" => (["R", "ALLYEAR", "P", "T", "SYSUC"], Dict(("R1", "2010", "P1", "2020", "INSTCAP") => 77.0))])
+    rpt_obj!(st; ro_std()...)
+    @test ro_vals(st, "CAP_NEW")[("R1", "2010", "P1", "2020", "INSTCAP")] == 77.0
+    # L32 is `=`: a product of 0 (no COEF_RPTI) removes the record from before
+    st = ROH.base(["COEF_RPTI" => (["R", "ALLYEAR", "P"], Dict(("R1", "2000", "P1") => 1.0, ("R1", "2010", "P1") => 1.0, ("R1", "2020", "P1") => 1.0)),
+                   "CAP_NEW" => (["R", "ALLYEAR", "P", "T", "SYSUC"], Dict(("R1", "2010", "P2", "2010", "INSTCAP") => 77.0))])
+    rpt_obj!(st; ro_std()...)
+    @test !haskey(ro_vals(st, "CAP_NEW"), ("R1", "2010", "P2", "2010", "INSTCAP"))
+    # L36, `NCAP_YES(R,T(V),P)`, the T side: the lump sum is not computed for the past vintage 2000. With COEF_ILED
+    # and an OBJ_DIVI below 0 there, L41's LOG would stop; it is not reached
+    st = ROH.base(["COEF_ILED" => (["R", "ALLYEAR", "P"], Dict(("R1", "2000", "P1") => 1.0)),
+                   "OBJ_DIVI" => (["REG", "ALLYEAR", "PRC"], Dict(("R1", "2000", "P1") => -1.0, ("R1", "2010", "P1") => 1.0, ("R1", "2010", "P2") => 2.0))])
+    @test rpt_obj!(st; ro_std()...) === st
+    # L36, the V side: a milestone year that is not a vintage year (2020 out of MODLYEAR) gets INSTCAP (L29, L32
+    # are over RTP(R,T,P)) and no lump sum
+    st = ROH.base(["MODLYEAR" => (["ALLYEAR"], [("2000",), ("2010",)]),
+                   "VAR_NCAP" => (:var, ["R", "ALLYEAR", "P"], Dict(("R1", "2010", "P1") => 2.0, ("R1", "2010", "P2") => 4.0, ("R1", "2020", "P1") => 1.0)),
+                   "OBJ_ICUR" => (["REG", "ALLYEAR", "P", "CUR"], [("R1", "2000", "P1", E), ("R1", "2010", "P1", E), ("R1", "2010", "P2", E), ("R1", "2020", "P1", E)]),
+                   "OBJ_SUMII" => (["R", "ALLYEAR", "P", "AGE", "ALLYEAR", "AGE"],
+                                   [("R1", "2000", "P1", "1", "2000", "1"), ("R1", "2010", "P1", "1", "2010", "1"), ("R1", "2010", "P2", "1", "2010", "2"),
+                                    ("R1", "2020", "P1", "1", "2020", "1")]),
+                   "INVSPRED" => (["ALLYEAR", "AGE", "ALLYEAR", "ALLYEAR"],
+                                  [("2000", "1", "2000", "2000"), ("2010", "1", "2010", "2010"), ("2010", "2", "2010", "2010"), ("2010", "2", "2011", "2011"),
+                                   ("2020", "1", "2020", "2020")]),
+                   "OB_ICOST" => (["R", "P", "CUR", "ALLYEAR"], Dict(("R1", "P1", E, "2000") => 50.0, ("R1", "P1", E, "2010") => 100.0, ("R1", "P1", E, "2020") => 10.0,
+                                                                 ("R1", "P2", E, "2010") => 10.0, ("R1", "P2", E, "2011") => 20.0)),
+                   "COR_SALVI" => (["REG", "ALLYEAR", "PRC", "CUR"], Dict(("R1", "2000", "P1", E) => 1.0, ("R1", "2010", "P1", E) => 1.0, ("R1", "2020", "P1", E) => 1.0, ("R1", "2010", "P2", E) => 1.1)),
+                   "OBJ_DIVI" => (["REG", "ALLYEAR", "PRC"], Dict(("R1", "2000", "P1") => 1.0, ("R1", "2010", "P1") => 1.0, ("R1", "2020", "P1") => 1.0, ("R1", "2010", "P2") => 2.0))])
+    rpt_obj!(st; ro_std()...)
+    cap = ro_vals(st, "CAP_NEW")
+    @test cap[("R1", "2020", "P1", "2020", "INSTCAP")] == 1.0 && !haskey(cap, ("R1", "2020", "P1", "2020", "LUMPINV"))
+    @test !haskey(ro_vals(st, "RTP_OBJ"), ("1", "R1", "2020", "P1", E))                    # L50: NCAP_YES(R,V,P)
+    # L53: `VAR_NCAP.L(R,V,P)$T(V)`: a level at the past vintage 2000 does not count, OBJ_PASTI does
+    st = ROH.base(["VAR_NCAP" => (:var, ["R", "ALLYEAR", "P"], Dict(("R1", "2000", "P1") => 5.0, ("R1", "2010", "P1") => 2.0, ("R1", "2010", "P2") => 4.0))])
+    rpt_obj!(st; ro_std()...)
+    @test ro_vals(st, "RTP_OBJ")[("1", "R1", "2000", "P1", E)] == 225.0
+    # L38: INVSPRED(K_EOH,JOT,Y,K): a member whose year is not in Y ("0") is out of the lump sum, and one whose
+    # last year is not in K ("0", with a cost of 1000) is out everywhere. L52's INVSPRED(K_EOH,JOT,YEAR,K) takes
+    # the first: 0.9 * (1 - 0) * 20 more
+    st0 = ROH.base()
+    rpt_obj!(st0; ro_std()...)
+    st = ROH.base(["INVSPRED" => (["ALLYEAR", "AGE", "ALLYEAR", "ALLYEAR"],
+                                  [("2000", "1", "2000", "2000"), ("2010", "1", "2010", "2010"), ("2010", "2", "2010", "2010"), ("2010", "2", "2011", "2011"),
+                                   ("2010", "2", "0", "2011"), ("2010", "2", "2011", "0")]),
+                   "OB_ICOST" => (["R", "P", "CUR", "ALLYEAR"], Dict(("R1", "P1", E, "2000") => 50.0, ("R1", "P1", E, "2010") => 100.0,
+                                                                 ("R1", "P2", E, "2010") => 10.0, ("R1", "P2", E, "2011") => 20.0, ("R1", "P2", E, "0") => 1000.0)),
+                   "OBJ_DISC" => (["R", "ALLYEAR", "CUR"], Dict(("R1", "0", E) => 1.0, ("R1", "2000", E) => 1.5, ("R1", "2009", E) => 1.05, ("R1", "2010", E) => 1.0,
+                                                               ("R1", "2011", E) => 0.9, ("R1", "2020", E) => 0.6))])
+    rpt_obj!(st; ro_std()...)
+    @test ro_vals(st, "CAP_NEW")[("R1", "2010", "P2", "2010", "LUMPINV")] ≈ lump(30.0) rtol = 1e-14
+    @test ro_vals(st, "RTP_OBJ")[("1", "R1", "2010", "P2", E)] ≈ ro_vals(st0, "RTP_OBJ")[("1", "R1", "2010", "P2", E)] + 0.9 * 20.0 * 4.0 * 1.1 / 2.0 rtol = 1e-14
+    # OBJ_SUMII's K_EOH, OBJ_SUMIII's K and Y, OBJ_SUMIVS's K and Y: a member with "0" there is out
+    st = ROH.base(["OBJ_SUMII" => (["R", "ALLYEAR", "P", "AGE", "ALLYEAR", "AGE"],
+                                   [("R1", "2000", "P1", "1", "2000", "1"), ("R1", "2010", "P1", "1", "2010", "1"), ("R1", "2010", "P2", "1", "2010", "2"),
+                                    ("R1", "2010", "P1", "1", "0", "1")]),
+                   "INVSPRED" => (["ALLYEAR", "AGE", "ALLYEAR", "ALLYEAR"],
+                                  [("2000", "1", "2000", "2000"), ("2010", "1", "2010", "2010"), ("2010", "2", "2010", "2010"), ("2010", "2", "2011", "2011"),
+                                   ("0", "1", "2010", "2010")]),
+                   "OBJ_SUMIII" => (["R", "ALLYEAR", "P", "ALLYEAR", "YEAR", "ALLYEAR"],
+                                    [("R1", "2010", "P1", "2011", "0", "2020"), ("R1", "2010", "P1", "2011", "2010", "0")]),
+                   "OBJ_DIVIII" => (["REG", "ALLYEAR", "PRC"], Dict(("R1", "2010", "P1") => 4.0)),
+                   "COR_SALVD" => (["REG", "ALLYEAR", "PRC", "CUR"], Dict(("R1", "2010", "P1", E) => 1.2)),
+                   "OB_DCC" => (["R", "P", "CUR", "ALLYEAR"], Dict(("R1", "P1", E, "0") => 7.0, ("R1", "P1", E, "2010") => 7.0)),
+                   "OBJ_SUMIVS" => (["R", "ALLYEAR", "P", "ALLYEAR", "ALLYEAR"], [("R1", "2010", "P1", "0", "2011"), ("R1", "2010", "P1", "2020", "0")]),
+                   "OB_DLC" => (["R", "P", "CUR", "ALLYEAR"], Dict(("R1", "P1", E, "0") => 11.0, ("R1", "P1", E, "2020") => 11.0)),
+                   "SALV_INV" => (["REG", "ALLYEAR", "PRC", "ALLYEAR"], Dict(("R1", "2010", "P2", "2011") => 0.25, ("R1", "2010", "P1", "0") => 0.1, ("R1", "2010", "P1", "2020") => 0.1)),
+                   "OBJ_DISC" => (["R", "ALLYEAR", "CUR"], Dict(("R1", "0", E) => 1.0, ("R1", "2000", E) => 1.5, ("R1", "2009", E) => 1.05, ("R1", "2010", E) => 1.0,
+                                                               ("R1", "2011", E) => 0.9, ("R1", "2020", E) => 0.6))])
+    rpt_obj!(st; ro_std()...)
+    @test ro_vals(st, "RTP_OBJ")[("1", "R1", "2010", "P1", E)] == 200.0
+    @test ro_vals(st, "CAP_NEW")[("R1", "2010", "P1", "2020", "LUMPINV")] ≈ 200.0 rtol = 1e-14
+    @test ro_vals(st, "RTP_NPV")[("1", "R1", "2010", "P1", E)] ≈ 18.0 rtol = 1e-14
+    # L75 and L112 are `=` over every R and CUR: an INVX or FIXX record of a region with no cost goes
+    st = ROH.base(["REG" => (["*"], [("R1",), ("R2",)]),
+                   "REG_WOBJ" => (["REG", "ITEM", "CUR"], Dict(("R1", "VAR", E) => 7.0, ("R2", "INVX", E) => 5.0, ("R2", "FIXX", E) => 5.0, ("R2", "VAR", E) => 5.0))])
+    rpt_obj!(st; ro_std()...)
+    w = ro_vals(st, "REG_WOBJ")
+    @test !haskey(w, ("R2", "INVX", E)) && !haskey(w, ("R2", "FIXX", E)) && w[("R2", "VAR", E)] == 5.0
+
+    # early retirements
+    ret = ["RVPRL" => (["R", "YEAR", "P"], Dict(("R1", "0", "P2") => 5.0, ("R1", "2010", "P2") => 10.0)),
+           "NCAP_FDR" => (["REG", "ALLYEAR", "PRC"], Dict(("R1", "2010", "P2") => 0.1)),
+           "VAR_SCAP" => (:var, ["R", "ALLYEAR", "LL", "P"], Dict(("R1", "2010", "2020", "P2") => 1.0)),
+           "OBJSCC" => (["REG", "ALLYEAR", "PRC", "CUR"], Dict(("R1", "2010", "P2", E) => 6.0)),
+           "OBJ_DCEOH" => (["REG", "CUR"], Dict(("R1", E) => 0.5)),
+           "OBJ_SUMS" => (["R", "ALLYEAR", "P"], [("R1", "2010", "P2")]),
+           "PRC_RCAP" => (["REG", "PRC"], [("R1", "P2")])]
+    # L67 needs both RVPRL(R,'0',P) and RVPRL(R,T,P)
+    for rv in (Dict(("R1", "0", "P2") => 5.0), Dict(("R1", "2010", "P2") => 10.0))
+        st = ROH.base(vcat(ret, ["RVPRL" => (["R", "YEAR", "P"], rv)]))
+        rpt_obj!(st; ro_std(vnret=true)...)
+        @test rpt_level(st, "VAR_SCAP").values == Dict(("R1", "2010", "2020", "P2") => 1.0)
+    end
+    # L68: `$OBJ_SUMS(R,V,P)`: without it the right-hand side is 0 and the `=` removes the entry from before
+    st = ROH.base(vcat(ret, ["NCAP_FDR" => (["REG", "ALLYEAR", "PRC"], ROH.none(3)), "OBJ_SUMS" => (["R", "ALLYEAR", "P"], ROH.noset(3)),
+                             "PAR_OBJCAP" => (["R", "ALLYEAR", "P", "CUR"], Dict(("R1", "2010", "P2", E) => 10.0))]))
+    rpt_obj!(st; ro_std(vnret=true)...)
+    @test isempty(ro_vals(st, "PAR_OBJCAP"))
+    # L72: the factor only for a process of PRC_RCAP: P2 shaped (RTP_ISHPR from before), not in PRC_RCAP: factor 1
+    shp = ["KTYAGE" => (["LL", "YEAR", "LL", "AGE"], [("2010", "2010", "2010", "1"), ("2011", "2020", "2020", "1")]),
+           "OPYEAR" => (["AGE", "LIFE"], [("3", "1")]),
+           "NCAP_FDR" => (["REG", "ALLYEAR", "PRC"], ROH.none(3)),
+           "RTP_ISHPR" => (["REG", "ALLYEAR", "PRC"], [("R1", "2010", "P2")]), "PRC_RCAP" => (["REG", "PRC"], ROH.noset(2))]
+    st = ROH.base(vcat(ret, shp))
+    rpt_obj!(st; ro_std(vnret=true)...)
+    @test ro_vals(st, "RTP_NPV")[("1", "R1", "2010", "P2", E)] ≈ 2.0 * (1.0 * 1.0 * 1.0 + 2.0 * 0.6 * 1.0) rtol = 1e-14
+    # L95: `RTP_CPX(R,V,P,Y)$NCAP_CPX(R,V,P)`: without NCAP_CPX the factor is 1
+    st = ROH.base(["RTP_ISHPR" => (["REG", "ALLYEAR", "PRC"], [("R1", "2010", "P2")]),
+                   "KTYAGE" => (["LL", "YEAR", "LL", "AGE"], [("2010", "2010", "2010", "1"), ("2011", "2020", "2020", "1")]),
+                   "OPYEAR" => (["AGE", "LIFE"], [("3", "1")]),
+                   "RTP_CPX" => (["R", "ALLYEAR", "P", "LL"], Dict(("R1", "2010", "P2", "2020") => 0.5))])
+    rpt_obj!(st; ro_std()...)
+    @test ro_vals(st, "RTP_NPV")[("1", "R1", "2010", "P2", E)] ≈ 2.0 * (1.0 * 1.0 + 2.0 * 0.6) rtol = 1e-14
 end
 
 @testset "rpt_obj.rpt L121-125: %TPULSE% for eqobjvar.rpt" begin
@@ -553,8 +764,11 @@ if haskey(ENV, "TIMESJL_LAYER4_REFERENCE")
     function ro_facts(st)
         val(k) = uppercase(strip(get(st.switches, k, ""), ['\'', '"', ' ']))
         ctst = val("OBJ") in ("ALT", "LIN", "MOD") || val("OBLONG") == "YES"            # initmty.mod L426-430
-        disc = haskey(st.switches, "DISCSHIFT") ? parse(Float64, st.switches["DISCSHIFT"]) : val("MID_YEAR") == "YES" ? 0.5 : 0.0
-        return (; discshift=disc, stages=val("STAGES") == "YES", etl=val("ETL") == "YES", vnret=rpt_has(st, "RP_RTF"), capjd=ctst, capwd=ctst)
+        # maindrv.mod L71 is a `$SET`: MID_YEAR YES gives 0.5 whatever DISCSHIFT the run file set
+        disc = val("MID_YEAR") == "YES" ? 0.5 : haskey(st.switches, "DISCSHIFT") ? parse(Float64, st.switches["DISCSHIFT"]) : 0.0
+        # rpt_obj.rpt L37 is `$IF '%ETL%'==YES`, not `$IFI`: exactly YES
+        etl = strip(get(st.switches, "ETL", ""), ['\'', '"', ' ']) == "YES"
+        return (; discshift=disc, stages=val("STAGES") == "YES", etl, vnret=rpt_has(st, "RP_RTF"), capjd=ctst, capwd=ctst)
     end
     for ref in filter(!isempty, split(ENV["TIMESJL_LAYER4_REFERENCE"], ';'))
         @testset "rpt_obj.rpt on a GAMS reference: $ref" begin
