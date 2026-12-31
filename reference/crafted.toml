@@ -1007,6 +1007,54 @@ kind = "run"
 run_file = "{crafted}/demo12_dam/demo12_dam.run"
 idirs = ["{times_demo}/model", "{crafted}/demo12_dam"]
 
+# TIMES_Demo demo12 + demo12_dam/dam.dd with %DAMAGE% NO (30 Dec 2026): the damage data without the damage costs.
+# eqdamage.mod still runs its data statements (L11-69, FINISH L158-161), L73 takes OBJDAM out of SUM_OBJ and L75
+# jumps over EQ_DAMAGE, EQ_OBJDAM, DAM_NUM (L140) and the bounds of VAR_DAM; mod_equa.mod L209-210. M1.5 change 9.
+[[model]]
+name = "TIMES_Demo-demo12_damno"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_damno/demo12_damno.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_damno", "{crafted}/demo12_dam"]
+
+# TIMES_Demo demo12 + demo12_dameps/dameps.dd (31 Dec 2026): demo12_dam's damage data with every DAM_COST value EPS.
+# eqdamage.mod is included (DAM_COST DEFINED, eqmain.mod L262), L28 removes the EPS records and L68
+# (IF(CARD(DAM_COST)=0,SUM_OBJ('OBJDAM',ITEM)=0)) takes OBJDAM out of SUM_OBJ. M1.5 change 9, third round.
+[[model]]
+name = "TIMES_Demo-demo12_dameps"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_dameps/demo12_dameps.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_dameps"]
+
+# TIMES_Demo demo12 + demo12_dameps/dameps.dd with %DAMAGE% NO (31 Dec 2026): the all-EPS DAM_COST under NO.
+# eqdamage.mod L73 takes OBJDAM out of SUM_OBJ whatever L28 leaves of DAM_COST, and L75 jumps to FINISH.
+# M1.5 change 9, third round.
+[[model]]
+name = "TIMES_Demo-demo12_damepsno"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_damepsno/demo12_damepsno.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_damepsno", "{crafted}/demo12_dameps"]
+
 # TIMES_Demo demo12 + demo12_dam/dam.dd + demo12_dambase/dambase.dd with %TIMESED% NO (18 Dec 2026): the base run
 # of damage costs as elastic supply curves. After the solve wrtbprice.mod (maindrv.mod L121-122) writes the base
 # prices and, for REG1's COA and GAS and REG2's ELC (DAM_ELAST 'N', no DAM_BQTY, no DAM_COST), DAM_COEF and
@@ -1646,3 +1694,69 @@ redistribute = "public"
 kind = "run"
 run_file = "{crafted}/demo12_objannsal/demo12_objannsal.run"
 idirs = ["{times_demo}/model", "{crafted}/demo12_scapin", "{crafted}/demo12_objannsal"]
+
+# TIMES_Demo demo12 with RPT_FLOTS COM + rptflots.dd (30 Dec 2026): M1.6 change 4, rptlite.rpt
+# L17 (RPT_FLOTS COM sets RPT_OPT FLO.1 to 1) and L18 (the EPS entries of RPT_OPT, entered as 0
+# under $ONEPS, are removed).
+[[model]]
+name = "TIMES_Demo-demo12_rptflots"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_rptflots/demo12_rptflots.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_rptflots"]
+
+# TIMES_Demo demo12 with $SET RPT_OPT 'FLO.3 1' (30 Dec 2026): M1.6 change 4, rptlite.rpt L16
+# (the data statement of the control variable RPT_OPT) and L19 (FLO.3 sets FLO.1 to 1). No DD
+# file of its own.
+[[model]]
+name = "TIMES_Demo-demo12_rptopt"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_rptopt/demo12_rptopt.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_rptopt"]
+
+# TIMES_Demo demo12 with the control switch SOLVE_NOW NO (31 Dec 2026): GAMS compiles no SOLVE statement
+# (solve.mod L22) and skips the reports and everything else from maindrv.mod L115 to L131 (L114). M1.5 change 10.
+# The harness's solve and CONVERT runs keep the run file's own SOLVE_NOW, so with this case they solve
+# nothing (by reading: not run yet): they show what GAMS writes without a solve, and give no matrix and no solution. Its pre-solve
+# run replaces the line with its own SOLVE_NOW NO and is the same run as demo12's.
+[[model]]
+name = "TIMES_Demo-demo12_solvenow"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_solvenow/demo12_solvenow.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_solvenow"]
+
+# TIMES_Demo demo12 with OBJ MOD and the run file's own $SET OBLONG NO (31 Dec 2026): initmty.mod L427 sets
+# the global OBLONG YES under OBJ MOD, and the run file's $SET hides it in every file it includes, so
+# %OBLONG% stays NO and %CTST% stays empty (L426, L429). M1.5 change 21.
+[[model]]
+name = "TIMES_Demo-demo12_oblno"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_oblno/demo12_oblno.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_oblno"]

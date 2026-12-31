@@ -1363,3 +1363,44 @@ those checks, their figures and their crafted cases are not published
   model (change 74); demo12_stcmx still stops at ppm_ext.vda L76-83 on
   TIMES.jl's own steps (change 71b). G89 to G92, D64, D65, U25, U26.
 - 30 Dec 2026: M1.5 change 11: the run option OBJANN YES, the annualised objective (eqobjann.tm, eqobjcst.tm; eqobj.mod L70, mod_equa.mod L31 and L49): `src/model/eqobjann.jl`. Layers 1 to 3 on the crafted cases demo12_objann and demo12_objannret (workstation, reduce_off and as_run; HiGHS against GAMS/CPLEX's objective). Still refused with a message: OBJANN with DAM_COST data, with elastic demand aggregates, in a stepped run, with SENSIS.
+- 30 Dec 2026: M1.6 change 4: rptlite.rpt L10-134, what is held for all
+  reports (`src/report/rptlite.jl`: RPT_OPT, RNGLIM, SALV_INV, OBJ_VFLO,
+  SYSINV, F_IOSET, COEF_RTP). Layer 4 at 1e-6 on 156 runs of demo12 and the
+  crafted cases, both variants: no mismatch, RNGLIM and SYSINV off the
+  work list everywhere. The declarations of L12-120 are `compile_run`'s and
+  equal `postsolve/`. L17-19 pass on the two crafted cases made for them
+  (demo12_rptflots, demo12_rptopt). The step is not yet in `RPT_STEPS`;
+  L124 is checked on hand-made dumps only (U22).
+- 31 Dec 2026: M1.5 change 10: the run option SOLVE_NOW NO (#223 d1;
+  solve.mod L22, maindrv.mod L114): `run_model` reads the run's own value
+  as maindrv.mod would see it (`run_solve_now`, `src/run.jl`) and, with NO,
+  ends after the model is generated, with no solve, no solution and no
+  base prices. Crafted case demo12_solvenow; unit tests only, its GAMS
+  reference is still to make.
+- 30 Dec 2026: M1.5 change 9: the run option DAMAGE NO (#223 d1;
+  eqdamage.mod L73, L75; mod_equa.mod L209-210): the damage data are
+  prepared as without it, the model has no EQ_DAMAGE, EQ_OBJDAM or VAR_DAM
+  and the objective no damage component (`damage_no`,
+  `src/model/eqdamage.jl`). Crafted case demo12_damno: layers 1 to 3 PASS,
+  both variants, from the input dump and from the DD files. The gate from
+  the input dump generated the unreduced model for an as_run variant
+  under `--solve` (`scripts/m13_gate.jl`): fixed.
+- 31 Dec 2026: M1.5 change 9, third round: eqdamage.mod L73
+  (`SUM_OBJ('OBJDAM',ITEM)=0` under DAMAGE NO) is translated once, in
+  `dam_prep!`, with L68 (the same assignment when L28 leaves DAM_COST no
+  record), which M1.3 change 56 had left out; `sum_obj` takes the OBJDAM
+  record from the stored SUM_OBJ. Crafted cases demo12_dameps and
+  demo12_damepsno (a DAM_COST of EPS records only, without and with NO):
+  neither TIMES.jl nor GAMS's reference (made 31 Dec 2026) has a row or
+  column of the damage costs. Open as M1.5 change 23: a DAM_COST DEFINED
+  with no record at all (U39).
+- 31 Dec 2026: M1.5 change 21: %OBLONG% under OBJ MOD (initmty.mod L427,
+  L429; G85, G111). A run file's own `$SET OBLONG NO` keeps OBLONG NO and %CTST%
+  empty under OBJ MOD, where TIMES.jl took OBJ MOD as OBLONG YES whatever
+  the run file said. One function, `oblong_yes` (`src/coef/coef_cpt.jl`),
+  now serves `ctst`, `varcost`, `objective_switches`, `linacc`,
+  `coef_alt!` and `ppmain_years!` (ppmain.mod L159). Crafted case
+  demo12_oblno: its GAMS reference is made (both variants) and the gate
+  from the DD files passed layers 1 to 3 on both; from the input dump
+  reduce_off passes and as_run waits for the gate script's fix (M1.5
+  change 9).

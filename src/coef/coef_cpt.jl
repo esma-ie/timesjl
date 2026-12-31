@@ -20,21 +20,65 @@
 # place.
 
 """
+    oblong_yes(tm) -> Bool
+
+Whether `%OBLONG%` is YES where the TIMES source tests it. Every test of it is an `\$IFI` (any
+case): initmty.mod L429, L431, L432; ppmain.mod L159; eqobj.mod L59; coef_alt.lin L43, L44, L80,
+L148. initmty.mod L427 is the only line that sets it. This function stands for all of them but
+coef_alt.lin L44 and L148: there `coef_alt!` and `coef_alt_stp!` (src/coef/coef_alt.jl) read the
+run's own OBLONG alone. Those two lines act only under LINFLO (L44 itself; L148 behind the guard
+of L136), that is with %CTST% `**EPS`, so with OBJ ALT or LIN, where L427 does not set OBLONG:
+the two readings cannot differ there.
+- The run file sets OBLONG itself (`\$SET OBLONG ...`): that value, in every file the run file
+  includes. initmty.mod L427 (`\$IFI %OBJ%==MOD \$SETGLOBAL OBLONG YES`) sets the global only, and a
+  run file's own `\$SET` hides a global of the same name (G62). So `\$SET OBJ MOD` with
+  `\$SET OBLONG NO` keeps OBLONG NO (G85, G111; M1.5 change 21).
+- The run file does not set it: YES when OBJ is MOD (L427), else not set.
+
+Limits, all `run_switches`'s (M1.5 change 18). The first four were run on GAMS 54.6.1 (U38):
+- `\$SETLOCAL OBLONG NO` under OBJ MOD: the included files do not see it and read YES; here NO.
+  `\$SETLOCAL OBLONG YES` under OBJ AUTO: not set in the included files; here YES.
+- Double quotes: `\$SET OBLONG "YES"` is YES in GAMS; here the quotes stay and it is not YES.
+- `\$SET OBLONG` with nothing after the name, not even a space: GAMS sets it empty, which hides
+  the global, so %CTST% is empty under OBJ MOD; here the name is absent and OBJ MOD reads YES.
+  (With a space after the name `run_switches` gives the empty value, and it is not YES here too.)
+- `\$SETGLOBAL OBLONG NO` before initmty.mod under OBJ MOD: L427 replaces it, GAMS reads YES;
+  `run_switches` does not tell it from a `\$SET`, so here NO.
+- The switches do not keep where a line stands: GAMS runs L426-432 when it includes initmty.mod
+  and sees only what is set by then, so an OBJ or OBLONG line after `\$BATINCLUDE initmty.mod`
+  is read here as if it stood before it (by reading; not run on GAMS).
+
+The method on a switch table (upper-case names, as `run_switches` gives them) is for code that
+has the run's switches and no `TimesModel`.
+
+# GAMS: initmty.mod L427, L429, v4.9.8
+"""
+function oblong_yes(switches::AbstractDict)
+    haskey(switches, "OBLONG") && return uppercase(switches["OBLONG"]) == "YES"
+    return uppercase(get(switches, "OBJ", "")) == "MOD"                # initmty.mod L427
+end
+oblong_yes(tm::TimesModel) = oblong_yes(tm.switches)
+
+"""
     ctst(tm) -> String
 
 The value of `%CTST%` (initmty.mod L426-430): `'**EPS'` for OBJ ALT or LIN,
-`'**0'` when OBLONG is YES (OBJ MOD sets OBLONG, L427), `''` otherwise; the
-last applicable line wins, comparisons case-insensitive (`\$IFI`).
+`'**0'` when OBLONG is YES (`oblong_yes`: OBJ MOD sets OBLONG, L427, unless the run
+file's own OBLONG hides it), `''` otherwise; the last applicable line wins, comparisons
+case-insensitive (`\$IFI`).
+
+# GAMS: initmty.mod L426-430, v4.9.8
 """
-function ctst(tm)
-    obj = uppercase(gswitch(tm, "OBJ", ""))
-    oblong = uppercase(gswitch(tm, "OBLONG", "")) == "YES" || obj == "MOD"
-    c = ""
-    obj == "ALT" && (c = "**EPS")
-    oblong && (c = "**0")
-    obj == "LIN" && (c = "**EPS")
+function ctst(switches::AbstractDict)
+    obj = uppercase(get(switches, "OBJ", ""))
+    oblong = oblong_yes(switches)                                      # L427, L429
+    c = ""                                                             # L426
+    obj == "ALT" && (c = "**EPS")                                      # L428
+    oblong && (c = "**0")                                              # L429
+    obj == "LIN" && (c = "**EPS")                                      # L430
     return c
 end
+ctst(tm::TimesModel) = ctst(tm.switches)
 
 """
     coef_cpt_unported(tm) -> Vector{String}

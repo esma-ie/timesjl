@@ -42,7 +42,7 @@ with OBJ ALT.
 linflo(tm) = ctst(tm) == "**EPS"
 function linacc(tm)
     obj = uppercase(gswitch(tm, "OBJ", ""))
-    oblong = uppercase(gswitch(tm, "OBLONG", "")) == "YES" || obj == "MOD"
+    oblong = oblong_yes(tm)                                             # initmty.mod L427 (src/coef/coef_cpt.jl)
     return obj == "LIN" || (oblong && obj == "ALT")
 end
 
@@ -408,7 +408,7 @@ function coef_alt!(tm; stp::Bool=false)
     fil2 = Dict{NTuple{1,String},Float64}()
     my_array = Dict{NTuple{1,String},Float64}()
     drop_iled = uppercase(gswitch(tm, "OBLONG", "")) == "YES" && lf              # L44: %ILED% empty
-    oblong = uppercase(gswitch(tm, "OBLONG", "")) == "YES" || uppercase(gswitch(tm, "OBJ", "")) == "MOD"
+    oblong = oblong_yes(tm)                                                      # L80; initmty.mod L427
     for (r, c) in g_rcur.keys
         for t in t_list                                                           # L73
             gassign!(fil2, (t,), gv(r_df, (r, t)))

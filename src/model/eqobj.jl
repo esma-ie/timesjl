@@ -27,7 +27,8 @@
 #   parameters with the year index moved last (coef_obj.mod L156-168; OBMAC is
 #   YES on GAMS >= 23), e.g. OBJ_ICOST(r,y,p,m) = OB_ICOST(r,p,m,y).
 # - %CTST% (initmty.mod L426-430): '**EPS' for OBJ ALT or LIN, '**0' when
-#   OBLONG is YES (OBJ MOD implies OBLONG, L427), '' otherwise. When it is
+#   OBLONG is YES (OBJ MOD sets OBLONG, L427, unless the run file's own
+#   OBLONG hides it: `oblong_yes`), '' otherwise. When it is
 #   not '', coef_alt.lin is included from eqobjinv.mod L239 and
 #   eqobjfix.mod L164 and sets %CAPJD% = `OBJ_JD(R,CUR,K_EOH,JOT)*` and
 #   %CAPWD% = `OBJ_WD(R,CUR,K_EOH,JOT,K)*` (coef_alt.lin L91, L107); both are
@@ -59,7 +60,7 @@ the run's OBJ, OBLONG and VARCOST (initmty.mod L426-431, eqobj.mod L59).
 """
 function objective_switches(tm::TimesModel)
     obj = uppercase(gswitch(tm, "OBJ", ""))
-    oblong = uppercase(gswitch(tm, "OBLONG", "")) == "YES" || obj == "MOD"   # initmty.mod L427
+    oblong = oblong_yes(tm)                                                  # initmty.mod L427 (src/coef/coef_cpt.jl)
     ctst = ""                                                                # L426
     obj == "ALT" && (ctst = "**EPS")                                         # L428
     oblong && (ctst = "**0")                                                 # L429
@@ -93,8 +94,22 @@ SUM_OBJ(ITEM,ITEM), the summation weights of the objective components:
 In the second statement OBV controls both positions, so only
 SUM_OBJ('OBJSAL','OBJSAL') becomes -1. Under OBJANN YES (`objann_on`)
 eqobjann.tm L17, included at eqobj.mod L70, sets that one to zero
-(`SUM_OBJ(OBV('OBJSAL'),OBV) = 0`): it has no record then. GAMS: eqobj.mod
-L26-28, v4.9.7; eqobj.mod L70 and eqobjann.tm L17, v4.9.8.
+(`SUM_OBJ(OBV('OBJSAL'),OBV) = 0`): it has no record then.
+
+The OBJDAM record is the one exception to the rebuilding: eqdamage.mod,
+included after eqobj.mod (eqmain.mod L262), sets `SUM_OBJ('OBJDAM',ITEM)=0`
+in two of its statements. They are data statements, translated once, in
+`dam_prep!` (src/model/eqdamage.jl), which writes the stored SUM_OBJ. EQ_OBJ
+reads SUM_OBJ as those statements left it (eqobj.mod L86:
+`SUM((ITEM,OBV)\$SUM_OBJ(ITEM,OBV), ...)`), so the OBJDAM record is here
+only while the stored SUM_OBJ has it. A state with no stored SUM_OBJ at all
+keeps the rebuilt record. That branch is not reached in a run: every
+pre-solve state stores SUM_OBJ (GAMS's dumps from the pre-solve on, and any
+state `eqobjinv_prep!` has run on). It does not read the %DAMAGE% switch, so
+on such a state DAMAGE NO would not take OBJDAM out of EQ_OBJ.
+
+GAMS: eqobj.mod L26-28, v4.9.7; eqobj.mod L70 and L86, eqobjann.tm L17,
+v4.9.8.
 """
 function sum_obj(tm::TimesModel)
     get!(tm.cache, "SUM_OBJ") do
@@ -107,6 +122,11 @@ function sum_obj(tm::TimesModel)
         for (r, _, _, _) in gset_opt(tm.data, "RCJ", 4)
             s[(r, "OBJELS")] = 1.0
         end
+        # SUM_OBJ('OBJDAM',ITEM) as the data statements of eqdamage.mod left it (`dam_prep!`): eqobj.mod L86
+        # reads SUM_OBJ as it stands when the model is generated. With no stored SUM_OBJ (not reached in a run)
+        # the rebuilt record stays, whatever %DAMAGE% is
+        stored = gparam_opt(tm.data, "SUM_OBJ", 2).values
+        (isempty(stored) || any(k -> k[1] == "OBJDAM", keys(stored))) || filter!(((k, _),) -> k[1] != "OBJDAM", s)
         s
     end::Dict{Tuple{String,String},Float64}
 end

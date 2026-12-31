@@ -25,8 +25,17 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "M1.5 change 8: the run options the DD reader refuses (#223 d1 to d4)" begin
         include("unit/test_m15_controls.jl")
     end
+    @testset "M1.5 change 9: the run option DAMAGE NO on demo12_dam and demo12_damno (#223 d1)" begin
+        include("unit/test_m15_damage_no.jl")
+    end
     @testset "run_model: demo12 from its DD files to the optimum (README Quick start)" begin
         include("unit/test_run_model.jl")
+    end
+    @testset "M1.5 change 10: SOLVE_NOW NO, a run with no solve and no reports (#223 d1)" begin
+        include("unit/test_m15_solvenow.jl")
+    end
+    @testset "M1.5 change 21: OBLONG under OBJ MOD when the run file sets OBLONG itself" begin
+        include("unit/test_m15_oblong.jl")
     end
     @testset "run_model: the solver option file (highs.opt), as GAMS reads <solver>.opt" begin
         include("unit/test_solver_options.jl")
@@ -81,6 +90,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     end
     @testset "M1.6 change 2: layer 4, the reports' state from postsolve/ against final/; the Veda files parsed and compared" begin
         include("unit/test_rpt_layer4.jl")
+    end
+    @testset "M1.6 change 4: rptlite.rpt L10-134, the declarations and what is held for all reports" begin
+        include("unit/test_rpt_rptlite.jl")
     end
     @testset "#221 d4: the equation store after holdfixed! (dynslite.vda L114) lists the rows of the model" begin
         include("unit/test_holdfixed_store.jl")

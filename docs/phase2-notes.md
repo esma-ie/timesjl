@@ -17,13 +17,11 @@ robustness). Phase 1 changes none of them unless a parity check needs it.
 
 ## Model generation: where the time goes (21 Oct 2026)
 
-Measured on a local-only model (TIM, 21 Oct 2026;
-its figures are not recorded in this repository, CLAUDE.md), with GAMS on
-James's machine; to be measured again on an open model
-(TIMES-NZ, OTUS9r or JRC-EU-TIMES). The findings are about TIMES.jl's own
-code and hold for any large model: four generators (eq_combal!,
-eq_acteff!, eq_floshr!, eq_capact!) take most of the time, each makes
-exactly GAMS's rows, and allocation per row is the clearest symptom.
+The first profile of model generation was made in October 2026 on a
+local-only model. Nothing from that run is recorded in this repository,
+and no design decision rests on it (CLAUDE.md, Test-model licences). Where
+the time goes is measured on the open models (TIMES_Demo demo12, TIMES-NZ,
+OTCGEN, OTNYC, OTUS9r): see docs/timings.md and the profiles below.
 
 ### Profile of the slow generators (CPU samples)
 

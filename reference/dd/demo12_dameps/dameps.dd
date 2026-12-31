@@ -1,0 +1,43 @@
+* TIMES.jl crafted case demo12_dameps (reference/crafted.toml, 31 Dec 2026): demo12_dam/dam.dd with
+* every DAM_COST value EPS (M1.5 change 9, third round). DAM_COST is DEFINED, so eqmain.mod L262 includes
+* eqdamage.mod, whose L28 removes the EPS records: no record is left, and L68
+* (IF(CARD(DAM_COST)=0,SUM_OBJ('OBJDAM',ITEM)=0)) takes the damage component out of the objective.
+* demo12_damepsno is the same data with $SET DAMAGE NO (L73, L75). Added to TIMES_Demo demo12
+* (etsap-TIMES/TIMES_Demo @ 962db86, CC BY 4.0); the other damage data are dam.dd's, unchanged.
+$ONEMPTY
+$ONEPS
+$ONWARNING
+PARAMETER
+DAM_COST ' '/
+REG1.2010.TOTCO2.MEURO05 EPS
+REG2.2010.TOTCO2.MEURO05 EPS
+/
+
+PARAMETER
+DAM_BQTY ' '/
+REG1.TOTCO2 60000
+REG2.TOTCO2 40000
+/
+
+PARAMETER
+DAM_ELAST ' '/
+REG1.TOTCO2.LO 1
+REG1.TOTCO2.UP 1.5
+REG2.TOTCO2.LO 1
+REG2.TOTCO2.UP 1
+REG2.TOTCO2.N 1
+/
+
+PARAMETER
+DAM_STEP ' '/
+REG1.TOTCO2.LO 3
+REG1.TOTCO2.UP 4
+REG2.TOTCO2.LO 2
+REG2.TOTCO2.UP 2
+/
+
+PARAMETER
+DAM_VOC ' '/
+REG1.TOTCO2.N 0.1
+REG2.TOTCO2.N 0.2
+/
