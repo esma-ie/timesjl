@@ -89,6 +89,8 @@ quotes (`\$SET STAGES "'YES'"`) still passes the test. `stages_switch` reads STA
 SPINES through this function, and so do the refusals of a stochastic run (`stages_yes`,
 `untranslated_families`, `init_ext_vda_unported`), so that no value gives the stochastic tags
 without them.
+
+GAMS: maindrv.mod L33-35; initmty.mod L435-437, v4.9.8.
 """
 switch_yes(switches::AbstractDict, name::AbstractString) =
     uppercase(strip(get(switches, name, ""), ['\'', '"', ' '])) == "YES"
