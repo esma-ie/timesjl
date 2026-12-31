@@ -1,0 +1,3 @@
+kind: gams-semantics
+---
++ | G117 | EPS in a scalar read by IF and by a set assignment, and ROUND, GAMS 54.6.1 (run for the second reading of M1.6 change 6, 31 Dec 2026). With `e = EPS$1`: `IF(e, ...)` runs; `IF(NOT e, ...)` does not; `IF(e>0, ...)` does not; `uu('1') = e+acl` with acl 0 makes '1' a member of uu. ROUND rounds a tie away from zero: ROUND(0.5) = 1, ROUND(-0.5) = -1, ROUND(1.5) = 2, ROUND(2.5) = 3; ROUND(EPS) = 0. This is what rpt_obj.rpt does with MY_F after L18 (`MY_F=EPS$MY_F`, %STAGES% YES): L44 keeps COEF_CRF, L80 adds '%4INV+' to SYSINV, L81 and L117 write no CST_PVP, L127 makes '1' a member of UNCD1. It closes U30. | `rpt_obj.rpt` L15, L18, L44, L80-81, L117, L127 |

@@ -94,6 +94,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "M1.6 change 4: rptlite.rpt L10-134, the declarations and what is held for all reports" begin
         include("unit/test_rpt_rptlite.jl")
     end
+    @testset "M1.6 change 6: rpt_obj.rpt L1-127, the objective by component for investment and fixed costs" begin
+        include("unit/test_rpt_obj.jl")
+    end
     @testset "#221 d4: the equation store after holdfixed! (dynslite.vda L114) lists the rows of the model" begin
         include("unit/test_holdfixed_store.jl")
     end
