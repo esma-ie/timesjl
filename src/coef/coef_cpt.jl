@@ -39,8 +39,9 @@ Limits, all `run_switches`'s (M1.5 change 18). The first four were run on GAMS 5
 - `\$SETLOCAL OBLONG NO` under OBJ MOD: the included files do not see it and read YES; here NO.
   `\$SETLOCAL OBLONG YES` under OBJ AUTO: not set in the included files; here YES.
 - Double quotes: `\$SET OBLONG "YES"` is YES in GAMS; here the quotes stay and it is not YES.
-- `\$SET OBLONG` with nothing after the name: GAMS sets it empty, which hides the global, so
-  %CTST% is empty under OBJ MOD; here the name is absent and OBJ MOD reads YES.
+- `\$SET OBLONG` with nothing after the name, not even a space: GAMS sets it empty, which hides
+  the global, so %CTST% is empty under OBJ MOD; here the name is absent and OBJ MOD reads YES.
+  (With a space after the name `run_switches` gives the empty value, and it is not YES here too.)
 - `\$SETGLOBAL OBLONG NO` before initmty.mod under OBJ MOD: L427 replaces it, GAMS reads YES;
   `run_switches` does not tell it from a `\$SET`, so here NO.
 - The switches do not keep where a line stands: GAMS runs L426-432 when it includes initmty.mod

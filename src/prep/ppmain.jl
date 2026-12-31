@@ -347,8 +347,8 @@ file's own OBLONG if it has one, else YES under OBJ MOD (initmty.mod L427,
 v4.9.8; G85, G111). So OBJ MOD with the run's own OBLONG NO makes no check.
 
 GAMS: ppmain.mod L138-191, filparam.gms L19-42, v4.9.7. L138-160 were read
-again in v4.9.8 for M1.5 change 21 and are as cited; L161-191 and filparam.gms
-were not read again then.
+again in v4.9.8 for M1.5 change 21 (and checked at its second reading) and are
+as cited; L161-191 and filparam.gms were not read again then.
 """
 function ppmain_years!(tm)
     ax = YearAxis(tm)

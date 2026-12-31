@@ -69,8 +69,9 @@ Limits, all of `run_switches` (change 18; U38). Run on GAMS 54.6.1:
 `$SETLOCAL OBLONG NO` under OBJ MOD (the included files read YES; here
 NO) and `$SETLOCAL OBLONG YES` under OBJ AUTO (not set there; here YES);
 double quotes (`$SET OBLONG "YES"` is YES in GAMS, not here); `$SET
-OBLONG` with nothing after the name (GAMS: set and empty, so %CTST% empty
-under OBJ MOD; here absent, and OBJ MOD reads YES); `$SETGLOBAL OBLONG NO`
+OBLONG` with nothing after the name, not even a space (GAMS: set and
+empty, so %CTST% empty under OBJ MOD; here absent, and OBJ MOD reads YES;
+with a space after the name the value is empty here too, as in GAMS); `$SETGLOBAL OBLONG NO`
 before initmty.mod under OBJ MOD (GAMS: L427 replaces it, YES; here NO).
 By reading only: an OBJ or OBLONG line after `$BATINCLUDE initmty.mod` is
 read as if it stood before it.
