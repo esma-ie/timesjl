@@ -14,9 +14,24 @@ Whether DAM_COST has records as the data stand when it is called. Before `dam_pr
 TIMES.jl reads `\$IF DEFINED DAM_COST` (eqmain.mod L262, G35): eqdamage.mod is included. After
 `dam_prep!` it is not that test any more: eqdamage.mod L28 removes the EPS records, so it can be
 false in a run that included the file (see `dam_prep!` and `eq_damage!`). A DAM_COST that is DEFINED
-with no record at all is false at both times, where GAMS includes the file (U9, U39).
+with no record at all is false at both times, where GAMS includes the file (U9, U39): `dam_prep!`
+does not use this test for its entry, but `dam_included` (M1.5 change 23).
 """
 damage_on(tm) = hasdata(tm, "DAM_COST", 4)
+
+"""
+    dam_included(tm) -> Bool
+
+Whether eqdamage.mod was included (eqmain.mod L262, `\$IF DEFINED DAM_COST`), read from what the
+include leaves in every state: `SET OBV / OBJDAM /` (eqdamage.mod L72), a data statement, so OBJDAM is
+in OBV from GAMS's input dump on, and in TIMES.jl's state from the DD files, whose reader compiles
+the file under the same test. No other file of the source adds OBJDAM to OBV. It holds for a
+DAM_COST with records, with EPS records only, and for one that is DEFINED with no record at all
+(an empty data statement: G35), which `damage_on` does not see.
+
+GAMS: eqmain.mod L262; eqdamage.mod L72, v4.9.8.
+"""
+dam_included(tm) = ("OBJDAM",) in gset(tm, "OBV")
 
 """
     damage_no(tm) -> Bool
@@ -166,21 +181,25 @@ have kept DAM_COST from being empty. This stand-in tests the stage '1' and the S
 and CUR, over which L29 assigns: a S_DAM_COST record of stage '1' outside them (a year that is not a
 milestone) counts here and would add nothing in GAMS. Change 74, which translates L29, replaces it.
 
-"Included" is `damage_on` when this function starts: DAM_COST has records, EPS records too, before
-L28 removes them (G35). After L28 `damage_on` can be false in a run that included the file, so nothing
-that follows this function may read it as "eqdamage.mod was included".
+"Included" is `damage_on` when this function starts (DAM_COST has records, EPS records too, before
+L28 removes them: G35), or `dam_included` (OBV holds OBJDAM, L72). After L28 `damage_on` can be false
+in a run that included the file, so nothing that follows this function may read it as "eqdamage.mod
+was included".
 
-Not reached, and different from GAMS (U39; to be fixed as M1.5 change 23): a DAM_COST that is DEFINED
-with no record at all (an empty data statement under `\$ONEMPTY`). GAMS, by reading, includes the file
-(eqmain.mod L262), has OBJDAM in OBV (L72) and so in SUM_OBJ (eqobj.mod L26), and L68 removes it: no
-VAR_OBJ(R,'OBJDAM',CUR) column and no EQ_OBJDAM row. Here `damage_on` is false, this function returns
-at once, the stored SUM_OBJ keeps OBJDAM, and EQ_OBJ keeps the two VAR_OBJ(R,'OBJDAM',CUR) columns
-(seen on demo12 with an empty DAM_COST): layer 2 would differ by two columns, the optimum not.
+A DAM_COST that is DEFINED with no record at all (an empty data statement under `\$ONEMPTY`; M1.5
+change 23): GAMS includes the file (eqmain.mod L262) and runs every statement of it. OBJDAM is in OBV
+(L72) and so in SUM_OBJ (eqobj.mod L26), and L68 removes it: no VAR_OBJ(R,'OBJDAM',CUR) column and no
+EQ_OBJDAM row. The other data statements run too, on an empty RXX: L21-22 (DAM_TQTY from DAM_BQTY),
+L65 (JSUBJ) and the rest, as for a DAM_COST of EPS records after L28. So this function runs whole
+there, entered through `dam_included`. Under STAGES YES the entry stays `damage_on` alone: prep_ext.stc
+L39 makes DAM_COST DEFINED from S_DAM_COST and L29, which is not translated, would then give it
+records (U11; change 74).
 
 GAMS: eqdamage.mod L11-69, L140, L158-161; with %DAMAGE% NO L73 and L75, v4.9.8.
 """
 function dam_prep!(tm)
-    damage_on(tm) || return tm
+    # eqmain.mod L262: DAM_COST DEFINED, with records or, outside STAGES, with none (`dam_included`)
+    (damage_on(tm) || (dam_included(tm) && !stages_on_stc(tm))) || return tm
     damage_unported(tm)
     d = tm.data
     S(n) = gset(tm, n)
