@@ -1,0 +1,3 @@
+kind: crafted-case
+---
++ | `demo12_objanndam/` | TIMES_Demo demo12 (`etsap-TIMES/TIMES_Demo` @ `962db86`, CC BY 4.0) and `demo12_dam/dam.dd` | `demo12_objanndam.run`: `demo12_dam.run` with `$SET OBJANN YES` after `$SET OBJ MOD`. No DD file of its own | M1.5 change 22 a, 31 Dec 2026: the damage costs under the annualised objective (eqobjcst.tm L55-56). Made to settle with a GAMS run whether GAMS compiles the combination (U35: eqdamage.mod L96-104 name JSUBJ, DAM_NUM and DAM_SIZE before eqmain.mod L262 declares them) and, if it does, whether the damage costs are counted twice (D58). TIMES.jl refuses it with a message. No reference yet |
