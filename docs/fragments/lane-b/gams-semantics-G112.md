@@ -1,3 +1,0 @@
-kind: gams-semantics
----
-+ | G112 | EPS records and the DAMAGE switch, GAMS 54.6.1 (31 Dec 2026, small programs of the second reader): `CARD(p)` counts EPS records. `p(R,T,C,CUR)$((p(R,T,C,CUR) EQ 0)$p(R,T,C,CUR)) = 0` with T a subset of ALLYEAR removes the EPS records at years in T only; an EPS record at a year outside T stays. `$IF %DAMAGE%==NO` is case-exact (`No`, `no` are not NO); `$SET DAMAGE 'NO'`, `"NO"` and `"'NO'"` are NO; `$SET DAMAGE NO'` keeps the value `NO'`, which is not NO; `'NO"`, `"NO` and `''NO''` stop with a compile error. | `eqdamage.mod` L28, L68, L73, L75; `mod_equa.mod` L210 (`dam_prep!`, `damage_no`, `src/model/eqdamage.jl`; M1.5 change 9). The quoted forms that `run_switches` reads otherwise are M1.5 change 18's. |
