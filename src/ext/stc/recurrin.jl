@@ -23,12 +23,16 @@ STAGES, SPINES or SENSIS to YES in any case (initmty.mod L435-437, `\$IFI`); the
 sets it YES under STAGES, L34 `Yes` under SENSIS (scoped, so it hides the global YES: G62) and L35
 YES under SPINES, in that order. `""` when none of the three is YES.
 
-The lines themselves are in `stages_switch` (src/model/sow_tags.jl), which the SOW tags read too, so
-the two cannot disagree.
-
 GAMS: maindrv.mod L33-35, initmty.stc L10, initmty.mod L435-437, v4.9.8.
 """
-stages_stc(tm) = stages_switch(tm.switches)   # the one copy of L33-35: src/model/sow_tags.jl, where the tags read it
+function stages_stc(tm)
+    ifi(n) = uppercase(strip(gswitch(tm, n, ""), ['\'', '"', ' '])) == "YES"
+    s = ""
+    ifi("STAGES") && (s = "YES")      # maindrv.mod L33: $IFI %STAGES% == YES $SET STAGES YES
+    ifi("SENSIS") && (s = "Yes")      # L34: $IFI %SENSIS% == YES $SET STAGES Yes
+    ifi("SPINES") && (s = "YES")      # L35: $IFI %SPINES% == YES $SET STAGES YES
+    return s
+end
 
 """
     stages_on_stc(tm) -> Bool
