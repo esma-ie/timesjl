@@ -199,8 +199,8 @@ note = "the tolerance of the FLO_SHAR checks, 9E-5 unless the run sets it (pp_qa
 pending = "never compared with GAMS as set by the run file: no crafted case"
 [SOLVE_NOW]
 class = "translated"
-note = "NO skips GAMS's solve and reports (solve.mod L22, maindrv.mod L114; default YES, initsys.mod L178). src/run.jl compiles every run with NO and solves by run_model's solve keyword"
-pending = "gap: a run file's own SOLVE_NOW NO is neither followed nor refused today: run_model solves unless called with solve=false (src/run.jl L211-217). To do: run_model reads it and stops after generation, or the solve keyword becomes a known difference (James's yes)"
+note = "NO, case-exact, skips GAMS's SOLVE statement (solve.mod L22) and everything from maindrv.mod L115 to L130 (L114): the reports, the base prices, the renaming of the saved point; not set unless the run sets it (initsys.mod L178 is a $SET inside initsys.mod). run_model compiles every run with its own NO, reads the run's own value first as maindrv.mod would see it (run_solve_now, solve_now_copy; src/run.jl) and, with NO, ends after generation without a solve, whatever its solve keyword says (M1.5 change 10)"
+pending = "never compared with GAMS: the crafted case demo12_solvenow has no reference yet, and the harness's solve and CONVERT runs of it solve nothing, so it has no matrix. By reading: GAMS stops at compile time (error 141) on a run with SOLVE_NOW NO whose STAGES is not exactly YES, as under SENSIS (solve.stc L14 compiles rptlite.rpt with no SOLVE before it), where TIMES.jl generates the model (U32); MIXLP, NONLP and SOLMIP YES stay refused under the run's own SOLVE_NOW NO, wider than GAMS (src/dd/controls.jl); scripts/m13_gate.jl --from-dd makes its own copy of the run file and does not read the run's SOLVE_NOW; a quoted 'NO' is not confirmed (U31)"
 [TRIVINT]
 class = "translated"
 note = "coef_csv.mod L21 (6 unless the run sets it), L33: how far apart the first and last vintage must be before a simulated-vintage process gets one in between; src/model/coef_csv.jl L132"
