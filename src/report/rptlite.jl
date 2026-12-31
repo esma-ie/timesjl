@@ -20,6 +20,10 @@
 # L11 (`$IF '%4'=='NO' $GOTO REPORT`) jumps over L12-134 for the callers whose fourth argument
 # is NO. `rptlite!` has no guard for that, nor for rptmain.mod L20-26 (MACRO, VAR_NTX, STAGES,
 # %SOLVEDA%): whether and when it runs is the caller's, the wiring of M1.6 change 18.
+# rptmain.mod L26 (the include itself) and rptlite.rpt L11 and L134 (the `$EXIT` under
+# `"%3%SOLVEDA%%3"=="1"`) are compile-time control flow that no row of docs/m16-plan.md names:
+# they are not translated here and are left to the registration of the report steps by the
+# managing session (`RPT_STEPS`, src/report/rpt_state.jl).
 #
 # What is compile time and what is execution time. GAMS compiles the whole run before it runs any
 # statement, so everything L10-134 declare, and the data their data statements hold, is in GAMS's
@@ -60,9 +64,12 @@
 # under OBJ MOD, initmty.mod L427-429), G12 (`EPS = 0` is true in a comparison), G8 and G27 (a subset or an alias of one used as an index filters), G13 and G23
 # (`0**0 = 0**EPS = 1`), G24 (`$=`; an assignment of 0 removes the record), G26 and G45
 # (`OPTION a < b`), G34 (a division by EPS is an execution error), G41 (a set assigned `$=` from a
-# parameter), G44 (a set assigned a zero loses the member; L130 assigns the membership of another
-# set, `= RC(R,C)`), G47 (an unset control variable is left as its own text), G51 (the
+# parameter), G47 (an unset control variable is left as its own text), G51 (the
 # right-hand side is read before the statement assigns).
+# Not covered by a G row: L130 assigns a set the membership of another set (`= RC(R,C)`). G44 is
+# about a set assigned a number (the member is there where the number is nonzero, gone where it
+# is 0); L130 is read by the same rule, a member of RC counting as nonzero: added where (r,c) is
+# in RC, removed where it is not. The removal is on no reference.
 
 # The members of a one-dimensional set of the state (an alias: its target's), as 1-tuples.
 _rl_members(st::ReportState, name::AbstractString) = rpt_set(st, name).members
@@ -110,13 +117,18 @@ before the global one (G62), so it decides L429 whatever OBJ is: with `\$SET OBJ
 `\$SET OBLONG NO`, %OBLONG% is NO and %CTST% stays empty (G85, GAMS 54.6.1). Only when the run
 file does not set OBLONG does L429 read the global: YES under OBJ MOD, unset otherwise.
 
-Two limits. (1) The state's switches (`run_switches`, src/run.jl) do not tell a `\$SET` from a
+Three limits. (1) The state's switches (`run_switches`, src/run.jl) do not tell a `\$SET` from a
 `\$SETGLOBAL` or a `\$SETLOCAL`: every OBLONG of the run file is taken as a `\$SET`, the usual
 form. A run file with `\$SETGLOBAL OBLONG NO` and OBJ MOD would get `**0` in GAMS (L427 replaces
 the global) and an empty value here. (2) This differs from `ctst(tm)` (src/coef/coef_cpt.jl),
 which takes OBJ MOD as OBLONG YES whatever the run file says, until that function is corrected
 by its own change; the two agree unless the run file sets both OBJ MOD and an OBLONG other than
-YES.
+YES. (3) The state's switches do not keep where in the run file a switch stands, so one written
+after `\$BATINCLUDE initmty.mod` is read as if it stood before it. GAMS runs L426-430 when it
+includes initmty.mod and sees only what is set by then: with `\$SET OBJ MOD` after the include,
+%CTST% is empty in GAMS and `**0` here; with `\$SET OBJ MOD` before it and `\$SET OBLONG NO`
+after it, %CTST% is `**0` in GAMS and empty here. Derived from L426-430 and G62, not run on
+GAMS. Limits (1) and (3) are `run_switches`'s, the wiring of M1.5 change 18.
 
 # GAMS: initmty.mod L426-430, v4.9.8
 """
@@ -329,7 +341,9 @@ For each (r,p,com,ie) of RPC_IRE (r in R, p in P, com in COM, ie in IE), in the 
 each IRE_FLOSUM entry (r,t,p,com,ts,ie,c,io) (EPS counts, G3) with t in T, ts in TS, c in C, io
 in IO and (r,p,com,ts) in RPCS_VAR: the member (r,v,t,p,c,ts,io) of F_IOSET, for every (v,t) of
 RTP_VINTYR(r,.,.,p) with v in V, is set to RC(r,c): in the set when (r,c) is in RC, removed from
-it when not (G44). The value depends on (r,c) alone, so a member touched twice gets the same.
+it when not (read by the rule of G44, which is about a set assigned a number; no G row covers a
+set assigned another set's membership: the file header). The value depends on (r,c) alone, so a
+member touched twice gets the same.
 
 # GAMS: rptlite.rpt L50, L129-130, v4.9.8
 """

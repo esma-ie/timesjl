@@ -4,22 +4,30 @@
 # 1. A hand-made dump (Arrow format v1, as reference/python/gdx2arrow.py writes it), in a temporary
 #    folder, with every branch of the statements that run:
 #    - L17-19 RPT_OPT: RPT_FLOTS COM (and `com`, and unset: `$IF` compares as written), the EPS
-#      entries removed, FLO.3 giving FLO.1;
+#      entries removed, FLO.3 giving FLO.1, and an EPS FLO.3 (removed by L18) giving none;
 #    - L57 RNGLIM: the projection of RNGMAP replaces what the set held;
 #    - L124 SALV_INV with %CTST% empty, `**0` and `**EPS`: the entries of OBJ_SUMS at a PASTMILE year
-#      of MODLYEAR, the sum over the currencies with an OBJ_PASTI entry, EPS kept, the entries
+#      of MODLYEAR (an entry at a PASTMILE year outside MODLYEAR keeps a value the statement
+#      would change), the sum over the currencies with an OBJ_PASTI entry, EPS kept, the entries
 #      outside the index left alone, a division by an EPS OBJ_PASTI refused;
 #    - L126-127 OBJ_VFLO: the members in a currency that is not the region's removed, TAX added
 #      where SUB is left;
-#    - L128 SYSINV; L130 F_IOSET (added where RC, removed where not, the filters of each index);
-#      L132 COEF_RTP cleared.
+#    - L128 SYSINV (an EPS entry of SYSONE counts, G41); L130 F_IOSET (added where RC, removed
+#      where not; a row that only the R filter excludes, and one that only the T filters
+#      exclude); L132 COEF_RTP cleared.
 # 2. With ENV["TIMESJL_LAYER4_REFERENCE"] (reference run folders of TIMES_Demo demo12 or of a
 #    crafted case of reference/crafted.toml, `;` between them), not in CI:
 #    - compile time: the run file of the run that wrote `postsolve/`, compiled by TIMES.jl
 #      (`compile_run`, the report files included), declares every symbol rptlite.rpt L12-120
 #      declare with the kind, dimension, domain and records GAMS's `postsolve/` has;
 #    - execution: `rptlite!` on `postsolve/` against `final/` (layer 4, 1e-6): every symbol it
-#      writes passes, RNGLIM and SYSINV leave the work list, nothing else joins or leaves it.
+#      writes passes, RNGLIM and SYSINV leave the work list, nothing else joins or leaves it
+#      (but a symbol it writes that was on the list).
+#      On demo12 and on the two crafted cases of this change (demo12_rptflots, demo12_rptopt)
+#      only L17-19 (the two crafted cases), L57 and L128 change a record. More is live on two
+#      other crafted cases, checked by name when given: demo12_bndcst (L127 adds 3 TAX members
+#      to OBJ_VFLO, L130 adds 6 members to F_IOSET) and demo12_mrkx (L130 adds 24). L124, the
+#      removals of L126 and L130, and L132 change nothing on any reference (U22 for L124).
 #    TIMES_Demo is CC BY 4.0 (redistribute = "public", reference/suite.toml, reference/crafted.toml).
 
 using Test, JSON, TOML
@@ -122,7 +130,7 @@ function rptlite_dump(dir)
           ("REG1", "1990", "P2", "EUR") => 1.0]),
         ("NCAP_PASTI", :parameter, ["REG", "ALLYEAR", "PRC"],
          [("REG1", "1990", "P1") => 2.0, ("REG2", "1990", "P2") => 1.0, ("REG2", "2000", "P2") => 1.0,
-          ("REG1", "1985", "P1") => 1.0, ("REG2", "1990", "P1") => 6.0, ("REG1", "1990", "P2") => 1.0]),
+          ("REG1", "1985", "P1") => 2.0, ("REG2", "1990", "P1") => 6.0, ("REG1", "1990", "P2") => 1.0]),
         ("SALV_INV", :parameter, ["REG", "ALLYEAR", "PRC", "ALLYEAR"],
          [("REG1", "1990", "P1", "1990") => 0.5,    # a: 0.5*(2/4)
           ("REG1", "2000", "P1", "2000") => 0.3,    # b: no OBJ_PASTI, so the sum is 0 and the entry goes
@@ -131,20 +139,26 @@ function rptlite_dump(dir)
           ("REG1", "1990", "P2", "1990") => 0.6,    # e: not in OBJ_SUMS
           ("REG2", "1990", "P2", "1990") => :eps,   # f: EPS*(1/5) is EPS
           ("REG2", "2000", "P2", "2000") => 0.4,    # g: two currencies, 0.4*(1/2) + 0.4*(1/4)
-          ("REG1", "1985", "P1", "1985") => 0.8]),  # h: 1985 is in PASTMILE but not in V (MODLYEAR)
+          ("REG1", "1985", "P1", "1985") => 0.8]),  # h: 1985 is in PASTMILE but not in V (MODLYEAR): kept; 0.8*(2/1) without the filter
         ("RPC_IRE", :set, ["ALL_REG", "P", "C", "IE"],
          [("REG1", "PX", "C1", "IMP"), ("REG1", "PX", "C2", "EXP"), ("EXT", "PX", "C1", "EXP")]),
-        ("RPCS_VAR", :set, ["R", "P", "C", "ALL_TS"], [("REG1", "PX", "C1", "ANNUAL"), ("REG1", "PX", "C2", "ANNUAL")]),
+        ("RPCS_VAR", :set, ["R", "P", "C", "ALL_TS"],
+         [("REG1", "PX", "C1", "ANNUAL"), ("REG1", "PX", "C2", "ANNUAL"), ("EXT", "PX", "C1", "ANNUAL")]),
         ("IRE_FLOSUM", :parameter, ["REG", "ALLYEAR", "PRC", "COM", "TS", "IE", "COM", "IO"],
          [("REG1", "2010", "PX", "C1", "ANNUAL", "IMP", "C2", "OUT") => 0.1,   # RC(REG1,C2): added for both vintages
           ("REG1", "2020", "PX", "C1", "ANNUAL", "IMP", "CX", "IN") => :eps,   # EPS counts; CX is not in RC: removed
           ("REG1", "2010", "PX", "C1", "S1", "IMP", "C2", "OUT") => 1.0,       # RPCS_VAR lacks S1
-          ("REG1", "1990", "PX", "C1", "ANNUAL", "IMP", "C2", "OUT") => 1.0,   # 1990 is not in T
+          # 1990 is not in T: nothing else excludes this row (RTP_VINTYR has (REG1,1990,1990,PX), RPCS_VAR
+          # and RC have its members). `rptlite_ioset!` tests t in T twice, on IRE_FLOSUM and on
+          # RTP_VINTYR; either one excludes the row, and without both the test fails
+          ("REG1", "1990", "PX", "C1", "ANNUAL", "IMP", "C2", "OUT") => 1.0,
           ("REG1", "2010", "PX", "C2", "ANNUAL", "IMP", "C1", "OUT") => 1.0,   # RPC_IRE has C2 as EXP only
-          ("EXT", "2010", "PX", "C1", "ANNUAL", "EXP", "C1", "OUT") => 1.0]),  # EXT is not in R
+          # EXT is not in R: nothing else excludes this row (RPC_IRE, RPCS_VAR, RTP_VINTYR and RC have
+          # its members); without the R filter on RPC_IRE the test fails
+          ("EXT", "2010", "PX", "C1", "ANNUAL", "EXP", "C1", "OUT") => 1.0]),
         ("RTP_VINTYR", :set, ["R", "ALLYEAR", "T", "P"],
          [("REG1", "2000", "2010", "PX"), ("REG1", "2010", "2010", "PX"), ("REG1", "2020", "2020", "PX"),
-          ("EXT", "2010", "2010", "PX")]),
+          ("EXT", "2010", "2010", "PX"), ("REG1", "1990", "1990", "PX")]),
         ("RC", :set, ["R", "C"], [("REG1", "C1"), ("REG1", "C2"), ("EXT", "C1")]),
         ("F_IOSET", :set, ["R", "ALLYEAR", "T", "P", "C", "S", "IO"],
          [("REG1", "2020", "2020", "PX", "CX", "ANNUAL", "IN"),               # removed: RC lacks (REG1,CX)
@@ -185,6 +199,11 @@ end
     st = rptlite_state(dir)
     rpt_put!(st, "RPT_OPT", GamsParam{2}("RPT_OPT", collect(keys(v)), v))
     @test isempty(rl_vals(rptlite_opt!(st), "RPT_OPT"))
+    # L18 before L19: an EPS FLO.3 is squeezed out first, so L19 gives no FLO.1
+    st = rptlite_state(dir)
+    v = Dict(("Flo", "3") => 0.0, ("NCAP", "1") => 1.0)
+    rpt_put!(st, "RPT_OPT", GamsParam{2}("RPT_OPT", collect(keys(v)), v))
+    @test rl_vals(rptlite_opt!(st), "RPT_OPT") == Dict(("NCAP", "1") => 1.0)
 end
 
 @testset "rptlite.rpt L57, L128: RNGLIM, SYSINV" begin
@@ -193,6 +212,12 @@ end
     @test rl_keys(st, "RNGLIM") == Set([("RNGLO",), ("RNGUP",)])             # ("INV",) is gone: the option replaces
     rptlite_sysinv!(st)
     @test rl_keys(st, "SYSINV") == Set([("COST",), ("INV",)])                # `$=` keeps COST
+    # an EPS entry of SYSONE counts in `$=` (G41); a label outside SYSUC does not
+    st = rptlite_state(rptlite_dump(mktempdir()))
+    v = Dict(("INV",) => 1.0, ("INVX",) => 0.0, ("NOTSYS",) => 1.0)          # 0.0 present: EPS
+    rpt_put!(st, "SYSONE", GamsParam{1}("SYSONE", collect(keys(v)), v))
+    rptlite_sysinv!(st)
+    @test rl_keys(st, "SYSINV") == Set([("COST",), ("INV",), ("INVX",)])
 end
 
 @testset "rptlite.rpt L124: SALV_INV" begin
@@ -345,6 +370,17 @@ if haskey(ENV, "TIMESJL_LAYER4_REFERENCE")
             @test issubset(["RNGLIM", "SYSINV"], before)
             @test after == setdiff(before, st.written)
             @test isempty(mismatches(layer4(st, joinpath(ref, "final"); rtol=0.0)))     # and exactly
+            # what the statements add on the two cases where more than L17-19, L57 and L128 is live
+            p0 = postsolve_state(ref)
+            added(n) = setdiff(rl_keys(st, n), rl_keys(p0, n))
+            removed(n) = setdiff(rl_keys(p0, n), rl_keys(st, n))
+            if model == "TIMES_Demo-demo12_bndcst"
+                @test length(added("OBJ_VFLO")) == 3 && all(k -> uppercase(k[5]) == "TAX", added("OBJ_VFLO"))     # L127
+                @test length(added("F_IOSET")) == 6                                                    # L130
+            elseif model == "TIMES_Demo-demo12_mrkx"
+                @test isempty(added("OBJ_VFLO")) && length(added("F_IOSET")) == 24                     # L130
+            end
+            @test isempty(removed("OBJ_VFLO")) && isempty(removed("F_IOSET"))
         end
     end
 end
