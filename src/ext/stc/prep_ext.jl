@@ -152,6 +152,9 @@ function cum_stc!(tm)
     # a target gives it its value, over a record already there as well (G118; run on GAMS for these two lines, M1.3
     # change 80). Records on one target share R, C, BD, J and WW, so the order between them is the position of the
     # start in BOHYEAR, then of the end in EOHYEAR: the moved records are sorted by these before they are written.
+    # The place in the set is GAMS's record order because both sets are in label entry order: GAMS refuses the leads
+    # of L26-27 with compile error 198 ("Set used in 'ord' or lag is not ordered") when BOHYEAR or EOHYEAR is not,
+    # and v4.9.8 has no $OFFORDER (run on GAMS by the second reader: a label entered earlier in a dummy set).
     for (v, n) in (("NET", "S_COM_CUMNET"), ("PRD", "S_COM_CUMPRD"))
         put = Tuple{Int,Int,NTuple{8,String},Float64}[]
         for (k, x) in gvalues(tm, n, 7)

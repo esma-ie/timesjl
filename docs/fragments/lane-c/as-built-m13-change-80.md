@@ -19,6 +19,11 @@ years.
   then the end's place in EOHYEAR, and the last one gives the value, over
   a record already in S_COM_CUM too. This is the rule of G118; it is now
   run on GAMS for these two lines as well.
+- The place in the set is GAMS's record order because BOHYEAR and EOHYEAR
+  are in label entry order. GAMS refuses the leads of L26-27 with compile
+  error 198 ("Set used in 'ord' or lag is not ordered") when one of them
+  is not, and v4.9.8 has no $OFFORDER (the second reader's GAMS run: a
+  label entered earlier in a dummy set).
 - `cum_stc!` (`src/ext/stc/prep_ext.jl`) wrote the moved records in the
   order of a Dict, so which record stayed was chance. It now sorts them by
   those two positions before writing. The fix is local to that loop.
@@ -30,10 +35,16 @@ Check (Linux): `test/unit/test_m13_prep_ext_cum_order.jl`. Its first
 testset puts two collisions on 16 commodities, 64 targets, with the value
 the rule gives: with the old code 36 of 64 were wrong. Its second testset
 holds the cases run on GAMS 54.6.1 for this change (L26-27 verbatim on a
-small state, years 1960 to 2200, no solve): BOH.EOH with first.last; a
+small state, the sets of initsys.mod L40-41 and L44-45 with years 1960 to
+2200, no solve): BOH.EOH with first.last; a
 start at BOH against an end at EOH; four records on one target; an end at
 BOH; EPS as the later record, at EOH and at a year; a target that already
 holds a record, overwritten by a value and by EPS; the same years under
 another SOW and another stage (no shared target); the pair under LO and
-under FX. GAMS's 26 records are the expected values, and `cum_stc!` gives
-exactly those.
+under FX. To these it adds cases of the second reader's GAMS run (L26-29):
+BOH.1960 = 5 with 1960.BOH = 7 gives 1960.1960 = 7, in either entry order;
+2010.2200 = EPS with 2010.EOH = 7 gives 7; BOH.2030 = EPS with 1960.2030 =
+5 gives 5; a target that holds EPS with BOH.EOH = 5 gives 5; and two EPS
+lower limits left by L26-27 (2010.2200 = 7 with 2010.EOH = EPS; a target 9
+with BOH.EOH = EPS), which L29 removes. GAMS's 36 records are the expected
+values, and `cum_stc!` gives exactly those.

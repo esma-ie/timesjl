@@ -11,8 +11,10 @@
 #
 # Two testsets. The first puts one collision on many commodities, since the order of a Dict gets a single one right
 # by chance; its expected value follows the rule. The second holds the cases run on GAMS 54.6.1 for this change
-# (L26-27 verbatim, the sets of initsys.mod L40-45 with years 1960 to 2200, 31 Dec 2026; no model, no solve): its
-# expected values are GAMS's results.
+# (L26-27 verbatim, the sets of initsys.mod L40-41 and L44-45 with years 1960 to 2200, 31 Dec 2026; no model, no
+# solve): its expected values are GAMS's results. Its last rows are cases of the change's second reader, run on
+# GAMS 54.6.1 the same day with L26-29: an end at BOH against a start at BOH, EPS as the earlier record, a target
+# that holds EPS, and two EPS lower limits, which L29 removes.
 
 using TIMES: TimesModel, gset, gparam, gvalues, gput!
 
@@ -43,11 +45,11 @@ end
 @testset "prep_ext.stc L26-27: the cases run on GAMS" begin
     tm = c80_model()
     r, EPS = "REG1", 0.0                                           # a stored 0.0 is EPS
-    c = sort!([k[1] for k in gset(tm, "COM").keys])[1:10]
+    c = sort!([k[1] for k in gset(tm, "COM").keys])[1:17]
     src(cc, recs; bd="UP", j="2", w="3") = for n in ("S_COM_CUMNET", "S_COM_CUMPRD")
         c80_put!(tm, n, 7, [(r, b, e, cc, bd, j, w) => x for (b, e, x) in recs])
     end
-    dst(cc, b, e, x) = c80_put!(tm, "S_COM_CUM", 8, [(r, cv, b, e, cc, "UP", "2", "3") => x for cv in ("NET", "PRD")])
+    dst(cc, b, e, x; bd="UP") = c80_put!(tm, "S_COM_CUM", 8, [(r, cv, b, e, cc, bd, "2", "3") => x for cv in ("NET", "PRD")])
     src(c[1], [("1960", "2200", 7.0), ("BOH", "EOH", 5.0)])                                             # A
     src(c[2], [("1960", "EOH", 2.0), ("BOH", "2200", 1.0)])                                             # D
     src(c[3], [("1960", "EOH", 3.0), ("BOH", "EOH", 1.0), ("BOH", "2200", 2.0), ("1960", "2200", 4.0)]) # E: four on one target
@@ -60,20 +62,34 @@ end
     src(c[9], [("BOH", "EOH", 6.0)]; j="3", w="2")                                                      #    no shared target
     src(c[10], [("BOH", "EOH", 5.0), ("1960", "2200", 7.0)]; bd="LO")                                   # L: the pair under LO and FX
     src(c[10], [("1960", "2200", 7.0), ("BOH", "EOH", 5.0)]; bd="FX")
+    # the second reader's cases (L26-29 on GAMS)
+    src(c[11], [("BOH", "1960", 5.0), ("1960", "BOH", 7.0)])                                            # E1: BOH.1960 and 1960.BOH
+    src(c[12], [("1960", "BOH", 7.0), ("BOH", "1960", 5.0)])                                            # E2: entered the other way
+    src(c[13], [("2010", "2200", EPS), ("2010", "EOH", 7.0)])                                           # F2: EPS earlier (end)
+    src(c[14], [("BOH", "2030", EPS), ("1960", "2030", 5.0)])                                           # F4: EPS earlier (start)
+    dst(c[15], "1960", "2200", EPS); src(c[15], [("BOH", "EOH", 5.0)])                                  # G3: the target holds EPS
+    src(c[16], [("2010", "2200", 7.0), ("2010", "EOH", EPS)]; bd="LO")                                  # L2: EPS after L27, dropped by L29
+    dst(c[17], "1960", "2200", 9.0; bd="LO"); src(c[17], [("BOH", "EOH", EPS)]; bd="LO")                # L5: likewise, over a 9
     TIMES.cum_stc!(tm)
     v = gparam(tm, "S_COM_CUM").values
-    # GAMS's S_COM_CUM after L27, for 'NET' and for 'PRD' alike: (start, end, commodity, BD, J, WW) => value
+    # GAMS's S_COM_CUM, for 'NET' and for 'PRD' alike: (start, end, commodity, BD, J, WW) => value. No case above the
+    # second reader's has an EPS lower limit, so for them L29 changes nothing; L2 and L5 hold EPS after L27 and have no
+    # record after L29, which is where cum_stc! ends.
     gams = [("1960", "2200", c[1], "UP", "2", "3") => 7.0, ("1960", "2200", c[2], "UP", "2", "3") => 2.0,
             ("1960", "2200", c[3], "UP", "2", "3") => 3.0, ("1962", "1960", c[4], "UP", "2", "3") => 7.0,
             ("2010", "2200", c[5], "UP", "2", "3") => EPS, ("1960", "2030", c[6], "UP", "2", "3") => EPS,
             ("1960", "2200", c[7], "UP", "2", "3") => 5.0, ("1960", "2200", c[8], "UP", "2", "3") => EPS,
             ("1960", "2200", c[9], "UP", "2", "1") => 5.0, ("1960", "2200", c[9], "UP", "2", "2") => 7.0,
             ("1960", "2200", c[9], "UP", "3", "2") => 6.0, ("1960", "2200", c[10], "FX", "2", "3") => 7.0,
-            ("1960", "2200", c[10], "LO", "2", "3") => 7.0]
+            ("1960", "2200", c[10], "LO", "2", "3") => 7.0,
+            ("1960", "1960", c[11], "UP", "2", "3") => 7.0, ("1960", "1960", c[12], "UP", "2", "3") => 7.0,
+            ("2010", "2200", c[13], "UP", "2", "3") => 7.0, ("1960", "2030", c[14], "UP", "2", "3") => 5.0,
+            ("1960", "2200", c[15], "UP", "2", "3") => 5.0]
     want = Dict((r, cv, k[1], k[2], k[3], k[4], k[5], k[6]) => x for (k, x) in gams for cv in ("NET", "PRD"))
-    @test length(want) == 26
+    @test length(want) == 36
     bad = [string(k, " = ", get(v, k, "no record"), ", GAMS has ", x) for (k, x) in want if !(haskey(v, k) && v[k] == x)]
     foreach(println, first(bad, 8))
     @test isempty(bad)
-    @test Set(keys(v)) == Set(keys(want))                          # GAMS's 26 records and no other
+    @test !any(k -> k[5] in (c[16], c[17]), keys(v))                # L29: the EPS lower limits are gone
+    @test Set(keys(v)) == Set(keys(want))                          # GAMS's 36 records and no other: none for L2 and L5
 end
