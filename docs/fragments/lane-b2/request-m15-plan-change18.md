@@ -15,13 +15,19 @@ Row 18 of "The changes" ("run switches read as GAMS compiles them", the split of
 - `maindrv_controls` applies maindrv.mod L25-26 and L33-36 to a table; `report_controls` gives the report
   code the seven controls of rptmain.mod L14-22 and solsetv.v3 (plan-q42).
 - The refusal on pp_qack.mod L212-213 (#223 d1) is gone: GAMS and TIMES.jl read the same VDA, XTQA and
-  DEBUG. Four new checks stop a run where it reaches maindrv.mod: OBLONG not YES under OBJ MOD
-  (initmty.mod L427), RETIRE other than YES under PGPRIM ACT (L454), a DSC extension GAMS loads and
-  TIMES.jl does not or the other way round (L453, L467), and a run file's own `$SET DSC YES` on a model
-  without PRC_DSCNCAP (init_ext.dsc L15-23; G95).
+  DEBUG. New checks stop a run where it reaches maindrv.mod: OBLONG as the translated code reads it
+  (`oblong_yes`) against the value GAMS has there (initmty.mod L427); `%CTST%`, which GAMS fixes inside
+  initmty.mod (L426-430), against what OBJ and OBLONG of the table give (`ctst`); RETIRE other than YES
+  under PGPRIM ACT (L454); a DSC extension GAMS loads and TIMES.jl does not or the other way round (L453,
+  L467); a run file's own `$SET DSC YES` on a model without PRC_DSCNCAP (init_ext.dsc L15-23; G95); a
+  value that keeps quotes of its own for a name the source tests in a `$IF` (G119); and the run's
+  `$DROPGLOBAL` of a global the source set (G120).
+- `$DROP`, `$DROPGLOBAL` and `$DROPLOCAL` are translated in the DD reader (G120); the comparison of
+  `$IF a==b` is one function, `gcompare`, used by the reader, `maindrv_controls` and the checks (G119).
+- The run file given to the reader is the run's own whatever its name (a `.gms` beside maindrv.mod).
 - The translated steps still apply maindrv.mod L25-26, L33-36 and L71 themselves, on the table as it is
   at the include; no reader file changed.
 
 In docs/release-notes.md, the known issue on `$SETGLOBAL TIMESED YES` (setglobs.gms L339) is closed by
 this change once it is merged to the release branch, and the generated refusal list changes (one row
-out, four in): `julia scripts/release_refusals.jl --write docs/release-notes.md`.
+out; the new checks in): `julia scripts/release_refusals.jl --write docs/release-notes.md`.
