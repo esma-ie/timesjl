@@ -146,13 +146,22 @@ function cum_stc!(tm)
     cum = gvalues(tm, "S_COM_CUM", 8)
     # L26: S_COM_CUM(R,'NET',ALLYEAR(BOHYEAR+BEOH(BOHYEAR)),LL(EOHYEAR+BEOH(EOHYEAR)),C,BD,J,WW) $= S_COM_CUMNET(R,BOHYEAR,EOHYEAR,C,BD,J,WW)
     # L27: the same for 'PRD' from S_COM_CUMPRD
+    # Several source records can land on one target (BOH and the first year as a start; EOH and the last year, or
+    # BOH and the first year, as an end: EOHYEAR holds BOH too, initsys.mod L44). GAMS takes the records in the order
+    # of the source's domain, (R,BOHYEAR,EOHYEAR,C,BD,J,ALLSOW) (initmty.stc L44-45), and the last one that lands on
+    # a target gives it its value, over a record already there as well (G118; run on GAMS for these two lines, M1.3
+    # change 80). Records on one target share R, C, BD, J and WW, so the order between them is the position of the
+    # start in BOHYEAR, then of the end in EOHYEAR: the moved records are sorted by these before they are written.
     for (v, n) in (("NET", "S_COM_CUMNET"), ("PRD", "S_COM_CUMPRD"))
+        put = Tuple{Int,Int,NTuple{8,String},Float64}[]
         for (k, x) in gvalues(tm, n, 7)
             (k[1] in reg && k[2] in bohset && k[3] in eohset && k[4] in com && k[5] in bd) || continue
             b, e = sb(k[2]), se(k[3])
             (b !== nothing && e !== nothing && b in allyear && e in allyear) || continue
-            cum[(k[1], v, b, e, k[4], k[5], k[6], k[7])] = x          # $=: every record, EPS too (G24)
+            push!(put, (bax.pos[k[2]], eax.pos[k[3]], (k[1], v, b, e, k[4], k[5], k[6], k[7]), x))
         end
+        sort!(put; by=q -> (q[1], q[2]))
+        foreach(q -> (cum[q[3]] = q[4]), put)                         # $=: every record, EPS too (G24)
     end
     # L28: OPTION CLEAR=S_COM_CUMPRD,CLEAR=S_COM_CUMNET
     gput!(tm, "S_COM_CUMNET", Dict{NTuple{7,String},Float64}())

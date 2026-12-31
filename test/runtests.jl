@@ -100,6 +100,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "Coefficients: coef_ext.vda (M1.2)" begin
         include("unit/test_coef_ext.jl")
     end
+    @testset "Stochastic: prep_ext.stc L26-27, BOH/EOH records on one target, GAMS order (M1.3 change 80)" begin
+        include("unit/test_m13_prep_ext_cum_order.jl")
+    end
     @testset "Preprocessing: checkpoint fixtures (M1.3)" begin
         include("unit/test_m13_checkpoints.jl")
     end
