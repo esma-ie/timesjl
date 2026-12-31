@@ -125,6 +125,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
         include("unit/test_m13_prep_ext.jl")
         include("unit/test_stc_prep_ext.jl")
     end
+    @testset "Stochastic: stages.stc, fillsow.stc, the event tree (M1.3 change 72)" begin
+        include("unit/test_stc_stages.jl")
+    end
     @testset "Preprocessing: preppm.mod L218-252, ppmain.mod L249-328 (M1.3)" begin
         include("unit/test_m13_ppmain_topo.jl")
     end
@@ -220,6 +223,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     end
     @testset "The cumulative equations under OBJ LIN: eqcumflo.mod L21, L24, L35 and eqcumcom.mod L20, L23 against GAMS's rows of demo12_cumlin (M1.5)" begin
         include("unit/test_cum_lin.jl")
+    end
+    @testset "OBJANN YES, the annualised objective: eqobjann.tm and eqobjcst.tm against GAMS's rows of demo12_objann (M1.5 change 11)" begin
+        include("unit/test_m15_objann.jl")
     end
     @testset "Commodity bounds above the tracked level: eqbndcom.mod on demo12_bndc (M1.3)" begin
         include("unit/test_eqbndcom.jl")

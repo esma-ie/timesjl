@@ -1352,3 +1352,14 @@ those checks, their figures and their crafted cases are not published
   in a form `run_switches` reads otherwise than GAMS moved to M1.5 change 18 (James,
   28 Dec 2026). Unit tests on demo12 (CI). The M1.5 inventory has 56 lines to
   settle, from 88.
+- 30 Dec 2026: M1.3 change 72: stages.stc and fillsow.stc of v4.9.8, the
+  event tree of a multi-stage stochastic run and the uncertain attributes
+  copied down it (`stages_stc!`, `src/ext/stc/stages.jl`; `fillsow_stc!`,
+  `src/ext/stc/fillsow.jl`). Layer 1 at the coef checkpoint, from GAMS's ppm
+  dump, passes on the eight stochastic crafted cases, both variants: on the
+  52 symbols of `stages_stc_writes`, and on every set and parameter of
+  the ppm -> coef segment: `coef_cpt!` calls it in the place of
+  coefmain.mod L11 (maindrv.mod L65), and its refusal of STAGES is gone. A STAGES run is still refused at init_ext.vda L133 and in the
+  model (change 74); demo12_stcmx still stops at ppm_ext.vda L76-83 on
+  TIMES.jl's own steps (change 71b). G89 to G92, D64, D65, U25, U26.
+- 30 Dec 2026: M1.5 change 11: the run option OBJANN YES, the annualised objective (eqobjann.tm, eqobjcst.tm; eqobj.mod L70, mod_equa.mod L31 and L49): `src/model/eqobjann.jl`. Layers 1 to 3 on the crafted cases demo12_objann and demo12_objannret (workstation, reduce_off and as_run; HiGHS against GAMS/CPLEX's objective). Still refused with a message: OBJANN with DAM_COST data, with elastic demand aggregates, in a stepped run, with SENSIS.

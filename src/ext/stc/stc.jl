@@ -73,3 +73,5 @@
 # --- the stochastic files, in the order they must load --------------------------------------------
 include("recurrin.jl")     # M1.3 change 71: %STAGES% as maindrv.mod sets it, recurrin.stc MXPAR (the MX macros)
 include("prep_ext.jl")     # M1.3 change 71: prep_ext.stc (preppm.mod L216)
+include("fillsow.jl")      # M1.3 change 72: fillsow.stc (stages.stc L189-205)
+include("stages.jl")       # M1.3 change 72: stages.stc (maindrv.mod L65), the event tree

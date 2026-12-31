@@ -330,9 +330,14 @@ The early-retirement terms of EQ_OBJFIX for region `r` and currency `cur`
 The SOW tags (sow_tags.jl): the retired capacity is `%VART%_SCAP(R,V,T,P
 %SWS%)` (L145, L155; `at = t`).
 
-GAMS: prepret.dsc L134-156, v4.9.7.
+`period` (M1.5 change 11) is for EQ_ANNFIX(R,T,CUR), which includes the same
+lines with T controlled by the row (eqobjcst.tm L39): the terms of that
+period alone. `eq_objann!` (eqobjann.jl) is the only caller that passes it;
+without it every period is summed, as before.
+
+GAMS: prepret.dsc L134-156, v4.9.7; eqobjcst.tm L39, v4.9.8.
 """
-function objfix_ret!(lhs::JuMP.AffExpr, tm::TimesModel, x, r, cur, wd, shaped)
+function objfix_ret!(lhs::JuMP.AffExpr, tm::TimesModel, x, r, cur, wd, shaped; period::Union{Nothing,String}=nothing)
     rc = rcap_ctx(tm)
     rc.on || return lhs
     rvprl = gparam(tm, "RVPRL")
@@ -343,7 +348,7 @@ function objfix_ret!(lhs::JuMP.AffExpr, tm::TimesModel, x, r, cur, wd, shaped)
     for (k_eoh, _, v, p, jot, life) in get(x.sumiv_of_r, (r,), NO6)
         ((k_eoh,) in x.k_eoh && (v,) in x.v && haskey(rvprl.values, (r, v, p))) || continue
         for (_, t) in get(t_of_v, (v,), NTuple{2,String}[])
-            (t,) in x.t || continue
+            ((t,) in x.t && (period === nothing || t == period)) || continue
             cpx = 1 + gif(gv(x.rtp_cpx, (r, v, p, t)), haskey(x.ncap_cpx, (r, v, p)))
             c = GZERO
             for (_, _, ll, k) in get(x.invspred_of, (k_eoh, jot), NO4)
@@ -372,6 +377,7 @@ function objfix_ret!(lhs::JuMP.AffExpr, tm::TimesModel, x, r, cur, wd, shaped)
     end
     for (r2, v, t, p) in gset(tm, "RTP_CPTYR")
         (r2 == r && (v,) in pyr_s && (v,) in x.v && (v,) in x.k && (t,) in x.t) || continue
+        (period === nothing || t == period) || continue
         ((r, p) in rc.prc_rcap && !haskey(rvprl.values, (r, v, p))) || continue
         c = GZERO
         for (_, y) in get(periodyr_of_t, (t,), NTuple{2,String}[])
