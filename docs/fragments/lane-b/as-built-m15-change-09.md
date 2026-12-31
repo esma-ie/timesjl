@@ -51,7 +51,10 @@ symbol layer 1 compares); `sum_obj` no longer reads the switch and takes
 the OBJDAM record from the stored SUM_OBJ, as EQ_OBJ reads SUM_OBJ as it
 stands (eqobj.mod L86). After L28, `damage_on` (DAM_COST has records) no
 longer says whether the file was included, so nothing after `dam_prep!`
-may use it for that. L29 (STAGES YES: an EPS record where S_DAM_COST has
+may use it for that. L28 is an assignment over R, T, C and CUR, and `dam_prep!` now
+removes only the EPS records inside those sets, so that L68 counts what
+GAMS counts (an EPS record at a year that is not a milestone stays).
+L29 (STAGES YES: an EPS record where S_DAM_COST has
 one at stage '1') is not translated (change 74); L68 counts such a record
 as it would stand. Two crafted cases: `demo12_dameps` (dam.dd with every
 DAM_COST value EPS) and `demo12_damepsno` (the same with
