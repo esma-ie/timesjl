@@ -197,8 +197,9 @@ What each line does:
 - L117-118: with MY_F above 0, CST_PVP('%4FIX',r,p); PASTSUM and TRACKP are cleared.
 - L127: UNCD1 is cleared; '1' is a member if MY_F + ACL is not 0.
 
-EPS in MY_F (only with `stages`, L18): taken as true at L44 (`IF(NOT MY_F`) and L80 (`IF(MY_F`),
-as not above 0 at L81 and L117, and as a member at L127 (U30: not confirmed on a GAMS run).
+EPS in MY_F (only with `stages`, L18): taken as true at L44 (`IF(NOT MY_F`: `NOT EPS` is false,
+G38) and L80 (`IF(MY_F`), as not above 0 at L81 and L117 (G12), and as a member at L127. L80 and
+L127 are not confirmed on a GAMS run (U30). ROUND at L15 gives 0 for EPS (G38).
 
 GAMS: rpt_obj.rpt L11-127, v4.9.8.
 """

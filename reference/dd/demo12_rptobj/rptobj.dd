@@ -3,11 +3,15 @@
 * - RPT_OPT('OBJ','1') = 1: MY_F of L15. The hurdle shares COEF_CRF are kept through the loop
 *   of L43-44, so LUMPINV leaves out the hurdle portion and INV+ and INVX+ are written; SYSINV
 *   gains INV+ (L80); CST_PVP is written by process (L81, L117); UNCD1('1') at L127.
-* - RPT_OPT('NCAP','7') = 1: F of L28, the past investments of each period in COEF_RTP (L30).
-* - hurdle rates (NCAP_DRATE, L21-23) on ELCNNNUC01 and ELCTNCOA01 of REG1;
-* - an investment tax (NCAP_ITAX) on ELCTNCOA01 and an investment subsidy (NCAP_ISUB) on
-*   ELCRNWIN01 of REG1: LUMPIX, and INVX+ for the process with a hurdle rate.
-* The hurdle rates, the tax and the subsidy change the LP; the two options do not.
+* - RPT_OPT('NCAP','7') = 1: F of L28. demo12's past investments are of 1960, 1980 and 2004,
+*   before the first period, so the sum of L30 stays empty: the option is read, no more.
+* - hurdle rates (NCAP_DRATE, L21-23) of 0.06, just above the general rate of 0.05, on
+*   ELCTNCOA01 and ELCRNWIN01 of REG1, which demo12 builds in several periods;
+* - a small investment tax (NCAP_ITAX) on ELCTNCOA01 and a small investment subsidy (NCAP_ISUB)
+*   on ELCRNWIN01 of REG1: LUMPIX, and INVX+ with the hurdle rate.
+* The hurdle rates, the tax and the subsidy change the LP; the two options do not. The rates
+* and amounts are kept small so that the LP still builds the two processes; whether it does is
+* seen in the reference.
 $ONEMPTY
 $ONEPS
 $ONWARNING
@@ -19,16 +23,16 @@ NCAP.7 1
 
 PARAMETER
 NCAP_DRATE ' '/
-REG1.2005.ELCNNNUC01 0.08
-REG1.2005.ELCTNCOA01 0.10
+REG1.2005.ELCTNCOA01 0.06
+REG1.2005.ELCRNWIN01 0.06
 /
 
 PARAMETER
 NCAP_ITAX ' '/
-REG1.2005.ELCTNCOA01.MEuro05 200
+REG1.2005.ELCTNCOA01.MEuro05 20
 /
 
 PARAMETER
 NCAP_ISUB ' '/
-REG1.2005.ELCRNWIN01.MEuro05 300
+REG1.2005.ELCRNWIN01.MEuro05 30
 /

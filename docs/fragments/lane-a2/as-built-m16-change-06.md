@@ -49,6 +49,10 @@ is change 8.
 - **The hurdle-rate split depends on RPT_OPT('OBJ','1')** (D68): with the
   option at 0 the hurdle shares are cleared after the first pass of the loop
   of L43-44, so LUMPINV holds the whole cost and INV+ is never written.
+  The references confirm that side: in OTCGEN `as_run` 5,096 of the 6,256
+  LUMPINV records have a hurdle share above 0, and `final/` holds the
+  whole cost for each. The side with the option set waits for the
+  reference of the crafted case `demo12_rptobj`.
 - **GAMS's own check of the fixed costs does not always agree.** L113-114
   compute the fixed costs twice, from the report's sums and from VAR_OBJ.
   On runs with early retirements, and on demo12_objann, GAMS displays two
