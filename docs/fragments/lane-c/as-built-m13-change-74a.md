@@ -16,10 +16,13 @@ a stochastic run, after L66 (`$IF %STAGES%==YES $%SW_TAGS%`).
 - `mod_vars_stc()` (`src/ext/stc/mod_vars.jl`) is that list, built from
   `MOD_VARS`. `mod_vars_stc!(tm)` puts each VAS_ family in the place of its
   VAR_ family in the model's variable store, when the SOW tags are the
-  stochastic ones (`tm.tags.stochastic`: %STAGES% exactly YES, so not in a
-  SENSIS run, where maindrv.mod L34 gives `Yes`). A literal VAR_X of these
-  families is then not declared, as in GAMS: a builder that names one stops
-  with a KeyError.
+  stochastic ones (`tm.tags.stochastic`; not in a SENSIS run, where
+  maindrv.mod L34 gives %STAGES% `Yes` and L66 is case-exact). It follows
+  the tags, not the switch: `sow_tags` reads STAGES as the run file wrote
+  it, so a run file with SPINES YES alone keeps the VAR_ families until the
+  tags read %STAGES% after maindrv.mod L33-35 (change 75). A literal VAR_X
+  of these families is then not declared, as in GAMS: a builder that names
+  one stops with a KeyError.
 - The call is one line in the `TimesModel` constructor
   (`src/model/equations.jl`), a shared file: it is the managing session's.
   A run without the stochastic tags is not touched.
@@ -44,4 +47,6 @@ uncertain demand S_COM_PROJ enters (eqcombal.mod L109). Not compared: the
 objective families, the bounds of the columns, and the order of rows and
 columns. The other four cases wait for other parts: demo12_stcmx (the MX
 macros), demo12_spines (change 75), demo12_tradeoff and demo12_sensis
-(GAMS's matrix there is of one solve of a loop: change 76).
+(change 76: solve.stc L35-52 solves in a loop there, and GAMS's matrix of
+demo12_tradeoff has the rows of one SOW, 8,700 in reduce_off; which solve
+of the loop the export holds was not looked into).

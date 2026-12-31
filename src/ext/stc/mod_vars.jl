@@ -18,17 +18,27 @@
 # L82-87; in each of them `%SWD%` is the last index. Three lines carry no tag and are the same in
 # both modes: `VAS_UPDEV(ALLSOW)` (L67), `OBJz` (L76) and `VAS_EXPOBJ` (L77).
 #
-# L66 and L67 of maindrv.mod are case-exact (`$IF`). A SENSIS run has %STAGES% `Yes`
-# (maindrv.mod L34), keeps SW_NOTAGS and so declares the VAR_ families. `tm.tags.stochastic`
-# (sow_tags.jl) is that same test, and it is the one read here, so the declarations and the tags
-# of the equation builders cannot disagree.
+# L66 and L67 of maindrv.mod are case-exact (`$IF`), and they read %STAGES% as L33-35 leave it:
+# YES under STAGES YES or SPINES YES, `Yes` under SENSIS YES. So a SENSIS run keeps SW_NOTAGS and
+# declares the VAR_ families, and a STAGES or SPINES run declares the VAS_ ones.
 #
-# Not here, each with the part of change 74 that translates its family: the variables the
-# extensions declare with the same tags, some with the SOW index not last (prepret.dsc L46
-# `%VAR%_DRCAP(R,ALLYEAR,LL,P%SWD%,J)`; mod_vars.dsc L14-15 `%VAR%_DNCAP(R,ALLYEAR,P%SWD%,UNIT)`
-# and `%VAR%_SNCAP(R,ALLYEAR,P%SWD%)`; powerflo.vda L209-211 `%VAR%_GRIDIO`, `%VAR%_XCAP` and
-# `%VAR%_COMAUX`). L94-96 of mod_vars.mod (prepret.dsc DECL, powerflo.vda DECL, the parameter
-# VAR_STS) are not variable lines of this file.
+# This file does not test the switch itself. It follows the SOW tags of the model
+# (`tm.tags.stochastic`, sow_tags.jl), so that the declarations and the tags of the equation
+# builders cannot disagree. Today `sow_tags` reads the STAGES switch as the run file wrote it,
+# not as maindrv.mod L33-35 leave it: a run file with SPINES YES and no STAGES line gets the
+# deterministic tags, and so the VAR_ families here, where GAMS declares VAS_. That is a fault of
+# the tags, not of this file, and is put right there (asked of the managing session; SPINES is
+# change 75). With STAGES YES written so in the run file, and in a SENSIS run, the two readings
+# agree.
+#
+# Not here: the variables the extensions declare with the same tags, some with the SOW index
+# not last. Of the translated extensions, each with the part of change 74 that translates its
+# family: prepret.dsc L46 `%VAR%_DRCAP(R,ALLYEAR,LL,P%SWD%,J)`; mod_vars.dsc L14-15
+# `%VAR%_DNCAP(R,ALLYEAR,P%SWD%,UNIT)` and `%VAR%_SNCAP(R,ALLYEAR,P%SWD%)`; powerflo.vda
+# L209-211 `%VAR%_GRIDIO`, `%VAR%_XCAP` and `%VAR%_COMAUX`, and L401 `%VAR%_GRIDIO` again. The
+# extensions that are not translated declare more (mod_vars.abs L11-13, mod_vars.cli L11-12,
+# mod_vars.etl L13-19, equ_ext.ecb L28). L94-96 of mod_vars.mod (prepret.dsc DECL, powerflo.vda
+# DECL, the parameter VAR_STS) are not variable lines of this file.
 
 """
     mod_vars_stc() -> Vector{VariableSpec}
@@ -59,8 +69,8 @@ end
 Declare the variables of a stochastic model in `tm`'s variable store: each `VAR_X` family of
 mod_vars.mod gives way to `VAS_X` with the SOW as its last index, at the same place in the
 declaration order. `VAS_UPDEV`, `OBJZ` and `VAS_EXPOBJ` stay. Nothing is done unless the SOW tags
-are the stochastic ones (`tm.tags.stochastic`: %STAGES% exactly YES, maindrv.mod L66), and
-nothing on a second call.
+are the stochastic ones (`tm.tags.stochastic`, which stands for maindrv.mod L66; see the file
+header for a SPINES run, where the tags do not yet follow L35), and nothing on a second call.
 
 As in GAMS, a declaration makes no column: `addterm!` and `setbound!` make `VAS_X(key,W)` when a
 row or a bound first names it. After this call a literal `VAR_X` of these families is not
