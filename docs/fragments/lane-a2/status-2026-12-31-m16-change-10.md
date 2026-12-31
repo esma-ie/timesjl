@@ -12,4 +12,4 @@ kind: status
   OTCGEN, OTNYC, OTUS9r and TIMES-NZ, two variants each (Linux). The market
   lines (L128-133) are reached by demo12_mkt only; the prefix S with its
   first index is checked on hand-made states only (docs/m16-plan.md,
-  "Change 10 as built"; U37).
+  "Change 10 as built"; G124, U37).
