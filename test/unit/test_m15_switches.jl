@@ -9,7 +9,7 @@
 using Test
 using TIMES: compile_run, run_switches, maindrv_switches, maindrv_controls, report_controls, gsnap, times_demo_dir,
              times_source, UnportedError, DDSyntaxError, SOURCE_GLOBALS, REPORT_CONTROLS, gif_equal, gcompare, ctst,
-             oblong_yes, if_tested_names
+             oblong_yes, if_tested_names, times_file, gif_quoted, TIMES_SOURCE_FILES
 
 const C18_DEMO = times_demo_dir()
 
@@ -169,6 +169,17 @@ end
     auto = "\$   SET OBJ                   MOD" => "\$   SET OBJ                   AUTO"
     sw, m = check(c18_run(; subst=[auto], before="\$SET OBJ MOD"), false, "")
     @test !haskey(sw, "OBLONG") && occursin("initmty.mod reads %OBJ% (OBJ was \"AUTO\" there and is \"MOD\"", m)
+    # a value with a blank, without OBJ MOD (the second reader's m2_obl_blank, GAMS 54.6.1, 31 Dec 2026): the
+    # unquoted test of initmty.mod L429 reads YES (%CTST% is `**0`), the quoted tests of the files after it do not.
+    # The message says what each line reads, and no longer that the later files read YES
+    sw, m = check(c18_run(; subst=[auto, C18_INITMTY => "\$SET OBLONG \"YES \"\n" * C18_INITMTY]), true, "**0")
+    @test sw["OBLONG"] == "YES " && !oblong_yes(sw)
+    @test occursin("initmty.mod L429, written %OBLONG%==YES, reads OBLONG as YES, while for the files after it the test is " *
+                   "written '%OBLONG%' (ppmain.mod L159, eqobj.mod L59, coef_alt.lin L43), which is false for this value; " *
+                   "TIMES.jl reads it as not YES", m)
+    @test !occursin("the GAMS files after it read OBLONG as", m)
+    @test gif_quoted("YES ") == gif_quoted("\"YES\"") == "is false for this value"
+    @test gif_quoted("'YES'") == "GAMS cannot compile for this value (error 409)"
     # in any case YES ($IFI at every read): no refusal; and OBJ in another case is MOD too (L427 is $IFI)
     @test c18_refusal(c18_run(; subst=[C18_INITMTY => "\$SET OBLONG Yes\n" * C18_INITMTY])) === nothing
     run = c18_run(; subst=["\$   SET OBJ                   MOD" => "\$   SET OBJ                   Mod"])
@@ -232,6 +243,37 @@ end
     @test c18_refusal(c18_run(; before="\$SET RUN_NAME other\n\$SET ANNCOST LEV")) === nothing ||
           !occursin("reads %", c18_refusal(c18_run(; before="\$SET RUN_NAME other\n\$SET ANNCOST LEV")))
     @test c18_refusal(joinpath(C18_DEMO, "demo12.run")) === nothing
+    # A $SET in a file of the run that itself includes maindrv.mod is still there at that line (the second reader's
+    # t_pgprim, t_etl, t_botime, GAMS 54.6.1, 31 Dec 2026: PGPRIM NRG with RETIRE YES, ETL YES with EXTEND `VDA`,
+    # BOTIME 1960): stopped, as the same line in the run file is
+    function tail_run(lines)         # demo12.run with its include of maindrv.mod moved into tail.dd, after `lines`
+        run = c18_run()
+        t = read(run, String)
+        m = last(collect(eachmatch(r"^\$\s*BATINCLUDE\s+maindrv\.mod[^\n]*"im, t)))
+        write(joinpath(dirname(run), "tail.dd"), lines * "\n" * m.match * "\n")
+        write(run, replace(t, m.match => "\$BATINCLUDE tail.dd"))
+        return run
+    end
+    @test late(tail_run("\$SET PGPRIM NRG"), "PGPRIM")
+    @test late(tail_run("\$SET ETL YES"), "ETL")
+    @test late(tail_run("\$SET BOTIME 1900"), "BOTIME")
+    @test occursin("PGPRIM was \"'ACT'\" there and is \"NRG\" where the run reaches maindrv.mod, changed at tail.dd L1",
+                   c18_refusal(tail_run("\$SET PGPRIM NRG")))
+    # not stopped there: the same value again, a name the two files do not read, and a plain move of the include
+    @test !late(tail_run("\$SET OBJ MOD"), "OBJ")
+    @test c18_refusal(tail_run("\$SET ANNCOST LEV")) === nothing && c18_refusal(tail_run("* nothing")) === nothing
+    @test c18_table(tail_run("\$SET ANNCOST LEV"))["ANNCOST"] == "LEV"
+    # A DD file after initmty.mod with $SET X v and then $SETGLOBAL X v (m1_ddscoped_pg, _etl, _fix: GAMS has the
+    # later value with RETIRE YES, EXTEND `VDA`, STEPPED not set): the value before is the one before the file's
+    # own $SET, not that $SET
+    dd(lines) = c18_run(; before="\$BATINCLUDE extra.dd", files=Dict("extra.dd" => lines))
+    @test late(dd("\$SET PGPRIM NRG\n\$SETGLOBAL PGPRIM NRG\n"), "PGPRIM")
+    @test late(dd("\$SET ETL YES\n\$SETGLOBAL ETL YES\n"), "ETL")
+    @test late(dd("\$SET FIXBOH 2030\n\$SETGLOBAL FIXBOH 2030\n"), "FIXBOH")
+    @test occursin("PGPRIM was \"'ACT'\" there and is \"NRG\" where the run reaches maindrv.mod, changed at extra.dd L1",
+                   c18_refusal(dd("\$SET PGPRIM NRG\n\$SETGLOBAL PGPRIM NRG\n")))
+    # not stopped: the global the DD file sets is hidden by the run file's own $SET OBJ MOD, as before the file
+    @test !late(dd("\$SET OBJ ALT\n\$SETGLOBAL OBJ ALT\n"), "OBJ")
     # the list against the source: every name of INIT_READ is read by its file
     for (k, n) in TIMES.INIT_READ
         t = read(joinpath(times_source(), n == 1 ? "initsys.mod" : "initmty.mod"), String)
@@ -265,6 +307,16 @@ end
                  "\$SET ANNCOST '\"LEV\"'")
         @test quoted(c18_run(; subst=[C18_INITMTY => line * "\n" * C18_INITMTY]))
     end
+    # the message: what GAMS 54.6.1 did with the two kinds of quotes, not "cannot compile" for both
+    m = c18_refusal(c18_run(; subst=[C18_INITMTY => "\$SET ANNCOST '\"LEV\"'\n" * C18_INITMTY]))
+    @test occursin("error 409 on ''YES''==YES, and compiles '\"YES\"'==YES as false", m) && !occursin("and cannot compile", m)
+    # SOLMIP with a blank (the second reader's w_solmip_blank): solve.mod L31 is written '%SOLMIP%'==YES, false in
+    # GAMS for "YES "; the stop stays, and its message no longer says that L31 makes a MIP
+    m = c18_refusal(c18_run(; subst=[C18_INITMTY => "\$SET SOLMIP \"YES \"\n" * C18_INITMTY]))
+    @test occursin("solve.mod L31 (SOLMIP is \"YES \"", m) && occursin("which is false for this value, so that line does not make", m) &&
+          occursin("wider than GAMS here", m) && !occursin("L31 makes the method a MIP", m)
+    m = c18_refusal(c18_run(; subst=[C18_INITMTY => "\$SET SOLMIP YES\n" * C18_INITMTY]))
+    @test occursin("solve.mod L31 (SOLMIP YES: L31 makes the method a MIP", m) && !occursin("wider than GAMS", m)
     # not stopped: one pair of quotes (taken off by $SET), PGPRIM (meant to carry quotes), a name the source does not test
     for line in ("\$SET ANNCOST \"LEV\"", "\$SET DAMAGE 'NO'", "\$SET PGPRIM \"'ACT'\"", "\$SET MYNAME \"'x'\"")
         @test !quoted(c18_run(; subst=[C18_INITMTY => line * "\n" * C18_INITMTY]))
@@ -282,6 +334,23 @@ end
     # without the drops: the values stay (the other direction)
     sw = c18_table(c18_run(; subst=[C18_INITMTY => "\$SET TA 1\n\$SETGLOBAL TB 1\n\$SETGLOBAL TC g\n\$SET TC s\n" * C18_INITMTY]))
     @test sw["TA"] == "1" && sw["TB"] == "1" && sw["TC"] == "s"
+    # $DROP takes only the scoped value of the file that holds the line (the second reader's m3_dropdd_pre and
+    # m3_dropdd, GAMS 54.6.1, 31 Dec 2026: in a DD file it leaves the run file's $SET TA, the $SET TB over a global
+    # and $SET OBJ in place, before initmty.mod and after it; its $DROPGLOBAL does take the global)
+    sets = "\$SET TA run\n\$SETGLOBAL TB g\n\$SET TB s\n\$SETGLOBAL TC g\n"
+    drops = Dict("x.dd" => "\$DROP TA\n\$DROP TB\n\$DROP OBJ\n\$DROPGLOBAL TC\n")
+    for run in (c18_run(; subst=[C18_INITMTY => sets * "\$BATINCLUDE x.dd\n" * C18_INITMTY], files=drops),
+                c18_run(; subst=[C18_INITMTY => sets * C18_INITMTY], before="\$BATINCLUDE x.dd", files=drops))
+        sw = c18_table(run)
+        @test sw["TA"] == "run" && sw["TB"] == "s" && sw["OBJ"] == "MOD" && sw["OBLONG"] == "YES" && !haskey(sw, "TC")
+        @test c18_refusal(run) === nothing            # nothing changed for initmty.mod: neither the %CTST% nor the late stop
+    end
+    # an included file drops its own $SET: the including file's value shows again, for the file and its own includes
+    sw = c18_table(c18_run(; subst=[C18_INITMTY => "\$SET TA run\n\$BATINCLUDE x.dd\n" * C18_INITMTY],
+                           files=Dict("x.dd" => "\$SET TA kid\n\$IF %TA%==kid \$SETGLOBAL TK1 kid\n\$DROP TA\n" *
+                                                "\$IF %TA%==run \$SETGLOBAL TK2 run\n\$BATINCLUDE y.dd\n",
+                                      "y.dd" => "\$IF %TA%==run \$SETGLOBAL TK3 run\n\$DROP TA\n\$IF %TA%==run \$SETGLOBAL TK4 run\n")))
+    @test sw["TA"] == "run" && sw["TK1"] == "kid" && sw["TK2"] == "run" && sw["TK3"] == "run" && sw["TK4"] == "run"
     # a name that is not set: no effect, no error
     @test !haskey(c18_table(c18_run(; before="\$DROP NOSUCH\n\$DROPGLOBAL NOSUCH\n\$DROPLOCAL NOSUCH")), "NOSUCH")
     # a $SETLOCAL is dropped in its own file only: seen by no included file before or after
@@ -303,6 +372,58 @@ end
     end
     a, b = run_switches(joinpath(dir, "model.run"); dirs=[C18_DEMO]), run_switches(joinpath(dir, "model.gms"); dirs=[C18_DEMO])
     @test a == b && b["ANNCOST"] == "LEV" && b["MID_YEAR"] == "YES" && b["OBJ"] == "MOD" && b["OBLONG"] == "YES"
+end
+
+@testset "a file of the run beside maindrv.mod is the run's own (TIMES_SOURCE_FILES)" begin
+    # the list is the file list of the pinned source
+    src = times_source()
+    there = Set(lowercase(f) for f in readdir(src) if isfile(joinpath(src, f)) && !startswith(f, "."))
+    @test length(TIMES_SOURCE_FILES) == 257
+    @test sort!(collect(setdiff(TIMES_SOURCE_FILES, there))) == String[]       # every name is a file of the source
+    @test sort!(collect(setdiff(there, TIMES_SOURCE_FILES))) == String[]       # and every file of the source is named
+    @test times_file(joinpath(src, "initmty.mod")) && times_file(joinpath(src, "setglobs.gms"))
+    dir = mktempdir()
+    foreach(n -> write(joinpath(dir, n), "* a file\n"), ("maindrv.mod", "INITMTY.MOD", "opts.inc", "scen.dds", "scen2.dd", "model.gms", "other.mod"))
+    @test times_file(joinpath(dir, "maindrv.mod")) && times_file(joinpath(dir, "INITMTY.MOD"))
+    @test !any(n -> times_file(joinpath(dir, n)), ("opts.inc", "scen.dds", "scen2.dd", "model.gms", "other.mod"))
+    @test !times_file(joinpath(mktempdir(), "initmty.mod"))                     # no maindrv.mod in the folder
+    # The second reader's model3.run (GAMS 54.6.1, 31 Dec 2026: TA dds, TB dd, DAMAGE NO, TIMESTEP 5, STEPPED not set,
+    # with a maindrv.mod in the folder and without): the globals of a .dds and an .inc file beside maindrv.mod reach
+    # the table, and the stops see those files
+    files = Dict("scen.dds" => "\$SETGLOBAL TA dds\n", "scen2.dd" => "\$SETGLOBAL TB dd\n", "opts.inc" => "\$SETGLOBAL DAMAGE NO\n",
+                 "late.dds" => "\$SETGLOBAL TIMESTEP 5\n", "quiet.dds" => "* nothing\n")
+    beside = merge(files, Dict("maindrv.mod" => "* a folder that holds a maindrv.mod\n"))
+    top = "\$BATINCLUDE scen.dds\n\$BATINCLUDE scen2.dd\n\$BATINCLUDE opts.inc"
+    for f in (files, beside)
+        sw = c18_table(c18_run(; top, before="\$BATINCLUDE late.dds", files=f))
+        @test sw["TA"] == "dds" && sw["TB"] == "dd" && sw["DAMAGE"] == "NO" && sw["TIMESTEP"] == "5"
+        m = c18_refusal(c18_run(; top, before="\$BATINCLUDE late.dds", files=f))
+        @test m !== nothing && occursin("initmty.mod reads %TIMESTEP% (TIMESTEP was not set there and is \"5\"", m) &&
+              occursin("changed at late.dds L1", m)
+        @test c18_refusal(c18_run(; top, before="\$BATINCLUDE quiet.dds", files=f)) === nothing
+        # a name the source sets itself (#223 d3), and a $DROPGLOBAL of a global the source set
+        m = c18_refusal(c18_run(; top, before="\$BATINCLUDE quiet.dds", files=merge(f, Dict("opts.inc" => "\$SETGLOBAL G2X6 YES\n"))))
+        @test m !== nothing && occursin("%G2X6% set by opts.inc L1", m)
+        m = c18_refusal(c18_run(; top, before="\$BATINCLUDE quiet.dds", files=merge(f, Dict("quiet.dds" => "\$DROPGLOBAL RETIRE\n"))))
+        @test m !== nothing && occursin("\$DROPGLOBAL RETIRE at quiet.dds L1 (the run drops a global the TIMES source set itself", m)
+    end
+    # Whose file it is cannot be told: a file beside maindrv.mod, under a name that is not the source's, included
+    # by a file of TIMES's own. It stops where it sets or drops a global; the table alone takes it as the run's
+    function hooked(hook)
+        dir = mktempdir()
+        write(joinpath(dir, "maindrv.mod"), "* a folder that holds a maindrv.mod\n")
+        write(joinpath(dir, "initsys.mod"), "\$BATINCLUDE hook.inc\n")
+        write(joinpath(dir, "hook.inc"), hook)
+        write(joinpath(dir, "m.run"), "\$BATINCLUDE initsys.mod\n\$BATINCLUDE maindrv.mod mod\n")
+        return joinpath(dir, "m.run")
+    end
+    m = c18_refusal(hooked("\$SETGLOBAL TA hook\n"))
+    @test m !== nothing && occursin("\$SETGLOBAL TA at hook.inc L1 (hook.inc sits in the folder of maindrv.mod, is not a file of " *
+                                    "TIMES v4.9.8 and is included by the TIMES file initsys.mod: TIMES.jl cannot tell", m)
+    m = c18_refusal(hooked("\$SETGLOBAL TA hook\n\$DROPGLOBAL TA\n"))
+    @test m !== nothing && occursin("\$SETGLOBAL TA at hook.inc L1", m)
+    @test c18_refusal(hooked("\$SET TA hook\n\$SETLOCAL TB hook\n\$DROPGLOBAL NOSUCH\n")) === nothing
+    @test run_switches(hooked("\$SETGLOBAL TA hook\n"))["TA"] == "hook"
 end
 
 @testset "TIMESED (setglobs.gms L339; G94)" begin

@@ -542,9 +542,12 @@ function gdollar!(g::GamsCompile, s::AbstractString, file, line)
         # initmty.mod L435, initmty.stc L10, maindrv.mod L34)
         isempty(more) || return gdollar!(g, more, file, line)
     elseif cmd in ("DROP", "DROPGLOBAL", "DROPLOCAL")
-        # M1.5 change 18 (G120): $DROP name takes away the scoped value ($SET) that is seen here, so that the
-        # global of the same name shows again; $DROPGLOBAL the global; $DROPLOCAL the local of this file
-        # (readbprice.mod L16). A name that is not set is left as it is.
+        # M1.5 change 18 (G120): $DROP name takes away the scoped value ($SET) of the file that holds the line,
+        # and no other: not the scoped value of a file that includes this one (in an included file the
+        # including file's $SET stays, for this file too), not a local and not a global. Where this file's own
+        # value goes, what was behind it shows again (an including file's $SET, else the global).
+        # $DROPGLOBAL takes away the global; $DROPLOCAL the local of this file (readbprice.mod L16). A name
+        # that is not set there is left as it is. Run in GAMS 54.6.1 on 31 Dec 2026 (G120).
         nm = match(r"^(\S+)\s*(.*)$"s, rest)
         nm === nothing && compile_error(file, line, "\$$cmd without a name")
         k = uppercase(nm[1])
@@ -555,8 +558,7 @@ function gdollar!(g::GamsCompile, s::AbstractString, file, line)
         elseif cmd == "DROPLOCAL"
             delete!(g.stack[end].locals, k)
         else
-            i = findlast(l -> haskey(l.scoped, k), g.stack)
-            i === nothing || delete!(g.stack[i].scoped, k)
+            delete!(g.stack[end].scoped, k)
         end
         isempty(strip(nm[2])) || return gdollar!(g, nm[2], file, line)
     elseif cmd in ("IF", "IFI")
@@ -903,7 +905,9 @@ end
 The comparison of `\$IF a==b` (`ci`: `\$IFI`, any case) on the text `s` in which the `%name%` are already
 replaced: each side is a quoted text, which loses that one pair of quotes, or a run of non-blank
 characters. So `'ACT'==ACT` and `'YES' == YES` are true and `"'ACT'"==ACT` is false (the left side is then
-`'ACT'` with its single quotes). `nothing` when the text is not of that form. The one comparison of the DD
+`'ACT'` with its single quotes). `nothing` when the text is not of that form. One limit: an unquoted left
+side cannot hold a `=` (`a=b==a=b` is true in GAMS and gives `nothing` here); no control the source tests
+has such a value. The one comparison of the DD
 reader, of `maindrv_controls` and of `controls_unported` (`gif_equal`, src/dd/controls.jl). Checked with
 GAMS 54.6.1 on 31 Dec 2026 (G119).
 
