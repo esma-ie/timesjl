@@ -1,0 +1,3 @@
+kind: crafted-case
+---
++ | `demo12_damempty/` | TIMES_Demo demo12 (`etsap-TIMES/TIMES_Demo` @ `962db86`, CC BY 4.0) | `damempty.dd`: `demo12_dam/dam.dd` with a DAM_COST data statement that holds no record (`DAM_COST ' '/` and `/`); `demo12_damempty.run`: `demo12.run` with the include of `damempty.dd` | M1.5 change 23, 31 Dec 2026: a DAM_COST that is DEFINED with no record at all. By reading, eqmain.mod L262 includes eqdamage.mod (an empty data statement makes DAM_COST DEFINED, G35) and L68 takes OBJDAM out of SUM_OBJ. TIMES.jl generates demo12_dameps's rows and columns, in the same order, and the same damage data (unit test). GAMS's reference is still to make: it settles whether the empty data statement reaches the include (U39) |
