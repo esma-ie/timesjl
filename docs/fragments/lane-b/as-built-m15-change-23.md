@@ -76,9 +76,15 @@ nonlinear term: EQ_DAMAGE has no instance (eqdamage.mod L79 asks for a
 DAM_COST record), the NLPDAM form of EQ_OBJDAM (L116-135) sums over
 DAM_COST records on its left and has SUM_OBJ('OBJDAM',OBV), emptied by
 L68, on its right, so no row is generated (G22), and BDNLP (L149-156)
-assigns over TRACKC and RTDAM, which are empty. So GAMS hands a linear
+assigns over TRACKC and RTDAM, which are empty, but for L153, which sets
+the upper bound of VAR_DAM to INF over its whole domain (no bound, and
+no VAR_DAM is in the model). So GAMS hands a linear
 model to its NLP solver. TIMES.jl accepts such a run and solves it as an
-LP: `damage_unported` refuses NLP only when DAM_COST has records. The
+LP: `damage_unported` refuses NLP only when DAM_COST has records, and
+no other test of DAMAGE NLP is in `src/` (read, not run; the DD reader's
+check of the solve type, `src/dd/controls.jl`, refuses a NONLP the run
+file sets itself and says in a comment that DAMAGE NLP is refused on its
+own, which holds only with DAM_COST records). The
 same holds, and is older than this change, when DAM_COST is not DEFINED
 at all and the run file sets DAMAGE NLP: eqdamage.mod is not included and
 solve.mod L27 still makes the solve USING NLP. No refusal is changed
