@@ -32,6 +32,13 @@ end
     d = joinpath(FIXTURES, "demo12_stc_input")
     st(sw) = TimesModel(d; switches=sw)
     @test stages_stc(st(Dict{String,String}())) == "" && !stages_on_stc(st(Dict{String,String}()))
+    # one copy of L33-35: stages_stc(tm) is stages_switch on the model's switches, and the tags follow it (L66)
+    for sw in (Dict{String,String}(), Dict("STAGES" => "YES"), Dict("STAGES" => "yes"), Dict("STAGES" => "'Yes'"),
+               Dict("STAGES" => "NO"), Dict("SENSIS" => "YES"), Dict("SPINES" => "yes"), Dict("STAGES" => "YES", "SENSIS" => "YES"),
+               Dict("SENSIS" => "YES", "SPINES" => "YES"), Dict("STAGES" => "NO", "SPINES" => "YES"))
+        t = st(sw)
+        @test stages_stc(t) == TIMES.stages_switch(sw) && t.tags.stochastic == (stages_stc(t) == "YES")
+    end
     @test stages_stc(st(Dict("STAGES" => "yes"))) == "YES" && stages_on_stc(st(Dict("STAGES" => "yes")))
     # SENSIS: %STAGES% is `Yes` (L34): prep_ext.stc runs ($IFI), VARMAC is not set ($IF, recurrin.stc L19)
     t = st(Dict("SENSIS" => "YES"))
