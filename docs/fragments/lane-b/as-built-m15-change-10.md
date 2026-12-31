@@ -23,7 +23,9 @@ error checks of L102-103 and spoint.mod with 1 (L104).
 The other solve files reach solve.mod L22 too. solve.stp L294 includes it
 once per step, so a stepped run with NO goes through its loop without a
 solve; solve.stc includes it at L52, L84, L101 and L106. rpt_ext.ecb L67
-and rpt_ext.msa L52 are inside the reports, which L114 skips.
+includes solve.mod again and rpt_ext.msa L23 includes solve.stp: both are
+report extensions, included from rptmain.mod L43, inside the reports that
+L114 skips.
 
 How TIMES.jl reads the run's value. `run_model` has always compiled a
 copy of the run file with its own `$SET SOLVE_NOW NO` before maindrv.mod,
@@ -67,4 +69,7 @@ value in sixteen forms; run the crafted case (generated, not solved, no
 solution folder, the rows and columns of fixture demo12_red, the same row
 and column names and the same QA log as demo12 run with `solve=false`);
 run demo12 with `SOLVE_NOW No` (solved, to demo12's optimum); and run a
-stepped case with NO (no step solved). No GAMS run of the case exists yet.
+stepped case with NO (no step solved). Against GAMS's reference of plain
+demo12 (v4.9.8, as run), which is the same model: the crafted case's input
+dump (823 sets and parameters), its model (layer 2, 1e-9) and its QA log
+are equal. No GAMS run of the crafted case itself exists yet.

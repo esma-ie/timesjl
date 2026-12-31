@@ -169,7 +169,7 @@ Run a TIMES model from its run file and DD files, without GAMS:
    docs/known-differences.md K4).
 
 A run that sets `SOLVE_NOW NO` is not solved, whatever `solve` says (M1.5 change 10; #223 d1). GAMS
-then compiles no SOLVE statement (solve.mod L22) and skips everything from maindrv.mod L115 to L130
+then compiles no SOLVE statement (solve.mod L22) and skips everything from maindrv.mod L115 to L131
 (L114): the reports (rptmain.mod, L120), the base prices (wrtbprice.mod, L121-122), the renaming of
 the saved point (spoint.mod, L123) and the error checks after the reports (L128-129). What comes
 before L114 runs as in any run: the preprocessing, the coefficients, the equation declarations and
