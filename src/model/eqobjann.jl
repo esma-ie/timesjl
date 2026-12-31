@@ -35,7 +35,8 @@
 # - %TIMESED% YES with a demand aggregate (MI_DMAS) that has no MI_ESUB in
 #   any period: the term of eqobjcst.tm L57-61 (`annvar_dmas!`) is then
 #   empty for it, and no GAMS reference stands behind such a run (M1.5
-#   change 22 b: the term itself is translated, on demo12_objannagg);
+#   change 22 b: the term itself is translated; its crafted case is
+#   demo12_objannagg);
 # - a stepped run (TIMESTEP): the rows are over R,T (not %R_T%) and solve.stp
 #   does not include eqobjann.tm again;
 # - SENSIS YES (above).
