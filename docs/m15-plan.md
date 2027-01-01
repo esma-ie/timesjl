@@ -1137,9 +1137,9 @@ with TIMESED YES and a demand aggregate (b), and in a stepped run (c). Each
 has its own crafted run file. All of it is in `src/model/eqobjann.jl`.
 
 **(a) With DAM_COST data.** GAMS stops at compile time (`demo12_objanndam`;
-G107, U35, D58), so there is nothing to translate. The refusal stays.
-Whether it is lasting, and how its message reads, is James's open question
-m15-q3.
+G107, U35, D58), so there is nothing to translate. The refusal is
+lasting, and its message says that GAMS does not compile the combination in
+TIMES v4.9.8 (m15-q3, answered yes by James on 1 Jan 2027).
 
 **(b) With TIMESED YES and a demand aggregate (MI_DMAS).** eqobjcst.tm
 L57-61 is translated (`annvar_dmas!`, called by `eq_objann!` for each

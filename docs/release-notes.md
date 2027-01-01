@@ -258,7 +258,7 @@ Every `UnportedError` with a message written in the source, and every message of
 | `src/model/eqobjann.jl` | `objann_unported` | OBJANN YES in a stepped run with early retirements (eqobjann.tm L27-28, eqobjcst.tm L39: the retirement terms read data that solve.stp recomputes in each step: OBJ_SUMS, OBJSCC and OBJ_DCEOH, L127, and RVPRL, L128, in EQ_OBJANN; RVPRL and Y_EOH, L118-119, in EQ_ANNFIX, with OBJ_DIVIV, L124, under OBJ LIN or under OBJ ALT without OBLONG; no GAMS reference of such a run) |
 | `src/model/eqobjann.jl` | `objann_unported` | OBJANN YES with SENSIS YES (maindrv.mod L34 sets STAGES to 'Yes', which L36 does not read as YES, so OBJANN stays on in a sensitivity run: eqobj.mod L70, eqobjann.tm) |
 | `src/model/eqobjann.jl` | `objann_unported` | OBJANN YES with an elastic demand aggregate that has no elasticity of substitution (eqobjcst.tm L57-61: MI_DMAS(R,COM,C) with no MI_ESUB(R,T,COM), pp_micro.mod L39; no GAMS reference of such a run) |
-| `src/model/eqobjann.jl` | `objann_unported` | OBJANN YES with damage costs (eqobjcst.tm L55-56: eqdamage.mod E in EQ_ANNVAR) |
+| `src/model/eqobjann.jl` | `objann_unported` | OBJANN YES with damage costs (eqobjcst.tm L55-56: TIMES v4.9.8 does not compile with this combination. GAMS 54.6.1 stops with a compilation error at eqdamage.mod L96 and L98, through eqobjcst.tm L56. TIMES.jl refuses the run too, and the refusal is lasting) |
 | `src/model/eqobjfix_prep.jl` | `eqobsalv_prep!` | eqobsalv.mod L65-67: %ETL% YES |
 | `src/model/eqobjfix_prep.jl` | `eqobsalv_step!` | eqobsalv.mod L65-67: %ETL% YES |
 | `src/model/eqobjinv_prep.jl` | `eqobjinv_prep_unported` | eqobjinv.mod L115, L144, L266: %VALIDATE% YES |
