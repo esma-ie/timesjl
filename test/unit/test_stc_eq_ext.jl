@@ -157,6 +157,8 @@ end
         @test dam_cost_stc!(tm, x) === x
         # not stage '2', not a year that is no milestone, not a SOW that is not in the tree
         @test x == Dict(("REG1", "2020", "TOTCO2", cur) => 5.0, ("REG1", "2015", "TOTCO2", cur) => 0.0, ("REG1", "2020", "TRACO2", cur) => 0.0)
+        # SWW(SOW,WW): SOW 1 at node 1, SOW 2 and 3 at node 1 and at their own
+        @test gmembers(tm, "SWW", 2) == Set([("1", "1"), ("2", "1"), ("2", "2"), ("3", "1"), ("3", "3")])
         @test isempty(dam_cost_stc!(ext_dam(s; stages=false), Dict{NTuple{4,String},Float64}()))
     end
     @testset "L69 and L95: the SOWs of the period, and every SOW for DELTA-ATM" begin
@@ -212,7 +214,7 @@ if haskey(ENV, "TIMESJL_STC_REFERENCE")
             st === nothing || (tm.switches["STAGES"] = st)
             n == "eqmain_prep" && break                                    # dam_prep! is its last part
         end
-        names = ["DAM_COST", "S_DAM_COST", "RTDAM", "DAM_BQTY", "DAM_TQTY", "DAM_VOC", "DAM_TVOC", "DAM_ELAST", "DAM_STEP", "DAM_SIZE",
+        names = ["SWW", "DAM_COST", "S_DAM_COST", "RTDAM", "DAM_BQTY", "DAM_TQTY", "DAM_VOC", "DAM_TVOC", "DAM_ELAST", "DAM_STEP", "DAM_SIZE",
                  "DAM_COEF", "DAM_NUM", "JSUBJ", "SUM_OBJ", "RHS_COMBAL", "RCS_COMBAL"]
         r = TIMES.layer1(tm, ref, filter(n -> haskey(ref.dump.symbols, n), names))
         foreach(d -> TIMES.Reference.ispass(d) || println("stcdat/", var, ": ", d, " ", d.examples), r)

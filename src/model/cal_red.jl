@@ -44,7 +44,7 @@ and L26 sum the term over SW_TSW(SOW,T,WW) with %SOW% as `,WW`, which is what
 has the same SOW as the variable beside it (`ffcs_at`), while the macro RTCS_FR
 always has the row's (`rtcs_fr_stc`; M1.3 change 74e).
 
-GAMS: cal_nored.red L15-30, v4.9.7 (macro defaults from setglobs.gms
+GAMS: cal_nored.red L15-30, v4.9.8 (macro defaults from setglobs.gms
 L348-353: %VAR% -> VAR, %SOW% -> '', %SHFF% -> 1+RTP_FFC).
 """
 function cal_nored!(expr::JuMP.AffExpr, tm::TimesModel, coef::GNum,

@@ -405,7 +405,7 @@ if haskey(ENV, "TIMESJL_STC_REFERENCE")
                 r = TIMES.Reference.read_symbol(ref.dump, info.name)
                 mine = bst_recs(bt, fam)
                 # bnd_dam! gives bounds to the columns the equations made; GAMS also records the FX '2' of a commodity
-                # without DAM_COST, which is in no row (eqdamage.mod L146): these from the statements themselves
+                # with one FX step, which no row has (eqdamage.mod L67, L140, L146): these from the statements themselves
                 if fam == "VAS_DAM" && !isempty(r.keys)
                     ub = TIMES.dam_ub(tm)
                     mine = merge(Dict{Tuple,Tuple{Float64,Float64}}(k => (0.0, TIMES.dam_up(tm, ub, k[1:5], k[6])) for k in Tuple.(r.keys)), mine)

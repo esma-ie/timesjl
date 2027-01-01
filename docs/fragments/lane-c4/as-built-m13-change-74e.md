@@ -106,13 +106,17 @@ Checks:
   coefficients with REDUCE off, 6,557 and 40,569 with REDUCE. All data come from
   GAMS's pre-solve dump, none from a stand-in, so this tests the equations
   and the bounds. What eqdamage.mod's data statements leave (DAM_COST with the
-  EPS of L29, RTDAM and the DAM_ parameters) was compared apart, from GAMS's dump
-  before coefmain.mod: no difference. So were the steps from `init/` to
+  EPS of L29, SWW, RTDAM and the DAM_ parameters) was compared apart, from GAMS's
+  `coef/` dump to its pre-solve dump: no difference. Of all symbols of that step only the
+  scratch scalars DUR_MAX and F differ, which solve.stc (L114-133)
+  sets again before the dump. The term of eqobjinv.mod L296 still
+  stops a STAGES run in that step; the check goes past it, and it writes none of
+  these symbols. So were the steps from `init/` to
   `prelv/` and from `ppm/` to `coef/`, all symbols. Not compared: `input/` to
   `init/` (init_ext.vda L133) and `prelv/` to `ppm/` (ppm_ext.vda L76-83) stop.
   GAMS records the bound 0 of VAS_DAM(..,'FX','2') also for TRACO2, which
-  has no DAM_COST and is in no row; TIMES.jl bounds only the columns it makes, and the
-  test takes these from `dam_ub`.
+  has one FX step (L67), so that its rows hold only '1' (L140). TIMES.jl bounds only
+  the columns it makes; the test takes these from `dam_ub`.
 - The statements against GAMS 54 on random data: recurrin.stc L46-49 through
   the file itself, `%SHFF%S` at the row's SOW and at the node's, and
   eqdamage.mod L28-31, L69 and the nodes of L95, copied word for word, on
@@ -136,10 +140,12 @@ the coefficients and right-hand sides that change were counted:
   ES_CUMFLO and ES_OBJVAR 45 and 57 with REDUCE, none and 3 (the gas trade)
   with REDUCE off; and 3 in ESG_COMBAL with REDUCE, in ES_PTRANS without. RTP_SAFS in ES_CAPLOAD, ESL_CAFLAC and ESL_CAPACT (26, 6, 2);
   RCS_SSFR in ESE_COMPRD, ESG_COMBAL, ES_PEAK and ES_PTRANS; COM_FRMX in the
-  right-hand sides of ESG_COMBAL and ES_PEAK (12 each); S_DAM_COST in ES_OBJDAM (237 coefficients without it).
+  right-hand sides of ESG_COMBAL and ES_PEAK (12 each); S_DAM_COST in ES_OBJDAM (without it 237
+  coefficients and its 3 rows change).
   With REDUCE its record of stage 1 tells the node's SOW from the row's in
   RTP_FFCS: with the row's, 12 coefficients of ES_CUMFLO and 18 of ES_OBJVAR
-  change. With REDUCE off nothing does.
+  change. With REDUCE off nothing does, and the gas
+  trade's term of eqobjvar.mod L83 is the same with either SOW (U57).
 - No case reaches: COM_FR%MX% of bnd_elas.mod L24 and eqobjels.mod L50 (they need
   an elastic demand beside S_COM_FR); DELTA-ATM (the climate module);
   EQE_CAPACT and EQE_CAFLAC with RTP_SAFS.

@@ -179,9 +179,9 @@ wwdam_stc(c::AbstractString) = uppercase(c) == "DELTA-ATM"
 
 eqdamage.mod L29 on the records `cost` of DAM_COST as L28 left them:
 
-    LOOP(SOW,DAM_COST(R,T,C,CUR)\$S_DAM_COST(R,T,C,CUR,'1',SOW) = DAM_COST(R,T,C,CUR)+EPS);
+    OPTION SWW<=SW_TSW; LOOP(SOW,DAM_COST(R,T,C,CUR)\$S_DAM_COST(R,T,C,CUR,'1',SOW) = DAM_COST(R,T,C,CUR)+EPS);
 
-Where stage '1' of S_DAM_COST has a record (EPS too) for a member of SOW, DAM_COST gets one: EPS when it had
+SWW(SOW,WW) is written into the data: the pairs of SW_TSW(SOW,T,WW) over the periods. Where stage '1' of S_DAM_COST has a record (EPS too) for a member of SOW, DAM_COST gets one: EPS when it had
 none, its own value otherwise. So the tests on DAM_COST (L30, L68, L79, L94) hold for an uncertain cost
 alone. The assignment is over R, T (MILESTONYR), C (COM) and CUR, so a record of another year adds nothing. The
 line stands under `\$IFI`: a SENSIS run has it too (`stages_on_stc`). Nothing in a deterministic run.
@@ -190,6 +190,7 @@ GAMS: eqdamage.mod L29, v4.9.8.
 """
 function dam_cost_stc!(tm, cost::Dict{NTuple{4,String},Float64})
     stages_on_stc(tm) || return cost
+    gput!(tm, "SWW", Set((a, w) for (a, _, w) in gset(tm, "SW_TSW").keys))
     regs, ts, coms, curs, sows = gset(tm, "REG"), gset(tm, "MILESTONYR"), gset(tm, "COM"), gset(tm, "CUR"), gset(tm, "SOW")
     for (r, t, c, cur, j, w) in keys(gvalues(tm, "S_DAM_COST", 6))
         (j == "1" && (w,) in sows && (r,) in regs && (t,) in ts && (c,) in coms && (cur,) in curs) || continue
