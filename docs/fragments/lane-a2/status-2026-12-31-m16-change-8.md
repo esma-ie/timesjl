@@ -12,5 +12,7 @@ kind: status
   gives the CST_SALV of `final/` exactly. 198 of 198 runs pass: 98 demo12
   cases and OTCGEN, OTNYC, OTUS9r and TIMES-NZ (Linux). No open reference
   sets RPT_OPT('NCAP','1'): L25-75 are checked on hand-made states only,
-  until a crafted case sets it (docs/m16-plan.md, "Change 8 as built";
-  G110, U46).
+  until the crafted case `demo12_ncapcst`, which sets it, has a reference.
+  The function divides where GAMS 54.6.1 evaluates a division, as settled
+  on the lines themselves (docs/m16-plan.md, "Change 8 as built"; G110,
+  G128, U46).
