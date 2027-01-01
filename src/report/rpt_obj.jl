@@ -68,8 +68,8 @@
 # `RPT_STEPS` yet, so no caller passes these arguments.
 #
 # The compile-time facts. Which text GAMS compiles depends on controls this file does not read
-# from a run file: the caller gives each one as an argument of `rpt_obj!` (how a run's controls
-# are read as GAMS compiles them is M1.5 change 18).
+# from a run file: the caller gives each one as an argument of `rpt_obj!` (a run's
+# controls are read as GAMS compiles them by `run_switches` and `maindrv_switches`, M1.5 change 18).
 # - %DISCSHIFT% (L23, L35): 0 (eqobjinv.mod L19), 0.5 with MID_YEAR YES (maindrv.mod L71), or the
 #   run's own value;
 # - %STAGES% YES (L17-18);

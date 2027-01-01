@@ -430,7 +430,7 @@ Wider than GAMS in one case: a run that turns error 141 off itself (`\$ONIMPLICI
 in both kinds; the reader keeps no record of that line (`G_NOEFFECT`, src/dd/compile.jl).
 
 The names are read as maindrv.mod sees them where the run includes it; a name the run sets only after
-initmty.mod is M1.5 change 18's. The run's own SOLVE_NOW is the one `run_model` keeps (`run_solve_now`,
+initmty.mod is also stopped on its own, by the check on `INIT_READ` (M1.5 change 18). The run's own SOLVE_NOW is the one `run_model` keeps (`run_solve_now`,
 src/run.jl). A compile without it, such as `scripts/m13_gate.jl --from-dd` on the harness's copy of a
 SENSIS run, is not refused: the NO there is the harness's. The check runs where the run reaches maindrv.mod,
 before the refusal of the stochastic extension (`init_ext_vda_unported`) and before `run_model` returns
@@ -483,7 +483,7 @@ lists, for each name, the source lines that set it and the guards that read it. 
 global the source sets again at five places after maindrv.mod (all refused on their own data but prepret.dsc
 L39, which any DSC YES that reaches it past init_ext.dsc L23's global NO reaches: a run file's own `\$SET DSC YES`,
 or a `\$SETGLOBAL DSC YES` after `\$BATINCLUDE initmty.mod` where the DSC extension was not loaded there (L467), so
-that init_ext.dsc does not run; change 18); and MIXLP, NONLP and SOLMIP are wider than
+that init_ext.dsc does not run; both are stopped by the DSC checks of change 18, below); and MIXLP, NONLP and SOLMIP are wider than
 GAMS under the run's own SOLVE_NOW NO (solve.mod L22, which jumps to L46, over L24-37): these three do not read SOLVE_NOW,
 which is `run_model`'s own NO where maindrv.mod is included. Since M1.5 change 10 `run_model` keeps the run's own
 value beside it (`run_solve_now`, src/run.jl) and does not solve such a run; the three refusals were left as wide; and

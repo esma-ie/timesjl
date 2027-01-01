@@ -395,8 +395,8 @@ is change 8.
   for the members of the set SOW that L18 reads (next point but one).
   MID_YEAR YES gives 0.5 whatever
   DISCSHIFT the run file set (maindrv.mod L71 is a `$SET`), and `etl` is
-  for exactly YES (L37 is `$IF`, not `$IFI`). The file reads no run file. How a run's controls are read as GAMS
-  compiles them is M1.5 change 18; the caller that registers the step gives
+  for exactly YES (L37 is `$IF`, not `$IFI`). The file reads no run file. A run's controls are read as GAMS
+  compiles them by `run_switches` and `maindrv_switches` (M1.5 change 18); the caller that registers the step gives
   the facts.
 - **The include's arguments are empty when the run file's SOLVEDA is not
   1** (G98; the open references set YES): CAP_NEW, REG_WOBJ and CST_PVP

@@ -2989,10 +2989,10 @@ with %SENSIS% as maindrv.mod L33-36 leave it.
 - Nothing else changes. The SENSIS value is compared as before (blanks
   dropped, any case): a value that still carries quotes is not YES at L75,
   before and after. A run file's single quotes are gone when it is read
-  (`run_switches`); double quotes are not. GAMS takes 'YES' and "YES" as
-  YES (`$SET` drops the quotes: G116), so a value that reaches L75 with
-  its quotes is read differently from GAMS here, as before; that goes
-  with M1.5 change 18. `stages_stc` drops quotes from SPINES and STAGES,
+  (`run_switches`), and double quotes too since M1.5 change 18. GAMS takes
+  'YES' and "YES" as YES (`$SET` drops the quotes: G116). A value that
+  keeps quotes of its own (`"'YES'"`) would be read differently from GAMS
+  here; `run_model` stops such a run since that change. `stages_stc` drops quotes from SPINES and STAGES,
   as it did.
 - L36 is the only line of TIMES v4.9.8 that sets SENSIS, and it comes
   before coef_ext.vda (maindrv.mod L72 coefmain, L73 main_ext.mod

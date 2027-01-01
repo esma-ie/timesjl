@@ -119,9 +119,8 @@ L125  \$IFI %VARCOST%==LIN \$SET TPULSE %TMP%
   sets to LIN when `'%OBLONG%%OBJ%'` is `YESALT` (`\$IFI`). Under OBJ ALT, initmty.mod L427 does
   not apply, so that %OBLONG% is the run file's.
 
-The limits of `rpt_ctst` (src/report/rptlite.jl) hold here too: the switches do not tell a
-`\$SET` from a `\$SETGLOBAL`, nor a switch set after the include of initmty.mod from one set
-before it. These five lines belong to M1.6 change 6 (rpt_obj.rpt L1-127), which names the same
+The limit of `rpt_ctst` (src/report/rptlite.jl) holds here too: the switches do not tell a
+switch set after the include of initmty.mod from one set before it. These five lines belong to M1.6 change 6 (rpt_obj.rpt L1-127), which names the same
 four cases; they are read here so that this file does not depend on that change's code.
 
 # GAMS: rpt_obj.rpt L121-125, initmty.mod L431, v4.9.8

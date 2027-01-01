@@ -161,7 +161,7 @@ file gives the step's objective.
 | 15 | Open. The restart points SPOINT, LPOINT, RPOINT | spoint.mod and its callers | criterion 4, below |
 | 16 | Open. FIXBOH with REG_FIXT, after change 15 | solve.stp and its callers | criterion 4, below |
 | 17 | Open. Crafted cases for OBJ STD, MID_YEAR, DISCSHIFT and VARCOST LIN (m15-g5) | the run files' switches | criterion 3, below |
-| 18 | Open: not merged yet. Run switches read as GAMS compiles them (the split of change 8, James, 28 Dec 2026): an option the translated code takes from `run_switches`, set in a form GAMS reads otherwise; TIMESED's `$SETGLOBAL`, reset by setglobs.gms L339, and a run file's own `$SET DSC YES` on a model without discrete data are among them | the lines of "Found by the inventory", below | to be stated with the change |
+| 18 | Done, 31 Dec 2026, merged 1 Jan 2027 ("Change 18 as built", below). Run switches read as GAMS compiles them (the split of change 8, James, 28 Dec 2026): the translated code takes the run's options from the table the DD reader keeps where the run reaches maindrv.mod; a run in which that table does not give what GAMS reads is stopped, but for the forms named below | initsys.mod L35-43; initmty.mod L138, L421-473; initmty.vda L8; initmty.dsc L8; init_ext.dsc L15-23; setglobs.gms L339; maindrv.mod L23-36 | unit tests; layers 1 to 3 from the DD files, both variants: demo12_edglob, demo12_oblglob, demo12_qavda, demo12_damloc pass |
 | 19, 20 | Parked. CPLEX through GAMS.jl: `run_model` reads `cplex.opt` (19); progress and clean-up of its work folder (20, waits for 19). Not in v27.0.0 (plan-q40) | none (a solver setting) | to be stated with the change |
 | 21 | Done, 31 Dec 2026 ("Change 21 as built", below). %OBLONG% under OBJ MOD when the run file sets OBLONG itself | initmty.mod L426-432 | layers 1 to 3 from the DD files, both variants: demo12_oblno passes |
 | 22 | Done, 31 Dec 2026 ("Change 22 as built", below). The OBJANN YES combinations change 11 refused, split by combination: (a) with DAM_COST, which GAMS does not compile; (b) with TIMESED and MI_DMAS; (c) in a stepped run | eqobjcst.tm L55-61; eqobjann.tm; solve.stp | (a) refused, no model to compare; (b) demo12_objannagg and (c) demo12_objannstp: layers 1 to 3, both variants, pass |
@@ -987,15 +987,14 @@ run file's `$SETLOCAL` (G62). The switch table of the lane's handoff
 guard that reads it. Each check is exact at that line where the source
 sets its switch again after maindrv.mod L23 nowhere, or at a line the
 check models (init_ext.vda L134-135 for POWERFLO, powerflo.vda L221 for
-IREAUXBAL, pp_qack.mod L212 for XTQA; for XTQA, VDA and DEBUG it compares
-TIMES.jl's side as `qack_prep.jl` does, on `run_switches`' raw value).
+IREAUXBAL).
 Four cases are not exact: SOLMIP,
 whose global the source sets again at five places after maindrv.mod (all
 refused on their own data but prepret.dsc L39, which any DSC YES that
 reaches it without init_ext.dsc's global NO can reach, such as a run
 file's own `$SET DSC YES` or a `$SETGLOBAL DSC YES` after `$BATINCLUDE
-initmty.mod` on a run that did not load the DSC extension there: let
-through, M1.5 change 18); MIXLP, NONLP and
+initmty.mod` on a run that did not load the DSC extension there: both
+stopped since M1.5 change 18); MIXLP, NONLP and
 SOLMIP under the run's own SOLVE_NOW NO, which skips the solve
 (solve.mod L22), and VDA `Yes` (both refused wider than GAMS); and the
 17 names of d3 (wider than GAMS, as d3 is worded).
@@ -1024,10 +1023,10 @@ SOLMIP under the run's own SOLVE_NOW NO, which skips the solve
   DEFINED: mod_vars.mod L95, G72); IREAUXBAL wherever GAMS pastes the
   run's text at cal_ire.mod L30 (a run file's own `$SET`, or a global the
   run sets on a model where powerflo.vda DECL does not replace it at
-  L221); VDA not exactly YES (eqmain.mod L23, uc_cap.mod L36); and GAMS
-  and TIMES.jl disagreeing on the extended QA checks (pp_qack.mod
-  L212-213: VDA is YES from initmty.vda L8, while TIMES.jl reads it from
-  the run file's `$SET` line).
+  L221); and VDA not exactly YES (eqmain.mod L23, uc_cap.mod L36). Change 8
+  also stopped a run where GAMS and TIMES.jl disagreed on the extended QA
+  checks (pp_qack.mod L212-213); change 18 removed that refusal, because
+  both now read the same VDA, XTQA and DEBUG.
 - At `$BATINCLUDE initmty.mod`: an argument other than VDA, DSC (with the
   DSC extension loaded by the switches) and the harness's TJLREF that has
   a stage file (initmty.mod L473, L476; main_ext.mod L20 includes
@@ -1042,7 +1041,8 @@ compared the value at the maindrv.mod line, not where GAMS reads it: it
 refused `$SETLOCAL POWERFLO NO` on a grid model, which GAMS runs as
 TIMES.jl does (init_ext.vda L134), and let `$SETGLOBAL TIMESED YES`
 through, which setglobs.gms L339 resets to 0. It left change 8 and is
-M1.5 change 18, "run switches read as GAMS compiles them".
+M1.5 change 18, "run switches read as GAMS compiles them" ("Change 18 as
+built").
 
 Not refused here, as #223 d1 decided: DAMAGE NO and SOLVE_NOW NO (changes
 9 and 10 translate them); PUNITS, RPT_TOP and SOLVEDA 1 (M1.6). The
@@ -1265,8 +1265,8 @@ file sees what maindrv.mod, included from the same place, sees: the run
 file's `$SET`, else a global, and not the run file's `$SETLOCAL` (G62).
 `run_solve_now` reads that global after the compile, and `run_model`
 solves only when it is not exactly `NO`. It does not use `run_switches`,
-so the forms `run_switches` reads otherwise than GAMS (change 18) are
-right here: a `$SETLOCAL`, a line behind a false `$IF`, a `$SETGLOBAL` in
+so the forms `run_switches` read otherwise than GAMS until change 18 were
+right here from the start: a `$SETLOCAL`, a line behind a false `$IF`, a `$SETGLOBAL` in
 a DD file. The input dump does not hold the new global.
 
 With NO, `run_model` returns `status = :generated` and `ok = true`
@@ -1385,8 +1385,8 @@ refused by them):
 - SENSIS or SPINES set only after `$BATINCLUDE initmty.mod` (the
   stochastic extension is then not loaded: the first error, 120, is at
   fillparm.gms L27 through prep_ext.stc L10, for SENSIS and for SPINES
-  with TIMESTEP alike). Until M1.5 change 18, which settles how switches
-  arrive.
+  with TIMESTEP alike). Since M1.5 change 18 the message also holds the stop
+  on a control set after the file that reads it.
 - FIXBOH with an LPOINT whose gdx file is not there (spoint.mod L49,
   error 343 with YES and NO). The check does not look for the file.
 - VAR_UC set by the run's own `$SET` to anything but exactly `YES` (`NO`
@@ -1502,14 +1502,14 @@ both variants. Against GAMS, on demo12_damno (reference made on the workstation 
 30 Dec 2026): layers 1 to 3 PASS, REDUCE off and as run, from the input
 dump and from the DD files (`scripts/m13_gate.jl --solve`).
 
-The switch is the one `run_switches` reads from the run file, with a
-matched pair of either kind of quote taken off (`'NO"` is not NO). That
+The switch is the one in the table of the run's controls (change 18), with
+a matched pair of either kind of quote taken off (`'NO"` is not NO). That
 describes TIMES.jl only: GAMS 54.6.1 stops with a compile error on
-`'NO"`, `"NO` and `''NO''` (G112). Two forms differ from GAMS and are
-change 18's: `$SET DAMAGE "'NO'"` is NO in GAMS and not here; `$SET
-DAMAGE NO'` is not NO in GAMS and is NO here. A run file's own `$SETLOCAL DAMAGE NO`, which
-GAMS's included files do not see (G62), is read as NO: change 18's gap
-for every switch (U17).
+`'NO"`, `"NO` and `''NO''` (G112). Since change 18 the forms that differed
+from GAMS no longer do: `$SET DAMAGE NO'` is not NO in either, and a run
+file's own `$SETLOCAL DAMAGE NO`, which GAMS's included files do not see
+(G62), is not in the table (demo12_damloc; U17). `$SET DAMAGE "'NO'"`, NO in
+GAMS, stops `run_model` with a message: a value that keeps quotes of its own.
 
 Found on the way, a harness fault: from the input dump `scripts/m13_gate.jl`
 built its model without `reduce`, so under `--solve` an as_run variant was
@@ -1685,16 +1685,13 @@ B, E, D and M from the milestone years. What differs comes from the empty
 %CTST%: coefmain.mod L26 includes coef_alt.lin with `VAR`, which ends at
 L59, and eqobjinv.mod L239 and eqobjfix.mod L164 do not include it.
 
-Limits, all of `run_switches` (change 18; U38). Run on GAMS 54.6.1:
-`$SETLOCAL OBLONG NO` under OBJ MOD (the included files read YES; here
-NO) and `$SETLOCAL OBLONG YES` under OBJ AUTO (not set there; here YES);
-double quotes (`$SET OBLONG "YES"` is YES in GAMS, not here); `$SET
-OBLONG` with nothing after the name, not even a space (GAMS: set and
-empty, so %CTST% empty under OBJ MOD; here absent, and OBJ MOD reads YES;
-with a space after the name the value is empty here too, as in GAMS); `$SETGLOBAL OBLONG NO`
-before initmty.mod under OBJ MOD (GAMS: L427 replaces it, YES; here NO).
-By reading only: an OBJ or OBLONG line after `$BATINCLUDE initmty.mod` is
-read as if it stood before it.
+The forms of OBJ and OBLONG that `run_switches` read otherwise than GAMS
+when this change was made are settled by change 18 (U38). `$SETLOCAL OBLONG`
+is not seen, double quotes are taken off, `$SET OBLONG` with nothing after
+the name is set and empty, and `$SETGLOBAL OBLONG NO` before initmty.mod
+under OBJ MOD is replaced by L427 (YES; demo12_oblglob). An OBJ or OBLONG
+line of the run after `$BATINCLUDE initmty.mod` that changes the value stops
+`run_model`. `run_switches` alone refuses nothing and gives the later value.
 
 The crafted case is `demo12_oblno`: demo12.run with `$SET OBLONG NO` after
 `$SET OBJ MOD`.
@@ -1713,6 +1710,105 @@ script's known fault (the as-run build without the reduction, fixed with
 M1.5 change 9). The rule of `oblong_yes` was also run on GAMS 54.6.1 with
 27 small run files and a copy of initmty.mod L426-431: it holds in every
 combination (G111).
+
+## Change 18 as built (31 Dec 2026; merged 1 Jan 2027)
+
+The run switches read as GAMS compiles them, the split of change 8. Until
+this change `run_switches` was a pattern over the run file's lines. The code
+is in `src/dd/controls.jl`, `src/dd/compile.jl` and `src/run.jl`.
+
+- **The table.** The DD reader keeps the run's controls where the run
+  reaches `$BATINCLUDE maindrv.mod` (`ControlSnap`, `maindrv_switches`): each
+  name the run set, with the value the files included from there see (G62,
+  G93), and six globals the source sets itself (`SOURCE_GLOBALS`: VDA,
+  OBLONG, VARCOST, VAR_UC, DSC, DATAGDX). TIMESED is the run file's own
+  `$SET`, else 0 (setglobs.gms L339, G94).
+- **Who reads it.** `run_model` gives the table to `TimesModel`.
+  `run_switches(runfile)` makes the same table by compiling the run file with
+  the DD reader up to that line, for a state built from a GAMS dump; without
+  the DD files it compiles the run file alone (U28). It refuses nothing.
+- **The lines of maindrv.mod.** The translated steps still apply L25-26,
+  L33-36 and L71 themselves, on the table as it is at the include.
+  `maindrv_controls` applies L25-26 and L33-36 to a table, and
+  `report_controls` gives the report code the seven controls of rptmain.mod
+  L14-22 and solsetv.v3 (plan-q42).
+- **The reader.** `$DROP`, `$DROPGLOBAL` and `$DROPLOCAL` are translated
+  (G120: `$DROP` takes only the scoped value of the file that holds the
+  line). The comparison of `$IF a==b` is one function, `gcompare`, used by
+  the reader, `maindrv_controls` and the checks (G119).
+- **Whose file it is.** The run file given to the reader is the run's own
+  whatever its name, and so is any other file beside maindrv.mod whose name
+  is not one of the 257 of the TIMES source (`TIMES_SOURCE_FILES`).
+- **A refusal removed**: the one on pp_qack.mod L212-213 (#223 d1). GAMS and
+  TIMES.jl now read the same VDA, XTQA and DEBUG.
+
+New and wider stops, accepted by James, 1 Jan 2027 (plan-q50). Each has a
+message that names the GAMS lines. Stops 1 to 7 are made where the run
+reaches `$BATINCLUDE maindrv.mod`, stops 8 and 9 where the line is read:
+
+1. OBLONG as the translated code reads it (`oblong_yes`) is not the value
+   GAMS has there (initmty.mod L427).
+2. `%CTST%`, which GAMS fixes inside initmty.mod (L426-430), is not what OBJ
+   and OBLONG of the table give (`ctst`).
+3. RETIRE is other than YES under PGPRIM ACT (initmty.mod L454).
+4. GAMS loads the DSC extension and TIMES.jl does not, or the other way
+   round (initmty.mod L453, L467; G95).
+5. The run file's own `$SET DSC YES` on a model without PRC_DSCNCAP
+   (init_ext.dsc L15-23; G95).
+6. A value that keeps quotes of its own, for a name the source tests in a
+   `$IF` (G119). PGPRIM is the exception.
+7. A control that initsys.mod or initmty.mod reads (`INIT_READ`: the years,
+   `%CTST%`, STEPPED and VAR_UC, the extensions loaded) has another value at
+   maindrv.mod than that file read (G119). This holds for a line in the run
+   file or in any file it includes, also a file that itself includes
+   maindrv.mod, and for a `$SET` followed by a `$SETGLOBAL` in a DD file
+   (both added in the third round). In GAMS 54.6.1, compile only, a DD file
+   with `$SET PGPRIM NRG` and the include of maindrv.mod has PGPRIM `NRG`
+   with RETIRE `YES`; with `$SET ETL YES`, ETL `YES` and `%EXTEND%` `VDA`. In
+   these two forms a late TIMESTEP stops here too; before, the reader
+   stopped later, at the `$ABORT` of solve.stp L14.
+8. The run's `$DROPGLOBAL` of a global the source set (G120).
+9. A global set or dropped by a file that TIMES.jl cannot tell to be the
+   run's or TIMES's (plan-q48: stop rather than guess): a file beside
+   maindrv.mod, under a name that is not one of the source's, that a file of
+   TIMES's own includes, directly or through other such files. No file of
+   the pinned source or of the reference harness is such a file.
+
+Because a file beside maindrv.mod can now be the run's own, every stop on
+what the run sets sees it: 7, 8, 6, the names the source sets itself
+(#223 d3) and, by the code, POWERFLO and IREAUXBAL set by the run. GAMS gives
+such a file the same values with a maindrv.mod in the folder and without.
+The stop on SOLMIP (change 8) has a second message, for a value that is YES
+but for a blank or quotes of its own; it stops the same runs as before. Some
+of the stops are wider than GAMS needs: the cases are in the status line of
+31 Dec 2026 in `docs/translation-guide.md`.
+
+No run file of the suite newly stops. In the third round the 113 run files
+of the open models (the crafted cases, TIMES_Demo, OTCGEN, OTNYC, OTUS9r,
+TIMES-NZ) were compiled to the maindrv.mod line alone and with their DD
+files, and 937 run files alone: the outcome is the same as before the round.
+
+Still open:
+- **A difference from GAMS that is not stopped**, for James to decide: a file
+  of the run sets a control with `$SET`, includes initmty.mod itself and then
+  ends. What initmty.mod fixed from the control stays, and the control is not
+  set at maindrv.mod. Stop the form, or log it as a known difference (the
+  same status line has the GAMS runs).
+- A value with a blank that nothing stops (`$SET DSC "YES "`, `$SET DAMAGE
+  "NO "`; the same status line).
+- VARCOST and VAR_UC set by the run file's own `$SET` are not followed
+  through every read (`scripts/m15_controls.toml`, BOTIME).
+
+Check: unit tests (`test/unit/test_m15_switches.jl`,
+`test_m15_controls.jl`, `test_m15_damage_no.jl`). The table equals GAMS 54.6.1's
+values at the maindrv.mod line on 62 run files (compile only, 31 Dec 2026), and
+the forms of the third round were run in 14 more. Four crafted cases carry the
+forms to a solve: demo12_edglob (`$SETGLOBAL TIMESED YES`), demo12_oblglob
+(`$SETGLOBAL OBLONG NO`), demo12_qavda (no VDA line) and demo12_damloc
+(`$SETLOCAL DAMAGE NO`). Their GAMS references were made on 31 Dec 2026. The
+gate from the DD files, run that day on the integration branch (667f69a), passes
+layers 1 to 3 and the QA log on all four, both variants. It was not run on them
+from the input dump, nor again after the merge with the work of 1 Jan 2027.
 
 ## Flagged
 
@@ -1799,9 +1895,10 @@ Read by the translated code, never compared with GAMS as set by a run file
 Read by GAMS, and on 14 Dec 2026 neither translated nor refused in `src/`.
 DAMAGE NO and SOLVE_NOW NO were in this list and are translated since
 (changes 9 and 10). Every other item is now refused by the DD reader
-(change 8, "Change 8 as built"), but for two that stay open for change 18:
-an option set where `run_switches` does not read it, and a run file's own
-`$SET DSC YES`, added on 28 Dec 2026.
+(change 8, "Change 8 as built"), but for two that change 18 settled: an
+option set where `run_switches` did not read it, which is now read as GAMS
+reads it, and a run file's own `$SET DSC YES`, added on 28 Dec 2026, which
+is now refused.
 
 - MIXLP, NONLP (solve.mod L24-25, L32), SOLMIP YES without discrete data (solve.mod L31)
 - MERGE YES (maindrv.mod L83, L112-113)
@@ -1817,13 +1914,13 @@ an option set where `run_switches` does not read it, and a run file's own
 - VDA not set or not exactly YES in the run file (pp_qack.mod L213; uc_cap.mod
   L36; eqmain.mod L23), and XTQA with it
 - an extension given as an argument of `$BATINCLUDE initmty.mod` (initmty.mod L473)
-- an option set where `run_switches` does not read it (`src/run.jl` L79-87):
+- an option set where `run_switches` did not read it (`src/run.jl`):
   in the run file behind a `$IF` or second on a dollar line; in an included
   file as a `$SETGLOBAL` only (a `$SET` there is gone when the file ends):
-  open, change 18
+  settled by change 18, read as GAMS reads it ("Change 18 as built")
 - a run file's own `$SET DSC YES` on a model without discrete data (found
-  28 Dec 2026; DSC's pending line in `scripts/m15_controls.toml`): open,
-  change 18
+  28 Dec 2026; DSC's pending line in `scripts/m15_controls.toml`): settled
+  by change 18, refused with a message (init_ext.dsc L15-23)
 - a name the source sets for itself with `$SETGLOBAL` alone and does not
   guard, set by the run file (17 names, one rule: the header of
   `scripts/m15_controls.toml`): OBMAC, INVLIF, DECLIF, CTST, RTS, CAL_RED,
@@ -1979,14 +2076,15 @@ MERGE, OBMAC, PUNITS, RPT_FLOTS, RPT_TOP, SOLANS, SOLVEDA, SOLVE_NOW).
 variable that TIMES.jl neither translates nor refuses today. The class in
 the file is the one the variable should end with; for ERR_ABORT, where that
 is James's choice, it is what TIMES.jl does today. None was shown by a run.
-The count and the last column are those of 14 Dec 2026, but for the rows
-DAMAGE NO and SOLVE_NOW NO (closed by changes 9 and 10) and GAMS_CGI WWW.
-Change 8 refuses the other rows since, except the first (change 18) and the
-last (the reports, M1.6). On 1 Jan 2027 `--check` has 57 lines to settle.
+The count and the last column are those of 14 Dec 2026, but for the first
+row (closed by change 18), the rows DAMAGE NO and SOLVE_NOW NO (closed by
+changes 9 and 10), the row on VDA and GAMS_CGI WWW. Change 8 refuses the
+other rows since, except the last (the reports, M1.6). On 1 Jan 2027
+`--check` has 55 lines to settle.
 
 | What a run file can do | GAMS lines | What changes in GAMS | TIMES.jl today |
 | --- | --- | --- | --- |
-| Set an option in a form `run_switches` does not read: in the run file behind a `$IF` or second on a dollar line; in an included file as a `$SETGLOBAL` only (a `$SET` there is gone when the file ends: readbprice.mod L23 with maindrv.mod L30; initmty.vda L21 with setglobs.gms L356-357). The other way round, `run_switches` reads a `$SETLOCAL` line of the run file, which the files it includes do not see (G62). Found on BOTIME; it holds for every option the translated code reads through `gswitch` | initsys.mod L35; ppmain.mod L215, L221 | the model | the DD reader follows GAMS, the translated code takes the default (`src/run.jl` L79-87, L225) |
+| Set an option in a form `run_switches` does not read: in the run file behind a `$IF` or second on a dollar line; in an included file as a `$SETGLOBAL` only (a `$SET` there is gone when the file ends: readbprice.mod L23 with maindrv.mod L30; initmty.vda L21 with setglobs.gms L356-357). The other way round, `run_switches` reads a `$SETLOCAL` line of the run file, which the files it includes do not see (G62). Found on BOTIME; it holds for every option the translated code reads through `gswitch` | initsys.mod L35; ppmain.mod L215, L221 | the model | closed by change 18: the translated code reads the table the DD reader compiled (`maindrv_switches`, `src/dd/controls.jl`) |
 | DAMAGE NO | eqdamage.mod L73, L75; mod_equa.mod L209-210 | the model: no EQ_DAMAGE, EQ_OBJDAM or VAR_DAM bounds, the damage term out of the objective | closed: translated in change 9; crafted case demo12_damno, layers 1 to 3 pass |
 | MIXLP, NONLP | solve.mod L24-25, L32, L37 | the solve: `USING MIP` or `NLP` | an LP, no message |
 | SOLMIP YES on a model without discrete data | solve.mod L31; prepret.dsc L45 | the solve: `USING MIP` | an LP, no message |
@@ -1997,7 +2095,7 @@ last (the reports, M1.6). On 1 Jan 2027 `--check` has 57 lines to settle.
 | DATAGDXI YES | initmty.mod L489; setglobs.gms L21 | a second GAMS run with INTEXT_ONLY; DATAGDX YES | no message, no second run; the DATAGDX YES it sets is missed in `src/prep/preppm.jl` and `src/prep/qalog.jl` when the run file has no DATAGDX line |
 | POWERFLO set to anything but YES on a model with grid data | init_ext.vda L134-135 | the model: powerflo.vda left out | YES written over it |
 | IREAUXBAL set while POWERFLO is on | cal_ire.mod L30; powerflo.vda L221 | the model: the run's text in EQ_COMBAL and EQ_PEAK | powerflo's terms, no message |
-| No VDA line (with XTQA or DEBUG YES); VDA `Yes`; VDA any other value | pp_qack.mod L213; uc_cap.mod L36; eqmain.mod L23 | the QA log; the ONLINE term of the RS user constraints; the VDA declarations | the QA checks skipped; as if YES |
+| No VDA line (with XTQA or DEBUG YES); VDA `Yes`; VDA any other value | pp_qack.mod L213; uc_cap.mod L36; eqmain.mod L23 | the QA log; the ONLINE term of the RS user constraints; the VDA declarations | no VDA line: closed by change 18, the QA checks run as in GAMS (crafted case demo12_qavda); VDA `Yes` or any other value: refused since change 8 |
 | An extension as an argument of `$BATINCLUDE initmty.mod` (ECB, STC) | initmty.mod L473; ppm_ext.ecb L16; initmty.stc L10 | the model: the extension is loaded | not seen: no refusal |
 | Set a name the source sets for itself with `$SETGLOBAL` alone and does not guard (17 names, one rule, below) | initmty.mod L20-22, L367, L417, L426-430, L458-473; eqobjinv.mod L23-24; timslice.mod L31, L33; pp_reduce.red L13, L59; coef_ext.vda L30; gasgrids.vda L10; mod_vars.dsc L13; setglobs.gms L316-317 (L341-374 guard 14 other names) | the model or the data: OBMAC, INVLIF, DECLIF, CTST, RTS, CAL_RED, UPSCAPS, DFLBL, GG_WN, EXTEND; the domain filter and the QA log: G2X6; the system labels: SYSPREFIX; only the QA log: CL, PL, RL; only the listing: PRF; nothing in a model TIMES.jl accepts: SEMICONT | the source's value as a constant, no message |
 | PUNITS YES; RPT_TOP YES; SOLVEDA 1 set by the run file | solsetv.v3 L183-192, L204-210; rptlite.rpt L10 | the reports only (SOLVEDA 1 with SPINES also the model: recurrin.stc L96, L163) | no report yet; `docs/m16-plan.md` names none of the three |

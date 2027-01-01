@@ -54,20 +54,19 @@ over EQ_DAMAGE (L79-87), EQ_OBJDAM (L93-110), the DAM_NUM assignment (L140) and 
 `SET OBV / OBJDAM /` (L72) is compiled before L75, so OBV holds OBJDAM as without NO. The tests are
 `\$IF`, not `\$IFI`: the value is compared as written, so `No` or `no` is not NO and builds the linear
 form. An unset DAMAGE leaves the text `%DAMAGE%`, which is not NO. A value set in quotes
-(`\$SET DAMAGE 'NO'` or `"NO"`) is NO, as for the DD reader, which takes either kind of quote off a
-`\$SET` value (`gsetvalue`, src/dd/compile.jl) and off both sides of `\$IF a==b`; `run_switches`
-takes off single quotes only, so a matched pair of either kind is taken off here. Quotes that do not
-match (`'NO"`, `"NO`) are not taken off: such a value is not NO. That sentence describes TIMES.jl only:
-GAMS 54.6.1 stops with a compile error on `\$SET DAMAGE 'NO"`, `"NO` and `''NO''` (G112), so there is
-no GAMS result to follow for them. Two forms differ from GAMS, both through `run_switches`, and are
-M1.5 change 18's: `\$SET DAMAGE "'NO'"` is NO in GAMS and arrives here as `"` (not NO), and the stored
-value `"'NO'"` itself is not NO here; `\$SET DAMAGE NO'` stays `NO'` in GAMS (not NO) and arrives here
-as `NO`.
+(`\$SET DAMAGE 'NO'` or `"NO"`) is NO: the DD reader takes one pair of either kind of quote off a
+`\$SET` value (`gsetvalue`, src/dd/compile.jl) and off both sides of `\$IF a==b`, and so does
+`run_switches`, which compiles with it (M1.5 change 18). A matched pair is taken off here too, for a
+stored value that still carries one. Quotes that do not match (`'NO"`, `"NO`) are not taken off: such a
+value is not NO. That sentence describes TIMES.jl only: GAMS 54.6.1 stops with a compile error on
+`\$SET DAMAGE 'NO"`, `"NO` and `''NO''` (G112), so there is no GAMS result to follow for them.
+`\$SET DAMAGE NO'` stays `NO'`, not NO, in GAMS and here. `\$SET DAMAGE "'NO'"` is NO in GAMS and arrives
+here as `'NO'`, which is NO too; `run_model` stops such a run before (a value that keeps quotes of its
+own, `controls_unported`, src/dd/controls.jl).
 
-The value is the one `run_switches` (src/run.jl) reads from the run file. Where that differs from what
-GAMS's files see (a run file's own `\$SETLOCAL DAMAGE NO`, which the files maindrv.mod includes do not
-see, G62; a `\$SET` behind a `\$IF` or in an included file), TIMES.jl follows `run_switches`: that
-is M1.5 change 18 for every switch, not handled here.
+The value is the one GAMS's files see where the run reaches maindrv.mod (`maindrv_switches`,
+src/dd/controls.jl): a run file's own `\$SETLOCAL DAMAGE NO`, which the files maindrv.mod includes do not
+see (G62), is not in the table (crafted case demo12_damloc).
 
 GAMS: eqdamage.mod L72-75, L158; mod_equa.mod L209-210, v4.9.8.
 """

@@ -278,7 +278,7 @@ end
 
 @testset "forms that get the message although GAMS fails them with YES too (left: no run GAMS compiles is refused)" begin
     # the stochastic switch set only after initmty.mod (the extension is not loaded: first error 120 at fillparm.gms L27
-    # through prep_ext.stc L10, with YES and NO alike); how switches arrive is M1.5 change 18's
+    # through prep_ext.stc L10, with YES and NO alike); the stop of M1.5 change 18 on a late control is in the same message
     for (case, now, sw, late, want) in (
         ("demo12_sensis", NO, C24_SENSIS, "\$SET SENSIS YES", :A1),
         ("demo12_sensis", NO * FB, C24_SENSIS, "\$SET SENSIS YES", :A2),

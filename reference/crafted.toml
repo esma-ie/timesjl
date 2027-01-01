@@ -1993,8 +1993,7 @@ run_file = "{crafted}/demo12_qavda/demo12_qavda.run"
 idirs = ["{times_demo}/model", "{crafted}/demo12_qa", "{crafted}/demo12_qavda"]
 
 # demo12_dam with $SETLOCAL DAMAGE NO before maindrv.mod (31 Dec 2026): the files maindrv.mod includes do not see
-# the run file's $SETLOCAL (G62), so DAMAGE is not NO: the model of demo12_dam. M1.5 change 18; to run once
-# M1.5 change 9 (DAMAGE NO) is merged.
+# the run file's $SETLOCAL (G62), so DAMAGE is not NO: the model of demo12_dam. M1.5 change 18.
 [[model]]
 name = "TIMES_Demo-demo12_damloc"
 threads = 6
