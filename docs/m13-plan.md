@@ -2901,7 +2901,7 @@ describes; D65: the sizes of J and ALLSOW and the index list of
 S_NCAP_AFS). Not compared: the tradeoff sections (S_UCOBJ, the phases) and
 the equations, which belong to changes 74 and 76.
 
-Check (host w1, Ubuntu; v4.9.8 references made under Windows). Layer 1 at
+Check (the workstation, Ubuntu; v4.9.8 references made under Windows). Layer 1 at
 the coef checkpoint from GAMS's ppm dump, on demo12_stc, stc3, stcmx,
 stclam, stcext, tradeoff, spines and sensis, reduce_off and as_run: the 52
 symbols of `stages_stc_writes` (what the two files leave changed, less UNCD7,

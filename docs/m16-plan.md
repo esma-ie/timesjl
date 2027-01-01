@@ -280,7 +280,7 @@ only through what they feed; and the model status is the one statement that
 reads a model attribute (rptmisc.rpt L168), taken from the manifest.
 
 Checks (`test/unit/test_rpt_layer4.jl`, on hand-made dumps; with
-`TIMESJL_LAYER4_REFERENCE` also on GAMS's dumps, w1, 26 Dec 2026):
+`TIMESJL_LAYER4_REFERENCE` also on GAMS's dumps, the workstation, 26 Dec 2026):
 `postsolve/` of demo12 `reduce_off` and `as_run` read back exactly (1,150
 symbols, 128,211 and 108,498 records), directly from the files and through
 the report functions, but for 12 scalars whose plain 0 reads as absent (the
