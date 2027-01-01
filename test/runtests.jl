@@ -44,6 +44,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "M1.5 change 12: VINTOPT 1, the weighted attributes of vintaged processes, on hand-made data and demo12_vintopt1" begin
         include("unit/test_m15_vintopt.jl")
     end
+    @testset "M1.5 change 13: WAVER YES, residual capacities and demands averaged over the periods, on hand-made data and demo12_waver" begin
+        include("unit/test_m15_waver.jl")
+    end
     @testset "run_model: the solver option file (highs.opt), as GAMS reads <solver>.opt" begin
         include("unit/test_solver_options.jl")
     end

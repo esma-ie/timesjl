@@ -106,7 +106,7 @@ function init_ext_vda!(tm)
     # L59: PYR_S(LL) = YEARVAL(LL)=MIYR_BOH
     gput!(tm, "PYR_S", Set{NTuple{1,String}}((y,) for y in allyear if yv(y) == miyr_boh))
     # L60: $IFI %WAVER%==YES INT_DEFAULT('PASTI')=1
-    if uppercase(gswitch(tm, "WAVER", "")) == "YES"
+    if waver_yes(tm)
         intd = gmembers(tm, "INT_DEFAULT", 1)
         push!(intd, ("PASTI",))
         gput!(tm, "INT_DEFAULT", intd)

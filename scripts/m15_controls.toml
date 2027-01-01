@@ -242,8 +242,8 @@ class = "translated"
 note = "1: fillvint.gms L22-35 with its seven calls, prep_ext.vda L42-43 and preppm.mod L245-251 (v4.9.8): fillvint!, src/prep/fillvint.jl (M1.5 change 12; demo12_vintopt1). 2: fillvint.gms L15 (src/prep/preppm.jl, ppmain_life.jl, src/model/coef_csv.jl)"
 pending = "2: no run sets it (U6 c)"
 [WAVER]
-class = "refused"
-note = "fillwave.gms; coef_ext.vda L14-17 (v4.9.7)"
+class = "translated"
+note = "YES in any case: fillwave.gms L8-21 with its two calls, coef_ext.vda L12-17 (fillwave!, src/coef/fillwave.jl), prep_ext.vda L63 (prc_resid_vda!, src/ext/vda/prep_ext.jl) and init_ext.vda L60 (init_ext_vda!, src/ext/vda/init_ext.jl), v4.9.8 (M1.5 change 13; demo12_waver)"
 [GDX_IREBND]
 class = "refused"
 note = "init_ext.vda L139-145: loads PAR_IRE of an earlier run; bnd_ire.vda. Waits for M1.6's PAR_IRE (m15-g4)"

@@ -2054,3 +2054,20 @@ redistribute = "public"
 kind = "run"
 run_file = "{crafted}/demo12_vintopt1/demo12_vintopt1.run"
 idirs = ["{times_demo}/model", "{crafted}/demo12_vintopt1"]
+
+# TIMES_Demo demo12 + waver.dd with WAVER YES (1 Jan 2027): PRC_RESID and COM_PROJ averaged over the years of each
+# period (fillwave.gms; coef_ext.vda L12-17; prep_ext.vda L63; init_ext.vda L60): residual capacities and demands
+# that end before, at and after the last model year, with values between model years, and a past investment on a
+# model year. M1.5 change 13.
+[[model]]
+name = "TIMES_Demo-demo12_waver"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_waver/demo12_waver.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_waver"]

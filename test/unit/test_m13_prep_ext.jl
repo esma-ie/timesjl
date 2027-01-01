@@ -89,7 +89,7 @@ end
     fx = only(filter(f -> f["prefix"] == "demo12_off", TOML.parsefile(joinpath(FIXTURES, "public_fixtures.toml"))["fixture"]))
     tm = TimesModel(joinpath(FIXTURES, "demo12_off_init"); switches=fx["switches"])
     @test isempty(prep_ext_unported(tm))
-    for (sw, line) in (("WAVER", "L63"), ("ETL", "ETL"))   # STAGES: translated (M1.3 change 71, test_stc_prep_ext.jl)
+    for (sw, line) in (("ETL", "ETL"),)   # STAGES: translated (M1.3 change 71, test_stc_prep_ext.jl)
         t = TimesModel(joinpath(FIXTURES, "demo12_off_init"); switches=merge(fx["switches"], Dict(sw => "YES")))
         @test any(s -> occursin(line, s), prep_ext_unported(t))
     end
@@ -103,5 +103,8 @@ end
     @test any(s -> occursin("GG_PP", s), prep_ext_unported(t))
     # %VINTOPT% 1 is translated (M1.5 change 12, test_m15_vintopt.jl)
     t = TimesModel(joinpath(FIXTURES, "demo12_off_init"); switches=merge(fx["switches"], Dict("VINTOPT" => "1")))
+    @test isempty(prep_ext_unported(t))
+    # %WAVER% YES is translated (M1.5 change 13, test_m15_waver.jl)
+    t = TimesModel(joinpath(FIXTURES, "demo12_off_init"); switches=merge(fx["switches"], Dict("WAVER" => "YES")))
     @test isempty(prep_ext_unported(t))
 end
