@@ -26,7 +26,7 @@ What such a record does in the later statements, each checked in the code:
 | L55-62, L69, L161 | DAM_SIZE, RTDAM and the final DAM_TVOC 'N' | from `rxx`; no change |
 | L79 | no EQ_DAMAGE row: RTC(R,T,C) controls R, and the SUM over RDCUR(R,CUR) asks for the region's own currency | `eq_damage!`; no change |
 | L93-110 | no term in EQ_OBJDAM: RDCUR(R,CUR) controls R. L116 is the same head in the non-linear form (refused) | `eq_damage!`; no change |
-| L141-146 | bounds of VAR_DAM columns that no row creates | `bnd_dam!` bounds only columns that exist; no change |
+| L141-146 | bounds of VAR_DAM columns that no row creates | `bnd_dam!` bounds only columns that exist; no change. GAMS still stores the .UP values; no layer compares them (layer 1 takes sets and parameters, layer 2 the columns of the matrix) |
 | L160 | RXX, TRACKC and DAM_TVOC cleared | no change |
 
 Crafted case demo12_damcur (`reference/dd/README.md`): REG2 has damage costs
@@ -39,7 +39,10 @@ from 6 to 18 records, DAM_SIZE from 24 to 72. REG1's GAS stays out.
 
 Checks: `test/unit/test_eqdamage_damcur.jl` (new; its first test set fails on
 the code before the change), the damage tests of M1.3 change 69b and M1.5
-changes 9 and 23, and the order fingerprint of demo12_dam. Still to do, by the
+changes 9 and 23, and the order fingerprint of demo12_dam (made from the
+pre-solve state, so it does not run `dam_prep!`; the tests do). Every other
+crafted case with DAM_COST data has it in MEuro05, which both regions
+discount in, so its RXX is unchanged. Still to do, by the
 managing session: the GAMS reference of demo12_damcur and layers 1 to 3, both
 variants.
 
@@ -55,3 +58,9 @@ set holding a region. Besides L30 there are three:
 - solve.stp L232, `VAR_BLND.L(RT_PP,BLE,OPR)=0`, in the loop over R that
   L199 opens in one of its forms: read over all of RT_PP, as GAMS does
   (`src/model/bnd_stp.jl`).
+
+eqobsalv.mod L55, `SALV_INV(OBJ_SUMSI(RTP,K))$NCAP_CPX(RTP)` in a loop over
+the last period, is the same rule with a year: read over every RTP
+(`src/model/eqobjfix_prep.jl`). The search was by script over the source text.
+It does not see a tuple set that reaches a statement as a batch-include or
+macro argument.
