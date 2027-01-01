@@ -182,6 +182,34 @@ end
     @test any(contains("SOLMIP is not YES"), rcap_blk_unported(tm))
 end
 
+@testset "RCAP_BLK DEFINED without a record: SOLMIP YES (init_ext.dsc L19)" begin
+    # DEFINED after initmty.mod L455's $KILL, as GAMS 54.6.1 gives it (compile only, 1 Jan 2027). With a gas grid GAMS
+    # then has binary columns (gasgrids.vda L61-62, L106), which are refused; without one nothing is integer
+    gg = "\n" * read(joinpath(@__DIR__, "..", "..", "reference", "dd", "demo12_gg", "gg.dd"), String)
+    blocks(new) = s -> replace(s, r"PARAMETER\nRCAP_BLK ' '/\n.*?\n/\n"s => new)
+    @test !occursin("RCAP_BLK ' '/", blocks("")(read(joinpath(RBLK_CASE, "rcapblk.dd"), String)))
+    for (stmt, defined) in (("", false), ("PARAMETER RCAP_BLK(REG,ALLYEAR,PRC);\n", false), ("PARAMETER RCAP_BLK //;\n", true),
+                            ("PARAMETER\nRCAP_BLK ' '/\n/\n", true), ("PARAMETER\nRCAP_BLK ' '/\nREG1.2005.ELCTECOA00 0\n/\n", true),
+                            ("\$OFFEPS\nPARAMETER RCAP_BLK / REG1.2005.ELCTECOA00 0 /;\n\$ONEPS\n", true))
+        r = rblk_variant(data=s -> blocks(stmt)(s) * gg)
+        @test solmip(r.model) == defined
+        if defined
+            @test !r.ok && r.status === :not_translated && occursin("gas grids with %SOLMIP% YES", sprint(showerror, r.error))
+        else
+            @test r.ok && r.status === :generated && !haskey(r.model.switches, "SOLMIP") && discrete_columns(r.model.model) == 0
+        end
+    end
+    plain = rblk_variant(data=blocks("PARAMETER RCAP_BLK //;\n"))
+    @test plain.ok && plain.status === :generated && solmip(plain.model) && discrete_columns(plain.model.model) == 0
+    # a SOLMIP of the run: L19 replaces a $SETGLOBAL, the run file's own $SET hides L19's global; no DSC extension, no L19
+    for (run, want) in ((sub("\$SET REDUCE  YES" => "\$SET REDUCE  YES\n\$SETGLOBAL SOLMIP NO"), true),
+                        (sub("\$SET REDUCE  YES" => "\$SET REDUCE  YES\n\$SET SOLMIP NO"), false),
+                        (sub("DSCAUTO               YES" => "DSCAUTO               NO"), false))
+        r = rblk_variant(; run, data=s -> blocks("PARAMETER RCAP_BLK //;\n")(s) * gg)
+        @test solmip(r.model) == want == !r.ok
+    end
+end
+
 @testset "mip_gap!: a zero gap for discrete columns alone, and the user's own kept" begin
     m = JuMP.Model()
     JuMP.@variable(m, 0 <= x <= 4)

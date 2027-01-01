@@ -394,6 +394,7 @@ function run_model(runfile::AbstractString; dd=String[], out=nothing, solve::Boo
         round(tw; digits=1), " s")
     sw = maindrv_switches(g)                       # the controls as GAMS compiled them (M1.5 change 18)
     tm = TimesModel(out; switches=sw, reduce=uppercase(get(sw, "REDUCE", "NO")) == "YES")
+    dsc_empty_blocks!(tm, g)                      # init_ext.dsc L19: RCAP_BLK DEFINED with no record
     qa_warnings!(tm, g.warnings)                  # $IF WARNINGS (ppmain.mod L35)
 
     tp = 0.0

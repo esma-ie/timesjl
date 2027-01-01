@@ -141,6 +141,7 @@ function dd_input(dir, model, variant, sources, sw)
     sw = swc
     # REDUCE YES generates the reduced model (cal_red.red), as scripts/m13_cross_eval.jl sets it
     tm = TimesModel(out; switches=sw, reduce=uppercase(get(sw, "REDUCE", "NO")) == "YES")
+    TIMES.dsc_empty_blocks!(tm, g)          # init_ext.dsc L19: RCAP_BLK DEFINED with no record
     qa_warnings!(tm, g.warnings)            # $IF WARNINGS (ppmain.mod L35) from the reader's own count
     return tm, ok
 end

@@ -9,10 +9,10 @@
 # when PRC_DSCNCAP is DEFINED, which with %DSCAUTO% YES it is as soon as
 # NCAP_DISC is (L17, `OPTION PRC_DSCNCAP < NCAP_DISC`; G1). Its execution
 # statements (L12-14, L17) act only on discrete and semi-continuous data
-# (PRC_DSCNCAP, NCAP_DISC, NCAP_SEMI, PRC_SEMI). `$IF DEFINED` is read from
-# the dump: a symbol is DEFINED when it has records (G35); a DD data
-# statement without records would be DEFINED in GAMS but cannot be told
-# apart here.
+# (PRC_DSCNCAP, NCAP_DISC, NCAP_SEMI, PRC_SEMI). `$IF DEFINED` of these four
+# is read from the dump: a symbol is DEFINED when it has records (G35); a DD
+# data statement without records would be DEFINED in GAMS but cannot be told
+# apart in a dump.
 #
 # Translated for models without investment data of that kind (PRC_DSCNCAP,
 # NCAP_DISC, NCAP_SEMI, PRC_SEMI): then no statement changes anything and
@@ -23,7 +23,14 @@
 # read here by `$IF DEFINED RCAP_BLK $SETGLOBAL SOLMIP YES` (L19), which
 # `dsc_data_switches!` applies. initmty.mod L202 gives RCAP_BLK an empty data
 # statement, which would make it DEFINED in every run (G40); L455 ($KILL,
-# under %DSC% YES) takes that away, so at L19 it is DEFINED by the run's data.
+# under %DSC% YES) takes that away, so at L19 it is DEFINED by the run's own
+# statements. What they give after the $KILL (GAMS 54.6.1, compile only, 1 Jan
+# 2027): no statement, or a declaration alone: not DEFINED; a data statement
+# with no record, with zeros alone (stored as EPS under $ONEPS, else not at
+# all) or with other records: DEFINED. A run from DD files follows that, the
+# reader's own DEFINED test giving the cases without a record
+# (`dsc_empty_blocks!`). A model built from a dump cannot: there a statement
+# without records looks like none.
 
 const DSC_INIT_DATA = (("PRC_DSCNCAP", 2, :set), ("NCAP_DISC", 4, :param), ("NCAP_SEMI", 3, :param),
                        ("PRC_SEMI", 2, :param))
@@ -57,6 +64,8 @@ not hold the switch. In a pre-solve dump RCAP_BLK has the positive blocks of a m
 (prepret.dsc L120, L122), so the switch is right there too, but for a run whose blocks are all EPS: no
 equation of it has an integer column.
 
+From DD files `dsc_empty_blocks!` adds the data statement without a record, which a dump does not show.
+
 A SOLMIP the run sets is left alone. It hides the global of L19 when it is a `\$SET` of the run file (G62)
 and is replaced by it when it is a `\$SETGLOBAL`; the table of controls does not tell the two apart, so with
 RCAP_BLK data any value but YES is refused (`rcap_blk_unported`).
@@ -70,24 +79,48 @@ function dsc_data_switches!(tm)
 end
 
 """
+    dsc_empty_blocks!(tm, g) -> tm
+
+`\$ IF DEFINED RCAP_BLK \$SETGLOBAL SOLMIP YES` for a run compiled from its DD files (`g`) whose RCAP_BLK is
+DEFINED without a record, e.g. `PARAMETER RCAP_BLK //;` (`dsc_data_switches!` has the runs with records). GAMS
+then solves as a MIP. Without other discrete forms no column is integer; with a gas grid the direction columns
+are binary, which `gasgrids_unported` refuses. L19 replaces a SOLMIP the run gave with `\$SETGLOBAL`; the run
+file's own `\$SET SOLMIP` hides L19's global (G62).
+
+GAMS: init_ext.dsc L19; initmty.mod L202, L455, v4.9.8.
+"""
+function dsc_empty_blocks!(tm, g)
+    s = gsnap(g)                                 # the reader's record at the include of maindrv.mod
+    hidden = haskey(s.at, "SOLMIP") && last(s.at["SOLMIP"])
+    s.blk && !hidden && dsc_loaded(tm) && isempty(gparam_opt(tm.data, "RCAP_BLK", 3).keys) &&
+        (tm.switches["SOLMIP"] = "YES")
+    return tm
+end
+
+"""
     rcap_blk_unported(tm) -> Vector{String}
 
 The runs with retirement blocks (RCAP_BLK) that are still refused:
-- %SOLMIP% is not YES, because the DSC extension is not loaded (so init_ext.dsc L19 is not run) or the run
-  sets SOLMIP itself. GAMS then clears RCAP_BLK (prepret.dsc L120) and solves an LP without blocks;
-- a stepped run (TIMESTEP): one mixed-integer solve per step, not checked against GAMS;
-- an infinite block: the coefficient of VAR_DRCAP in EQ_DSCRET (L95) would be infinite.
+- %SOLMIP% is not YES. When the DSC extension is not loaded (so init_ext.dsc L19 is not run), or the run file's
+  own `\$SET SOLMIP` hides the global of L19, GAMS clears RCAP_BLK (prepret.dsc L120) and solves an LP without
+  blocks. When the run gives SOLMIP with `\$SETGLOBAL`, L19 replaces it and GAMS keeps the blocks: that run is
+  refused too, since the table of controls does not tell the two apart;
+- a stepped run (TIMESTEP): one mixed-integer solve per step, not checked against GAMS. Also refused where the
+  blocks do nothing, in a model without early retirement (prepret.dsc L20);
+- an infinite block: the coefficient of VAR_DRCAP in EQ_DSCRET (L95) would be infinite. -INF, which L122 would
+  remove, is refused too.
 
-GAMS: init_ext.dsc L19; prepret.dsc L10, L95, L120, v4.9.8.
+GAMS: init_ext.dsc L19; prepret.dsc L10, L20, L95, L120, L122, v4.9.8.
 """
 function rcap_blk_unported(tm)
     out = String[]
     blk = gparam_opt(tm.data, "RCAP_BLK", 3)
     isempty(blk.keys) && return out
     solmip(tm) || push!(out, "init_ext.dsc L19, prepret.dsc L120 (RCAP_BLK has data and SOLMIP is not YES: the DSC extension is " *
-                             "not loaded, DSCAUTO or DSC not YES, or the run sets SOLMIP itself)")
+                             "not loaded, DSCAUTO or DSC not YES, and GAMS solves an LP without the blocks; or the run sets SOLMIP itself: with " *
+                             "\$SET GAMS solves that LP too, with \$SETGLOBAL it replaces the value and keeps the blocks)")
     stepped(tm) && push!(out, "prepret.dsc L92-95 (RCAP_BLK data in a stepped run, TIMESTEP: early retirement in blocks)")
-    any(isinf, values(blk.values)) && push!(out, "prepret.dsc L95 (an infinite retirement block, RCAP_BLK = INF)")
+    any(isinf, values(blk.values)) && push!(out, "prepret.dsc L95 (an infinite retirement block, RCAP_BLK = INF or -INF)")
     return out
 end
 

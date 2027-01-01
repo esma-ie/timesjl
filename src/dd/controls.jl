@@ -662,7 +662,7 @@ function controls_unported(g, file, line)
                    "RETIRE after initmty.mod replaces it; TIMES.jl takes RETIRE as YES whenever PGPRIM is ACT in any case)")
     # M1.5 change 18 (G95). The DSC extension. initmty.mod L453 (`$IF %DSCAUTO%==YES $SETGLOBAL DSC YES`, case-exact)
     # and L467 (`$IFI '%DSC%' == YES`: DSC joins %EXTEND%, whose files main_ext.mod then includes at every stage);
-    # `dsc_loaded` (src/ext/dsc/init_ext.jl L60) decides the same from DSC and DSCAUTO as they are here. The two
+    # `dsc_loaded` (src/ext/dsc/init_ext.jl L152) decides the same from DSC and DSCAUTO as they are here. The two
     # differ when a value was set or hidden between L453 and this line
     ext = "DSC" in split(uppercase(something(val("EXTEND"), "")))
     jl = uppercase(something(val("DSC"), "")) == "YES" || val("DSCAUTO") == "YES"       # `dsc_loaded`: the values as written
@@ -672,7 +672,7 @@ function controls_unported(g, file, line)
                    "reaches maindrv.mod, from which TIMES.jl $(jl ? "runs" : "leaves out") init_ext.dsc: a value set after " *
                    "initmty.mod, or a \$SET of the run file that hides the global of L453)")
     # init_ext.dsc L15, L18, L23: `$SETGLOBAL DSC %DSC%`, NO on a model without PRC_DSCNCAP, which TIMES.jl follows
-    # (init_ext_dsc!, src/ext/dsc/init_ext.jl L55). A scoped `$SET DSC YES` of the run file hides that global (G62):
+    # (init_ext_dsc!, src/ext/dsc/init_ext.jl L137). A scoped `$SET DSC YES` of the run file hides that global (G62):
     # the files after it read YES (prep_ext.dsc L12, ppm_ext.dsc L12, equ_ext.dsc L11, mod_ext.dsc L9, prepret.dsc L39)
     dv, _, dscoped = gvisible(g, "DSC")
     ext && jl && dscoped && dv !== nothing && uppercase(dv) == "YES" && !first(gcondition1(g, "DEFINED PRC_DSCNCAP", false, file, line)) &&
@@ -760,6 +760,9 @@ What the reader keeps of the run's control variables (`g.snap`, made by `gsnap`)
 - `late`: the names of `INIT_READ` a file of the run's own set or dropped after the file that reads them,
   in the run file or a file it includes, each with the value it had just before (nothing: not set) and
   the file and line of that first change (`gcontrol_late!`);
+- `blk`: `\$IF DEFINED RCAP_BLK` at that line, which is what init_ext.dsc L19 sees: maindrv.mod reaches it at
+  L55 and no line between touches RCAP_BLK (`dsc_empty_blocks!`, src/ext/dsc/init_ext.jl). Kept here because
+  fillparm.gms (prepret.dsc L25), compiled later, makes it DEFINED in every run with early retirement;
 - `only`: a compile made for the table alone (`run_switches`): it refuses nothing and ends at the include
   of maindrv.mod (`ControlsDone`).
 
@@ -774,6 +777,7 @@ mutable struct ControlSnap
     runset::Set{String}
     seen::Int
     late::Dict{String,Tuple{Union{Nothing,String},String,Int}}
+    blk::Bool
 end
 """
     ControlSnap(only=false)
@@ -784,7 +788,7 @@ the table alone (`run_switches`).
 # GAMS: none (the reader's own record), v4.9.8
 """
 ControlSnap(only::Bool=false) = ControlSnap(only, nothing, "", 0, nothing, Set{String}(), 0,
-                                            Dict{String,Tuple{Union{Nothing,String},String,Int}}())
+                                            Dict{String,Tuple{Union{Nothing,String},String,Int}}(), false)
 
 """
 Thrown at the include of maindrv.mod by a compile made for the table of controls alone (`run_switches`).
@@ -1008,7 +1012,8 @@ function gcontrol_include!(g, parts, file, line)
     f in ("initmty.mod", "initmty") && (s.seen = 2)
     if f == "maindrv.mod"
         # M1.5 change 18: the controls as maindrv.mod and its files see them, kept for `maindrv_switches`
-        s.at === nothing && (s.at = gvisible_all(g); s.file = String(file); s.line = line)
+        s.at === nothing && (s.at = gvisible_all(g); s.file = String(file); s.line = line;
+                             s.blk = first(gcondition1(g, "DEFINED RCAP_BLK", false, file, line)))
         s.only && throw(ControlsDone())
         u = controls_unported(g, file, line)
         isempty(u) || throw(UnportedError(join(u, "; ")))
