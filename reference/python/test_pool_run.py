@@ -130,8 +130,7 @@ class PhaseTests(LauncherCase):
         r = json.loads(rec.read_text())
         self.assertEqual((r["returncode"], r["pool_threads"], [x[1:] for x in r["pool_phases"]]),
                          (0, 12, [["after-barrier", AFTER_BARRIER_THREADS], ["reporting", 1]]))
-        # The record holds GB to two decimals, and the command alone is a few MB, which can round to 0.00
-        # (so it did on the GitHub runner, 28 Nov 2026). It holds 64 MB, read while it waits.
+        # the command holds 64 MB, read while it waits
         self.assertGreaterEqual(r["peak_ram_gb"], 0.06)
         self.assertLess(r["peak_ram_gb"], 1.0)
 
@@ -280,6 +279,14 @@ class InProcessTests(LauncherCase):
         self.assertEqual((rc, out), (0, ["TIMESJL_POOL_MARKERS=1", MARK + "reporting"]))
         self.assertEqual(dict(os.environ), before)
         self.assertEqual(self.entries(), [])
+
+    def test_a_command_shorter_than_the_poll_is_measured(self):
+        rec = self.tmp / "short.json"
+        code = "import time; time.sleep(.1); b = bytearray(64 << 20); time.sleep(.4)"
+        rc = pool_run.launch([sys.executable, "-c", code], 6, "t", 1.0, slot_dir=self.dir, pool=48, measure=False,
+                             ram_poll_s=30.0, out=io.BytesIO(), quiet=True, record=rec)
+        self.assertEqual(rc, 0)
+        self.assertGreater(json.loads(rec.read_text())["peak_ram_gb"], 0.064)
 
     def test_a_ledger_entry_in_use_is_written_again(self):
         # Windows: the entry cannot be replaced while a program that reads the ledger has it open

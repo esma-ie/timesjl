@@ -82,10 +82,10 @@ sys.path.insert(0, str(HERE))
 
 from runfile import build_dd_run, patch_run  # noqa: E402
 from runlimits import (DEFAULT_RAM_GB, GamsWatch, PoolRun, default_max_parallel, default_pool,  # noqa: E402
-                       default_slot_dir, limit_threads, model_threads, runfile_solves_once, solve_hold, threads_override)
+                       default_slot_dir, first_ram_gb, limit_threads, model_threads, ram_need, runfile_solves_once, solve_hold, threads_override)
 from gdx2arrow import convert_gdx, gams_system_directory  # noqa: E402
 
-HARNESS_VERSION = "0.3.13"  # 0.3.13 (1 Jan 2027): MIP= and RMIP= on the command line beside LP=, what was asked (solvers_asked) and the solver GAMS ran for every SOLVE (solvers_ran) recorded, another one than asked for is CHECK, in an LP run too, and the indicator constraints of a discrete unit commitment run (indicators); 0.3.12 (1 Jan 2027): a solve without an objective (GAMS writes NA) is recorded with none and is CHECK; a mixed-integer solve is made with a zero relative gap (equ_ext.tjlref; ETL keeps 1e-6), by the solver asked for, and the gap in force and the solver are recorded (mixed_integer) and checked; a GAMS/HiGHS solve holds 2 threads of the run pool (solve_hold); 0.3.11 (21 Dec 2026): solver_opt_override_dir, the reference override option file, and solver_options_source in each solve run; 0.3.10 (27 Nov 2026): M1.6, postsolve/ (the solution before the reports, www_out.cgi) and vd/ (gdx2veda's files); 0.3.9 (26 Nov 2026): the run pool (runlimits.py: thread classes, phases, peak RAM); 0.3.8 (26 Nov 2026): TIMES v4.9.8; a --only pass refuses a reference made with another TIMES commit; 0.3.7 (20 Nov 2026): $ONIMPLICITASSIGN in the pre-solve run of a SENSIS run (runfile.py); 0.3.6 (19 Nov 2026): work_files, files copied into the work folder (the base prices of elastic demand); 0.3.5 (15 Nov 2026): parse_solves reads MODEL STATISTICS with "N projected"; 0.3.4 (14 Nov 2026): steps/<k>/ of stepped runs (www_in.cgi, www_out.cgi); 0.3.3 (14 Nov 2026): equ/, the checkpoint of stepped runs (equ_ext.tjlref); 0.3.2 (9 Nov 2026): raw/tjl_presolve_qa_check.log; 0.3.1 (5 Nov 2026): --only convert; 0.3.0 (31 Oct 2026): M1.3 checkpoints, --only presolve; 0.2.4 (29 Oct 2026): run limits (threads, parallel runs); 0.2.3: model overrides; 0.2.2: raw/tjl_<run>.run; 0.2.1: extra_dd_dirs; 0.2.0: pre-solve run
+HARNESS_VERSION = "0.3.14"  # 0.3.14 (1 Jan 2027): peak_ram_gb of a run is measured from its first tenths of a second, to the MB, null when it was not measured (never 0.0), and wall_s of every run ends when GAMS ends, not at the next look 2 s later; 0.3.13 (1 Jan 2027): MIP= and RMIP= on the command line beside LP=, what was asked (solvers_asked) and the solver GAMS ran for every SOLVE (solvers_ran) recorded, another one than asked for is CHECK, in an LP run too, and the indicator constraints of a discrete unit commitment run (indicators); 0.3.12 (1 Jan 2027): a solve without an objective (GAMS writes NA) is recorded with none and is CHECK; a mixed-integer solve is made with a zero relative gap (equ_ext.tjlref; ETL keeps 1e-6), by the solver asked for, and the gap in force and the solver are recorded (mixed_integer) and checked; a GAMS/HiGHS solve holds 2 threads of the run pool (solve_hold); 0.3.11 (21 Dec 2026): solver_opt_override_dir, the reference override option file, and solver_options_source in each solve run; 0.3.10 (27 Nov 2026): M1.6, postsolve/ (the solution before the reports, www_out.cgi) and vd/ (gdx2veda's files); 0.3.9 (26 Nov 2026): the run pool (runlimits.py: thread classes, phases, peak RAM); 0.3.8 (26 Nov 2026): TIMES v4.9.8; a --only pass refuses a reference made with another TIMES commit; 0.3.7 (20 Nov 2026): $ONIMPLICITASSIGN in the pre-solve run of a SENSIS run (runfile.py); 0.3.6 (19 Nov 2026): work_files, files copied into the work folder (the base prices of elastic demand); 0.3.5 (15 Nov 2026): parse_solves reads MODEL STATISTICS with "N projected"; 0.3.4 (14 Nov 2026): steps/<k>/ of stepped runs (www_in.cgi, www_out.cgi); 0.3.3 (14 Nov 2026): equ/, the checkpoint of stepped runs (equ_ext.tjlref); 0.3.2 (9 Nov 2026): raw/tjl_presolve_qa_check.log; 0.3.1 (5 Nov 2026): --only convert; 0.3.0 (31 Oct 2026): M1.3 checkpoints, --only presolve; 0.2.4 (29 Oct 2026): run limits (threads, parallel runs); 0.2.3: model overrides; 0.2.2: raw/tjl_<run>.run; 0.2.1: extra_dd_dirs; 0.2.0: pre-solve run
 EXPECTED_TIMES_VERSION = "4.9.8"  # v4.9.7 @ d9a6a25 until 26 Nov 2026 (CLAUDE.md, Baseline)
 EXPECTED_TIMES_COMMIT = "7064680"
 VARIANTS = {"reduce_off": {"REDUCE": "NO"}, "as_run": {}}
@@ -460,7 +460,7 @@ def run_gams(gams: str, workdir: Path, runfile: str, idirs: list[str], solver: s
         cmd.append(f"threads={limits['threads']}")
     cmd += extra
     # The machine-wide run pool (runlimits.py, James, 26 Nov 2026): a run that solves reserves its
-    # model's thread class, any other (pre-solve, CONVERT) 1 thread, and the RAM of its last peak.
+    # model's thread class, any other (pre-solve, CONVERT) 1 thread, and the RAM it needs (ram_need, first_ram_gb).
     # A GAMS/HiGHS solve reserves 2 (solve_hold; tq-q11): GAMS still gets the class, threads= above.
     # From 2 Dec 2026 (James; the job scheduler) a run that solves holds 1 thread while GAMS compiles
     # and generates, with its class earmarked, and takes the class when the solver starts.
@@ -468,9 +468,9 @@ def run_gams(gams: str, workdir: Path, runfile: str, idirs: list[str], solver: s
     # wait to start is not part of wall_s.
     solves = solver.upper() != "CONVERT" and tag != "presolve"
     hold = solve_hold(solver, limits["threads"]) if solves and limits.get("threads", 0) > 0 else 1
-    ram_need = (limits.get("peaks") or {}).get(tag) or DEFAULT_RAM_GB
+    need_gb = (limits.get("ram_needs") or {}).get(tag) or limits.get("first_ram_gb") or DEFAULT_RAM_GB
     single = runfile_solves_once((workdir / runfile).read_text(errors="replace"))
-    with PoolRun(f"{workdir.parent.parent.name}/{workdir.parent.name} {tag}", 1, ram_need,
+    with PoolRun(f"{workdir.parent.parent.name}/{workdir.parent.name} {tag}", 1, need_gb,
                  pool=limits.get("pool"), max_parallel=limits.get("max_parallel", 0),
                  slot_dir=limits.get("slot_dir"), earmark=hold) as run:
         out_f, err_f = workdir / f"tjl_{tag}.stdout", workdir / f"tjl_{tag}.stderr"
@@ -478,15 +478,13 @@ def run_gams(gams: str, workdir: Path, runfile: str, idirs: list[str], solver: s
         with open(out_f, "w") as so, open(err_f, "w") as se:
             proc = subprocess.Popen(cmd, cwd=workdir, stdout=so, stderr=se, text=True)
             watch = GamsWatch(run, workdir / f"tjl_{tag}.log", proc.pid, single_solve=single and solves)
-            while proc.poll() is None:
-                watch.poll()
-                time.sleep(watch.poll_s)
+            watch.follow(proc)
         wall = time.perf_counter() - t0
     tail = lambda f: f.read_text(errors="replace")[-2000:] if f.exists() else ""  # noqa: E731
     return {"command": cmd, "solvers_asked": {"run": solver, "command_line": command_line_solvers(cmd)},
             "solvers_ran": ran_record(workdir / f"tjl_{tag}.lst", workdir / f"tjl_{tag}.log"),
             "returncode": proc.returncode, "wall_s": round(wall, 3), "slot_wait_s": round(run.waited_s, 1), "pool_threads": hold, "pool_phases": watch.phases,
-            "peak_ram_gb": round(watch.peak_ram_gb, 2),
+            "peak_ram_gb": watch.peak_ram_gb,          # null: not measured (ram_need)
             "stdout_tail": tail(out_f), "stderr_tail": tail(err_f)}
 
 
@@ -588,12 +586,13 @@ def make_one(args, suite, model_name: str, variant: str, source_info: dict):
     old_manifest = None
     check_same_times(out, source_info, f"{model_name}/{variant}")
     # The run pool (runlimits.py): this model's thread class (suite `threads`, 6 or 12; TIMESJL_THREADS or
-    # --threads sets one count for every model) and the peak RAM of each of its runs last time, plus 10%.
+    # --threads sets one count for every model) and the RAM each of its runs needs, from its peak last time.
+    # A run without one reserves the model's (suite `ram_gb`, else by tier: first_ram_gb).
     limits = dict(args.limits)
     limits["threads"] = args.limits["threads"] or model_threads(model)
     prior = json.loads((out / "manifest.json").read_text()) if (out / "manifest.json").exists() else {}
-    limits["peaks"] = {t: round(1.1 * r["peak_ram_gb"], 1) for t, r in prior.get("runs", {}).items()
-                       if r.get("peak_ram_gb")}
+    limits["first_ram_gb"] = first = first_ram_gb(model)
+    limits["ram_needs"] = {t: ram_need(r, first) for t, r in prior.get("runs", {}).items()}
     args = argparse.Namespace(**{**vars(args), "limits": limits})
     if only and (out / "manifest.json").exists():
         old_manifest = json.loads((out / "manifest.json").read_text())

@@ -343,10 +343,27 @@ per run and at most 4 runs at a time" (29 Oct 2026):
   solver log it does not recognise, keeps what it took (its class; 2 with
   GAMS/HiGHS) from its first solve to the end. The manifest records
   `pool_threads`, `pool_phases` and the run's `peak_ram_gb`.
+- The peak RAM is that of GAMS and every process it starts, together, read every
+  tenth of a second for the first 10 seconds and every 2 seconds after that, with
+  the kernel's own record of each process's peak (Linux) for what falls between
+  two readings. From harness 0.3.14 `peak_ram_gb` is given to the MB, and is null
+  when nothing could be read: null means "not measured". Until 0.3.13 the readings
+  were 2 seconds apart from the start, the first one taken as GAMS started, so a
+  run of under 2 seconds (almost every run of a demo12 case) was recorded as 0.0 or
+  0.01: read 0.0 in an older manifest as "not measured" too. The same change makes
+  `wall_s` end when GAMS ends; before, it ended at the next reading, up to 2
+  seconds later, so a run of a fifth of a second was recorded as 2.0 seconds. Do
+  not compare `wall_s` of short runs across the two.
 - A run starts only when its threads are free (reserved threads within 48 less
   the 2 kept free; the measured load also leaving 2 CPUs idle) and its RAM is
-  free (its last `peak_ram_gb` plus 10%, or 16 GB the first time). There is no
-  limit on the number of runs. The ledger is one JSON file per run in
+  free: its last `peak_ram_gb` plus 10%, and 0.5 GB at least (`ram_need` in
+  `runlimits.py`). A run with no measured peak reserves its model's `ram_gb`, a
+  key a suite entry may carry (GB, above 0); without the key, 4 GB for the
+  `crafted` tier and 16 GB for any other model (`first_ram_gb`). The 4 GB is from
+  the reference jobs of 126 crafted demo12 cases, each of which held at most
+  0.45 GB, the harness included (read by the job scheduler every 5 seconds). A run that did not end with return code 0 may
+  have stopped before its peak, so its peak can only raise the need above that
+  first figure. There is no limit on the number of runs. The ledger is one JSON file per run in
   `<temp>/timesjl-run-slots`, changed under a lock file; the wait to start is
   `slot_wait_s`, not part of `wall_s`. Runs that do not use the ledger (Veda, a
   Julia script started without the launcher below) are seen only through the

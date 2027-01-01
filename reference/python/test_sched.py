@@ -676,6 +676,18 @@ class LearningTests(unittest.TestCase):
         self.assertEqual(sched.job_ram(job("a", ram_guess_gb=120), h), 9.3)          # a guess only for a job never run
         self.assertEqual(sched.job_ram(job("new", ram_guess_gb=120), h), 120.0)
 
+    def test_an_unmeasured_peak_is_left_out(self):
+        # tree_stats gives 0.0 GB when it cannot read the job's processes: no peak is kept, and the job's
+        # next run is planned as one never measured
+        with tempfile.TemporaryDirectory() as d:
+            daemon = tq.Daemon(sched.Queue(Path(d) / "q"), Cfg(), slot_dir=None, measure=False, say=lambda *_: None)
+            j = dict(job("a"), pid=1)
+            for ram, want in ((0.0, None), (0.0271, 0.027), (0.0, 0.027), (1.5, 1.5), (0.2, 1.5)):
+                with mock.patch.object(sched, "tree_stats", lambda _: ({}, ram)):
+                    daemon._measure(j, 100.0)
+                self.assertEqual(j.get("peak_ram_gb"), want)
+                self.assertEqual("peak_ram_gb" in j, want is not None)
+
 
 # The command of a test job: each argument is one step.
 CHILD = r"""

@@ -49,6 +49,10 @@ class Gams:
             f"--- Executing {s} (Solvelink=2): elapsed 0:00:00.003\n--- Executing after solve: elapsed\n" for _, s in ran))
 
     def poll(self):
+        self.looks = getattr(self, "looks", 0) + 1
+        return None if self.looks == 1 else 0
+
+    def wait(self, timeout):
         return 0
 
 
@@ -69,7 +73,7 @@ class SolverTests(unittest.TestCase):
             with mock.patch.object(make_reference.subprocess, "Popen", type("Stand", (Gams,), gams)), \
                     mock.patch.object(make_reference.PoolRun, "_fits", lambda self, runs: ""):
                 return run_gams("gams", work, "t.run", ["a", "b"], solver, list(extra), tag, final_gdx,
-                                limits={"threads": 6, "pool": 48, "slot_dir": Path(d) / "slots", "peaks": {tag: 0.1}})
+                                limits={"threads": 6, "pool": 48, "slot_dir": Path(d) / "slots", "ram_needs": {tag: 0.5}})
 
     def test_only_mip_and_rmip_are_new_on_the_command_line(self):
         for solver, tag, extra, gdx in (("CPLEX", "solve_cplex", ["--GAMS_CGI=WWW"], True),
@@ -96,6 +100,13 @@ class SolverTests(unittest.TestCase):
         # nothing else is new in the record of a run
         self.assertEqual(set(res) - {"solvers_asked", "solvers_ran"}, {"command", "returncode", "wall_s", "slot_wait_s", "pool_threads",
                                                   "pool_phases", "peak_ram_gb", "stdout_tail", "stderr_tail"})
+
+    def test_the_peak_ram_is_null_when_it_was_not_measured(self):
+        self.assertGreater(self.run_one("CPLEX", "solve_cplex")["peak_ram_gb"], 0)       # the stand-in's pid is ours
+        with mock.patch("runlimits.tree_memory", lambda _: (None, None)):
+            res = self.run_one("CPLEX", "solve_cplex")
+        self.assertIn("peak_ram_gb", res)
+        self.assertIsNone(res["peak_ram_gb"])
 
     def test_it_reaches_the_manifest(self):
         runs = {"solve_cplex": self.run_one("CPLEX", "solve_cplex"), "presolve": self.run_one("CPLEX", "presolve", types=[]),
