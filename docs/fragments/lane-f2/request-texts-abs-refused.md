@@ -10,7 +10,11 @@ kept: "(translated since, M1.7 change 7)".
    the line that lists the ETL, CLI, ABS, ECB and MLF extensions as not translated.
 3. docs/translation-guide.md, the M1.3 status line with "Refused: WAVER, the
    ETL/CLI/ABS/".
-4. docs/release-notes.md: the refusal list is generated from the code
-   (scripts/release_refusals.jl); please generate it again after the merge. The
+4. docs/gams-julia-map.md: the row of `coef_ext.vda` ("refused: WAVER, ETL/CLI/ABS/MACRO")
+   and the row of `eqlducs.vda` L12-124 ("the SPRSV term of eq_sudload (ABS)", named
+   there as not translated; now `sprsv!`, src/ext/abs/uc_cap.jl).
+5. docs/release-notes.md: the refusal list is generated from the code
+   (scripts/release_refusals.jl); please generate it again after the merge
+   (the section was already behind the code before this change: the WAVER rows). The
    inventory line "| ABS | outside | - |" comes from scripts/m15_inventory.jl, whose
    L53 still puts every `.abs` file outside Phase 1.

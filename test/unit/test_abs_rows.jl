@@ -5,6 +5,7 @@
 # No GAMS run is behind this file yet: the rows are worked out by hand from the GAMS statements, on the crafted
 # cases demo12_abs, demo12_abstso and demo12_absstp (TIMES_Demo demo12, CC BY 4.0). Hours of REG1's
 # timeslices: S 4200 (SD 2187.5, SN 2012.5), W 4560 (WD 2185, WN 2375); 175 days in S, 190 in W.
+module AbsRows                                                                 # its short names stay its own in the suite
 using Test
 using JuMP: JuMP
 using HiGHS: HiGHS
@@ -226,3 +227,5 @@ end
     c = solved("demo12_absstp", "demo12_abs")
     @test length(c.steps) == 3 && isapprox(c.steps[end].objective, 2.396591124e7; rtol=1e-6)
 end
+
+end # module AbsRows

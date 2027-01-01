@@ -61,7 +61,8 @@ function untranslated_families(tm::TimesModel)
     uppercase(gswitch(tm, "MACRO", "NO")) in ("YES", "CSA", "MSA", "MLF") &&
         note!("(MACRO)", "eqmacro.tm, mod_ext.msa/mlf", "switch MACRO = $(gswitch(tm, "MACRO", ""))")
     # BS_RVT (init_ext.abs L9) without ABS = YES: reserve data that TIMES.jl would leave out unseen
-    for (sym, ext) in ((abs_on(tm) ? () : (("BS_RVT", "ABS"),))..., ("CM_PREDEF", "CLI"), ("TEG", "ETL"), ("ECT_CHP", "IER"), ("NITER", "MSA/MLF"))
+    for (sym, ext) in (("BS_RVT", "ABS"), ("CM_PREDEF", "CLI"), ("TEG", "ETL"), ("ECT_CHP", "IER"), ("NITER", "MSA/MLF"))
+        ext == "ABS" && abs_on(tm) && continue
         Reference.has_symbol(d.dump, sym) && note!("(extension $ext)", "equ_ext.$(lowercase(split(ext, '/')[1]))", "$sym is declared")
     end
 

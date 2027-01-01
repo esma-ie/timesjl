@@ -52,7 +52,11 @@ change: a `$MACRO` continued with `\` over a `$IF` line (eqlducs.vda L60-61).
 | ABS as an argument of initmty.mod | refused as before |
 | BS_RVT in a GAMS dump, ABS not YES | refused as before |
 
-No stop is new and none is wider.
+No stop is new and none is wider. One existing error is now met by more runs: when a process has
+dispatching or start-up data, timslice.mod L121 divides by TS_CYCLE and G_YRFR, and with a
+timeslice tree that differs between regions one of them can be 0. TIMES.jl stops there with
+"timslice.mod L121: division by zero" (D46; GAMS stops there too).
+init_ext.abs L14 makes that data (RP_UPR) for every process with a reserve, so ABS runs always pass L121.
 
 ### Checks
 
@@ -71,6 +75,8 @@ No stop is new and none is wider.
 - The early-retirement term %RCAPSBM% in the capacity of EQ_BS04, EQ_BS23, EQ_BS27 and
   EQ_BS28.
 - The power 1$RPC_AFLO in EQ_BS24 (L179).
+- A vintaged process with capacity from before the first period (ELCTNGAS01, the vintaged one,
+  has none), in the capacity of the same equations.
 - The branch of EQ_BS02 for exchanges whose flow is their activity (RPC_AIRE).
 - BS_MAINT on a storage with a capacity factor by output flow (RPS_CAFLAC).
 - STAGES YES, refused.

@@ -127,7 +127,9 @@ end
     ups = gvalues(tm, "ACT_UPS", 5)
     @test ups[("REG1", "2010", "ELCTECOA00", "S", "N")] ≈ 1000 / (0.47945205479452 * 8760) && ups[("REG1", "2010", "ELCTNOIL01", "W", "N")] == 0.15
     @test !haskey(ups, ("REG1", "2010", "ELCTNGAS01", "ANNUAL", "N"))                # 300 h, with an ANNUAL availability: MAX(0, 0)
-    # L54-57: minus the largest value of the process's own timeslices, one level up only, then minus the value of the level above
+    # L54, at the timeslices one level above the process's own: minus the largest value below them, where they have none; then
+    # L55-57, level by level downward: minus the size of the value above, where a timeslice has none. ELCTNOIL01 (DAYNITE) has W:
+    # WD and WN get -0.15, ANNUAL is two levels up and gets nothing
     mt(p, s) = get(gvalues(tm, "BS_MAINT", 4), ("REG1", "2010", p, s), nothing)
     @test mt("ELCTECOA00", "ANNUAL") == -1000 && mt("ELCTECOA00", "S") == 1000 && mt("ELCTECOA00", "W") == -1000
     @test mt("ELCTNGAS01", "ANNUAL") == 300 && mt("ELCTNGAS01", "S") == -300 && mt("ELCTNGAS01", "SD") == -300

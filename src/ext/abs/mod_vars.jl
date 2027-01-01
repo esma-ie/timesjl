@@ -2,7 +2,7 @@
 # mod_vars.mod with prepret.dsc and powerflo.vda).
 #
 # GAMS: mod_vars.abs L10-49, v4.9.8. VAR_RLD (L13) is declared by mod_vars.mod L56 too; the
-# equations are declared where eq_bs.jl makes them; L51-54 are for %OBMAC% YES (the spines).
+# equations are declared where eq_bs.jl makes them; L51-54, compiled as %OBMAC% is YES, are macro names for the spines (SPINES is refused).
 
 "The variables of mod_vars.abs L11-12, both positive (VAR_RLD, L13, is in MOD_VARS)."
 const ABS_VARS = VariableSpec[
