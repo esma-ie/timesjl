@@ -1590,3 +1590,15 @@ those checks, their figures and their crafted cases are not published
   and TIMES-NZ. The crafted case `demo12_rptuc`, its reference made the same
   day, passes and proves the filter (L192). No reference proves L190: it
   rests on a hand-made dump and random GAMS states (U49).
+- 1 Jan 2027: M1.3 change 81: a row whose variables are all fixed and whose
+  constant misses by more than 1e-6 stops the run (dynslite.vda L114,
+  HOLDFIXED, dynamic timeslices only). GAMS 54.6.1 by default
+  (`tolInfeas` not set) stops from 1e-15 on (G134); between the
+  two TIMES.jl goes on with a warning that names the row.
+  The LP of every public fixture is unchanged.
+- 1 Jan 2027: M1.5 change 25: user constraints with VAR_UC not YES
+  (eqmain.mod L197-232, equcwrap.mod L13, equserco.mod L112-114): the rows
+  EQE_, EQG_ and EQL_UC* without slack variables. Layers 1 to 3 PASS on
+  the crafted cases demo12_ucnoslk, demo12_ucnot and demo12_ucyes, both
+  variants, from the DD files against their references (24 PASS lines per
+  case, no FAIL).
