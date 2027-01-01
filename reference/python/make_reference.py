@@ -85,7 +85,7 @@ from runlimits import (DEFAULT_RAM_GB, GamsWatch, PoolRun, default_max_parallel,
                        default_slot_dir, limit_threads, model_threads, runfile_solves_once, solve_hold, threads_override)
 from gdx2arrow import convert_gdx, gams_system_directory  # noqa: E402
 
-HARNESS_VERSION = "0.3.12"  # 0.3.12 (1 Jan 2027): a solve without an objective (GAMS writes NA) is recorded with none and is CHECK; a mixed-integer solve is made with a zero relative gap (equ_ext.tjlref; ETL keeps 1e-6), by the solver asked for, and the gap in force and the solver are recorded (mixed_integer) and checked; a GAMS/HiGHS solve holds 2 threads of the run pool (solve_hold); 0.3.11 (21 Dec 2026): solver_opt_override_dir, the reference override option file, and solver_options_source in each solve run; 0.3.10 (27 Nov 2026): M1.6, postsolve/ (the solution before the reports, www_out.cgi) and vd/ (gdx2veda's files); 0.3.9 (26 Nov 2026): the run pool (runlimits.py: thread classes, phases, peak RAM); 0.3.8 (26 Nov 2026): TIMES v4.9.8; a --only pass refuses a reference made with another TIMES commit; 0.3.7 (20 Nov 2026): $ONIMPLICITASSIGN in the pre-solve run of a SENSIS run (runfile.py); 0.3.6 (19 Nov 2026): work_files, files copied into the work folder (the base prices of elastic demand); 0.3.5 (15 Nov 2026): parse_solves reads MODEL STATISTICS with "N projected"; 0.3.4 (14 Nov 2026): steps/<k>/ of stepped runs (www_in.cgi, www_out.cgi); 0.3.3 (14 Nov 2026): equ/, the checkpoint of stepped runs (equ_ext.tjlref); 0.3.2 (9 Nov 2026): raw/tjl_presolve_qa_check.log; 0.3.1 (5 Nov 2026): --only convert; 0.3.0 (31 Oct 2026): M1.3 checkpoints, --only presolve; 0.2.4 (29 Oct 2026): run limits (threads, parallel runs); 0.2.3: model overrides; 0.2.2: raw/tjl_<run>.run; 0.2.1: extra_dd_dirs; 0.2.0: pre-solve run
+HARNESS_VERSION = "0.3.13"  # 0.3.13 (1 Jan 2027): MIP= and RMIP= on the command line beside LP=, and the solver of each model type recorded (solvers); 0.3.12 (1 Jan 2027): a solve without an objective (GAMS writes NA) is recorded with none and is CHECK; a mixed-integer solve is made with a zero relative gap (equ_ext.tjlref; ETL keeps 1e-6), by the solver asked for, and the gap in force and the solver are recorded (mixed_integer) and checked; a GAMS/HiGHS solve holds 2 threads of the run pool (solve_hold); 0.3.11 (21 Dec 2026): solver_opt_override_dir, the reference override option file, and solver_options_source in each solve run; 0.3.10 (27 Nov 2026): M1.6, postsolve/ (the solution before the reports, www_out.cgi) and vd/ (gdx2veda's files); 0.3.9 (26 Nov 2026): the run pool (runlimits.py: thread classes, phases, peak RAM); 0.3.8 (26 Nov 2026): TIMES v4.9.8; a --only pass refuses a reference made with another TIMES commit; 0.3.7 (20 Nov 2026): $ONIMPLICITASSIGN in the pre-solve run of a SENSIS run (runfile.py); 0.3.6 (19 Nov 2026): work_files, files copied into the work folder (the base prices of elastic demand); 0.3.5 (15 Nov 2026): parse_solves reads MODEL STATISTICS with "N projected"; 0.3.4 (14 Nov 2026): steps/<k>/ of stepped runs (www_in.cgi, www_out.cgi); 0.3.3 (14 Nov 2026): equ/, the checkpoint of stepped runs (equ_ext.tjlref); 0.3.2 (9 Nov 2026): raw/tjl_presolve_qa_check.log; 0.3.1 (5 Nov 2026): --only convert; 0.3.0 (31 Oct 2026): M1.3 checkpoints, --only presolve; 0.2.4 (29 Oct 2026): run limits (threads, parallel runs); 0.2.3: model overrides; 0.2.2: raw/tjl_<run>.run; 0.2.1: extra_dd_dirs; 0.2.0: pre-solve run
 EXPECTED_TIMES_VERSION = "4.9.8"  # v4.9.7 @ d9a6a25 until 26 Nov 2026 (CLAUDE.md, Baseline)
 EXPECTED_TIMES_COMMIT = "7064680"
 VARIANTS = {"reduce_off": {"REDUCE": "NO"}, "as_run": {}}
@@ -131,6 +131,12 @@ VD_SKIPS = ("stages", "macro")
 # sets OPTCR to 0 in such a run and names the rule in tjl_mip.txt. ETL keeps the value TIMES gives it
 # (initmty.etl L9, v4.9.8).
 MIP_RULE_FILE = "tjl_mip.txt"
+# The solver of a run (harness 0.3.13): LP=, MIP= and RMIP= on the command line, since LP= does not choose
+# the solver of a MIP. equ_ext.tjlref still sets OPTION MIP in a mixed-integer run, after any OPTION MIP of
+# the run file, which would go before the command line. These solvers take LP and RMIP but no MIP (GAMS 54,
+# gmscmpun.txt), so a run with one of them gets no MIP=.
+SOLVER_TYPES = ("LP", "MIP", "RMIP")
+NO_MIP_SOLVERS = ("CONOPT", "CONOPT3", "IPOPT", "IPOPTH", "KNITRO", "MINOS", "PATHNLP", "QUADMINOS", "SNOPT", "SOPLEX")
 MIP_OPTCR = {"zero": 0.0, "etl": 1e-6}
 MIP_TYPES = ("MIP", "MINLP", "MIQCP")
 # The gap a solver says it runs with, from its part of the GAMS log: (relative, absolute). A solver
@@ -332,12 +338,24 @@ def abort_lines(lst: Path, most: int = 5) -> list[str]:
     return hits[:most]
 
 
+def solver_args(solver: str) -> list[str]:
+    """The command-line parameters that give every model type of SOLVER_TYPES to ``solver``."""
+    return [f"{t}={solver}" for t in SOLVER_TYPES if t != "MIP" or solver.upper() not in NO_MIP_SOLVERS]
+
+
+def solvers_asked(cmd: list[str]) -> dict:
+    """The solver a GAMS command line names per model type (``{"LP": "CPLEX", "MIP": ...}``): the last one,
+    so that a parameter of the suite's ``gams_args`` is recorded and not hidden."""
+    pairs = (a.split("=", 1) for a in cmd if "=" in a and not a.startswith("--"))
+    return {k.upper(): v for k, v in pairs if k.upper() in SOLVER_TYPES}
+
+
 def run_gams(gams: str, workdir: Path, runfile: str, idirs: list[str], solver: str, extra: list[str],
              tag: str, final_gdx: bool, gdx_name: str = "tjl_final", limits: dict | None = None) -> dict:
     limits = limits or {}
     cmd = [gams, runfile]
     cmd += [f"idir{i}={d}" for i, d in enumerate(idirs, start=1)]
-    cmd += ["filecase=4", f"LP={solver}", f"o=tjl_{tag}.lst", "lo=2", f"logFile=tjl_{tag}.log",
+    cmd += ["filecase=4", *solver_args(solver), f"o=tjl_{tag}.lst", "lo=2", f"logFile=tjl_{tag}.log",
             "profile=1", f"profileFile=tjl_{tag}_profile.txt", "stepSum=1"]
     if final_gdx:
         cmd.append(f"gdx={gdx_name}")
@@ -368,7 +386,7 @@ def run_gams(gams: str, workdir: Path, runfile: str, idirs: list[str], solver: s
                 time.sleep(watch.poll_s)
         wall = time.perf_counter() - t0
     tail = lambda f: f.read_text(errors="replace")[-2000:] if f.exists() else ""  # noqa: E731
-    return {"command": cmd, "returncode": proc.returncode, "wall_s": round(wall, 3),
+    return {"command": cmd, "solvers": solvers_asked(cmd), "returncode": proc.returncode, "wall_s": round(wall, 3),
             "slot_wait_s": round(run.waited_s, 1), "pool_threads": hold, "pool_phases": watch.phases,
             "peak_ram_gb": round(watch.peak_ram_gb, 2),
             "stdout_tail": tail(out_f), "stderr_tail": tail(err_f)}

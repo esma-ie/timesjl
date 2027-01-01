@@ -669,6 +669,14 @@ recorded and not judged. The hook also gives the MIP to the harness's solver
 (`OPTION MIP = %gams.lp%`; `LP=` alone does not), CONVERT included, and a
 solve that another solver made is CHECK.
 
+From harness 0.3.13 every run also names its solver for all three linear model
+types on the command line, `LP=`, `MIP=` and `RMIP=` (`MIP=` is left out for a
+solver that takes no MIP, such as IPOPT), and `solvers` of each run in the
+manifest records them. The hook's `OPTION MIP` stays: an `OPTION MIP` in a run
+file goes before the command line, and the hook comes after both. TIMES itself
+never solves an RMIP (`solve.mod` L24-33). For an LP run the two parameters are
+the only change to the command line.
+
 ## Without a licensed GAMS
 
 The demo licence of the PyPI GAMS system runs the harness itself, but it
