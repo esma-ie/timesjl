@@ -549,6 +549,23 @@ class LearningTests(unittest.TestCase):
         self.assertEqual(sched.gap_for(job("a", model="M"), gaps), 4.0)                 # no stages named: the largest
         self.assertEqual(sched.gap_for(job("a", model="other"), gaps), 0.0)
 
+    def test_the_times_of_a_gate_job_that_did_not_pass_count(self):
+        """A gate job ends with 1, 4 or 5 since 1 Jan 2027, not with 0: its times are kept as they were."""
+        self.assertTrue(sched.timed({"state": "done", "exit": 0}))
+        self.assertTrue(sched.timed({"state": "failed", "exit": 1, "verdicts": {"FAIL": 2}}))
+        self.assertTrue(sched.timed({"state": "failed", "exit": 4}) and sched.timed({"state": "failed", "exit": 5}))
+        self.assertFalse(sched.timed({"state": "failed", "exit": 1, "verdicts": {"FAIL": 0}}))      # an error
+        self.assertFalse(sched.timed({"state": "cancelled", "exit": None, "verdicts": {"FAIL": 1}}))
+        rs = [{"id": f"j{k}", "key": "chain-M", "state": s, "exit": e, "commit": "c1", "times": {"M | ppm": t}, "verdicts": {"FAIL": f}}
+              for k, (s, e, f, t) in enumerate([("done", 0, 0, 10.0), ("failed", 1, 1, 10.2), ("failed", 1, 0, 99.0)])]
+        self.assertEqual([x["n"] for x in sched.spread(rs)], [2])
+        bis = {"key": "chain-M", "what": "M | ppm", "from": "a", "to": "c", "order": ["b"]}
+        rs = [{"id": c, "key": "chain-M" if c != "b" else "bisect:chain-M", "state": "done" if c == "a" else "failed",
+               "exit": 0 if c == "a" else 1, "commit": c, "times": {"M | ppm": t}, "wall_s": t, "ended": k, "verdicts": {"FAIL": int(c != "a")},
+               "bisect": bis if c == "b" else None} for k, (c, t) in enumerate([("a", 10.0), ("b", 20.0), ("c", 20.0)])]
+        (t,) = [t for t in sched.bisect_table(rs) if t["what"] == "M | ppm"]
+        self.assertEqual((t["first_slower"], t["open"]), ("b", 0))
+
     def test_spread(self):
         def res(k, key, s, commit="c1", busy=0.0, state="done"):
             return {"id": f"j{k}", "key": key, "state": state, "commit": commit, "times": {"M | model": s}, "busy_at_start": busy}
@@ -874,6 +891,17 @@ class DaemonTests(unittest.TestCase):
         h = self.q.history()["gate"]
         self.assertEqual((h["last_state"], h.get("last_pass_commit")), ("failed", None))       # not skipped as unchanged next time
         self.assertTrue(self.add("gate", "exit:0")["failed_before"])
+
+    def test_the_codes_of_the_gate_scripts_are_not_a_pass(self):
+        """scripts/gate_exit.jl: 1 with FAIL lines, 4 where TIMES.jl refuses a run, 5 where nothing was compared."""
+        for code, said in ((1, "FAIL (1 symbols)"), (4, "not translated"), (5, "no reference")):
+            a = self.add(f"gate{code}", f"say:== m/v: {said}", f"exit:{code}", group=f"g{code}", ladder=True, rung=0, commit="c1")
+            b = self.add("large", "say:never", group=f"g{code}", ladder=True, rung=3, after=[f"gate{code}"])
+            c = self.add(f"next{code}", "exit:0", group=f"g{code}", after=[f"gate{code}"])
+            self.until(lambda: self.job(b)["state"] == "cancelled" and self.job(c)["state"] == "done",
+                       "the ladder's higher rung cancelled, a job that only comes after it run")
+            self.assertEqual((self.job(a)["state"], self.job(a)["exit"]), ("failed", code))
+            self.assertIsNone(self.q.history()[f"gate{code}"].get("last_pass_commit"))
 
     def test_the_solve_gate_raises_and_lowers_the_charge(self):
         g1, g2, e1, e2 = (str(self.d / n) for n in ("g1", "g2", "e1", "e2"))

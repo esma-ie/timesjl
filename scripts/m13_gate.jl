@@ -61,6 +61,10 @@
 # so with everything the run does, the comparisons with GAMS included. The first run's time starts
 # where this file starts, so it also holds the loading and compilation of TIMES.jl (not Julia's own
 # start, a fraction of a second). scripts/run_timing.jl reads the line.
+#
+# The exit code (1 Jan 2027; scripts/gate_exit.jl, which says why): 0 every comparison passed, 1 one failed or
+# the script ended in an error, 4 TIMES.jl refuses a run ("not translated") and nothing failed, 5 nothing was
+# compared, or the matrix or solve asked for is not in the reference. The last line gives the code and the counts.
 
 const GATE_T0 = time()
 include(joinpath(@__DIR__, "m13_probe.jl"))      # M13_STEPS, M13_SEGMENTS, run_switches, runfile_of, suite_switches
@@ -162,7 +166,7 @@ function cplex_optfile(dir, model, variant, sources)
 end
 
 """
-    model_check(tm, dir, model, variant; solve, solver="highs", sources=nothing, pool_last=false) -> Bool
+    model_check(tm, dir, model, variant; solve, solver="highs", sources=nothing, pool_last=false, tally) -> Bool
 
 Layer 2: the model generated from TIMES.jl's state against GAMS's CONVERT matrix (1e-9). Layer 3
 with `solve`: HiGHS (TIMESJL_THREADS threads, 24 hours at most, HIGHS_TIME_LIMIT) against
@@ -175,18 +179,20 @@ the handover through GAMS.jl.
 over (`TIMES.pool_phase`; reference/python/pool_run.py). A stepped run (`stepped_check`) tells it
 nothing and keeps its threads to the end.
 """
-function model_check(tm, dir, model, variant; solve=false, solver="highs", sources=nothing, pool_last::Bool=false)
+function model_check(tm, dir, model, variant; solve=false, solver="highs", sources=nothing, pool_last::Bool=false,
+                     tally::GateTally=GateTally())
     ok = true
     t = @elapsed generate!(tm)
     mine = canonical_from_jump(tm.model)
     if isdir(joinpath(dir, "matrix")) && isdir(joinpath(dir, "matrix_dictmap"))
         cmp = compare_lp(mine, canonical_from_dump(joinpath(dir, "matrix"), joinpath(dir, "matrix_dictmap")))
-        ok &= ispass(cmp)
+        ok &= verdict!(tally, ispass(cmp))
         say("== ", model, "/", variant, " model vs GAMS's matrix: ", ispass(cmp) ? "PASS" : "FAIL", " (",
                 length(mine.rows), " rows, ", length(mine.cols), " columns, ", length(mine.coefs), " nonzeros; generated in ",
                 round(t; digits=1), " s)")
         ispass(cmp) || foreach(e -> say("     ", e), first(cmp.examples, 10))
     else
+        push!(tally.unmade, "$model/$variant matrix")
         say("== ", model, "/", variant, " model: generated in ", round(t; digits=1), " s; no CONVERT matrix to compare")
     end
     solve || return ok
@@ -220,18 +226,20 @@ function model_check(tm, dir, model, variant; solve=false, solver="highs", sourc
     pool_last && TIMES.pool_phase("reporting")
     raw = gams_status_notes(r, si)            # printed only; the verdict is unchanged
     if st != JuMP.OPTIMAL
+        verdict!(tally, false)
         say("== ", model, "/", variant, " ", name, " solve: FAIL (", st, " after ", round(ts; digits=1), " s", via, raw, ")")
         return false
     end
     obj = JuMP.objective_value(tm.model)
     gobj = get(si, "objval", nothing)
     if gobj === nothing
+        push!(tally.unmade, "$model/$variant objective")
         say("== ", model, "/", variant, " ", name, " solve: optimal, objective ", obj, " in ", round(ts; digits=1),
                 " s", via, raw, "; no GAMS/CPLEX objective to compare")
         return ok
     end
     rel = abs(obj - gobj) / max(1.0, abs(gobj))
-    ok &= rel <= 1e-6
+    ok &= verdict!(tally, rel <= 1e-6)
     say("== ", model, "/", variant, " ", name, " solve vs GAMS/CPLEX: ", rel <= 1e-6 ? "PASS" : "FAIL", " (objective ",
             obj, " vs ", gobj, ", relative difference ", round(rel; sigdigits=2), "; solved in ", round(ts; digits=1), " s", via, raw, ")")
     return ok
@@ -259,7 +267,7 @@ struct ReferenceStepFault <: Exception
 end
 
 """
-    stepped_check(snap, dir, model, variant) -> Bool
+    stepped_check(snap, dir, model, variant; tally) -> Bool
 
 M1.5 change 4 (docs/m15-plan.md): a stepped (myopic) run solved to its end by `solve_stepped!` with
 HiGHS (TIMESJL_THREADS threads; each step within TIMESJL_GATE_TIME_LIMIT seconds, default 24 hours (#173), and no
@@ -278,7 +286,7 @@ A step of the reference GAMS/CPLEX run that did not end model status 1, solve st
 `runs.solve_cplex.steps` of the manifest) is compared, but its point is not loaded: the run on GAMS's
 levels stops there with a CHECK line, and the check is not a pass (19 Dec 2026).
 """
-function stepped_check(snap, dir, model, variant)
+function stepped_check(snap, dir, model, variant; tally::GateTally=GateTally())
     m = JSON.parsefile(joinpath(dir, "manifest.json"))
     runs = get(m, "runs", Dict())
     gsteps = get(get(runs, "solve_cplex", Dict()), "steps", Any[])
@@ -332,7 +340,7 @@ function stepped_check(snap, dir, model, variant)
                 push!(parts, string("objective vs GAMS/CPLEX ", same ? "PASS" : "FAIL", " (", info.objective, " vs ", gobj,
                                     ", relative difference ", round(rel(info.objective, gobj); sigdigits=2), ")"))
             end
-            allok &= good
+            allok &= verdict!(tally, good)
             say(tag, ", step ", k, " (periods ", join(info.periods, ", "), "): ", good ? "PASS" : "FAIL", "; ", join(parts, "; "),
                     "; prepared, generated, solved in ", round(info.prepare_s; digits=2), ", ", round(info.generate_s; digits=2), ", ",
                     round(info.solve_s; digits=2), " s")
@@ -351,11 +359,13 @@ function stepped_check(snap, dir, model, variant)
             TIMES.pool_release()
             if e isa ReferenceStepFault
                 # not a PASS: whether such a reference step may count as one is James's to decide
+                tally.faults += 1
                 say(tag, ": ", reference_step_note(e.step, e.fault))
                 ok = false
                 continue
             end
             e isa ErrorException || rethrow()
+            verdict!(tally, false)
             say(tag, ": FAIL (", sprint(showerror, e), ")")
             ok = false
             continue
@@ -368,25 +378,28 @@ function stepped_check(snap, dir, model, variant)
             allok &= same
             note *= string("; last objective vs GAMS/HiGHS ", same ? "PASS" : "FAIL", " (", steps[end].objective, " vs ", hfinal, ")")
         end
-        ok &= allok
+        ok &= verdict!(tally, allok)
         say(tag, ": ", allok ? "PASS" : "FAIL", " (", note, ")")
     end
     return ok
 end
 
 """
-    gate13(refdir, model; roots, variant, from_dd=nothing, solve=false, solver="highs", pool_last=false) -> Bool
+    gate13(refdir, model; roots, variant, from_dd=nothing, solve=false, solver="highs", pool_last=false, tally) -> Bool
 
 The chain input -> init -> prep -> prelv -> ppm -> coef -> presolve on one
 reference run, as far as TIMES.jl translates it; true when every checkpoint
-reached matches GAMS and the chain reaches ppm at least.
+reached matches GAMS and the chain reaches ppm at least. `tally` counts what was compared, refused and
+skipped, for the script's exit code: false alone does not say which (scripts/gate_exit.jl).
 """
 function gate13(refdir, model; roots=Dict{String,String}(), variant="reduce_off", from_dd=nothing, solve=false, solver="highs",
-                pool_last::Bool=false)
+                pool_last::Bool=false, tally::GateTally=GateTally())
     dir = joinpath(refdir, model, variant)
-    isfile(joinpath(dir, "manifest.json")) || (say("== ", model, "/", variant, ": no reference"); return false)
+    isfile(joinpath(dir, "manifest.json")) ||
+        (push!(tally.skipped, "$model/$variant"); say("== ", model, "/", variant, ": no reference"); return false)
     missing_cp = filter(c -> !isdir(joinpath(dir, c)), ["input", "init", "prep", "prelv", "ppm"])
-    isempty(missing_cp) || (say("== ", model, "/", variant, ": no checkpoint dump ", join(missing_cp, ", ")); return false)
+    isempty(missing_cp) || (push!(tally.skipped, "$model/$variant");
+                            say("== ", model, "/", variant, ": no checkpoint dump ", join(missing_cp, ", ")); return false)
     m = JSON.parsefile(joinpath(dir, "manifest.json"))
     rf = runfile_of(refdir, model, variant)
     sw = rf === nothing ? suite_switches(model, m, roots) : run_switches(rf)
@@ -401,8 +414,10 @@ function gate13(refdir, model; roots=Dict{String,String}(), variant="reduce_off"
         qa_warnings!(tm, gams_warnings(joinpath(dir, "raw", "tjl_presolve.lst")))   # $IF WARNINGS, ppmain.mod L35
     else
         tm, ok = dd_input(dir, model, variant, from_dd, sw)
+        verdict!(tally, ok)
     end
     stp = TIMES.stepped(tm)
+    refused = false         # TIMES.jl refuses a segment: the chain ends there
     snap = nothing          # a stepped run: TIMES.jl's state at the equ checkpoint, for the steps
     for (a, b) in gate_segments(tm, dir)
         isdir(joinpath(dir, b)) || (say("== ", model, "/", variant, ": no ", b, " dump; the chain ends at ", a); break)
@@ -415,6 +430,8 @@ function gate13(refdir, model; roots=Dict{String,String}(), variant="reduce_off"
             @elapsed foreach(f -> f(tm), gate_steps(a, b))
         catch e
             e isa TIMES.UnportedError || rethrow()
+            refused = true
+            tally.refused += 1
             # Before ppm a refusal fails the gate ("not translated", as run_overnight.ps1 counts it); past
             # ppm it only ends the chain, worded so that run_overnight.ps1 does not count it as a failure
             past_gate = reached in ("ppm", "coef", "equ")
@@ -426,7 +443,7 @@ function gate13(refdir, model; roots=Dict{String,String}(), variant="reduce_off"
         ref = DumpData(joinpath(dir, b))
         r = layer1(tm, ref, filter(n -> haskey(ref.dump.symbols, n), names))
         bad = filter(!ispass, r)
-        ok &= isempty(bad)
+        ok &= verdict!(tally, isempty(bad))
         say("== ", model, "/", variant, " input -> ", b, ": ", isempty(bad) ? "PASS" : "FAIL", " (", length(r), " symbols, ",
                 sum(d -> d.n_ref, r; init=0), " GAMS records; ", a, " -> ", b, " in ", round(t; digits=1), " s",
                 stp && b == "presolve" ? "; stepped run: less the $(length(STEPPED_LOOP_SYMBOLS)) symbols the loop of solve.stp assigns" : "", ")")
@@ -438,7 +455,7 @@ function gate13(refdir, model; roots=Dict{String,String}(), variant="reduce_off"
         if b in ("ppm", "presolve")
             if isfile(qalog)
                 qok, note = qa_compare(qa_text(tm), read(qalog, String); complete=b == "presolve")
-                ok &= qok
+                ok &= verdict!(tally, qok)
                 say("== ", model, "/", variant, " QA log at ", b, ": ", qok ? "PASS" : "FAIL", " (", note, ")")
             else
                 say("== ", model, "/", variant, " QA log at ", b, ": no GAMS log (reference/python/keep_qa_log.py)")
@@ -454,23 +471,31 @@ function gate13(refdir, model; roots=Dict{String,String}(), variant="reduce_off"
     gate = reached in ("ppm", "coef", "equ", "presolve")
     say("== ", model, "/", variant, ": M1.3 chain", from_dd === nothing ? " " : " from DD files ",
             ok && gate ? "PASS" : "FAIL", " to ", reached, " (TIMES.jl ", round(t_all; digits=1), " s)")
+    # asked for by option and not made, because the reference lacks a dump it needs (a refusal is counted already)
+    unmade!(what) = (from_dd !== nothing || solve) && !refused && push!(tally.unmade, "$model/$variant $what")
     # M1.4: the model from TIMES.jl's own state, against GAMS's matrix and objective
     if stp
         # M1.5: no single model; the steps of solve.stp, each against GAMS's (stepped_check)
         if snap === nothing || reached != "presolve"
+            unmade!("steps")
             say("== ", model, "/", variant, ": stepped run (TIMESTEP ", TIMES.gswitch(tm, "TIMESTEP", ""), "): ",
                     snap === nothing ? "no per-step reference (steps/, harness 0.3.4), the steps are not run" :
                                        "the chain did not reach the pre-solve state, the steps are not run")
             return ok && gate
         end
         if solve && solver != "highs"
+            unmade!("steps")
             say("== ", model, "/", variant, ": stepped run: not solved with ", GATE_SOLVERS[solver],
                     " (the stepped solve is HiGHS only)")
             return ok && gate
         end
-        return stepped_check(snap, dir, model, variant) && ok && gate
+        return stepped_check(snap, dir, model, variant; tally) && ok && gate
     end
-    reached == "presolve" && (from_dd !== nothing || solve) && (ok &= model_check(tm, dir, model, variant; solve, solver, sources=from_dd, pool_last))
+    if reached != "presolve"
+        unmade!("model")
+    elseif from_dd !== nothing || solve
+        ok &= model_check(tm, dir, model, variant; solve, solver, sources=from_dd, pool_last, tally)
+    end
     return ok && gate
 end
 
@@ -493,13 +518,18 @@ if abspath(PROGRAM_FILE) == @__FILE__
     # its solve the run keeps 1 thread. Not known (a model named twice): nothing is told, the class stays.
     runs = [(m, v) for m in models for v in ("reduce_off", "as_run") if isfile(joinpath(refdir, m, v, "manifest.json"))]
     last_run = allunique(models) && !isempty(runs) ? last(runs) : nothing
-    let t0 = GATE_T0
+    gate_exit("m13_gate.jl") do tally
+        t0 = GATE_T0
         for model in models, variant in ("reduce_off", "as_run")
             try
-                Base.invokelatest(gate13, refdir, model; roots, variant, from_dd, solve, solver,
-                                  pool_last=(model, variant) == last_run)
+                before = not_passed(tally)
+                ok = Base.invokelatest(gate13, refdir, model; roots, variant, from_dd, solve, solver,
+                                       pool_last=(model, variant) == last_run, tally)
+                # gate13 says no and counted no reason: never a pass
+                ok || not_passed(tally) > before || verdict!(tally, false)
             catch e
                 e isa TIMES.UnportedError || rethrow()
+                tally.refused += 1
                 say("== ", model, "/", variant, ": not translated: ", sprint(showerror, e))
             end
             t1 = time()

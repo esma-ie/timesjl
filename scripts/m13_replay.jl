@@ -10,7 +10,8 @@
 # Needs the TIMES_model clone (--root times_source=...), GAMS (TJL_GAMS, or
 # the PyPI demo GAMS: no SOLVE, so any licence will do) and TJL_PYTHON on
 # Windows (the harness venv's python.exe). Both variants are run. The work
-# files go to a temporary folder; nothing is written to the reference.
+# files go to a temporary folder; nothing is written to the reference. Exit code (1 Jan 2027): 0 every
+# replay passed, 1 one failed, 5 nothing was compared (scripts/gate_exit.jl).
 #
 # Replays: ppmain.mod L616-1357 and ppm_ext.vda L11-169 from the prelv checkpoint (change 9:
 # pp_qafs.mod, SHAPE/MULTI, the defaults, the capacity-only flows; change
@@ -28,14 +29,16 @@
 # L59-169 with equcrtp.vda PPM_EXT).
 
 include(joinpath(@__DIR__, "m11_probe.jl"))      # run_switches, runfile_of, suite_switches, parse_probe_args
+include(joinpath(@__DIR__, "gate_exit.jl"))      # GateTally, verdict!, gate_exit: the exit code
 include(joinpath(@__DIR__, "make_ppm_ext_unit.jl"))
 using TIMES: TimesModel, layer1, pp_qafs!, ppmain_dflt!, ppmain_tsattr!, ppmain_flo!, ppmain_flofs!, ppmain_ire!, ppmain_bnd!, ppmain_cum!, ppmain_stg!, ppmain_uc!, ppmain_ucmap!, ppmain_blend!, ppmain_reduce!, ppm_ext_actef!, ppm_ext!
 using TIMES.Reference: ispass
 using JSON
 
-function replay13(refdir, model; roots, variant)
+function replay13(refdir, model; roots, variant, tally::GateTally=GateTally())
     dir = joinpath(refdir, model, variant)
-    isfile(joinpath(dir, "manifest.json")) && isdir(joinpath(dir, "prelv")) || return println("== ", model, "/", variant, ": no prelv dump")
+    isfile(joinpath(dir, "manifest.json")) && isdir(joinpath(dir, "prelv")) ||
+        (push!(tally.skipped, "$model/$variant"); return println("== ", model, "/", variant, ": no prelv dump"))
     m = JSON.parsefile(joinpath(dir, "manifest.json"))
     rf = runfile_of(refdir, model, variant)
     sw = rf === nothing ? suite_switches(model, m, roots) : run_switches(rf)
@@ -47,6 +50,7 @@ function replay13(refdir, model; roots, variant)
     tj = @elapsed (pp_qafs!(tm); ppmain_dflt!(tm); ppmain_tsattr!(tm); ppmain_flo!(tm); ppmain_flofs!(tm); ppmain_ire!(tm); ppmain_bnd!(tm); ppmain_cum!(tm); ppmain_stg!(tm); ppmain_uc!(tm); ppmain_ucmap!(tm); ppmain_blend!(tm); ppmain_reduce!(tm); ppm_ext_actef!(tm); ppm_ext!(tm))
     r = layer1(tm, g, PPM_EXT_ALL)
     bad = filter(!ispass, r)
+    verdict!(tally, isempty(bad))
     println("== ", model, "/", variant, " ppmain.mod L616-1357, ppm_ext.vda L11-169 replayed: ", isempty(bad) ? "PASS" : "FAIL", " (", length(r),
             " symbols, ", sum(d -> d.n_ref, r; init=0), " GAMS records; GAMS ", round(tg; digits=1), " s, TIMES.jl ",
             round(tj; digits=1), " s)")
@@ -74,7 +78,9 @@ end
 
 if abspath(PROGRAM_FILE) == @__FILE__
     refdir, roots, models = parse_probe_args(ARGS)
-    for model in models, variant in ("reduce_off", "as_run")
-        replay13(refdir, model; roots, variant)
+    gate_exit("m13_replay.jl") do tally
+        for model in models, variant in ("reduce_off", "as_run")
+            replay13(refdir, model; roots, variant, tally)
+        end
     end
 end

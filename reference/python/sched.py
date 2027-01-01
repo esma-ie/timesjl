@@ -598,9 +598,22 @@ def log_metrics(text: str) -> tuple[dict[str, float], dict[str, int]]:
 
 
 def passed(job: dict) -> bool:
-    """A job passed if it ended with exit code 0 and its log has no FAIL line: the probe and gate scripts
-    end with exit code 0 also when a comparison with GAMS fails."""
+    """A job passed if it ended with exit code 0 and its log has no FAIL line. The gate and probe scripts end
+    with their own code since 1 Jan 2027 (scripts/gate_exit.jl: 1 a comparison failed, 4 TIMES.jl refuses a
+    run, 5 nothing compared), but other scripts (m11_probe.jl, m11_large.jl) and older commits, which a bisect
+    runs, end with 0 also when a comparison with GAMS fails: the FAIL lines still count."""
     return job["state"] == DONE and not job.get("fail_lines")
+
+
+GATE_EXITS = (4, 5)              # scripts/gate_exit.jl: a run refused by TIMES.jl; nothing compared, or not all that was asked
+
+
+def timed(result: dict) -> bool:
+    """Whether the times of a finished job (a line of results.jsonl) count: it ended ``done``, or ``failed``
+    for what its comparisons said (FAIL lines, or a code of ``GATE_EXITS``) and not for an error before any.
+    Until 1 Jan 2027 such a gate job ended with exit code 0, so its times were kept as ``done``."""
+    return result.get("state") == DONE or (result.get("state") == FAILED and (
+        bool((result.get("verdicts") or {}).get("FAIL") or result.get("fail_lines")) or result.get("exit") in GATE_EXITS))
 
 
 def record_history(hist: dict, job: dict) -> None:
@@ -883,7 +896,7 @@ def spread(results: list[dict], patterns: list[str] | None = None, min_s: float 
     series: dict[tuple, list[float]] = {}
     busy: dict[tuple, list[float]] = {}
     for r in results:
-        if r.get("state") != DONE:
+        if not timed(r):
             continue
         if patterns and not any(fnmatch.fnmatch(r["key"].lower(), p.lower()) for p in patterns):
             continue
@@ -1031,7 +1044,7 @@ def bisect_table(results: list[dict], noise: float = 0.10, min_s: float = 2.0) -
         seen: dict[str, dict] = {}
         for r in sorted(results, key=lambda r: r.get("ended") or 0):
             mine = r["key"] == key or (isinstance(r.get("bisect"), dict) and r["bisect"].get("key") == key)
-            if mine and r.get("state") == DONE and r.get("commit") in order:
+            if mine and timed(r) and r.get("commit") in order:
                 seen[r["commit"]] = times_of(r)
         first, last = seen.get(a, {}), seen.get(z, {})
         whats = list(dict.fromkeys(b["whats"] + [w for w, s0 in first.items() if s0 and last.get(w) is not None

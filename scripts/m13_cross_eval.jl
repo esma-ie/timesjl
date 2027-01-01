@@ -5,10 +5,12 @@
 #   julia --project=test scripts/m13_cross_eval.jl <model> <variant> [<variant> ...]
 #
 # Reads the references beside the repository (../timesjl-reference), or TIMESJL_REFERENCE.
+# Exit code (1 Jan 2027): 0 every optimum passed, 1 one failed, 5 no variant named (scripts/gate_exit.jl).
 include(joinpath(@__DIR__, "m11_probe.jl"))   # run_switches, runfile_of, as_feasible_as
+include(joinpath(@__DIR__, "gate_exit.jl"))   # verdict!, gate_exit: the exit code
 using TIMES, TIMES.Reference, JSON
 const REF = get(ENV, "TIMESJL_REFERENCE", joinpath(@__DIR__, "..", "..", "timesjl-reference"))
-function cross(model, variant)
+function cross(model, variant, tally)
     dir = joinpath(REF, model, variant)
     m = JSON.parsefile(joinpath(dir, "manifest.json"))
     si = m["runs"]["solve_cplex"]["solveinfo"]
@@ -30,7 +32,10 @@ function cross(model, variant)
             gref.max_row_violation, ", max bound violation ", gref.max_bound_violation)
     for (k, v) in first(g.worst_rows, 5); println("    worst in TIMES.jl: ", k, " ", v, "  (in GAMS: ", get(Dict(gref.worst_rows), k, 0.0), ")"); end
     ok = as_feasible_as(g, gref) && rel(g.objective) <= 1e-6 && isempty(g.missing_columns)
+    verdict!(tally, ok)
     println("  ", ok ? "PASS" : "FAIL", ": CPLEX's optimum is ", g.feasible ? "feasible" : (as_feasible_as(g, gref) ? "as feasible as in GAMS's own matrix" : "NOT as feasible"),
             " in TIMES.jl's model, OBJz ", rel(g.objective) <= 1e-6 ? "equal" : "DIFFERENT", " (rtol 1e-6)"); flush(stdout)
 end
-for v in ARGS[2:end]; cross(ARGS[1], v); GC.gc(true); end
+gate_exit("m13_cross_eval.jl") do tally
+    for v in ARGS[2:end]; cross(ARGS[1], v, tally); GC.gc(true); end
+end

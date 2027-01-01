@@ -374,6 +374,15 @@ $py = "C:\git\esma\.timesjl-venv\Scripts\python.exe"
   the command, so the reservation covers model generation. The command gets
   `TIMESJL_THREADS` set to the class, which the scripts give to HiGHS.
 - The command's output appears as usual, and its exit code is the launcher's.
+  `m13_gate.jl`, `m13_probe.jl`, `m12_probe.jl`, `m13_replay.jl` and
+  `m13_cross_eval.jl` end with 0 only if every comparison passed, 1 if one
+  failed or the script stopped in an error, 4 if nothing failed but TIMES.jl
+  refuses a run ("not translated"), and 5 if nothing was compared or the
+  matrix or solve asked for is not in the reference; their last line says
+  which and why (`scripts/gate_exit.jl`). To `tq` every code but 0 is a job
+  that did not pass. Until 31 Dec 2026 they ended with 0 also after a FAIL
+  line, and `m11_probe.jl`, `m11_large.jl` and `m14_probe.jl` still do:
+  read their text.
   The launcher's own lines start `[pool_run]` and go to the error output: what
   it reserved, and at the end the exit code, the phases and the peak RAM
   (`--quiet` leaves them out, `--record <file>.json` saves them). In a script

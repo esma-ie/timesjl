@@ -27,9 +27,13 @@
 # solve.stp (every step without a solve), so the coef -> presolve steps are compared there less
 # the symbols that loop assigns (STEPPED_LOOP_SYMBOLS, scripts/stepped_loop.jl), as
 # scripts/m13_gate.jl does; the gate compares those after each step.
+#
+# Exit code (1 Jan 2027): 0 every step passed, 1 one failed, 4 a step is not translated, 5 nothing was
+# compared (scripts/gate_exit.jl).
 
 include(joinpath(@__DIR__, "m11_probe.jl"))      # run_switches, runfile_of, suite_switches, parse_probe_args
 include(joinpath(@__DIR__, "stepped_loop.jl"))   # STEPPED_LOOP_SYMBOLS, stepped_presolve_names
+include(joinpath(@__DIR__, "gate_exit.jl"))      # GateTally, verdict!, gate_exit: the exit code
 
 """
     say(xs...)
@@ -126,19 +130,22 @@ function deferred_skip(steps, seg, deferred, name)
     return Set{String}(n for (from, ns) in deferred if from in inseg && order[name] < order[from] for n in ns)
 end
 
-function probe13(refdir, model; roots=Dict{String,String}(), variant="reduce_off", steps=M13_STEPS)
+function probe13(refdir, model; roots=Dict{String,String}(), variant="reduce_off", steps=M13_STEPS,
+                 tally::GateTally=GateTally())
     dir = joinpath(refdir, model, variant)
-    isfile(joinpath(dir, "manifest.json")) || return say("== ", model, ": no reference")
+    isfile(joinpath(dir, "manifest.json")) || (push!(tally.skipped, "$model/$variant"); return say("== ", model, ": no reference"))
     m = JSON.parsefile(joinpath(dir, "manifest.json"))
     missing_cp = filter(c -> !isdir(joinpath(dir, c)), ["input", "init", "prep", "prelv", "ppm"])
-    isempty(missing_cp) || return say("== ", model, ": no checkpoint dump ", join(missing_cp, ", "),
-                                          " (make_reference.py --only presolve, harness 0.3.0)")
+    isempty(missing_cp) || (push!(tally.skipped, "$model/$variant");
+                            return say("== ", model, ": no checkpoint dump ", join(missing_cp, ", "),
+                                       " (make_reference.py --only presolve, harness 0.3.0)"))
     rf = runfile_of(refdir, model, variant)
     sw = rf === nothing ? suite_switches(model, m, roots) : run_switches(rf)
     model = string(model, "/", variant)
     for (a, b) in M13_SEGMENTS
         seg = filter(s -> s[1] == a, steps)
         if isempty(seg)
+            tally.refused += 1
             say("== ", model, " ", a, " -> ", b, ": nothing translated yet")
             continue
         end
@@ -157,6 +164,7 @@ function probe13(refdir, model; roots=Dict{String,String}(), variant="reduce_off
                 skip = deferred_skip(steps, seg, deferred, name)
                 r = layer1(tm, ref, filter(n -> haskey(ref.dump.symbols, uppercase(n)) && !(n in skip), names))
                 bad = filter(!ispass, r)
+                verdict!(tally, isempty(bad))
                 say("== ", model, " ", name, ": ", isempty(bad) ? "PASS" : "FAIL", " (", length(r), " symbols, ",
                         sum(d -> d.n_ref, r; init=0), " GAMS records at ", b, ", ", round(t; digits=2), " s",
                         stp && b == "presolve" ? "; stepped run: less the symbols the loop of solve.stp assigns" : "", ")")
@@ -166,6 +174,7 @@ function probe13(refdir, model; roots=Dict{String,String}(), variant="reduce_off
                 end
             catch e
                 e isa TIMES.UnportedError || rethrow()
+                tally.refused += 1
                 say("== ", model, " ", name, ": not translated: ", sprint(showerror, e))
                 break
             end
@@ -175,7 +184,9 @@ end
 
 if abspath(PROGRAM_FILE) == @__FILE__
     refdir, roots, models = parse_probe_args(ARGS)
-    for model in models, variant in ("reduce_off", "as_run")
-        probe13(refdir, model; roots, variant)
+    gate_exit("m13_probe.jl") do tally
+        for model in models, variant in ("reduce_off", "as_run")
+            probe13(refdir, model; roots, variant, tally)
+        end
     end
 end
