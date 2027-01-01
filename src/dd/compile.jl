@@ -606,6 +606,9 @@ function gdollar!(g::GamsCompile, s::AbstractString, file, line)
             x = gsym(g, n)
             x === nothing && continue
             empty!(x.members); empty!(x.vals)
+            # after $KILL the symbol is not DEFINED until new data or a new assignment; after $CLEAR it stays so
+            # (GAMS 54.6.1, compile only, 1 Jan 2027; initmty.mod L455, RCAP_BLK)
+            cmd == "KILL" && (x.hasdata = x.assigned = false)
         end
     elseif cmd in ("ONMULTI", "OFFMULTI")
         g.onmulti = cmd == "ONMULTI"

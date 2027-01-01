@@ -44,8 +44,20 @@ end
     @test grecords(g, gsym(g, "P")) == ([["r1", "c1"], ["R2", "c1"]], [(0.0, :eps), (5.0, :none)])   # first spelling R2 kept
     @test g.warnings == 1 && occursin("r9", g.warnlog[1])
     @test isempty(first(grecords(g, gsym(g, "K"))))
+    def(x) = first(TIMES.gcondition1(g, "DEFINED $x", false, "", 0))
+    @test !def("K") && def("P")                              # $KILL takes DEFINED away (GAMS 54.6.1, 1 Jan 2027)
     @test gdx_uels(g) == ["r1", "R2", "c1"]                  # r9 was read but no record keeps it
     @test_throws DDSyntaxError compile_files(Dict("m.run" => "SET R / r1 /;\nPARAMETER P(R) / r9 1 /;\n" * MAIN))
+end
+
+@testset "\$KILL and \$CLEAR against \$IF DEFINED (GAMS 54.6.1, compile only, 1 Jan 2027)" begin
+    for (cmd, stmt, want) in (("KILL", "", false), ("KILL", "PARAMETER X(R);", false), ("KILL", "PARAMETER X //;", true),
+                              ("KILL", "PARAMETER\nX ' '/\n/;", true), ("KILL", "PARAMETER X / A 0, B 0 /;", true),
+                              ("KILL", "\$ONEPS\nPARAMETER X / A 0, B 0 /;", true), ("KILL", "PARAMETER X / A 1 /;", true),
+                              ("CLEAR", "", true), ("CLEAR", "PARAMETER X(R);", true))
+        g = compile_files(Dict("m.run" => "\$ONEMPTY\n\$ONMULTI\nSET R / A, B /;\nPARAMETER X(R) 'block' //;\n\$$cmd X\n$stmt\n" * MAIN))
+        @test first(TIMES.gcondition1(g, "DEFINED X", false, "", 0)) == want
+    end
 end
 
 @testset "records outside a domain set: one warning for each label; the GDX filter (setglobs.gms L13-24)" begin
