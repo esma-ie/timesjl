@@ -188,6 +188,24 @@ class TheCommitsOwnScript(Base):
         self.assertIn(f"the first commit with --data in scripts/p2_timing.jl is {self.c[2][:7]} "
                       "(the 2 commits before it in the line were not run); the change may be older", out)
 
+    def test_no_bisect_for_a_job_that_broke_off(self):
+        """Whole 300 s, broken off at 30 s, whole 301 s: no slowdown, so nothing is queued; a real one still is."""
+        job = self.timing_job("all", self.c[4])
+        def res(k, s, said, commit):
+            return {"id": f"r{k}", "key": job["key"], "kind": "timing", "state": "failed", "exit": 1, "commit": commit, "ended": k,
+                    "times": {"M | model": s}, "wall_s": s, "verdicts": {"FAIL": 1, "exit_line": {f"r{k}": said}}}
+        def report(*rs):
+            (self.q.dir / "results.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rs))
+            rc, out, _ = run(tq.main, "--queue", str(self.q.dir), "report", "--bisect")
+            self.assertEqual(rc, 0)
+            return out, [j["commit"] for j in self.q.load() if j.get("bisect")]
+        out, queued = report(res(1, 300.0, 1, self.c[1]), res(2, 30.0, "error", self.c[2]), res(3, 301.0, 1, self.c[4]))
+        self.assertEqual(queued, [])
+        self.assertIn("slower than on the commit before (by more than 10%): none", out)
+        self.assertIn("faster than on the commit before (by more than 10%): none", out)
+        out, queued = report(res(1, 30.0, 1, self.c[2]), res(3, 301.0, 1, self.c[4]))
+        self.assertEqual(queued, [self.c[3]])
+
     def test_old_bisect_records_read_as_before(self):
         b = {"key": "K", "what": "X", "from": "a", "to": "z", "order": ["m", "z"]}
         rs = [{"id": "1", "key": "K", "state": "done", "commit": "a", "ended": 1, "times": {"X": 10.0}, "wall_s": 1.0},
@@ -302,6 +320,16 @@ class ThreeModes(Base):
         self.assertTrue(lines[1].startswith("all   (headline)  model 4.0 s"))
         self.assertTrue(lines[2].startswith("used") and "headline" not in lines[2])
         self.assertTrue(lines[3].startswith("lazy"))
+
+    def test_a_mode_that_broke_off_gives_no_times(self):
+        def res(k, mode, s, state="done"):
+            return {"id": f"j{k}", "key": f"timing-M-reduce_off-data-{mode}", "kind": "timing", "state": state, "commit": f"c{k}",
+                    "ended": k, "times": {"M | model": s}, "ratios": {"model": s}}
+        (t,) = sched.data_modes_table([res(1, "all", 4.0), res(2, "all", 1.0, "failed"), res(3, "used", 2.0, "failed"),
+                                       res(4, "used", 3.0, "failed")])
+        self.assertEqual([(r["data"], r["commit"], r["state"], r["times"], r["ratios"]) for r in t["rows"]],
+                         [("all", "c1", "done", {"model": 4.0}, {"model": 4.0}),            # the last whole run
+                          ("used", "c4", "failed", {}, {})])                                # never whole: its state, no time
 
     def test_only_all_sets_the_ratio_to_gams(self):
         lazy = {"ratios": {"model": 9.0}, "commit": "c", "date": "d", "job": "timing-M", "data": "lazy"}

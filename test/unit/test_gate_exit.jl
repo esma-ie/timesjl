@@ -2,7 +2,7 @@
 # scripts/m13_gate.jl ended with 0 also after a FAIL line. No GAMS reference needed: the rule, the last line, the
 # code a process ends with, the runs of a command line, and the gate on the demo12 fixtures with a part left out.
 
-import TOML
+import TOML, JSON
 include(joinpath(@__DIR__, "..", "..", "scripts", "gate_exit.jl"))
 
 gate_code(; kw...) = gate_exit_code(GateTally(; kw...))
@@ -121,22 +121,38 @@ refuse_first(first) = (model, variant, tally) -> variant == first ? throw(TIMES.
     @test_throws ErrorException ReplayScript.replay13_runs(["ref", "M", "--slove"], t)
 end
 
+# what a script prints, and a dump (of links) without the sets and parameters that `drop` names
+function printed(f)
+    file = tempname()
+    r = open(io -> redirect_stdout(f, io), file, "w")
+    return r, read(file, String)
+end
+function cut_dump(from, to, drop)
+    mkpath(to)
+    foreach(f -> f == "manifest.json" || symlink(joinpath(abspath(from), f), joinpath(to, f)), readdir(from))
+    m = JSON.parsefile(joinpath(from, "manifest.json"))
+    filter!(s -> !(s["kind"] in ("set", "parameter") && drop(s["name"])), m["symbols"])
+    write(joinpath(to, "manifest.json"), JSON.json(m))
+    return to
+end
+
 # the gate on a reference made of links to the demo12 fixtures; `timestep`: the same dumps read as a stepped run
 # (GAMS's own state differs then, so only what was not made is looked at)
 @testset "m13_gate.jl: what the reference lacks is named, and the steps of a stepped run are asked for" begin
-    function gate(parts; qa=true, timestep=false, kw...)
+    said = Ref("")                                                                # what the last run printed
+    function gate(parts; qa=true, lst=true, timestep=false, kw...)
         mktempdir() do ref
             dir = joinpath(ref, "M", "reduce_off")
             mkpath(joinpath(dir, "raw"))
             write(joinpath(dir, "manifest.json"), "{}")
             write(joinpath(dir, "raw", "tjl_convert.run"), RUN * (timestep ? "\$SET TIMESTEP 20\n" : ""))
-            write(joinpath(dir, "raw", "tjl_presolve.lst"), "")
+            lst && write(joinpath(dir, "raw", "tjl_presolve.lst"), "")
             qa && cp(joinpath(FIXTURES, "demo12_off_qa_check.log"), joinpath(dir, "raw", "tjl_presolve_qa_check.log"))
             for (name, from) in parts
-                symlink(joinpath(abspath(FIXTURES), "demo12_off_" * from), joinpath(dir, name))
+                symlink(isabspath(from) ? from : joinpath(abspath(FIXTURES), "demo12_off_" * from), joinpath(dir, name))
             end
             t = GateScript.GateTally()
-            quiet(() -> GateScript.gate13(ref, "M"; tally=t, kw...))
+            _, said[] = printed(() -> GateScript.gate13(ref, "M"; tally=t, kw...))
             return t
         end
     end
@@ -154,6 +170,8 @@ end
     @test code(t) == 0 && t.absent == ["M/reduce_off presolve", "M/reduce_off QA log at presolve"]
     t = gate(all_; qa=false)
     @test code(t) == 0 && t.passed == 6 && t.absent == ["M/reduce_off QA log at ppm", "M/reduce_off QA log at presolve"]
+    t = gate(all_; lst=false)
+    @test code(t) == 0 && t.absent == ["M/reduce_off count of compile warnings (no listing of the pre-solve run: taken as 0)"]
     t = gate(but("presolve"); solve=true)
     @test code(t) == 5 && t.unmade == ["M/reduce_off model"]
     # a stepped run without its steps, or without the equ checkpoint they start from
@@ -163,4 +181,55 @@ end
     @test t.unmade == ["M/reduce_off steps (no equ dump)"] && t.absent == ["M/reduce_off equ"]
     t = gate([but("presolve"); "equ" => "presolve"; "steps" => "presolve"]; timestep=true)
     @test t.unmade == ["M/reduce_off steps (no presolve dump)"]
+
+    # a dump that lacks symbols GAMS had declared: named. The reports' symbols, which only the dumps of the solve run
+    # (ppm, coef) declare, are counted in the line of the checkpoint. A dump without any symbol: no verdict in its line
+    cut(name, drop) = [but(name); name => cut_dump(joinpath(FIXTURES, "demo12_off_" * name), mktempdir(), drop)]
+    gate(all_)
+    @test occursin(r"input -> presolve: PASS \(\d+ symbols, 126 of the start dump are not in this one, ", said[])
+    @test count("of the start dump", said[]) == 1
+    t = gate(cut("presolve", in(("COEF_CPT", "G_YRFR"))))
+    @test code(t) == 0 && t.passed == 8 && t.absent == ["M/reduce_off presolve: 2 symbols not in its dump (COEF_CPT, G_YRFR)"]
+    t = gate(cut("coef", ==("COEF_CPT")))
+    @test code(t) == 0 && t.absent == ["M/reduce_off coef: 1 symbol not in its dump (COEF_CPT)"]
+    t = gate(cut("presolve", n -> true))
+    @test code(t) == 0 && t.passed == 7 && t.absent == ["M/reduce_off presolve (its dump holds none of the symbols)"]
+    @test occursin(r"^== M/reduce_off input -> presolve: no symbol compared \(0 symbols, .* coef -> presolve in [\d.]+ s\)$"m, said[])
+    @test occursin(r"M1\.3 chain PASS to presolve \(TIMES\.jl [\d.]+ s; no symbol compared at presolve\)", said[])
+    @test !occursin(r"PASS \(0 symbols|FAIL", said[])
+end
+
+# the steps of a stepped run, on the demo12_step fixtures. Their step dumps hold only what differs from the equ dump and
+# the variables solve.stp reads, so not every check can pass here: what is looked at is which ones are named as not made
+@testset "m13_gate.jl: a stepped run names each check its reference holds nothing for" begin
+    fixture(name) = joinpath(FIXTURES, "demo12_step_" * name)
+    vx = only(filter(v -> v["prefix"] == "demo12_step", TOML.parsefile(joinpath(FIXTURES, "variant_fixtures.toml"))["variant"]))
+    solves = [JSON.parsefile(joinpath(fixture("step$k"), "manifest.json"))["tjl_step_solve"] for k in 1:3]
+    function steps(; highs=true, codes=(1, 2, 3), none=())
+        mktempdir() do dir
+            for k in 1:3
+                d = mkpath(joinpath(dir, "steps", string(k)))
+                cut_dump(fixture("step$k"), joinpath(d, "final"), n -> k in none)
+                symlink(abspath(fixture("step$(k)_matrix/matrix")), joinpath(d, "matrix"))
+                symlink(abspath(fixture("step$(k)_matrix/dictmap")), joinpath(d, "matrix_dictmap"))
+            end
+            gsteps = [filter(p -> k in codes || !(p[1] in ("model_status", "solver_status")), solves[k]) for k in 1:3]
+            runs = Dict{String,Any}("solve_cplex" => Dict("steps" => gsteps))
+            highs && (runs["solve_highs"] = Dict("solveinfo" => Dict("objval" => solves[3]["objective"])))
+            write(joinpath(dir, "manifest.json"), JSON.json(Dict("runs" => runs)))
+            snap = GateScript.TimesModel(fixture("equ"); switches=Dict{String,String}(vx["switches"]))
+            t = GateScript.GateTally()
+            _, text = printed(() -> GateScript.stepped_check(snap, dir, "M", "reduce_off"; tally=t))
+            return t, text
+        end
+    end
+    lacking(t) = filter(a -> !occursin("not in its dump (", a), t.absent)        # the fixtures' own gaps left out
+    t, text = steps()
+    @test isempty(lacking(t)) && length(t.absent) == 3                           # each step's dump holds a part of the symbols
+    @test occursin("(3 steps, GAMS 3; last objective vs GAMS/HiGHS PASS (", text)
+    t, text = steps(; highs=false, codes=(1, 3), none=(1,))
+    @test lacking(t) == ["M/reduce_off last objective of the steps against GAMS/HiGHS",
+                         "M/reduce_off step 1 (its dump holds none of the symbols)", "M/reduce_off GAMS's status codes of step 2"]
+    @test occursin("(3 steps, GAMS 3; no GAMS/HiGHS objective to compare the last one with)", text)
+    @test occursin("layer 1 not compared (no symbol)", text) && !occursin("PASS (0 symbols", text)
 end

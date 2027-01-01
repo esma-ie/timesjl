@@ -381,12 +381,16 @@ $py = "C:\git\esma\.timesjl-venv\Scripts\python.exe"
   compared: nothing at all, no run of a model named on the command line, the
   matrix or solve of an option of `m13_gate.jl`, the steps of a stepped run
   (with or without options), or a variant named for `m13_cross_eval.jl`.
-  Their last line says which and why, and names what the reference lacks
-  without a change of the code, such as a coef or pre-solve dump or a QA log
-  (`scripts/gate_exit.jl`). An unknown option stops them with 1. To `tq`
-  every code but 0 is a job that did not pass; its times still count
-  (`tq spread`, a bisect) if the last line shows that the script came to its
-  own end. Until 31 Dec 2026 they ended with 0 also after a FAIL
+  Their last line says which and why, and names every comparison of the gate
+  that the reference holds nothing for, without a change of the code: a coef or
+  pre-solve dump, symbols a dump lacks, a QA log, or for a stepped run GAMS's
+  status codes of a step or GAMS/HiGHS's objective (`scripts/gate_exit.jl`).
+  Where a dump holds none of the symbols, the line of that comparison says "no
+  symbol compared", neither PASS nor FAIL. An unknown option stops them with 1.
+  To `tq` every code but 0 is a job that did not pass; its times still count
+  (`tq report`, `tq spread`, a bisect, the length that orders the queue) if the
+  last line shows that the script came to its own end. A job that broke off is
+  listed with its state, never with its time. Until 31 Dec 2026 they ended with 0 also after a FAIL
   line, and `m11_probe.jl`, `m11_large.jl`, `m14_probe.jl` and
   `parity_report.jl` still do:
   read their text.

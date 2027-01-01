@@ -33,10 +33,13 @@
 # value is never used for it). A symbol that neither TIMES.jl nor the
 # segment's check touched is the same in both dumps (the segment ends compare
 # every symbol of their start dump). Compared at each checkpoint: every set
-# and parameter of the segment's start dump, less the harness's
-# TJL_SOLVEINFO. The QA log TIMES.jl wrote is compared with GAMS's
-# (raw/tjl_presolve_qa_check.log, harness 0.3.2 or
-# reference/python/keep_qa_log.py): at ppm as the start of GAMS's, which goes
+# and parameter of the segment's start dump that the checkpoint's own dump
+# declares, less the harness's TJL_SOLVEINFO. ppm/ and coef/ come from another
+# GAMS run (the solve), which also declares the reports' symbols: the dumps
+# after them lack those, and the checkpoint's line says how many. A symbol
+# that is missing for no such reason is named in the last line. The QA log
+# TIMES.jl wrote is compared with GAMS's (raw/tjl_presolve_qa_check.log,
+# harness 0.3.2 or reference/python/keep_qa_log.py): at ppm as the start of GAMS's, which goes
 # on with pp_qack.mod's groups, and at presolve whole (M1.3 change 25b). The
 # run's compilation warnings (ppmain.mod L35) are read from the pre-solve
 # listing. Both variants. A path TIMES.jl does not translate yet
@@ -53,8 +56,6 @@
 # against the LP GAMS solved (layer 2, 1e-9), and its objective against GAMS/CPLEX's, each optimum
 # evaluated in the other LP (layer 3, 1e-6). Then on TIMES.jl's own levels: each step's objective
 # against GAMS/CPLEX's and the last against GAMS/HiGHS's (1e-6).
-# compared less the symbols that loop assigns (STEPPED_LOOP_SYMBOLS). No model: the stepped solve
-# is M1.5.
 #
 # The wall timer (James, 14 Nov 2026; dashboard slide 12): run as a script, each (model, variant) ends
 # with a line "whole run <seconds> s": the wall time from the end of the run before it to its own end,
@@ -66,8 +67,10 @@
 # or the script ended in an error, 4 TIMES.jl refuses a run ("not translated") and nothing failed, 5 something
 # asked for was not compared: nothing at all, no run of a model named on the command line, the matrix or solve of
 # an option, or the steps of a stepped run, which are part of the gate without any option. The last line gives
-# the code and the counts, and names the coef and pre-solve dumps and QA logs the reference lacks (these alone
-# leave the code at 0). A stepped run counts each step and then the run as a whole.
+# the code and the counts, and names what the reference lacks for a comparison of the gate (these alone leave the
+# code at 0): the coef and pre-solve dumps, the symbols of a dump, the QA logs, the pre-solve listing (its count of
+# warnings), and for a stepped run the equ dump, GAMS's status codes of a step and the objective of GAMS/HiGHS. A
+# stepped run counts each step and then the run as a whole. Where a dump holds none of the symbols, the line says so, without a verdict.
 
 const GATE_T0 = time()
 include(joinpath(@__DIR__, "m13_probe.jl"))      # M13_STEPS, M13_SEGMENTS, run_switches, runfile_of, suite_switches
@@ -109,6 +112,10 @@ function carry(tm, dir)
     merge!(nt.data.params, tm.data.params)
     return qa_carry!(nt, tm)
 end
+
+"The symbols `names` that a dump lacks, as the last line names them: how many, and the first three."
+symbols_text(names) = string(length(names), length(names) == 1 ? " symbol" : " symbols", " not in its dump (", join(first(names, 3), ", "),
+                             length(names) > 3 ? ", ..." : "", ")")
 
 "Every set and parameter of the dump `d`, less the harness's own (and the QA-log scalars unless `qa`)."
 gate_symbols(d; qa=true) = sort([i.name for i in values(d.dump.symbols) if i.kind in (:set, :parameter) && i.name != "TJL_SOLVEINFO" &&
@@ -296,6 +303,8 @@ function stepped_check(snap, dir, model, variant; tally::GateTally=GateTally())
     hfinal = get(get(get(runs, "solve_highs", Dict()), "solveinfo", Dict()), "objval", nothing)
     threads = parse(Int, get(ENV, "TIMESJL_THREADS", "12"))
     rel(a, b) = abs(a - b) / max(1.0, abs(b))
+    absent!(what) = push!(tally.absent, "$model/$variant $what")     # not in the reference: named in the last line
+    hfinal === nothing && absent!("last objective of the steps against GAMS/HiGHS")
     ok = true
     for own in (false, true)
         tag = string("== ", model, "/", variant, " stepped run on ", own ? "TIMES.jl's own" : "GAMS's", " levels")
@@ -313,7 +322,12 @@ function stepped_check(snap, dir, model, variant; tally::GateTally=GateTally())
                 r = layer1(tm, ref, names)
                 bad = filter(!ispass, r)
                 good &= isempty(bad)
-                push!(parts, string("layer 1 ", isempty(bad) ? "PASS" : "FAIL", " (", length(r), " symbols)"))
+                lost = sort!([i.name for i in values(tm.data.dump.symbols) if i.kind in (:set, :parameter) &&
+                              !startswith(i.name, "TJL_") && i.name != "Z" && !haskey(ref.dump.symbols, i.name)])
+                isempty(r) ? absent!("step $k (its dump holds none of the symbols)") :
+                    isempty(lost) || absent!(string("step ", k, ": ", symbols_text(lost)))
+                push!(parts, isempty(r) ? "layer 1 not compared (no symbol)" :
+                             string("layer 1 ", isempty(bad) ? "PASS" : "FAIL", " (", length(r), " symbols)"))
                 foreach(x -> say("     ", x, " ", x.examples), first(bad, 10))
                 mine = canonical_from_jump(st.model)
                 theirs = canonical_from_dump(joinpath(d, "matrix"), joinpath(d, "matrix_dictmap"))
@@ -351,6 +365,8 @@ function stepped_check(snap, dir, model, variant; tally::GateTally=GateTally())
                 # a reference step GAMS did not solve to optimality is no start for the next step: stop here
                 fault = reference_step_fault(gsteps, k)
                 fault === nothing || throw(ReferenceStepFault(k, fault))
+                k <= length(gsteps) && all(c -> get(gsteps[k], c, nothing) === nothing, ("model_status", "solver_status")) &&
+                    absent!("GAMS's status codes of step $k")
                 TIMES.stp_load_point!(tm, DumpData(joinpath(d, "final")))
             end
         end
@@ -380,6 +396,8 @@ function stepped_check(snap, dir, model, variant; tally::GateTally=GateTally())
             same = rel(steps[end].objective, hfinal) <= 1e-6
             allok &= same
             note *= string("; last objective vs GAMS/HiGHS ", same ? "PASS" : "FAIL", " (", steps[end].objective, " vs ", hfinal, ")")
+        elseif own && hfinal === nothing
+            note *= "; no GAMS/HiGHS objective to compare the last one with"
         end
         ok &= verdict!(tally, allok)
         say(tag, ": ", allok ? "PASS" : "FAIL", " (", note, ")")
@@ -423,7 +441,11 @@ function gate13(refdir, model; roots=Dict{String,String}(), variant="reduce_off"
     refused = false         # TIMES.jl refuses a segment: the chain ends there
     absent!(what) = push!(tally.absent, "$model/$variant $what")     # not in the reference: named in the last line
     no_dump = ""            # the checkpoint the chain stops before, because the reference has no dump of it
+    from_dd === nothing && !isfile(joinpath(dir, "raw", "tjl_presolve.lst")) &&         # gams_warnings then gives 0
+        absent!("count of compile warnings (no listing of the pre-solve run: taken as 0)")
     stp && !isdir(joinpath(dir, "equ")) && absent!("equ")           # gate_segments then goes on without it
+    declared = Set{String}()        # the symbols of the dumps of the pre-solve run so far
+    compared, empty_at = 0, String[]        # symbols compared, over the checkpoints; the checkpoints without any
     snap = nothing          # a stepped run: TIMES.jl's state at the equ checkpoint, for the steps
     for (a, b) in gate_segments(tm, dir)
         if !isdir(joinpath(dir, b))
@@ -437,6 +459,7 @@ function gate13(refdir, model; roots=Dict{String,String}(), variant="reduce_off"
         stp && a == "equ" && isdir(joinpath(dir, "steps")) &&
             (snap = qa_carry!(TimesModel(deepcopy(tm.data); switches=tm.switches), tm))
         names = gate_symbols(tm.data)                 # the segment's start dump
+        a in ("ppm", "coef") || union!(declared, names)
         # a stepped run's pre-solve dump is the state after the loop of solve.stp (STEPPED_LOOP_SYMBOLS, scripts/stepped_loop.jl)
         stp && b == "presolve" && filter!(n -> !(n in STEPPED_LOOP_SYMBOLS), names)
         t = try
@@ -456,8 +479,21 @@ function gate13(refdir, model; roots=Dict{String,String}(), variant="reduce_off"
         ref = DumpData(joinpath(dir, b))
         r = layer1(tm, ref, filter(n -> haskey(ref.dump.symbols, n), names))
         bad = filter(!ispass, r)
-        isempty(r) ? absent!("$b (its dump holds none of the symbols)") : (ok &= verdict!(tally, isempty(bad)))
-        say("== ", model, "/", variant, " input -> ", b, ": ", isempty(bad) ? "PASS" : "FAIL", " (", length(r), " symbols, ",
+        compared += length(r)
+        # coef/ is a dump of the solve run, which declares the reports' symbols too: the pre-solve run's dumps lack
+        # those by design. A symbol GAMS has declared in the same run does not go away: without it a dump is incomplete
+        lacks = filter(n -> !haskey(ref.dump.symbols, n), names)
+        lost = a == "coef" ? filter(in(declared), lacks) : lacks
+        if isempty(r)
+            absent!("$b (its dump holds none of the symbols)")
+            push!(empty_at, b)
+        else
+            ok &= verdict!(tally, isempty(bad))
+            isempty(lost) || absent!(string(b, ": ", symbols_text(lost)))
+        end
+        # no symbol, no verdict: the log readers count the word after the colon
+        say("== ", model, "/", variant, " input -> ", b, ": ", isempty(r) ? "no symbol compared" : isempty(bad) ? "PASS" : "FAIL", " (",
+                length(r), " symbols, ", isempty(lacks) ? "" : "$(length(lacks)) of the start dump are not in this one, ",
                 sum(d -> d.n_ref, r; init=0), " GAMS records; ", a, " -> ", b, " in ", round(t; digits=1), " s",
                 stp && b == "presolve" ? "; stepped run: less the $(length(STEPPED_LOOP_SYMBOLS)) symbols the loop of solve.stp assigns" : "", ")")
         for d in bad
@@ -484,7 +520,8 @@ function gate13(refdir, model; roots=Dict{String,String}(), variant="reduce_off"
     # refused by the M1.2 coefficient stage, coef_ptr.mod L38-42 and coef_ext.vda L62-69)
     gate = reached in ("ppm", "coef", "equ", "presolve")
     say("== ", model, "/", variant, ": M1.3 chain", from_dd === nothing ? " " : " from DD files ",
-            ok && gate ? "PASS" : "FAIL", " to ", reached, " (TIMES.jl ", round(t_all; digits=1), " s)")
+            !(ok && gate) ? "FAIL" : compared > 0 ? "PASS" : "not compared", " to ", reached, " (TIMES.jl ", round(t_all; digits=1), " s",
+            isempty(empty_at) ? "" : "; no symbol compared at " * join(empty_at, ", "), ")")
     # asked for and not made, because the reference lacks a dump it needs (a refusal is counted already)
     unmade!(what) = refused || push!(tally.unmade, "$model/$variant $what")
     # M1.4: the model from TIMES.jl's own state, against GAMS's matrix and objective

@@ -168,7 +168,8 @@ function probe13(refdir, model; roots=Dict{String,String}(), variant="reduce_off
                 bad = filter(!ispass, r)
                 # no symbol, no comparison; named when the step has symbols and the dump holds none of them
                 isempty(r) ? (isempty(names) || push!(tally.absent, "$model $name at $b")) : verdict!(tally, isempty(bad))
-                say("== ", model, " ", name, ": ", isempty(bad) ? "PASS" : "FAIL", " (", length(r), " symbols, ",
+                # and without a verdict: the log readers count the word after the colon
+                say("== ", model, " ", name, ": ", isempty(r) ? "no symbol compared" : isempty(bad) ? "PASS" : "FAIL", " (", length(r), " symbols, ",
                         sum(d -> d.n_ref, r; init=0), " GAMS records at ", b, ", ", round(t; digits=2), " s",
                         stp && b == "presolve" ? "; stepped run: less the symbols the loop of solve.stp assigns" : "", ")")
                 for d in bad

@@ -5,8 +5,9 @@
 # A script counts each comparison where it is made (`verdict!`), not by reading its own text, and
 # ends with `gate_exit(name, tally)`: one last line with the counts, and the code:
 #
-#   0  every comparison made passed, and nothing of the rows below applies. A part of the chain the
-#      reference holds no dump for does not change the code; the last line names it ("not compared")
+#   0  every comparison made passed, and nothing of the rows below applies. A comparison the reference
+#      holds nothing for (a dump, the symbols of one, a QA log, GAMS/HiGHS's objective of a stepped run)
+#      does not change the code; the last line names it ("not compared")
 #   1  a comparison failed, a reference step is unusable (a CHECK line), or the script ended in an
 #      error (Julia's own code for an uncaught error is 1 too)
 #   4  nothing failed, but TIMES.jl refuses a run (UnportedError, "not translated"), so some or all of
@@ -45,7 +46,7 @@ Base.@kwdef mutable struct GateTally
     errors::Int = 0                      # the script ended in an error
     skipped::Vector{String} = String[]   # runs without a reference or its checkpoint dumps
     unmade::Vector{String} = String[]    # asked for, and not compared: code 5
-    absent::Vector{String} = String[]    # parts of the chain the reference has no dump for: named, no change of the code
+    absent::Vector{String} = String[]    # comparisons the reference holds nothing for: named, no change of the code
 end
 
 "Count one comparison; returns `ok`."

@@ -626,12 +626,13 @@ def timed(result: dict) -> bool:
     return result.get("state") in (DONE, FAILED) and said == result.get("exit")
 
 
-def record_history(hist: dict, job: dict) -> None:
+def record_history(hist: dict, job: dict, verdicts: dict | None = None) -> None:
     """Keep what the finished job needed, for the next time: its length, its peak RAM, what its solve used,
-    and whether it passed (``last_state``: ``failed`` also for exit code 0 with FAIL lines)."""
+    and whether it passed (``last_state``: ``failed`` also for exit code 0 with FAIL lines). Its length, a mean
+    that orders the queue, only if the job came to its own end (``timed``, from the ``verdicts`` of its log)."""
     h = hist.setdefault(job["key"], {})
     ok = passed(job)
-    if job.get("wall_s") and job["state"] in (DONE, FAILED):
+    if job.get("wall_s") and timed({**job, "verdicts": verdicts}):
         h["wall_s"] = round(job["wall_s"] if "wall_s" not in h else 0.5 * h["wall_s"] + 0.5 * job["wall_s"], 1)
     if job.get("peak_ram_gb"):
         h["peak_ram_gb"] = round(max(job["peak_ram_gb"], 0.8 * h.get("peak_ram_gb", 0.0)), 2)
@@ -654,10 +655,11 @@ def result_line(job: dict, times: dict, verdicts: dict) -> dict:
 
 def report(results: list[dict], noise: float = 0.10, min_s: float = 2.0, top: int = 15) -> dict:
     """From the finished jobs: where the time goes now (``hot``), and what got slower or faster than on the
-    commit before (``slower``, ``faster``: by more than ``noise`` and ``min_s`` seconds), and what fails."""
+    commit before (``slower``, ``faster``: by more than ``noise`` and ``min_s`` seconds), and what fails. Only the
+    times that count (``timed``) are in the first three; a job that broke off is in ``failing``, with its state."""
     series: dict[tuple[str, str], list[dict]] = {}
     for r in sorted(results, key=lambda r: r.get("ended") or 0):
-        if r.get("state") not in (DONE, FAILED):
+        if not timed(r):
             continue
         for what, s in {**(r.get("times") or {}), "whole job": r.get("wall_s")}.items():
             if s is not None:
@@ -699,15 +701,18 @@ def key_data_mode(key: str) -> tuple[str, str]:
 
 def data_modes_table(results: list[dict]) -> list[dict]:
     """The timings (``kind`` timing, not a bisect run, not a noise measurement) with the modes of one model,
-    variant and start together: the last finished run of each mode, ``all`` first. Only timings that have a
-    mode besides ``lazy``: one with ``lazy`` alone (every timing before 18 Dec 2026) is in the lists above."""
+    variant and start together: the last run of each mode whose times count (``timed``), ``all`` first. A mode
+    where every run broke off has the last of them, with its state and no times or ratios. Only timings that have
+    a mode besides ``lazy``: one with ``lazy`` alone (every timing before 18 Dec 2026) is in the lists above."""
     last: dict[str, dict[str, dict]] = {}
     for r in sorted(results, key=lambda r: r.get("ended") or 0):
         key = r.get("key") or ""
         if r.get("kind") != "timing" or r.get("bisect") or key.startswith(("bisect:", "noise-")) or r.get("state") not in (DONE, FAILED):
             continue
         base, mode = key_data_mode(key)
-        last.setdefault(base, {})[mode] = r
+        seen = last.setdefault(base, {})
+        if timed(r) or not timed(seen.get(mode) or {}):
+            seen[mode] = r
     out = []
     for base, modes in sorted(last.items()):
         if set(modes) == {"lazy"}:
@@ -718,8 +723,8 @@ def data_modes_table(results: list[dict]) -> list[dict]:
             if r is not None:
                 rows.append({"data": mode, "headline": mode == "all", "commit": r.get("commit"), "state": r.get("state"),
                              "times": {w.split(" | ", 1)[-1]: float(v) for w, v in (r.get("times") or {}).items()
-                                       if " | " in w and v is not None},
-                             "ratios": r.get("ratios") or {}})
+                                       if " | " in w and v is not None and timed(r)},
+                             "ratios": (r.get("ratios") or {}) if timed(r) else {}})
         out.append({"timing": base, "rows": rows})
     return out
 
