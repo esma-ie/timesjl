@@ -80,9 +80,8 @@ _sf_dassign!(d::Dict{K,Float64}, k::K, x::GNum) where {K} = (iszero(x) || (d[k] 
 
 The label `%PGPRIM%` stands for, as the state spells it: `ACT` unless the run file sets PGPRIM
 (`\$IF NOT SET PGPRIM \$SETGLOBAL PGPRIM "'ACT'"`). The quotes of the value are not part of the
-label. A limit, for M1.5 change 18 (the wiring of `run_switches`, src/run.jl): a run file's
-`\$SET PGPRIM "'X'"` is misread by `run_switches`, so the switch does not reach this function
-as written.
+label: a run file's `\$SET PGPRIM "'X'"` reaches this function as `'X'` (`run_switches`, src/run.jl;
+M1.5 change 18).
 
 # GAMS: initmty.mod L138, v4.9.8
 """

@@ -99,13 +99,95 @@ written as Arrow folders, not GDX files. Any other difference is a parity failur
 
 ### Known issues
 
-- A run file that sets a switch with `$SETGLOBAL` where GAMS resets it can give a
-  different model from GAMS. Found by reading both codes (28 Dec 2026), not yet seen
-  in a run: setglobs.gms L339 sets `TIMESED` to 0 as a global (included at
-  maindrv.mod L23), so `$SETGLOBAL TIMESED YES` in a run file builds no elastic
-  demand in GAMS, while TIMES.jl's `run_model` reads the line and builds it
-  (`src/run.jl`). Set `TIMESED` with `$SET` in the run file until a later change
-  reads the switches as GAMS compiles them (James, 28 Dec 2026).
+The list of the tag v27.0.0: the faults and gaps known on 1 January 2027 that can change a run's model or result, or
+stop a run, without a message that says so in full. Several are corrected
+since, on `main`; the notes of the next release will say which. "Read" means found by reading the
+two codes and not yet seen in a run. What TIMES.jl does not translate yet is in the next
+section, not here.
+
+**Run options that TIMES.jl reads differently from GAMS**
+
+- `run_model` reads the switches from the lines of the run file (`run_switches`,
+  `src/run.jl`), not as GAMS compiles them. It takes `$SET`, `$SETGLOBAL` and
+  `$SETLOCAL` as the same thing; it does not see a switch that is set in an included
+  file, behind a `$IF`, or second on a line; it does not see `$DROP`; it takes a line
+  inside an `$ONTEXT` block as a setting; and it does not take off double quotes.
+  Write each switch as a plain `$SET NAME VALUE` line of the run file, before
+  `$BATINCLUDE initsys.mod`, without quotes. Write words such as YES, NO and LIN in
+  capitals; leave the names of runs, files and folders as they are. One case:
+  `$SETGLOBAL TIMESED YES` builds no elastic demand in GAMS, because setglobs.gms L339
+  sets the global to 0 again, while TIMES.jl builds it (read).
+- `OBLONG NO` together with `OBJ MOD` is ignored: TIMES.jl takes `OBJ MOD` as
+  `OBLONG YES`, and the objective differs from GAMS's.
+- `DAMAGE NO` is ignored: a model with `DAM_COST` data keeps its damage costs.
+- `SOLVE_NOW NO` is ignored: `run_model` solves the model. Call it with `solve=false`.
+- `VAR_UC yes` in small letters is read as `YES`. GAMS compares this switch exactly
+  (eqmain.mod L206), so it takes `yes` as not YES and builds the user constraints
+  without slack variables. Write `YES` in capitals.
+- `VAR_UC NO` is taken as YES when the model has `UC_TIME` or `UC_UCN` data, or the run
+  is stepped. GAMS keeps NO: nested user constraints then drop out, and a stepped run
+  stops (read).
+- `VDA NO`, and `POWERFLO NO` on a model with grid data, are ignored: TIMES.jl builds the
+  model as with YES (read).
+- `TIMESED yes` in small letters, or `TIMESED` with the name of a base-price file that
+  exists, builds no elastic demand in TIMES.jl; GAMS builds it. Write `YES` (read).
+- `REDUCE yes` in small letters reduces the model only in part. The optimum should be the
+  same, but the rows and columns have not been compared with GAMS's. Write `YES`.
+- `MACRO NO` stops the run with "not yet translated", although it asks for nothing. Take
+  the line out.
+- `run_model` with `licence_level=2` does not set `VAR_UC YES`, as GAMS does with a demo
+  licence: a model with user constraints is refused. Add `$SET VAR_UC YES`.
+- `SHARELAX no` in small letters turns the relaxation off in TIMES.jl and leaves it on
+  in GAMS (read).
+- `DSC YES` in the run file, on a model without discrete data: GAMS can make the solve a
+  mixed-integer one, and TIMES.jl solves the LP (read). Use
+  `DSCAUTO YES` instead.
+- `DAMAGE NLP` without `DAM_COST` data is solved as an LP. GAMS calls its NLP solver for
+  the same model, which then has no nonlinear term (read).
+- `XTQA YES` in a run file without a `$SET VDA YES` line: the extended checks are left
+  out of `QA_CHECK.LOG`. The model is not affected. Add the
+  line `$SET VDA YES` (read).
+- These options are ignored without a message, or only followed in part: `ERR_ABORT NO`;
+  the extensions ECB, STC and MCA named as an argument of `initmty.mod` (CLI and ABS
+  named there stop with a misleading syntax error); a name that the TIMES source sets
+  for itself (`INVLIF`, `EXTEND`, or `CTST` set with `$SETGLOBAL`, for example); and the
+  options in the last table of the next section.
+- These options are translated but have never been compared with a GAMS run that sets
+  them: `OBJ STD`, `DISCSHIFT`, `CUCSCAL`, `CUFSCAL`, `EOTIME`, `MAXSOW`, `DEF_IEBD`,
+  `GDXPATH`, `RUNTIMES`, `SHARELAX NO`, `SHARETOL`, `TRIVINT`, `VINTOPT 2`,
+  `MEMCLEAN NO`, `SHELL ANSWER` and `DEBUG YES`.
+
+**The model**
+
+- With dynamic timeslices, a constraint that does not hold and whose variables are all
+  fixed is dropped without a message, and the run can end as optimal. GAMS stops such a
+  run with "Equation infeasible due to rhs value" (`HOLDFIXED`, dynslite.vda L114;
+  `holdfixed!`, `src/ext/vda/dynslite.jl`).
+- A constraint that has no variable at all is checked exactly (`gconstraint!`,
+  `src/model/equations.jl`). GAMS allows a difference of 1e-15, so a rounding error can
+  stop a run in TIMES.jl that GAMS solves.
+- Two records for cumulative amounts (limits, or coefficients of user constraints) that
+  fall on the same years, at least one of them given with `BOH` or `EOH`, are not taken
+  in GAMS's order, and the wrong one can be kept (ppmain.mod L1009-1025) (read).
+- A `DAM_COST` that holds only EPS values, or no record, leaves unused columns
+  `VAR_OBJ(R,'OBJDAM',CUR)` in the model. The optimum is the same.
+- `OBJ ALT` in a stepped run (`TIMESTEP`) of more than one step stops with an error that
+  names the GAMS line. GAMS itself divides by zero there, skips the solve of that step
+  and ends with "Normal completion" (#222).
+- A `UC_DYNBND` record of type `N` is treated as a dynamic bound, and the constraint loses
+  its terms; GAMS skips the record (equcrtp.vda L17-27) (read).
+- A `$IF` that stands alone on the line before `$BATINCLUDE maindrv.mod` does not act on
+  that include (read).
+
+**Solvers and speed**
+
+- A solver option file is read only for HiGHS. `run_model` with another optimizer,
+  CPLEX through GAMS.jl included, does not read VEDA's `cplex.opt` or any other option
+  file, and the run says so: the solver then runs with its defaults. Pass the options
+  yourself with `JuMP.optimizer_with_attributes`. HiGHS passed that way counts as
+  another optimizer too: `highs.opt` and `threads` do not apply to it.
+- Building a large model takes much longer than in GAMS, and a large run can look as if
+  it hangs while it does (`docs/timings.md`).
 
 ## What TIMES.jl refuses
 
@@ -189,17 +271,29 @@ Every `UnportedError` with a message written in the source, and every message of
 | `src/dd/controls.jl` | `controls_unported` | eqmain.mod L23, uc_cap.mod L36 (VDA is … where GAMS reads it, not YES: GAMS leaves out the VDA equations (L23, $IFI) and the rest of uc_cap.mod (L36-50: the ON-line capacity and reserve-flow terms of a user constraint); TIMES.jl follows VDA YES, initmty.vda L8) |
 | `src/dd/controls.jl` | `controls_unported` | eqmain.mod L23, uc_cap.mod L36 (VDA is … where GAMS reads it, not exactly YES: GAMS includes the VDA equations (L23, $IFI) but jumps over the rest of uc_cap.mod (L36, case-exact): the ON-line capacity term of a user constraint with UC_ATTR ONLINE (L37-43) and, under ABS YES, its reserve-flow term (L44-50); TIMES.jl follows VDA YES, initmty.vda L8) |
 | `src/dd/controls.jl` | `controls_unported` | err_stat.mod L47, L65 (ERR_ABORT NO: GAMS goes on after an error where TIMES.jl stops; #223 d2) |
+| `src/dd/controls.jl` | `controls_unported` | init_ext.dsc L15-23 (DSC set YES by the run file's own $SET on a model without PRC_DSCNCAP: L23 sets the global DSC NO, which the run's $SET hides (G62), so prep_ext.dsc L12, ppm_ext.dsc L12, equ_ext.dsc L11, mod_ext.dsc L9 and prepret.dsc L39 read YES in GAMS; TIMES.jl follows the global NO. $SET DSCAUTO YES loads the extension without this) |
 | `src/dd/controls.jl` | `controls_unported` | init_ext.vda L134-135 (POWERFLO set by the run to a value that is not YES in any case, on a model with grid data: GAMS then leaves out powerflo.vda PREP (prep_ext.vda L37), the include at pp_prelv.vda L114 and the grid equations (mod_ext.vda L45-46, equ_ext.vda L101), while it still includes powerflo.vda DECL when PRC_REACT is defined (mod_vars.mod L95); TIMES.jl turns POWERFLO on from the data) |
+| `src/dd/controls.jl` | `controls_unported` | initmty.mod L426-430 (%CTST% is … in GAMS, fixed inside initmty.mod from OBJ and OBLONG as they are there; TIMES.jl works out … from OBJ … and OBLONG … as they are where the run reaches maindrv.mod: OBJ or OBLONG was set after $BATINCLUDE initmty.mod, or with $SETGLOBAL in a DD file, or the run's own $SET OBLONG hides the global of L427) |
+| `src/dd/controls.jl` | `controls_unported` | initmty.mod L427 (OBLONG is … and OBJ … where the run reaches maindrv.mod, so …; TIMES.jl reads it as …YES. L427 sets the global OBLONG YES under OBJ MOD, as OBJ is inside initmty.mod; the run file's own $SET OBLONG hides that global, a $SETGLOBAL OBLONG after initmty.mod replaces it, and an OBJ MOD set after initmty.mod does not set it) |
+| `src/dd/controls.jl` | `controls_unported` | initmty.mod L453, L467 (the DSC extension: GAMS … it at initmty.mod L467-476 (%EXTEND% is …), while DSC is … and DSCAUTO … where the run reaches maindrv.mod, from which TIMES.jl … init_ext.dsc: a value set after initmty.mod, or a $SET of the run file that hides the global of L453) |
+| `src/dd/controls.jl` | `controls_unported` | initmty.mod L454 (RETIRE is … where GAMS reads it, with PGPRIM …: L454 sets the global RETIRE YES when PGPRIM is exactly ACT; the run file's own $SET RETIRE hides it, and a $SETGLOBAL RETIRE after initmty.mod replaces it; TIMES.jl takes RETIRE as YES whenever PGPRIM is ACT in any case) |
 | `src/dd/controls.jl` | `controls_unported` | maindrv.mod L50, solve.mod L44 (GAMS_CGI WWW: the user's files www_in.cgi and www_out.cgi) |
 | `src/dd/controls.jl` | `controls_unported` | maindrv.mod L83, L112-113 (MERGE YES: solve.mrg, and clears.mrg of spoint.mod L36, are not in the TIMES source; #223 d4) |
-| `src/dd/controls.jl` | `controls_unported` | pp_qack.mod L212-213 (the extended QA checks: GAMS … them, with VDA, XTQA and DEBUG as its files see them (VDA is YES from initmty.vda L8 unless the run file's own $SET hides it); TIMES.jl … them, reading the three from the run file's own $SET lines. A run file without `$SET VDA YES` is the usual cause) |
 | `src/dd/controls.jl` | `controls_unported` | setglobs.gms L13, L21 (DATAGDXI YES, with DATAGDX YES where setglobs.gms reads it: a second GAMS run writes the interpolated data to %RUN_NAME%_iedata.gdx; initmty.mod L489 sets the global DATAGDX YES when DATAGDXI is YES there) |
 | `src/dd/controls.jl` | `controls_unported` | solve.mod L24, L32 (MIXLP … set by the run: L32 makes the method …, not LP, for the solve GAMS runs unless SOLVE_NOW NO skips it (L22); refused until the mixed-integer features are translated) |
 | `src/dd/controls.jl` | `controls_unported` | solve.mod L25, L32 (NONLP … set by the run: L32 makes the method …, not LP, for the solve GAMS runs unless SOLVE_NOW NO skips it (L22); refused until after the M1.7 release) |
 | `src/dd/controls.jl` | `controls_unported` | solve.mod L31 (SOLMIP YES: L31 makes the method a MIP for the solve GAMS runs unless SOLVE_NOW NO skips it (L22); refused until the mixed-integer features are translated) |
+| `src/dd/controls.jl` | `controls_unported` | solve.mod L31 (SOLMIP is …, YES but for a blank or quotes of its own: L31 is written '%SOLMIP%'==YES, which …: L31 does not make GAMS's solve a MIP for it. TIMES.jl stops on every SOLMIP that an unquoted test reads as YES, this one too: write SOLMIP YES, or leave it out) |
+| `src/dd/controls.jl` | `controls_unported` | the $IF lines that test %…% (… is … where the run reaches maindrv.mod, a value that keeps quotes of its own: GAMS takes one pair of quotes off where it compares %…%, and a test written '%…%' then has the value's quotes inside its own (GAMS 54.6.1 gives error 409 on ''YES''==YES, and compiles '"YES"'==YES as false); TIMES.jl compares the value as written. Write the value without the inner quotes) |
+| `src/dd/controls.jl` | `controls_unported` | … reads %…% (… was … there and is … where the run reaches maindrv.mod; the first line of the run after … that sets or drops …, local values apart, is … L…: what the file fixed from the earlier value stays in GAMS, while the files after it, and TIMES.jl, read the later one. Set … before $BATINCLUDE …) |
+| `src/dd/controls.jl` | `gcontrol_drop!` | $DROPGLOBAL … at … L… (the run drops a global the TIMES source set itself: the files after it read %…% as not set, where TIMES.jl takes the source's value) |
 | `src/dd/controls.jl` | `gcontrol_include!` | initmty.mod L473, L476 (the extension … named as an argument of $BATINCLUDE initmty.mod: main_ext.mod L19-20 includes … at their stages; TIMES.jl does not) |
 | `src/dd/controls.jl` | `gcontrol_include!` | initmty.mod L492-506 (DATAGDX: the data loaded from %RUN_NAME%~data.gdx or _dd_.gdx) |
 | `src/dd/controls.jl` | `gcontrol_set!` | … (%…% set by … L…: …; the DD reader stops when the run sets one, #223 d3) |
+| `src/dd/controls.jl` | `gcontrol_unsure!` | $… … at … L… (… sits in the folder of maindrv.mod, is not a file of TIMES v4.9.8 and is read from inside the TIMES file …: TIMES.jl cannot tell whether it is the run's own or a file of another TIMES, and does not guess what its global means. Keep the run's files outside the folder of the TIMES source) |
+| `src/dd/controls.jl` | `solve_now_unported` | solve.stc L56 (SOLVE_NOW NO in a SENSIS run: TIMES v4.9.8 on GAMS 54.6.1 does not compile it, error 141. L56 includes the report code of rptlite.rpt, and with SOLVE_NOW NO there is no SOLVE statement before it (solve.mod L22). To check the data without a solve, leave SOLVE_NOW NO out and call run_model with solve=false) |
+| `src/dd/controls.jl` | `solve_now_unported` | solve.stc L56, through solve.stp L292-294 (SOLVE_NOW NO in a SENSIS run with STEPPED set, by FIXBOH or by the run, and no TIMESTEP: TIMES v4.9.8 on GAMS 54.6.1 does not compile it, error 141. L56 includes the report code of rptlite.rpt, and with SOLVE_NOW NO there is no SOLVE statement before it (solve.mod L22). To check the data without a solve, leave SOLVE_NOW NO out and call run_model with solve=false) |
+| `src/dd/controls.jl` | `solve_now_unported` | solve.stp L316 (SOLVE_NOW NO in a SPINES run stepped by TIMESTEP: TIMES v4.9.8 on GAMS 54.6.1 does not compile it, error 141, first at pextlevs.stc L16. L316 includes pextlevs.stc, which reads the marginals and levels of the stochastic model, and with SOLVE_NOW NO there is no SOLVE statement before it (solve.mod L22). To check the data without a solve, leave SOLVE_NOW NO out and call run_model with solve=false) |
 | `src/ext/dsc/init_ext.jl` | `init_ext_dsc_unported` | init_ext.dsc L12-20 (… has data: discrete/semi-continuous capacity, DSC extension) |
 | `src/ext/dsc/prepret.jl` | `eq_ret!` | EQ_DSCRET: retirements in blocks (RCAP_BLK, prepret.dsc L92-95) |
 | `src/ext/dsc/prepret.jl` | `prepret_unported` | prepret.dsc L16-18 (RETIRE …: only YES is translated) |
@@ -246,7 +340,7 @@ Every `UnportedError` with a message written in the source, and every message of
 | `src/model/eqobjann.jl` | `objann_unported` | OBJANN YES in a stepped run with early retirements (eqobjann.tm L27-28, eqobjcst.tm L39: the retirement terms read data that solve.stp recomputes in each step: OBJ_SUMS, OBJSCC and OBJ_DCEOH, L127, and RVPRL, L128, in EQ_OBJANN; RVPRL and Y_EOH, L118-119, in EQ_ANNFIX, with OBJ_DIVIV, L124, under OBJ LIN or under OBJ ALT without OBLONG; no GAMS reference of such a run) |
 | `src/model/eqobjann.jl` | `objann_unported` | OBJANN YES with SENSIS YES (maindrv.mod L34 sets STAGES to 'Yes', which L36 does not read as YES, so OBJANN stays on in a sensitivity run: eqobj.mod L70, eqobjann.tm) |
 | `src/model/eqobjann.jl` | `objann_unported` | OBJANN YES with an elastic demand aggregate that has no elasticity of substitution (eqobjcst.tm L57-61: MI_DMAS(R,COM,C) with no MI_ESUB(R,T,COM), pp_micro.mod L39; no GAMS reference of such a run) |
-| `src/model/eqobjann.jl` | `objann_unported` | OBJANN YES with damage costs (eqobjcst.tm L55-56: eqdamage.mod E in EQ_ANNVAR) |
+| `src/model/eqobjann.jl` | `objann_unported` | OBJANN YES with damage costs (eqobjcst.tm L55-56: TIMES v4.9.8 does not compile with this combination. GAMS 54.6.1 stops with a compilation error at eqdamage.mod L96 and L98, through eqobjcst.tm L56. TIMES.jl refuses the run too, and the refusal is lasting) |
 | `src/model/eqobjfix_prep.jl` | `eqobsalv_prep!` | eqobsalv.mod L65-67: %ETL% YES |
 | `src/model/eqobjfix_prep.jl` | `eqobsalv_step!` | eqobsalv.mod L65-67: %ETL% YES |
 | `src/model/eqobjinv_prep.jl` | `eqobjinv_prep_unported` | eqobjinv.mod L115, L144, L266: %VALIDATE% YES |
@@ -321,7 +415,7 @@ Read by GAMS and not refused by TIMES.jl in every case yet (an open item of the 
 
 ### Citation debt
 
-The baseline is TIMES v4.9.8, but 371 lines in 100 files of `src/` still name v4.9.7, 296 of them on a `GAMS:` citation line. Most are citations written before the move to v4.9.8; their line numbers are those of v4.9.7.
+The baseline is TIMES v4.9.8, but 370 lines in 100 files of `src/` still name v4.9.7, 295 of them on a `GAMS:` citation line. Most are citations written before the move to v4.9.8; their line numbers are those of v4.9.7.
 
 <!-- END generated by scripts/release_refusals.jl -->
 

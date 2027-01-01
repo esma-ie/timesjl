@@ -117,18 +117,14 @@ before the global one (G62), so it decides L429 whatever OBJ is: with `\$SET OBJ
 `\$SET OBLONG NO`, %OBLONG% is NO and %CTST% stays empty (G85, GAMS 54.6.1). Only when the run
 file does not set OBLONG does L429 read the global: YES under OBJ MOD, unset otherwise.
 
-Three limits. (1) The state's switches (`run_switches`, src/run.jl) do not tell a `\$SET` from a
-`\$SETGLOBAL` or a `\$SETLOCAL`: every OBLONG of the run file is taken as a `\$SET`, the usual
-form. A run file with `\$SETGLOBAL OBLONG NO` and OBJ MOD would get `**0` in GAMS (L427 replaces
-the global) and an empty value here. (2) This differs from `ctst(tm)` (src/coef/coef_cpt.jl),
-which takes OBJ MOD as OBLONG YES whatever the run file says, until that function is corrected
-by its own change; the two agree unless the run file sets both OBJ MOD and an OBLONG other than
-YES. (3) The state's switches do not keep where in the run file a switch stands, so one written
-after `\$BATINCLUDE initmty.mod` is read as if it stood before it. GAMS runs L426-430 when it
-includes initmty.mod and sees only what is set by then: with `\$SET OBJ MOD` after the include,
-%CTST% is empty in GAMS and `**0` here; with `\$SET OBJ MOD` before it and `\$SET OBLONG NO`
-after it, %CTST% is `**0` in GAMS and empty here. Derived from L426-430 and G62, not run on
-GAMS. Limits (1) and (3) are `run_switches`'s, the wiring of M1.5 change 18.
+The state's switches (`run_switches`, src/run.jl) hold OBLONG as GAMS compiles it, also where the run
+file sets it with `\$SETGLOBAL` or `\$SETLOCAL` (M1.5 change 18). This is the rule of `ctst`
+(src/coef/coef_cpt.jl; M1.5 change 21). One limit: the switches do not keep where in the run file a
+switch stands, so one written after `\$BATINCLUDE initmty.mod` is read as if it stood before it. GAMS
+runs L426-430 when it includes initmty.mod and sees only what is set by then: with `\$SET OBJ MOD`
+after the include, %CTST% is empty in GAMS and `**0` here; with `\$SET OBJ MOD` before it and
+`\$SET OBLONG NO` after it, %CTST% is `**0` in GAMS and empty here. `run_model` stops such a run
+(`controls_unported`, src/dd/controls.jl); `run_switches` refuses nothing.
 
 # GAMS: initmty.mod L426-430, v4.9.8
 """

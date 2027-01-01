@@ -225,7 +225,9 @@ let fx = only(v for v in TOML.parsefile(joinpath(FIXTURES, "public_fixtures.toml
             @test isempty(objann_unported(ret(Dict{String,String}())))                                 # not stepped: translated
         end
         dam = model("demo12_dam", variants["demo12_dam"], yes)
-        @test occursin("eqobjcst.tm L55-56", msg(dam))
+        # a lasting refusal (m15-q3): GAMS does not compile the combination in TIMES v4.9.8 (G107), and the message says so
+        @test startswith(msg(dam), "OBJANN YES with damage costs (eqobjcst.tm L55-56")
+        @test occursin("compilation error at eqdamage.mod L96 and L98, through eqobjcst.tm L56", msg(dam)) && occursin("lasting", msg(dam))
         @test_throws UnportedError eqobjann_prep!(dam)
         @test_throws UnportedError generate!(dam)
         # M1.5 change 22 b: a demand aggregate with MI_ESUB is translated (`annvar_dmas!`); one without stays refused

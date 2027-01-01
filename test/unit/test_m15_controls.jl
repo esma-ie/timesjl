@@ -146,29 +146,19 @@ end
     @test m !== nothing && occursin("eqmain.mod L23, uc_cap.mod L36 (VDA is \"NO\"", m) && occursin("GAMS leaves out the VDA equations", m)
     # a $SETGLOBAL VDA after initmty.mod replaces initmty.vda L8's global; one before it does not
     @test c8_refused(c8_run(; subst=[vda => "* no VDA line"], before="\$SETGLOBAL VDA NO"), "(VDA is \"NO\"")
-    # (XTQA NO here, so that the QA rule below has nothing to compare: run_switches reads the NO line)
     @test c8_passes(c8_run(; subst=[vda => "* no VDA line", "\$   SET XTQA                  YES" => "\$   SET XTQA                  NO",
                                     "\$BATINCLUDE initmty.mod\n" => "\$SETGLOBAL VDA NO\n\$BATINCLUDE initmty.mod\n"]))
-    # no VDA line, with XTQA YES: GAMS runs the extended QA checks (initmty.vda L8), TIMES.jl does not
-    @test c8_refused(c8_run(; subst=[vda => "* no VDA line"]), "pp_qack.mod L212-213")
-    @test c8_passes(c8_run(; subst=[vda => "* no VDA line", "\$   SET XTQA                  YES" => "\$   SET XTQA                  NO"]))
-    # the DEBUG branch of the same rule: XTQA NO, DEBUG YES
+    # The rule on pp_qack.mod L212-213 (the extended QA checks) went with M1.5 change 18: TIMES.jl now takes VDA,
+    # XTQA and DEBUG from the compiled table, as GAMS does (`maindrv_switches`), so the run files that rule stopped
+    # run. The cases are in test_m15_switches.jl ("the extended QA checks"), each with what both sides do
+    @test c8_passes(c8_run(; subst=[vda => "* no VDA line"]))
     xn = "\$   SET XTQA                  YES" => "\$   SET XTQA                  NO"
     dy = "\$   SET DEBUG                 NO" => "\$   SET DEBUG                 YES"
-    @test c8_refused(c8_run(; subst=[vda => "* no VDA line", xn, dy]), "pp_qack.mod L212-213")
+    @test c8_passes(c8_run(; subst=[vda => "* no VDA line", xn, dy]))
     @test c8_passes(c8_run(; subst=[xn, dy]))
-    # fifth reading B1: GAMS takes `"YES"` as YES (the reader strips the quotes, as GAMS does); TIMES.jl compares
-    # run_switches' raw value, which keeps double quotes (src/run.jl L84; qack_prep.jl L317-318), and skips the checks
-    xq = "\$   SET XTQA                  YES"
-    @test c8_refused(c8_run(; subst=[xq => "\$   SET XTQA                  \"YES\""]), "GAMS runs them")
-    @test c8_refused(c8_run(; subst=[vda => "\$   SET VDA                   \"YES\""]), "GAMS runs them")
-    @test c8_refused(c8_run(; subst=[xn, "\$   SET DEBUG                 NO" => "\$   SET DEBUG                 \"YES\""]), "GAMS runs them")
-    # both skip: XTQA NO where GAMS reads it, `"YES"` after maindrv.mod (run_switches reads it, raw: not YES)
-    @test c8_passes(c8_run(; subst=[xn], after="\$SET XTQA \"YES\""))
-    @test c8_passes(c8_run(; subst=[xq => "\$   SET XTQA                  \"NO\""]))
-    # L213 compares the two values joined: VDA YESYES with an empty XTQA passes it in GAMS
+    # L213 compares the two values joined: VDA YESYES with an empty XTQA passes it in GAMS; the VDA rule stops the run
     m = c8_refusal(c8_run(; subst=[vda => "\$   SET VDA                   YESYES", "\$   SET XTQA                  YES" => "\$   SET XTQA ''"]))
-    @test m !== nothing && occursin("pp_qack.mod L212-213 (the extended QA checks: GAMS runs them", m)
+    @test m !== nothing && occursin("eqmain.mod L23, uc_cap.mod L36 (VDA is \"YESYES\"", m)
 end
 
 @testset "#223 d1: POWERFLO and IREAUXBAL set by the run" begin

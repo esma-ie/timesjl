@@ -24,6 +24,10 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     end
     @testset "M1.5 change 8: the run options the DD reader refuses (#223 d1 to d4)" begin
         include("unit/test_m15_controls.jl")
+        include("unit/test_m15_switches.jl")
+    end
+    @testset "M1.5 change 26: the globals with which the TIMES source says an extension is loaded are in the table of controls" begin
+        include("unit/test_m15_source_globals.jl")
     end
     @testset "M1.5 change 9: the run option DAMAGE NO on demo12_dam and demo12_damno (#223 d1)" begin
         include("unit/test_m15_damage_no.jl")
@@ -33,6 +37,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     end
     @testset "M1.5 change 10: SOLVE_NOW NO, a run with no solve and no reports (#223 d1)" begin
         include("unit/test_m15_solvenow.jl")
+    end
+    @testset "M1.5 change 24: SOLVE_NOW NO in a SENSIS run, or a SPINES run with TIMESTEP, is refused, as GAMS does not compile it" begin
+        include("unit/test_m15_solvenow_stc.jl")
     end
     @testset "M1.5 change 21: OBLONG under OBJ MOD when the run file sets OBLONG itself" begin
         include("unit/test_m15_oblong.jl")
@@ -97,6 +104,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "M1.6 change 6: rpt_obj.rpt L1-127, the objective by component for investment and fixed costs" begin
         include("unit/test_rpt_obj.jl")
     end
+    @testset "M1.6 change 9: cost_ann.rpt L15-123, the annual investment, decommissioning and fixed costs" begin
+        include("unit/test_rpt_cost_ann.jl")
+    end
     @testset "M1.6 change 10: cost_ann.rpt L124-161, the marginal costs of trade (PAR_IPRIC, REG_IREC, CST_IREC)" begin
         include("unit/test_rpt_cost_ann_ire.jl")
     end
@@ -108,6 +118,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     end
     @testset "M1.6 change 12, part 2: rptmisc.rpt L109-153 and L159-162, flows by timeslice, commodity totals, cumulative flows" begin
         include("unit/test_rpt_rptmisc2.jl")
+    end
+    @testset "M1.6 change 13: rptmisc.rpt L163-192, user-constraint levels and marginals, UCMAX" begin
+        include("unit/test_rpt_rptmisc_uc.jl")
     end
     @testset "M1.6 change 7: eqobjvar.rpt and rpt_obj.rpt L128-147, the objective's variable costs and elastic demand costs" begin
         include("unit/test_rpt_eqobjvar.jl")

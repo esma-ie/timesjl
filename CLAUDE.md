@@ -323,8 +323,10 @@ Any mismatch blocks the merge. Justified differences go in
   the reference). References made with GAMS 52.1.0 are rerun.
 - Mixed-integer references (James, 30 Dec 2026; plan-q38): every mixed-integer GAMS reference is solved to
   a zero gap (`optcr=0`), and the setting is recorded in the reference; ETL keeps its own 1e-6. Without it,
-  a comparison of objectives at 1e-6 means little. `make_reference.py` does not set or record it yet: until
-  it does, a mixed-integer reference is not a reference of record.
+  a comparison of objectives at 1e-6 means little. `make_reference.py` sets it, records the gap in force and
+  the solver GAMS ran at each solve, and ends the reference with CHECK if either is another than asked for or
+  was not read (harness 0.3.12, 1 Jan 2027). A mixed-integer reference made with an earlier harness is not a
+  reference of record.
 - cuOpt lane (James, 10 Nov 2026; `scripts/cuopt/README.md`): informational
   layer 3 with NVIDIA cuOpt on the GPU, never a merge gate. Nightly on a
   GitHub T4 runner for the public fixtures (GPU-share sweep 25/50/100% with
@@ -380,7 +382,8 @@ Any mismatch blocks the merge. Justified differences go in
   everything. A GAMS reference run holds 1 thread while GAMS generates, with
   its class earmarked (other runs count it as taken, but for a queue job of 1
   thread that ends within 15 minutes), and takes the class when its solver
-  starts; GAMS's own thread count is unchanged. Timings: `tq_jobs.py` queues them, in the quiet
+  starts; GAMS's own thread count is unchanged. A GAMS/HiGHS reference solve is charged 2 threads, not its
+  class (James, 31 Dec 2026; tq-q11). Timings: `tq_jobs.py` queues them, in the quiet
   window (the machine to itself, from 02:00) until the noise measurement
   (`tq spread`) says otherwise; a solve whose time is compared waits for all
   its threads. The queue's folder (`local/queue`) is never committed.
@@ -396,7 +399,8 @@ Any mismatch blocks the merge. Justified differences go in
   James's other model runs, on the workstation and, for open models without GAMS, on the second machine.
   The full check of `main` (the former nightly batch) is queued when `main` gets a new commit, with a daily
   backstop at 23:01 for a commit that has had none; a job still open from an earlier check is skipped, not
-  a reason to stop. Night-rate electricity is no longer a reason in scheduling. Priority classes, highest
+  a reason to stop. A merge that changes documents only gets no full check, and the
+  JRC probe runs at most once a day (James, 31 Dec 2026; tq-q10). Night-rate electricity is no longer a reason in scheduling. Priority classes, highest
   first: James's priority for the day; short proofs for lanes; the full check of `main`; long record runs
   (reference runs and his other models' runs); timings, which run pinned to one socket once the split
   test has passed (plan-q32) and until then wait for the machine to themselves.

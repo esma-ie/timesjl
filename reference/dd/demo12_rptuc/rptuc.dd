@@ -1,0 +1,77 @@
+* TIMES.jl crafted case demo12_rptuc (M1.6 change 13, 31 Dec 2026): the report of the user
+* constraints, rptmisc.rpt L164-192, v4.9.8: the two statements no other case reaches. It proves
+* L192; it does not prove L190.
+* - L192, RPT_OPT UCN.9 = 0.1: the levels below 0.1 of a region and a period are removed from
+*   PAR_UCSL (an option above 0.1 is removed by rptmisc.rpt L90 before L192 reads it):
+*   - SML_POS (REG1, by period): 0.0001 of the activity of ELCTECOA00, above 0.1 in the first
+*     periods and below it in the later ones (demo12's activities: 2396 in 2005, 399 in 2030);
+*   - SML_NEG (REG2, by period): the same with a negative coefficient (ABS in L192);
+*   - SML_SUM (both regions together, by period): 0.00001 of the activities, below 0.1 in every
+*     period, and kept: L192 reads the entries of a region only;
+*   - demo12's own UC_RNW-PP_LOW has levels of zero (EPS), which L192 removes.
+* - L190, PAR_UCMAX by process from the regional variable: BET_REG, a UC_ACTBET constraint with a
+*   regional bound (UC_RHSR). demo12_ucbet has the other three kinds. VAR_UC and VAR_UCR of BET_REG
+*   have the same level (the bound), so L188 has already written what L190 writes: PAR_UCMAX is the
+*   same without L190, which rests on the hand-made dump of the unit test and on random GAMS states.
+* The bounds are loose, so demo12's optimum is not changed.
+* Added to TIMES_Demo demo12 (etsap-TIMES/TIMES_Demo @ 962db86, CC BY 4.0).
+$ONEMPTY
+$ONEPS
+$ONWARNING
+SET UC_N
+/
+SML_POS 'Small levels, by region and period'
+SML_NEG 'Small negative levels, by region and period'
+SML_SUM 'Small levels, regions summed, by period'
+BET_REG 'Largest cumulative activity of a power plant, by region'
+/
+
+SET UC_R_EACH
+/
+REG1.SML_POS
+REG2.SML_NEG
+REG1.BET_REG
+/
+
+SET UC_R_SUM
+/
+REG1.SML_SUM
+REG2.SML_SUM
+/
+
+PARAMETER
+UC_ACT ' '/
+SML_POS.LHS.REG1.2005.ELCTECOA00.ANNUAL 0.0001
+SML_NEG.LHS.REG2.2005.ELCTECOA00.ANNUAL -0.0001
+SML_SUM.LHS.REG1.2005.ELCTECOA00.ANNUAL 0.00001
+SML_SUM.LHS.REG2.2005.ELCTECOA00.ANNUAL 0.00001
+/
+
+PARAMETER
+UC_ACTBET ' '/
+BET_REG.REG1.2005.ELCTNCOA01 1
+BET_REG.REG1.2005.ELCTNGAS01 1
+/
+
+PARAMETER
+UC_RHSRT ' '/
+REG1.SML_POS.0.UP 5
+REG1.SML_POS.2005.UP 1000
+REG2.SML_NEG.0.UP 5
+REG2.SML_NEG.2005.UP 1000
+/
+
+PARAMETER
+UC_RHST ' '/
+SML_SUM.0.UP 5
+SML_SUM.2005.UP 1000
+/
+
+PARAMETER
+UC_RHSR ' '/
+REG1.BET_REG.UP 1000000
+/
+
+PARAMETER RPT_OPT /
+  UCN.9  0.1
+/;

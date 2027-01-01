@@ -1375,8 +1375,10 @@ those checks, their figures and their crafted cases are not published
   solve.mod L22, maindrv.mod L114): `run_model` reads the run's own value
   as maindrv.mod would see it (`run_solve_now`, `src/run.jl`) and, with NO,
   ends after the model is generated, with no solve, no solution and no
-  base prices. Crafted case demo12_solvenow; unit tests only, its GAMS
-  reference is still to make.
+  base prices. Crafted case demo12_solvenow; unit tests only. Its GAMS
+  reference holds pre-solve dumps only; layer 1 passes on it, both
+  variants, from the DD files (run on the integration branch of M1.5
+  change 18).
 - 30 Dec 2026: M1.5 change 9: the run option DAMAGE NO (#223 d1;
   eqdamage.mod L73, L75; mod_equa.mod L209-210): the damage data are
   prepared as without it, the model has no EQ_DAMAGE, EQ_OBJDAM or VAR_DAM
@@ -1432,8 +1434,9 @@ those checks, their figures and their crafted cases are not published
   translated (`annvar_dmas!`), and the refusal of OBJANN YES with MI_DMAS
   is narrowed to an aggregate with no MI_ESUB record (EPS is a record),
   which GAMS would generate with an empty term: refused by choice, for
-  want of a reference. CI checks the term on demo12_edagg's fixture; the reference of
-  demo12_objannagg and layers 1 to 3 are to come. The term seems to count
+  want of a reference. CI checks the term on demo12_edagg's fixture; layers 1
+  to 3 pass on demo12_objannagg, both variants, from the input dump and
+  from the DD files. The term seems to count
   a cost that EQ_OBJELS already holds (D73, a candidate).
 - 31 Dec 2026: M1.5 change 23: a DAM_COST that is DEFINED with no record
   (eqmain.mod L262; eqdamage.mod L68, L72). `dam_prep!` now runs whenever
@@ -1441,7 +1444,8 @@ those checks, their figures and their crafted cases are not published
   out of SUM_OBJ and the two unused VAR_OBJ(R,'OBJDAM',CUR) columns are
   gone. Crafted case demo12_damempty; unit tests against demo12_dameps.
   GAMS's reference of the case equals demo12_dameps's but for DAM_COST;
-  the gate on it is to come.
+  layers 1 to 3 pass on it, both variants, from the input dump and from
+  the DD files.
 - 31 Dec 2026: M1.6 change 6: the objective by component for investment
   and fixed costs, and the lump-sum investments with DISCSHIFT (rpt_obj.rpt
   L1-127; `src/report/rpt_obj.jl`, `rpt_obj!`). Translated and checked, not
@@ -1558,3 +1562,43 @@ those checks, their figures and their crafted cases are not published
   `RPT_STEPS`. Four crafted cases written, references to make:
   `demo12_rptmisc`, `demo12_rptret`, `demo12_rptannual`, `demo12_rptmrk`.
   U40 lists the lines no run exercises.
+- 31 Dec 2026: M1.5 change 24 (m15-q1): a stochastic run that sets
+  SOLVE_NOW NO is refused where TIMES v4.9.8 on GAMS 54.6.1 does not
+  compile it (error 141) and compiles it with YES: a sensitivity run
+  (SENSIS YES without SPINES YES and without TIMESTEP; solve.stc L56) and a
+  SPINES run stepped by TIMESTEP (solve.stp L316, pextlevs.stc). STAGES YES
+  alone, and SPINES YES without TIMESTEP, compile in GAMS with SOLVE_NOW NO
+  and are not refused for it. Unit tests only: GAMS makes no reference of
+  a run it does not compile.
+- 31 Dec 2026: M1.6 change 9: the annual investment, decommissioning and
+  fixed costs of the reports, CST_INVC, CST_INVX, CST_DECC, CST_FIXC and
+  CST_FIXX (cost_ann.rpt L15-123; `src/report/cost_ann.jl`, `cost_ann!`),
+  with the levelized form of RPT_OPT('OBJ','2') and ANNCOST LEV; the ETL
+  lines (L65-73) are refused. Translated and checked, not yet a step of the
+  reports. On every open reference run with report output, the step applied
+  by hand, the five costs and NCAP_YES equal `final/` exactly: 208 of 208
+  runs, the demo12 cases and OTCGEN, OTNYC, OTUS9r and TIMES-NZ (Linux).
+  Against GAMS's own lines on 1,700 random small states: equal, or both
+  stop. The crafted cases `demo12_anncst` (NCAP_DLAGC) and `demo12_anncnt`
+  (RPT_OPT('OBJ','2') without ANNCOST LEV) are added, and on their four
+  reference runs the costs equal `final/` too (1 Jan 2027). No reference
+  reaches STAGES (docs/m16-plan.md, "Change 9 as built"; G129).
+- 31 Dec 2026: M1.6 change 13: the user-constraint levels and marginals of
+  the reports (rptmisc.rpt L164-192; PAR_UCSL, PAR_UCSM, PAR_UCMAX and the
+  filter RPT_OPT UCN.9). Layer 4 at 1e-6 and exact on the 311 loadable open
+  v4.9.8 reference runs: demo12 and its crafted cases, OTCGEN, OTNYC, OTUS9r
+  and TIMES-NZ. The crafted case `demo12_rptuc`, its reference made the same
+  day, passes and proves the filter (L192). No reference proves L190: it
+  rests on a hand-made dump and random GAMS states (U49).
+- M1.5 change 18, left as it is after the second reading (31 Dec 2026), for James's list with change 18's PR (he accepted the stops on 1 Jan 2027, plan-q50; the open difference at the end is not decided). The second reader ran each form named in GAMS 54.6.1, compile only, up to the maindrv.mod line; what is said of a line after it is read from the source. **A value with a blank that nothing stops:** `$SET DSC "YES "` (initmty.mod L467, written `'%DSC%'`, is false: `%EXTEND%` is `VDA` and the DSC extension is not loaded; prepret.dsc L39, written `%DSC%`, would read YES and set SOLMIP; TIMES.jl reads not YES and compiles the run), and `$SET DAMAGE "NO "` (eqdamage.mod L73, L75 and mod_equa.mod L210, written `%DAMAGE%`, read NO). **Stops wider than GAMS needs**, where GAMS compiles the run file and the difference is harmless there: (1) `$SET OBLONG Yes` after initmty.mod under OBJ MOD (a spelling only: every read is `$IFI`); (2) `$SET RUNTIMES 498` after initsys.mod (initsys.mod L19 is a title); (3) `$SET SHELL ANSWER` after initsys.mod without MAXSOW (L37 only guards L38); (4) a switch that loads an extension set to a value that is not YES after initmty.mod, where it was not set (`$SET ABS NO`, `$SET SENSIS NO`, `$SETGLOBAL DSC NO`; by the code also ETL, ECB, CLI, MCA, SPINES and STAGES); (5) `$SET MACRO NO` after initmty.mod (N to NO: neither is YES, CSA, MSA or MLF); (6) `$SET DEBUG '"YES"'` (pp_qack.mod L212, written `'%DEBUG%'`, compiles and is false; TIMES.jl reads not YES too); (7) `$SET SENSIS "'YES'"` (all 11 tests of SENSIS in the source are unquoted; GAMS runs it as SENSIS YES); (8) `$SET SOLMIP "YES "` (solve.mod L31, written `'%SOLMIP%'`, is false, so GAMS solves an LP; the message now says so). Not settled by the second reader: `$SET BOTIME 1960` between initsys.mod and initmty.mod, and a late `$SET TIMESTEP n` in a run that sets VAR_UC YES itself; both are stopped. **Open difference, for James to decide: not stopped and not the same as GAMS.** A file of the run sets a control with `$SET`, includes initmty.mod itself and then ends. initmty.mod reads the control and fixes what follows from it; the `$SET` goes with the file (G62, G119), so the control is not set where the run reaches maindrv.mod. No line of the run changes it after initmty.mod, so the late stop has nothing to note. The third round did not bring this form in: TIMES.jl before the round does the same. The third reader ran six controls in GAMS 54.6.1, compile only, on 31 Dec 2026, one per run, and compiled the same files with TIMES.jl. Four compile with no stop and differ, the control being absent from TIMES.jl's table: (1) `$SET ETL YES`: GAMS has `%EXTEND%` `ETL VDA`, so it loads the ETL extension, with ETL not set; (2) `$SET TIMESTEP 5`: GAMS has STEPPED `+` with TIMESTEP not set (VAR_UC is `YES` in both); (3) `$SET SENSIS YES`: GAMS has the global STAGES `YES` (initmty.stc L10) with SENSIS not set, and TIMES.jl's table has neither; (4) `$SET PGPRIM NRG`: GAMS has PGPRIM and RETIRE not set there, NRG being the group initmty.mod L139-141 put in COM_GRP, ACTCG and COM, while the translated steps take a PGPRIM that is not set as `'ACT'`. The other two show no such gap at that line: (5) `$SET DSC YES`: GAMS has `%EXTEND%` `DSC VDA` and DSC `YES`, and TIMES.jl's table has DSC `YES` too, because initmty.dsc L8 sets it as a global; (6) `$SET OBJ ALT`: GAMS has `%CTST%` `**EPS` with OBJ not set, and the stop on `%CTST%` catches it. The other names of `INIT_READ` that initmty.mod reads were not run in this form. To decide: stop the form (a wider refusal) or log it as a known difference. No code is changed for it.
+- M1.5 change 18 (31 Dec 2026, lane B2): the run's control variables are read as GAMS compiles them. The DD reader keeps the table of controls where the run reaches `$BATINCLUDE maindrv.mod` (`maindrv_switches`, `src/dd/controls.jl`); `run_model` gives it to the model and `run_switches` compiles the run file with the same reader in place of its one-line pattern. `report_controls` gives the report code the seven controls of rptmain.mod L14-22 and solsetv.v3 after maindrv.mod L25-36. The refusal on pp_qack.mod L212-213 (#223 d1) goes; new checks stop the runs in which the table at that line does not give the translated code what GAMS reads elsewhere: a control that initsys.mod or initmty.mod reads (`INIT_READ`, 25 names) given another value after that file, in the run file or in any file it includes; OBLONG as the translated code reads it against GAMS's value; `%CTST%` (fixed inside initmty.mod L426-430); RETIRE under PGPRIM ACT; DSC twice; a value that keeps quotes of its own; a `$DROPGLOBAL` of a global the source set; and a global set by a file beside maindrv.mod that TIMES.jl cannot tell to be the run's or TIMES's. `$DROP`, `$DROPGLOBAL` and `$DROPLOCAL` are translated (G120: `$DROP` takes only the scoped value of the file that holds the line), and `$IF a==b` is one function for the reader and the checks (G119). A file of the run that sits beside maindrv.mod under a name that is not one of the 257 of the TIMES source is the run's own. Proof so far: unit tests; the table equal to GAMS 54.6.1 at the maindrv.mod line on 62 run files (the second reader's runs), and the forms of the third round against 14 more compile-only runs; the same table as the one-line reader on 935 run files of the open models (the v4.9.8 reference sets, `reference/dd`, `reference/templates`, `test/fixtures`, and TIMES_Demo's demo12.run) but for the source's own globals; four crafted run files (demo12_edglob, demo12_oblglob, demo12_qavda, demo12_damloc), which pass layers 1 to 3 from the DD files, both variants, on the integration branch. Merged on 1 Jan 2027; James accepted its new and wider stops (plan-q50).
+- M1.5 change 26 (1 Jan 2027, lane B3): a repair of change 18. The table of
+  controls holds the globals STAGES, ABS, CLI, SPOINT and STEPPED that the
+  TIMES source sets, so a stochastic run that has no STAGES of its own where
+  maindrv.mod is included (dropped after initmty.mod, or initmty.stc loaded by
+  hand) is refused, where it went on as a deterministic run. `$SET STAGES
+  "YES "`, with a blank, is refused too; each refusal the change touched compares its
+  control as the GAMS line it stands for (`$IF` or `$IFI`, with quotes or without); and `sow_tags` keeps the deterministic
+  tags for a SENSIS run. No refusal is added. Unit tests; the values equal GAMS 54.6.1's on 62 forms of demo12,
+  compile only; of the run files of the open models only the SENSIS and the SPINES case get
+  another table (STAGES YES, as GAMS has it).
