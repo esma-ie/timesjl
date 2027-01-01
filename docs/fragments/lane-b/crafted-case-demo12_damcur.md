@@ -1,0 +1,3 @@
+kind: crafted-case
+---
++ | `demo12_damcur/` | TIMES_Demo demo12 (`etsap-TIMES/TIMES_Demo` @ `962db86`, CC BY 4.0) | `demo12_damcur.run`: `demo12.run` with the include of `damcur.dd`. `damcur.dd`: currencies MUSD (discounted in by REG1 only, G_DRATE) and MGBP (by no region), no exchange rate; DAM_COST on REG1's TOTCO2 in MEuro05, on REG2's TOTCO2 and COA in MUSD (COA with DAM_ELAST 'N') and on REG1's GAS in MGBP, with DAM_BQTY, DAM_ELAST, DAM_STEP and DAM_VOC | M1.3 change 83, 1 Jan 2027: eqdamage.mod L30, a damage cost in a currency that only another region discounts in. In TIMES.jl REG2's two commodities get their damage data, TOTCO2 also 6 EQE_COMBAL rows and 6 VAR_COMNET columns (L34-35), and neither has a damage row (unit test). GAMS reference still to make |
