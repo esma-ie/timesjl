@@ -5,10 +5,10 @@
 # With TIMESJL_STC_REFERENCE set (the folder that holds the v4.9.8 references TIMES_Demo-demo12_stc*): the
 # model generated from GAMS's pre-solve dump with these declarations, compared with GAMS's matrix
 # (CONVERT export) family by family at 1e-9. That check covers the rows, right-hand sides and coefficients
-# of the families that need the declarations and the SOW tags of change 73, with the uncertain demand of
-# change 74b (S_COM_PROJ, eqcombal.mod L109), and the names of their columns. It does not cover the
-# objective, the bounds of the columns, the other uncertain data, or the order of rows and columns: those
-# are the later parts of change 74.
+# of every family of the four cases, with the uncertain demand of change 74b (S_COM_PROJ, eqcombal.mod L109)
+# and the objective of change 74c (eqobj*.mod: OBJ_SIC, S_COM_TAX, the stochastic objective), and the names
+# of all columns. It does not cover the bounds of the columns or the order of rows and columns, nor the
+# uncertain data no case reaches: those are the later parts of change 74.
 
 using TIMES: TimesModel, MOD_VARS, mod_vars_stc, mod_vars_stc!, getvar!, addterm!, GNum
 import JuMP
@@ -286,18 +286,17 @@ end
 
 # Layer 2 by family against GAMS's matrix, from GAMS's pre-solve dump (local: TIMESJL_STC_REFERENCE).
 if haskey(ENV, "TIMESJL_STC_REFERENCE")
-    # generate!'s builders in its order (src/model/generate.jl), without the objective (eq_obj!, eqobj.mod: a
-    # later part of change 74) and without the bounds (apply_bounds!, also later)
-    mv_builders() = (TIMES.eq_actflo!, TIMES.eq_actbnd!, TIMES.eq_bndcom!, TIMES.eq_capact!, TIMES.eq_capvac!, TIMES.eq_cpt!,
+    # generate!'s builders in its order (src/model/generate.jl), the objective by `objective_rows!` (`eq_obj!`
+    # without its refusal of STAGES), and without the bounds (apply_bounds!, a later part of change 74)
+    mv_builders() = (TIMES.objective_rows!, TIMES.eq_actflo!, TIMES.eq_actbnd!, TIMES.eq_bndcom!, TIMES.eq_capact!, TIMES.eq_capvac!, TIMES.eq_cpt!,
                      TIMES.eq_cumcom!, TIMES.eq_cumflo!, TIMES.eq_combal!, TIMES.eq_flobnd!, TIMES.eq_flofr!, TIMES.eq_floshr!,
                      TIMES.eq_flomrk!, TIMES.eq_ire!, TIMES.eq_irebnd!, TIMES.eq_peak!, TIMES.eq_ptrans!, TIMES.eq_stgips!,
                      TIMES.eq_stgaux!, TIMES.eq_stgtss!, TIMES.eq_stgflo!, TIMES.eq_bndcst!, TIMES.eq_uc!, TIMES.eq_xbnd!,
                      TIMES.eq_blnd!, TIMES.eq_acteff!, TIMES.eq_caflac!, TIMES.eq_actups!, TIMES.eql_stgccl!, TIMES.eq_slsift!,
                      TIMES.eq_lducs!, TIMES.eq_damage!, TIMES.eq_ashar!, TIMES.eq_ucbet!, TIMES.eq_objbal!, TIMES.eq_rl!,
                      TIMES.eq_ucrtp!, TIMES.eq_ret!)
-    # the families of eqobj.mod (the components L41-65, the objective L75-125), not generated here
-    mv_objective = Set(["ES_OBJINV", "ES_OBJFIX", "ES_OBJSALV", "ES_OBJVAR", "ES_OBJELS", "ES_ROBJ", "ES_SOBJ", "EQ_EXPOBJ",
-                        "EQ_UPDEV", "EQ_OBJ"])
+    # the rows of eqobj.mod in every case (the components L41-65, the objective L75-125); EQ_UPDEV with SW_LAMBDA only
+    mv_objective = ["ES_OBJINV", "ES_OBJFIX", "ES_OBJSALV", "ES_OBJVAR", "ES_ROBJ", "ES_SOBJ", "EQ_EXPOBJ", "EQ_OBJ"]
     mv_fam = TIMES.Reference.family
     mv_eq(x, y) = x == y || isapprox(x, y; rtol=1e-9, atol=0.0)
 
@@ -312,9 +311,9 @@ if haskey(ENV, "TIMESJL_STC_REFERENCE")
         ref = TIMES.Reference.canonical_from_dump(joinpath(dir, "matrix"), joinpath(dir, "matrix_dictmap"))
         rows(lp) = (d = Dict{String,Set{String}}(); foreach(k -> push!(get!(() -> Set{String}(), d, mv_fam(k)), k), keys(lp.rows)); d)
         mr, gr = rows(mine), rows(ref)
-        # every family of GAMS's matrix but the objective's is generated, and no other
-        @test issubset(keys(mr), keys(gr)) && issubset(setdiff(keys(gr), keys(mr)), mv_objective)
-        @test length(mr) >= 17
+        # every family of GAMS's matrix is generated, and no other
+        @test keys(mr) == keys(gr) && issubset(mv_objective, keys(mr)) && haskey(mr, "EQ_UPDEV") == (c == "stclam")
+        @test length(mr) >= 25
         # the same rows in each family
         badrows = [f for f in keys(mr) if mr[f] != gr[f]]
         @test isempty(badrows)
@@ -338,11 +337,12 @@ if haskey(ENV, "TIMESJL_STC_REFERENCE")
             (haskey(mine.rows, rc[1]) && !haskey(mine.coefs, rc)) && (nbad += 1; nbad <= 5 && println(c, "/", var, ": only in GAMS ", rc, " ", w))
         end
         @test nbad == 0
-        # every column made is one of GAMS's, all are VAS_ columns, and each family made has GAMS's number of columns
+        # the columns are GAMS's, by name, both ways: all VAS_ but OBJZ
         cols(lp) = (d = Dict{String,Int}(); foreach(k -> d[mv_fam(k)] = get(d, mv_fam(k), 0) + 1, keys(lp.cols)); d)
-        mc, gc = cols(mine), cols(ref)
-        @test all(k -> haskey(ref.cols, k), keys(mine.cols)) && all(f -> startswith(f, "VAS_"), keys(mc))
-        @test all(f -> mc[f] == gc[f], keys(mc))
+        mc = cols(mine)
+        @test isempty(setdiff(keys(mine.cols), keys(ref.cols))) && isempty(setdiff(keys(ref.cols), keys(mine.cols)))
+        @test all(f -> startswith(f, "VAS_") || f == "OBJZ", keys(mc))
+        @test issubset(("VAS_OBJ", "VAS_UC", "VAS_UCR", "VAS_EXPOBJ", "OBJZ"), keys(mc)) && haskey(mc, "VAS_UPDEV") == (c == "stclam")
         println("   ", c, "/", var, ": ", length(mr), " row families (", length(mine.rows), " rows, ", length(mine.coefs),
                 " coefficients) and ", length(mc), " column families (", length(mine.cols), " columns) as in GAMS; ",
                 "families: ",
