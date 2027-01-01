@@ -1558,3 +1558,31 @@ those checks, their figures and their crafted cases are not published
   `RPT_STEPS`. Four crafted cases written, references to make:
   `demo12_rptmisc`, `demo12_rptret`, `demo12_rptannual`, `demo12_rptmrk`.
   U40 lists the lines no run exercises.
+- 31 Dec 2026: M1.5 change 24 (m15-q1): a stochastic run that sets
+  SOLVE_NOW NO is refused where TIMES v4.9.8 on GAMS 54.6.1 does not
+  compile it (error 141) and compiles it with YES: a sensitivity run
+  (SENSIS YES without SPINES YES and without TIMESTEP; solve.stc L56) and a
+  SPINES run stepped by TIMESTEP (solve.stp L316, pextlevs.stc). STAGES YES
+  alone, and SPINES YES without TIMESTEP, compile in GAMS with SOLVE_NOW NO
+  and are not refused for it. Unit tests only: GAMS makes no reference of
+  a run it does not compile.
+- 31 Dec 2026: M1.6 change 9: the annual investment, decommissioning and
+  fixed costs of the reports, CST_INVC, CST_INVX, CST_DECC, CST_FIXC and
+  CST_FIXX (cost_ann.rpt L15-123; `src/report/cost_ann.jl`, `cost_ann!`),
+  with the levelized form of RPT_OPT('OBJ','2') and ANNCOST LEV; the ETL
+  lines (L65-73) are refused. Translated and checked, not yet a step of the
+  reports. On every open reference run with report output, the step applied
+  by hand, the five costs and NCAP_YES equal `final/` exactly: 208 of 208
+  runs, the demo12 cases and OTCGEN, OTNYC, OTUS9r and TIMES-NZ (Linux).
+  Against GAMS's own lines on 1,700 random small states: equal, or both
+  stop. The crafted cases `demo12_anncst` (NCAP_DLAGC) and `demo12_anncnt`
+  (RPT_OPT('OBJ','2') without ANNCOST LEV) are added, and on their four
+  reference runs the costs equal `final/` too (1 Jan 2027). No reference
+  reaches STAGES (docs/m16-plan.md, "Change 9 as built"; G129).
+- 31 Dec 2026: M1.6 change 13: the user-constraint levels and marginals of
+  the reports (rptmisc.rpt L164-192; PAR_UCSL, PAR_UCSM, PAR_UCMAX and the
+  filter RPT_OPT UCN.9). Layer 4 at 1e-6 and exact on the 311 loadable open
+  v4.9.8 reference runs: demo12 and its crafted cases, OTCGEN, OTNYC, OTUS9r
+  and TIMES-NZ. The crafted case `demo12_rptuc`, its reference made the same
+  day, passes and proves the filter (L192). No reference proves L190: it
+  rests on a hand-made dump and random GAMS states (U49).
