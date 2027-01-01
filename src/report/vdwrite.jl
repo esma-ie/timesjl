@@ -19,8 +19,8 @@
 #      without case, and the label itself is not written (doc, ref, small).
 #  V3. `not-0` (L25): a record of the attributes named there is left out when its value is written as
 #      0: a zero or EPS (doc, ref, small).
-#  V4. EPS is 0; +INF is +1e30, -INF is -1e30, NA is 9999999999, UNDEF is 8888888888 (small; the
-#      references have EPS only).
+#  V4. EPS is 0; NA, the marginals of a mixed-integer run, is 9999999999 (ref, small); +INF is +1e30,
+#      -INF is -1e30, UNDEF is 8888888888 (small).
 #  V5. A number has up to 15 significant digits, no trailing zeros; plain when 0.0001 <= |x| < 1e15,
 #      decided before the rounding, else with an exponent, `1.5E-5` (ref, small).
 #  V6. A scalar has one line, with 0 when nothing was stored (small).
@@ -40,6 +40,9 @@
 #      a `<Dimension>SET` line that has a `"` stands between `'` (small).
 # V12. A missing symbol of [DataEntries] or of the two text sections, one of another dimension, or a
 #      variable or equation named without a suffix is an error: no file is written (small).
+#      A subset symbol that is not of two indexes makes `gdx2veda` stop half-way, with cut-off `.vde` and
+#      `.vds` files and return code 0 (small); here it is an error like the others. TIMES declares
+#      every one of them with two.
 #
 # Not reproduced, and not compared (`compare_veda` goes by key): the order of the elements within a
 # dimension of `.vde` and of the members within a subset of `.vds`, which is that of a hash table

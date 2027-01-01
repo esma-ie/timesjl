@@ -1,0 +1,81 @@
+kind: as-built
+target: docs/m16-plan.md
+before: ## Gate
+---
+## Change 17 as built (1 Jan 2027)
+
+times2veda.vdd L1-163 (`src/report/vdwrite.jl`, `write_veda`): from the
+report parameters and sets in memory TIMES.jl writes `<run>.vd`, `<run>.vde`
+and `<run>.vds`, as GAMS's tool `gdx2veda` does from the run's GDX file.
+`run_model` does not call it yet (change 18).
+
+- **The definition is data.** `TIMES2VEDA` is times2veda.vdd as a table in
+  Julia, each item with its line; the file itself is not copied. A unit
+  test compares the table with the file when `TIMESJL_TIMES_SOURCE` names
+  a clone of the source. Nothing else in TIMES names `gdx2veda`: no run file,
+  no `.mod` or `.rpt` file, and there is no `.vdt`. The harness runs it
+  (`keep_vd`).
+- **What the tool does with it** is not in the TIMES source. Each rule (V1 to
+  V12 at the head of `vdwrite.jl`) comes from the tool's help text and
+  manual page, from the references' files, or from small GDX files of our own
+  put through `gdx2veda` 54.6.1 on 1 Jan 2027:
+
+| times2veda.vdd | What it does to the files | Where | Shown by |
+| --- | --- | --- | --- |
+| [DataBaseName] L5-6 | `VEDAFlavor` in the `.vd` header | `_vd_header` | references |
+| [Dimensions] L8-16 | the columns of a `.vd` line, `Attribute` first, the value (`PV`) last; `Dimensions` and `FieldSize` (63 each, 20 for the value) in the header | `_vd_header`, `write_vd` | references |
+| [ParentDimension] L18-19 | `ParentDimensions` in the header; the region column of `.vde` and `.vds` | `_vd_header` | references |
+| [Options] SetsAllowed L22 | `SetsAllowed` in the header | `_vd_header` | references |
+| [Options] Scenario, ValueDim L23-24 | nothing: comments | | |
+| [Options] not-0 L25 | a record of these 11 attributes whose value is written as 0 (a zero or EPS) is left out; of any other attribute it is written | `_vd_records` | demo12: 712 records written as 0, 1,022 left out of 10,637 |
+| [DataEntries] L27-97 | one line for each record, entry by entry in the order of the section, the records in the symbol's order; index i in the dimension named i-th, `-` in the others; `.l` takes the level, no suffix a parameter's value | `write_vd`, `_vd_records` | references, byte for byte |
+| `/LO/`, `/UP/` L62-63 | only the records with that label, compared without case; the label is not written | `_vd_records` | references; small GDX for the case |
+| [DimensionTextAll] L99-115, [ParentDimensionTextAll] L117-121 | `.vde`: a line for each element of these sets, in the data or not. The text is that of the last set that has the element; if that set gives it none, the element itself, even when an earlier set has a text | `write_vde` | small GDX (the references fit "the first text" as well) |
+| [ParentSubSets] L123-163 | `.vds`: a line for each member; the two sets of UC_Const are one, a shared member written once | `write_vds` | references; small GDX for the shared member |
+| the names in [ParentSubSets] | `.vde`, `CommoditySET`, `ProcessSET` and `UserConstraintSET` lines, last name first: the explanatory text of the symbol that has the subset's name (STG's for `STG`, not RP_STG's), the name itself when that is empty, no line when there is no such symbol (`ELC+`, `HET+`, `FOS+`, `REN+`, `SYN+`, `OTH`) | `write_vde` | references; small GDX for the empty text |
+
+- **Numbers.** 15 significant digits without trailing zeros; plain when
+  0.0001 <= abs(x) < 1e15, decided before the rounding, else `1.5E-5`. EPS is
+  0. NA is 9999999999 (the marginals of the mixed-integer demo12_rcapblk have
+  it). +INF and -INF are `+1e30` and `-1e30`, UNDEF is 8888888888 (small GDX
+  only).
+- **Header.** Twelve lines, the same in all 495 `.vd` files but for `ImportID`,
+  which holds the run's name and is not compared. There is no date in it.
+  The files of the references made on Linux end their lines in LF, as the
+  writer does; the parser reads both.
+- **Quoting.** Labels and texts stand between `"` as they are. A `"` inside one
+  is not doubled, so the line cannot be split again with certainty: `read_veda`
+  misreads or refuses it. No open reference has one. The text of a
+  `...SET` line with a `"` in it stands between `'`.
+- **Errors.** With a symbol of [DataEntries] or of the text sections missing,
+  or one of another dimension or kind, `gdx2veda` ends with code 1 and writes
+  no file. `write_veda` writes none either and returns the reasons
+  (`errors`); it does not stop the run. A missing subset symbol is no error.
+  A subset symbol that is not of two indexes makes `gdx2veda` stop half-way
+  with cut-off files and return code 0; `write_veda` treats it as an error
+  too. TIMES declares all of them with two.
+- **Order.** `.vd`: GAMS's, line for line. `.vde` and `.vds`: the blocks in
+  GAMS's order; inside a block GAMS's order is that of a hash table in
+  the tool, and TIMES.jl writes GAMS's label order. `compare_veda` goes by key.
+- **Proof.** Fed with GAMS's own `final/` and `final_highs/`, compared with
+  `vd/` and `vd_highs/` (1 Jan 2027): every finished reference of the crafted
+  cases and of demo12, TIMES-NZ, OTCGEN, OTNYC and OTUS9r, 495 sets of files
+  (472 of crafted cases, 23 of the open models):
+
+| File | Records compared | Differences at 1e-6 | Same text |
+| --- | --- | --- | --- |
+| `.vd` | 23,105,334 | 0 | 495 of 495 byte for byte |
+| `.vde` | 652,814 | 0 | 495 of 495, the lines in any order |
+| `.vds` | 575,823 | 0 | 495 of 495, the lines in any order |
+
+- **What no case fills**: VAR_Eout (RPT_OPT('FLO','5')), PAR_Top (RPT_TOP
+  YES), and VAR_Climate, Dual_clic and VAR_Macro (climate and MACRO runs, both
+  refused). The other 52 of the 57 attributes have records in at least one case; the
+  rarest are PAR_CapRet, VAR_NcapR and Val_Flo, in 4 of the 495 sets each.
+- **Left for change 18.** The proof starts from GAMS's `final/`, not from
+  TIMES.jl's own reports. The writer needs the clean-up of solsetv.v3
+  L195-210 (change 15: RP_UX, IRE_DIST, RP_SGS and UC_DYNBD are subsets in
+  `.vds`), and every symbol of the definition must be in the state, those of
+  solsetv.v3 L96-102 with their explanatory texts (`STG`, `NST` and the like
+  are read for nothing else). A stochastic run is not for this definition
+  (m16-q10): `write_veda` does not check that.
