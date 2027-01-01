@@ -4,4 +4,5 @@ kind: status
   inside the loop over RDCUR(R,CUR), so GAMS does not hold it to the loop's
   region (G135): a DAM_COST in a currency that any region discounts in now
   enters RXX (`dam_prep!`, `src/model/eqdamage.jl`). Crafted case
-  demo12_damcur; its GAMS reference and layers 1 to 3 are still to come.
+  demo12_damcur: GAMS reference made with CPLEX and HiGHS, both variants;
+  layers 1 to 3 pass from the DD files and from GAMS's input dump.

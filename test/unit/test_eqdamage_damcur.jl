@@ -16,6 +16,7 @@ using TIMES: TimesModel, generate!, gparam, gset, gput!, gmembers, gvalues, dam_
 const DCUR_FIXTURES = joinpath(@__DIR__, "..", "fixtures")
 const DCUR_CRAFTED = joinpath(@__DIR__, "..", "..", "reference", "dd")
 const DCUR_FX = only(v for v in TOML.parsefile(joinpath(DCUR_FIXTURES, "public_fixtures.toml"))["fixture"] if v["prefix"] == "demo12_dam")
+const DCUR_OUTSIDE = ("REG1", "2012", "TOTCO2", "MEuro05")
 
 "demo12_dam's pre-solve state before eqdamage.mod (what `dam_prep!` writes is emptied), with the RDCUR given."
 function dcur_state(rdcur)
@@ -27,6 +28,8 @@ function dcur_state(rdcur)
     gput!(tm, "RCS_COMBAL", filter(k -> k[3] != "TOTCO2", gmembers(tm, "RCS_COMBAL", 5)))
     # without REG2's DAM_ELAST 'N' L34 takes its balance too
     gput!(tm, "DAM_ELAST", filter(((k, _),) -> k != ("REG2", "TOTCO2", "N"), gvalues(tm, "DAM_ELAST", 3)))
+    # one record outside RTC, at a year that is not a milestone: L30 asks for RTC, so it stays out of RXX
+    gput!(tm, "DAM_COST", merge(gvalues(tm, "DAM_COST", 4), Dict(DCUR_OUTSIDE => 0.002)))
     return tm
 end
 
@@ -35,11 +38,12 @@ end
     a, b, c, d = dcur_state(both), dcur_state(both[1:1]), dcur_state(both[2:2]), dcur_state([])
     want = Set(k[1:3] for k in keys(gvalues(a, "DAM_COST", 4)) if k[1:3] in gset(a, "RTC").members)
     @test Set(k[1] for k in want) == Set(["REG1", "REG2"]) && all(k -> k[4] == "MEuro05", keys(gvalues(a, "DAM_COST", 4)))
+    @test DCUR_OUTSIDE[1:3] ∉ gset(a, "RTC").members && haskey(gvalues(a, "DAM_COST", 4), DCUR_OUTSIDE)
     foreach(dam_prep!, (a, b, c, d))
     # one region that discounts in the currency is enough, whichever it is: every set and parameter of the
     # damage costs is the one of both regions discounting in it
     for tm in (a, b, c)
-        @test Set(k[1:3] for k in gset(tm, "RTDAM").keys) == want                                       # L30, L69
+        @test Set(k[1:3] for k in gset(tm, "RTDAM").keys) == want                                       # L30, L69: without the record outside RTC
         @test Set(k[1] for k in gmembers(tm, "RCS_COMBAL", 5) if k[3] == "TOTCO2" && k[5] == "FX") == Set(["REG1", "REG2"])  # L34-35
         for (n, N) in (("DAM_SIZE", 4), ("DAM_COEF", 4), ("DAM_STEP", 3), ("DAM_ELAST", 3), ("DAM_TQTY", 3), ("DAM_TVOC", 4))
             @test gvalues(tm, n, N) == gvalues(a, n, N)

@@ -42,9 +42,15 @@ the code before the change), the damage tests of M1.3 change 69b and M1.5
 changes 9 and 23, and the order fingerprint of demo12_dam (made from the
 pre-solve state, so it does not run `dam_prep!`; the tests do). Every other
 crafted case with DAM_COST data has it in MEuro05, which both regions
-discount in, so its RXX is unchanged. Still to do, by the
-managing session: the GAMS reference of demo12_damcur and layers 1 to 3, both
-variants.
+discount in, so its RXX is unchanged.
+
+Parity (1 Jan 2027): the GAMS reference of demo12_damcur is made, with CPLEX
+and HiGHS, both variants. Layers 1 to 3 pass from the DD files (24
+comparisons) and from GAMS's input dump (22); none fails. The model has 3,264
+rows and 4,564 columns with REDUCE as run, 8,726 and 9,748 with REDUCE off,
+the same in GAMS and TIMES.jl. The second reader also compared `dam_prep!`
+with the verbatim GAMS lines on 60 random states: 19,231 records, no mismatch
+at 1e-9.
 
 The same pattern elsewhere. The v4.9.8 source was searched for a LOOP that
 controls R and an assignment whose left side names, without indexes, a tuple
