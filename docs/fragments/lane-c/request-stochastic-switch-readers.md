@@ -4,8 +4,9 @@ target: docs/m13-plan.md
 Six more places read STAGES, SPINES or SENSIS in their own way, found in
 round 3 of M1.3 change 74a and in its reading. They were outside that
 round's files. None of them lets the rows or bounds of a stochastic model
-through: the run is refused elsewhere. Item 3 is about data, where that does
-not hold. Items 1 to 5 could read `switch_yes`, `stages_switch` or
+through: the run is refused elsewhere. Items 3 and 5 are about data, where
+that does not hold: OBVANN is written (3) and RPCG_PTRAN kept (5) where GAMS
+does not. Items 1 to 5 could read `switch_yes`, `stages_switch` or
 `stages_yes` (`src/model/sow_tags.jl`).
 
 1. `stp_unported` (`src/model/solve_stp.jl`): a stepped run with STAGES
@@ -29,7 +30,8 @@ not hold. Items 1 to 5 could read `switch_yes`, `stages_switch` or
    file wrote it, without dropping quotes, and not as maindrv.mod L36 leaves
    it ('NO' when %STAGES% is exactly YES). With SPINES YES and SENSIS YES,
    GAMS clears RPCG_PTRAN and TIMES.jl keeps it. `init_ext!` and `generate!`
-   refuse such a run.
+   refuse such a run. This is the open request of
+   `request-coef-ext-sensis.md`, which has the details and the check.
 6. `stages_at_init_ext` (`src/dd/controls.jl`): a copy of maindrv.mod L33-35
    on the values of the DD reader, for init_ext.vda L133. It compares
    without dropping quotes or blanks. It was not compared with GAMS.

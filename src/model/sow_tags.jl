@@ -87,8 +87,12 @@ The text that `\$IF %name% == YES` and `\$IFI %name% == YES` compare with YES, f
 switch as GAMS holds it after the `\$SET` (which drops one pair of quotes itself): the blanks around
 the value off, then one matched pair of quotes, `'` or `"`, if it has one. Nothing more: a blank
 inside the quotes, a second pair of quotes and a quote without its partner stay, and the text is then
-not YES. (A value that starts with a quote without its partner has no result to agree with: GAMS
-stops at the line.) `""` for a switch that is not set.
+not YES. `""` for a switch that is not set.
+
+Some values have no GAMS result to agree with, because GAMS stops with a compile error: a value that
+starts with a quote without its partner (`'YES`), a second pair of the same kind (`''YES''`,
+`""YES""`) and `Y ES` without quotes. `'YES''`, `'Y'ES'`, `'YES'YES'` and `'YES' 'YES'` stop it for
+STAGES, but compile as not YES for SPINES and SENSIS. All of these are taken as not YES here.
 
 GAMS: maindrv.mod L33-36, v4.9.8; the reading of the quotes is from compile-only runs of these lines
 (GAMS 54.6.1).

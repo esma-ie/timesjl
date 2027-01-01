@@ -52,6 +52,17 @@ a stochastic run, after L66 (`$IF %STAGES%==YES $%SW_TAGS%`).
   with its quotes kept, NO), %STAGES% and %VAR% from a compile-only GAMS
   54.6.1 run of each, against the tags and the four refusals
   (`test/unit/test_stc_mod_vars.jl`).
+- Last round (1 Jan 2027): a switch value with a blank inside the quotes it
+  keeps (`' YES'`) is not YES, as in GAMS. Before, quotes and blanks were
+  taken off together, so it was read as YES and a deterministic run was
+  tagged and refused. Now one function takes them off, `switch_text`
+  (`src/model/sow_tags.jl`): the blanks around the value, then one matched
+  pair of quotes. `switch_yes`, `sensis_stc` and `mxpar_stc` read it, and
+  `stages_stc` is now `stages_switch` on the model's switches. No refusal is
+  new or reworded. Check: compile-only GAMS 54.6.1 runs, by the lane (546
+  cases that compile, by `$SET`) and by the second reader (1,708 compiled
+  cases, no difference); 22 values for each of the three switches are in
+  `test/unit/test_stc_mod_vars.jl`.
 - The call is one line in the `TimesModel` constructor
   (`src/model/equations.jl`; claim granted by the managing session,
   31 Dec 2026), right after the tags are made. A run without the

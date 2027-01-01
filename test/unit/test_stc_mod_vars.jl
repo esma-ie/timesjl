@@ -181,6 +181,9 @@ end
 # A value that keeps its quotes, or has blanks, as GAMS holds it after the `$SET`: does `$IFI %X% == YES` (maindrv.mod
 # L33-35) take it as YES, and does the case-exact `$IF %X% == YES`? From a compile-only GAMS 54.6.1 run of each, for
 # each of STAGES, SPINES and SENSIS. A value that starts with a quote without its partner (`'YES`) does not compile.
+# The two rows with two pairs are not from a `$SET`: GAMS could not be made to hold either value with one (return code
+# 2), nor `'"YES"'` through a `--STAGES=` argument. For them the text was written literally into the `$IFI` and `$IF`
+# lines, which gives false for both.
 const MV_QUOTED = [
     "' YES'" => (false, false), "'YES '" => (false, false), "\" YES\"" => (false, false),      # a blank inside
     "\"YES \"" => (false, false), "' YES '" => (false, false), " ' YES' " => (false, false),
