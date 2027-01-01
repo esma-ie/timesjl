@@ -763,7 +763,7 @@ What the reader keeps of the run's control variables (`g.snap`, made by `gsnap`)
 - `blk`: `\$IF DEFINED RCAP_BLK` at that line, which is what init_ext.dsc L19 sees: maindrv.mod reaches it at
   L55 and no line between changes its DEFINED (`dsc_empty_blocks!`, src/ext/dsc/init_ext.jl). With %DATAGDX% YES and
   compile warnings, setglobs.gms L24 (maindrv.mod L23) runs gdxfilter.gms MAIN, which loads the data symbols that
-  have records again, RCAP_BLK among them; one without a record is not loaded and keeps its DEFINED. Kept here because
+  have records again (not scalars and symbols of one dimension, gdxfilter.gms L11), RCAP_BLK among them; one without a record is not loaded and keeps its DEFINED. Kept here because
   fillparm.gms (prepret.dsc L25), compiled later, makes it DEFINED in every run with early retirement;
 - `only`: a compile made for the table alone (`run_switches`): it refuses nothing and ends at the include
   of maindrv.mod (`ControlsDone`).
