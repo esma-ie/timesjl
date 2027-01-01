@@ -23,7 +23,7 @@ The bounds of a stochastic model: the lines of bndmain.mod and its includes
 - `bnd_ucw_data_stc!`: the count of the deviation bounds of a tradeoff run
   (bnd_ucv.mod L37-43, bnd_ucw.mod L23-25), in a SENSIS run too (`$IFI`).
 - `bnd_cum_data!` and `bnd_ucw_data!` (`src/model/qack_prep.jl`) call the two
-  data functions.
+  data functions; a unit test through these two alone holds the calls.
 - eqcumflo.mod is as change 73 left it. Its L44 tests FLO_CUM(..,'UP') for EPS
   under STAGES too: the `$SETLOCAL SW1 ''` and `SW2 ""` of L15 hide the scoped
   `$SET SW1 'S_'` of L16 (G62), while %SOW% and %SWT% do change. bnd_cum.mod
@@ -37,10 +37,9 @@ The bounds of a stochastic model: the lines of bndmain.mod and its includes
 - The order of the assignments is not right in the shared statements, older
   than this change and in deterministic runs too: GAMS assigns LO, UP, FX, so
   FX wins (bnd_set.mod L23-25, bnd_flo.mod L27-29), while the loops of
-  `bnd_flo!` (FLO_BND) and `bnd_ncap_cap!` (NCAP_BND, CAP_BND) in
-  `src/model/bndmain.jl` go through the types as FX, LO, UP. Change 84
-  repairs these three. `bnd_com!` (COM_BNDNET, COM_BNDPRD) has the same
-  order, found by reading after change 84 was briefed. `src/ext/stc/bounds.jl`
+  `bnd_flo!` (FLO_BND), `bnd_ncap_cap!` (NCAP_BND, CAP_BND) and `bnd_com!`
+  (COM_BNDNET, COM_BNDPRD) in `src/model/bndmain.jl` go through the types as
+  FX, LO, UP. Change 84 repairs all four loops. `src/ext/stc/bounds.jl`
   has GAMS's order in each of its statements (S_CAP_BND, UC_RHS*, S_UC_RHS*).
   The cumulative limits have only LO and UP statements (bnd_cum.mod L23-24,
   L39-40), whose order does not matter.

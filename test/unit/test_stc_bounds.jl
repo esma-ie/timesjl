@@ -13,7 +13,7 @@
 
 using TIMES: TimesModel, DumpData, PRESOLVE_STEPS, stages_stc!, sow_tags, mod_vars_stc!, gvalues, gmembers, gput!, gput_scalar!,
              GNum, GEPS, BoundTable, bounds, bndmain, bnd_act!, bnd_flo!, bnd_ncap_cap!, bnd_com!, bnd_cum!, bnd_ucw!, bnd_cap_stc!,
-             bnd_cum_flo, bnd_cum_com, bnd_cum_flo_stc, bnd_cum_com_stc, bnd_cum_data_stc!, bnd_ucw_data_stc!, bnd_ucw_data!
+             bnd_cum_flo, bnd_cum_com, bnd_cum_flo_stc, bnd_cum_com_stc, bnd_cum_data_stc!, bnd_ucw_data_stc!, bnd_cum_data!, bnd_ucw_data!
 import JuMP
 
 const BST_SWITCHES = Dict("OBJ" => "MOD", "VDA" => "YES", "DSCAUTO" => "YES", "REDUCE" => "YES", "VAR_UC" => "NO", "XTQA" => "YES")
@@ -306,6 +306,31 @@ end
     @test cum == Set((key("ES_CUMFLO", k, w), key("VAS_CUMFLO", k, w)) for w in ("1", "2", "3"))
 end
 
+@testset "bnd_cum_data! and bnd_ucw_data! alone make the stochastic data statements too" begin
+    # only the two functions bnd_data! calls (src/model/qack_prep.jl): red when either leaves out its stochastic part
+    dt = bst_state("stc")
+    N = "AU_NUC_MaxCAP"
+    f(b, w) = ("REG1", "MINCOA1", "ACT", "2010", "2050", b, "1", w)
+    c(b, w) = ("REG1", "PRD", "2053", "2070", "TRACO2", b, "1", w)
+    gput!(dt, "RC_CUMCOM", Set([c("UP", "1")[1:5]]))
+    bst_put!(dt, "S_FLO_CUM", f("FX", "2") => 40)
+    bst_put!(dt, "S_COM_CUM", c("UP", "1") => 4e6)
+    bnd_cum_data!(dt)
+    @test gvalues(dt, "S_FLO_CUM", 8) == Dict(f("LO", "2") => 40.0, f("UP", "2") => 40.0)              # bnd_cum.mod L16
+    # L31: the EPS of a range after the horizon, set before the range leaves RC_CUMCOM
+    @test gvalues(dt, "S_COM_CUM", 8) == Dict(c(b, w) => 0.0 for b in ("LO", "UP", "FX"), w in ("1", "2", "3"))
+    @test isempty(gmembers(dt, "RC_CUMCOM", 5))
+    for (n, k) in (("UC_RHS", 2), ("UC_RHSR", 3), ("UC_RHST", 3), ("UC_RHSRT", 4), ("UC_RHSTS", 4), ("UC_RHSRTS", 5))
+        gput!(dt, n, Dict{NTuple{k,String},Float64}()); gput!(dt, "S_" * n, Dict{NTuple{k + 2,String},Float64}())
+    end
+    bst_put!(dt, "UC_RHSRT", ("REG1", N, "2020", "N") => 0.1)
+    bst_put!(dt, "S_UC_RHSRT", ("REG1", N, "2020", "N", "1", "2") => 0.1)
+    foreach(((n, x),) -> gput_scalar!(dt, n, x), (("SW_PARM", 0.0), ("SW_PHASE", -9.0), ("CNT", 7.0)))
+    bnd_ucw_data!(dt)
+    # bnd_ucw.mod L13 (CNT=0), bnd_ucv.mod L41-42 (one record each), bnd_ucw.mod L25
+    @test [get(gvalues(dt, n, 0), (), 0.0) for n in ("CNT", "SW_PHASE", "SW_PARM")] == [2.0, -1.0, 2.0]
+end
+
 @testset "refused, and nothing without the stochastic tags" begin
     @test_throws TIMES.UnportedError bndmain(tm)
     det = TimesModel(joinpath(FIXTURES, "demo12_stc_input"); switches=copy(BST_SWITCHES))
@@ -356,7 +381,7 @@ if haskey(ENV, "TIMESJL_STC_REFERENCE")
                 @testset "the data statements, coef -> pre-solve" begin
                     tm = bst_model(dir, "coef")
                     @test tm.tags.stochastic
-                    bnd_cum_data_stc!(tm); TIMES.bnd_cum_data!(tm); bnd_ucw_data!(tm); bnd_ucw_data_stc!(tm)
+                    bnd_cum_data!(tm); bnd_ucw_data!(tm)      # they call the stochastic statements themselves
                     a, b = bst_params(tm.data), bst_params(ref)
                     foreach(n -> bst_same(a[n], b[n]) || println(c, "/", var, ": ", n, " differs"), keys(a))
                     @test all(n -> bst_same(a[n], b[n]), keys(a))
