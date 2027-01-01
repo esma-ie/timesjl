@@ -143,8 +143,7 @@ demand in the timeslice and COM_BQTY, times COM_VOC; INF for a CES component (MI
 
 The SOW tags (sow_tags.jl): under STAGES the statement runs inside
 `LOOP(SW_T(T%SOW%),` (bnd_elas.mod L21) on `%VAR%_ELAST.UP(.. %SOW%)` (L23):
-the SOWs of period T (`setbound!` with `sw = t`). COM_FR%MX% (L24) is change
-71.
+the SOWs of period T, each with its own COM_FR%MX% (L24; `com_frmx_stc`, M1.3 change 74e).
 
 GAMS: bndmain.mod L21, bnd_elas.mod L21-26, v4.9.8.
 """
@@ -152,13 +151,16 @@ function bnd_elas!(bt, tm::TimesModel)
     d = tm.data
     bdneq = Set(k[1] for k in gset(tm, "BDNEQ").keys)
     dope, qref = gparam_opt(d, "MI_DOPE", 3), gparam_opt(d, "DDF_QREF", 3)
-    cfr, bqty = gparam(tm, "COM_FR"), gparam_opt(d, "COM_BQTY", 3)
+    cfr, bqty = com_frmx_stc(tm), gparam_opt(d, "COM_BQTY", 3)
     voc, step = gparam_opt(d, "COM_VOC", 4), gparam_opt(d, "COM_STEP", 3)
     rcj_of = indexby(gset_opt(d, "RCJ", 4), (1, 2))
     for (r, t, c, s) in gset(tm, "RTCS_VARC").keys, (_, _, j, b) in get(rcj_of, (r, c), NTuple{4,String}[])
         b in bdneq || continue
-        v = gmax(gv(qref, (r, t, c)) * gv(cfr, (r, t, c, s)), gv(bqty, (r, c, s))) * gv(voc, (r, t, c, b)) / gv(step, (r, c, b))
-        setbound!(bt, tm, "VAR_ELAST", (r, t, c, s, j, b), :up, haskey(dope.values, (r, t, c)) ? GNum(Inf) + v : v; sw=t)
+        for sow in sw_rows(tm, t)   # LOOP(SW_T(T%SOW%) (L21): COM_FR%MX% is that of the SOW of the bound
+            set_sow!(tm, sow)
+            v = gmax(gv(qref, (r, t, c)) * gv(cfr, (r, t, c, s)), gv(bqty, (r, c, s))) * gv(voc, (r, t, c, b)) / gv(step, (r, c, b))
+            setbound!(bt, tm, vartag(tm, "VAR_ELAST"), sowkey(tm, (r, t, c, s, j, b)), :up, haskey(dope.values, (r, t, c)) ? GNum(Inf) + v : v)
+        end
     end
     return bt
 end
@@ -260,7 +262,7 @@ end
 
 The SOW tags (sow_tags.jl): the row is `%EQ%L_COMCES(... %SWT%)` (L49) and the
 terms `%VAR%_ELAST(... %SOW%)` and `%VAR%_COMPRD(... %SOW%)` (L50-51);
-COM_FR%MX% (L50) is change 71.
+COM_FR%MX% (L50) is that of the row's SOW (`com_frmx_stc`, M1.3 change 74e).
 
 GAMS: eqobjels.mod L46-49 (mod_equa.mod L80), v4.9.7.
 """
@@ -270,7 +272,7 @@ function eql_comces!(tm::TimesModel)
     isempty(dope.keys) && return 0
     rtc = gset(tm, "RTC").members
     bdneq = Set(k[1] for k in gset(tm, "BDNEQ").keys)
-    cel, step, voc, cfr = gparam(tm, "COM_ELAST"), gparam(tm, "COM_STEP"), gparam(tm, "COM_VOC"), gparam(tm, "COM_FR")
+    cel, step, voc, cfr = gparam(tm, "COM_ELAST"), gparam(tm, "COM_STEP"), gparam(tm, "COM_VOC"), com_frmx_stc(tm)
     qref = gparam_opt(d, "DDF_QREF", 3)
     jord = Dict(k[1] => i for (i, k) in enumerate(gset(tm, "J").keys))
     rcj_of = indexby(gset_opt(d, "RCJ", 4), (1, 2))

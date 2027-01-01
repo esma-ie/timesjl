@@ -393,7 +393,7 @@ if haskey(ENV, "TIMESJL_STC_REFERENCE")
             end
             tm = bst_model(dir, "presolve")
             @test tm.tags.stochastic
-            c in ("stcmx",) || foreach(f -> f(tm), bst_builders())      # stcmx: the builders stop on the MX macros (74e)
+            foreach(f -> f(tm), bst_builders())
             bt = bst_bndmain(tm)
             # (2) the table against every variable record of the dump, both ways
             nrec, bad = 0, 0
@@ -417,7 +417,7 @@ if haskey(ENV, "TIMESJL_STC_REFERENCE")
             # every family of the table is a variable of the dump
             @test all(f -> TIMES.Reference.has_symbol(ref.dump, f), keys(bt.recs))
             i == 1 && @test matrix
-            if matrix && c in ("stc", "stc3", "stcext", "stclam")
+            if matrix && c in ("stc", "stc3", "stcext", "stclam", "stcmx")
                 # (3) the columns of GAMS's matrix; a column without a record has its family's declared bounds
                 lp = TIMES.Reference.canonical_from_dump(joinpath(dir, "matrix"), joinpath(dir, "matrix_dictmap"))
                 tab = Dict(TIMES.Reference.canonical_key(f, k) => v for (f, m) in bt.recs for (k, v) in m)

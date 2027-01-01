@@ -41,7 +41,7 @@ Generate every EQE_ACTEFF row. Returns the number of rows.
 
 The SOW tags (sow_tags.jl): the row is `%EQ%E_ACTEFF(... %SWT%)` (L56); every
 term is `%VAR%_X(... %SOW%)` (L60-80). The shape factor %SHFF%S(.. %SOW%) of
-L52 is the data of change 74.
+L52 is that of the row's SOW (`rtp_ffcs_stc`, M1.3 change 74e).
 
 GAMS: pp_actef.vda L50-80, v4.9.7.
 """
@@ -66,7 +66,7 @@ function eq_acteff!(tm::TimesModel)
     rs_fr, rtcs_fr = gparam(tm, "RS_FR"), gparam(tm, "RTCS_FR")
     prc_actflo = gparam(tm, "PRC_ACTFLO")
     rtp_ffcx = gparam(tm, "RTP_FFCX")
-    rtp_ffcs = gparam_opt(tm.data, "RTP_FFCS", 5)
+    rtp_ffcs = rtp_ffcs_stc(tm)
     no2, no3, no4 = NTuple{2,String}[], NTuple{3,String}[], NTuple{4,String}[]
     # (1+(ACT_EFF(k)-1)$ACT_EFF(k)): the value where present (EPS gives 0, G6), else 1.
     aeff(k) = 1 + gif(gv(act_eff, k) - 1, haskey(act_eff, k))
@@ -89,10 +89,10 @@ function eq_acteff!(tm::TimesModel)
         for (_, ts) in get(tsann_of_s, (s,), no2)
             grp = grp + gv(act_eff, (r, v, p, cg, ts))
         end
-        shp1 = (1 + gif(gv(rtp_ffcx, (r, v, t, p, cg, "ACT")), (r, p) in prc_vint)) *
-               (1 + gv(rtp_ffcs, (r, v, p, cg, "ACT")))
         for sow in sw_rows(tm, t)   # %SWT% (pp_actef.vda L56)
             set_sow!(tm, sow)
+            shp1 = (1 + gif(gv(rtp_ffcx, (r, v, t, p, cg, "ACT")), (r, p) in prc_vint)) *
+                   (1 + gv(rtp_ffcs, (r, v, p, cg, "ACT")))          # RTP_FFCS of the row's SOW (M1.3 change 74e)
             lhs = JuMP.AffExpr(0.0)
             for (_, _, c) in get(rpc_ace_of_rp, (r, p), no3)
                 (r, cg, c) in com_gmap || continue

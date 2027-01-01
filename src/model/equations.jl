@@ -299,4 +299,5 @@ TimesModel(dir::AbstractString; kwargs...) = TimesModel(DumpData(dir); kwargs...
 
 getvar!(tm::TimesModel, name::AbstractString, key::AbstractString...) = getvar!(tm.vars, name, key...)
 gset(tm::TimesModel, name::AbstractString) = gset(tm.data, name)
-gparam(tm::TimesModel, name::AbstractString) = gparam(tm.data, name)
+# Under the stochastic tags RTCS_FR is a macro of recurrin.stc L48 (`rtcs_fr_stc`, src/ext/stc/eq_ext.jl; M1.3 change 74e)
+gparam(tm::TimesModel, name::AbstractString) = tm.tags.stochastic && name == "RTCS_FR" ? rtcs_fr_stc(tm) : gparam(tm.data, name)

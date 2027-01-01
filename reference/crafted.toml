@@ -2140,3 +2140,22 @@ redistribute = "public"
 kind = "run"
 run_file = "{crafted}/demo12_ncapcst/demo12_ncapcst.run"
 idirs = ["{times_demo}/model", "{crafted}/demo12_bndcst", "{crafted}/demo12_ncapcst"]
+
+# demo12_stc's tree and data with demo12_dam's damage costs and demo12_stcdat/stcdat.dd, %STAGES% YES (1 Jan 2027;
+# M1.3 change 74e): the uncertain data of the plain equation files and of eqdamage.mod that the other
+# stochastic cases do not bring into the matrix: S_DAM_COST (eqdamage.mod L29, L95-107), S_FLO_FUNC on a process
+# with several inputs, on emission factors and on a trade (setglobs.gms L353), S_NCAP_AFS on dispatched plants
+# and under NCAP_AFC (COEF_AFMX, recurrin.stc L46) and S_COM_FR on a DAYNITE demand that is a peak commodity
+# (COM_FRMX, L49) and on electricity (RTCS_FR, L48).
+[[model]]
+name = "TIMES_Demo-demo12_stcdat"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_stcdat/demo12_stcdat.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_dam", "{crafted}/demo12_stc", "{crafted}/demo12_stcdat"]

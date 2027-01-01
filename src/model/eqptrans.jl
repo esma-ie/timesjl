@@ -34,7 +34,8 @@ it references. Returns the number of rows generated.
 
 The SOW tags (sow_tags.jl): the row is `%EQ%_PTRANS(... %SWT%)` (L19); the
 flows are the `%VAR%_FLO(... %SOW%)` of %cal_red% (L27, L37). The shape factor
-%SHFF%S(... %SOW%) of L15 is the data of change 74.
+%SHFF%S(... %SOW%) of L15 is that of the row's SOW (`rtp_ffcs_stc`, M1.3
+change 74e).
 
 GAMS: eqptrans.mod L14-39, v4.9.7.
 """
@@ -57,7 +58,7 @@ function eq_ptrans!(tm::TimesModel)
     rs_fr = gparam(tm, "RS_FR")
     rtcs_fr = gparam(tm, "RTCS_FR")
     rtp_ffcx = gparam(tm, "RTP_FFCX")
-    rtp_ffcs = gparam_opt(tm.data, "RTP_FFCS", 5)
+    rtp_ffcs = rtp_ffcs_stc(tm)
     act_flo = gparam(tm, "ACT_FLO")
 
     # Precomputed incidence maps.

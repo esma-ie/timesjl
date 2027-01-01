@@ -34,7 +34,9 @@ The SOW tags (sow_tags.jl): each variable is `%VAR%_FLO%6(... %SOW%)`
 (cal_nored.red L23, L27; cal_red.red L29-56), the row's own SOW. `at` is for
 the callers whose file sets %SOW% again around the include: eqcumflo.mod L16
 and L26 sum the term over SW_TSW(SOW,T,WW) with %SOW% as `,WW`, which is what
-`at = t` reads (`addterm!`).
+`at = t` reads (`addterm!`). The shape factor %SHFF%S(.. %SOW%) has the same
+SOW as the variable beside it (`ffcs_at`), while the macro RTCS_FR always has
+the row's (`rtcs_fr_stc`; M1.3 change 74e).
 
 GAMS: cal_nored.red L15-30, v4.9.7 (macro defaults from setglobs.gms
 L348-353: %VAR% -> VAR, %SOW% -> '', %SHFF% -> 1+RTP_FFC).
@@ -60,7 +62,7 @@ function cal_nored!(expr::JuMP.AffExpr, tm::TimesModel, coef::GNum,
     coef_ptran = gparam(tm, "COEF_PTRAN")
     rtcs_fr = gparam(tm, "RTCS_FR")
     rtp_ffcx = gparam(tm, "RTP_FFCX")
-    rtp_ffcs = gparam_opt(tm.data, "RTP_FFCS", 5)
+    rtp_ffcs = rtp_ffcs_stc(tm)
     prc_vint = gset(tm, "PRC_VINT")
     for (_, _, _, cg3, com2) in get(fs_emit_by_rpc, (r, p, c), NTuple{5,String}[])
         for (_, _, all_ts) in get(rs_fr_by_rs, (r, ts), NTuple{3,String}[])
@@ -71,7 +73,7 @@ function cal_nored!(expr::JuMP.AffExpr, tm::TimesModel, coef::GNum,
                 ffcx = gv(rtp_ffcx, (r, v, t, p, cg3, c))
                 shp3 = 1 + (mode == "V" ? ffcx : gif(ffcx, (r, p) in prc_vint))
             end
-            shp3 = shp3 * (1 + gv(rtp_ffcs, (r, vnt, p, cg3, c)))
+            shp3 = shp3 * (1 + ffcs_at(rtp_ffcs, (r, vnt, p, cg3, c), at))
             k = coef * (gv(coef_ptran, (r, vnt, p, cg3, com2, c, all_ts)) * shp3 *
                         gv(rs_fr, (r, ts, all_ts)) * (1 + gv(rtcs_fr, (r, t, com2, ts, all_ts))))
             addterm!(expr, k, tm, "VAR_FLO", r, vnt, t, p, com2, all_ts; at)
@@ -141,11 +143,11 @@ function cal_red!(expr::JuMP.AffExpr, tm::TimesModel, coef::GNum,
            rs_fr = gparam(tm, "RS_FR"), rs_fr_of = indexby(gparam(tm, "RS_FR"), (1, 2)),
            rtpcs_varf = gset(tm, "RTPCS_VARF"), coef_ptran = gparam(tm, "COEF_PTRAN"), rtcs_fr = gparam(tm, "RTCS_FR"),
            prc_actflo = gparam(tm, "PRC_ACTFLO"), act_flo = gparam(tm, "ACT_FLO"),
-           rtp_ffcx = gparam(tm, "RTP_FFCX"), rtp_ffcs = gparam_opt(tm.data, "RTP_FFCS", 5), prc_vint = gset(tm, "PRC_VINT"))
+           rtp_ffcx = gparam(tm, "RTP_FFCX"), rtp_ffcs = rtp_ffcs_stc(tm), prc_vint = gset(tm, "PRC_VINT"))
     end
     shp(cg, cc) = (mode == "T" ? GNum(1.0) :
                    1 + (mode == "V" ? gv(x.rtp_ffcx, (r, v, t, p, cg, cc)) : gif(gv(x.rtp_ffcx, (r, v, t, p, cg, cc)), (r, p) in x.prc_vint))) *
-                  (1 + gv(x.rtp_ffcs, (r, vnt, p, cg, cc)))
+                  (1 + ffcs_at(x.rtp_ffcs, (r, vnt, p, cg, cc), at))
     # SUM((RPC_ACT(R,P,%2),PRC_TS2(R,P,S2))$RS_FR(R,tsx,S2), VAR_ACT(S2) * af * RS_FR(R,tsx,S2)*(1+RTCS_FR(R,T,%2,tsx,S2)))
     function ffunc!(w::GNum, af::GNum, tsx::String)
         for com in get(x.act_of, (r, p), String[]), (_, _, s2) in get(x.ts2_of, (r, p), NTuple{3,String}[])

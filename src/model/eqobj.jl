@@ -504,8 +504,8 @@ and storage costs in `SUM(SW_TSW(SOW,T,WW), ...)` with %SOW% set to `,WW`, so
 each of those terms is read `at = t`; the capacity-related flows are
 `%VARV%_NCAP(R,V,P %SWS%)` and `%VARM%_SCAP(R,V,T,P %SWS%)` (cal_caps.mod L21,
 L26) and the blending `%VART%_BLND(R,T,BLE,OPR %SWS%)` (L106). The uncertain tax
-S_COM_TAX (L48) is `com_tax_stc!` (M1.3 change 74c). The shape factor of L83 has a
-SOW index under STAGES (RTP_FFCS(R,V,P,C,C,WW)): change 74e.
+S_COM_TAX (L48) is `com_tax_stc!` (M1.3 change 74c). Under STAGES the shape
+factor of L83 is that of the node WW, as the variable beside it (RTP_FFCS(R,V,P,C,C,WW); `ffcs_at`, change 74e).
 
 `rows` (M1.5 change 11) is for EQ_ANNVAR, which includes this file as
 `\$BATINCLUDE eqobjvar.mod mod *` (eqobjcst.tm L51): the `*` comments out L22
@@ -540,7 +540,7 @@ function eq_objvar!(tm::TimesModel; rows::Union{Nothing,Function}=nothing)
     ire_of_rpc = indexby(gset(tm, "RPC_IRE"), (1, 2, 3))
     ire_of_rp = indexby(gset(tm, "RPC_IRE"), (1, 2))
     ire_flosum = gparam(tm, "IRE_FLOSUM")
-    rtp_ffcs = gparam_opt(tm.data, "RTP_FFCS", 5)
+    rtp_ffcs = rtp_ffcs_stc(tm)
     io_set = [k[1] for k in gset(tm, "IN_OUT")]
     rpc_stg = gset(tm, "RPC_STG")
     stg_var_of_rpc = indexby(gset(tm, "RPCS_VAR"), (1, 2, 3))          # (r,p,c) -> RPCS_VAR(r,p,c,s)
@@ -667,7 +667,7 @@ function eq_objvar!(tm::TimesModel; rows::Union{Nothing,Function}=nothing)
                     for (_, _, com, ie) in get(ire_of_rp, (r, p), NO4), io in io_set
                         fs = (r, t, p, com, s, ie, c, io)
                         haskey(ire_flosum, fs) || continue
-                        k = w * (gv(ire_flosum, fs) * (1 + gv(rtp_ffcs, (r, v, p, c, c))))
+                        k = w * (gv(ire_flosum, fs) * (1 + ffcs_at(rtp_ffcs, (r, v, p, c, c), t)))
                         ire_or_act!(lhs, k, r, v, t, p, com, s, ie)
                     end
                 end

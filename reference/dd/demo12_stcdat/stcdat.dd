@@ -1,0 +1,73 @@
+* TIMES.jl crafted case demo12_stcdat (reference/crafted.toml, 1 Jan 2027): the uncertain data of the plain
+* equation files and of eqdamage.mod that no other stochastic case reaches (M1.3 change 74e), on
+* demo12_stc's tree and data (stage 2 from 2020, three SOWs) and demo12_dam's damage data:
+* - S_DAM_COST: REG1's cost of TOTCO2 in two SOWs (the third keeps DAM_COST); none for REG2, whose DAM_COST
+*   stages.stc L202 copies; and REG1 TRACO2, which has no DAM_COST at all (eqdamage.mod L29).
+* - S_FLO_FUNC: the activity efficiency of REG1's industry process with five inputs (pp_actef.vda L52); the
+*   ratio of a fuel technology (eqptrans.mod L15 with REDUCE NO; cal_red.red and cal_fflo.mod with REDUCE
+*   YES); the emission factor of the industry's CO2 and of a vintaged gas plant's; the auxiliary CO2 flow of
+*   the gas trade (cal_ire.mod L37, eqobjvar.mod L83-85). Costs on the two CO2 flows and a cumulative limit
+*   on the industry's (not binding) bring the factor into eqobjvar.mod and eqcumflo.mod, where the SOW is that
+*   of the node; the record of stage 1 tells the two apart (stages.stc L223 gives it to SOW 1 alone).
+* - S_NCAP_AFS: on two dispatched gas plants (eqactups.vda L45: COEF_AF%MX% in EQ_CAPLOAD), one of them
+*   vintaged, one also below its minimum stable load; on a coal plant (eqcapact.mod L44); and on the gas
+*   trade, whose NCAP_AFC gives it EQL_CAFLAC (eqcaflac.vda L31-32).
+* - S_COM_FR: on ELC, a peak commodity at DAYNITE with flows at ANNUAL (RTCS_FR), and on REG1's car demand,
+*   made a DAYNITE and a peak commodity here (eqcombal.mod L110, eqpeak.mod L82: COM_FR%MX%; an ANNUAL demand
+*   has the same COM_FR in every SOW).
+$ONEMPTY
+$ONEPS
+$ONWARNING
+SET COM_TSL /
+REG1.DTCAR.DAYNITE
+/;
+SET COM_PEAK /
+REG1.DTCAR
+/;
+PARAMETER COM_PKRSV /
+REG1.2005.DTCAR 0.01
+/;
+PARAMETER S_DAM_COST /
+REG1.2030.TOTCO2.MEURO05.2.1 0.004
+REG1.2030.TOTCO2.MEURO05.2.3 0.001
+REG1.2020.TRACO2.MEURO05.2.2 0.01
+/;
+PARAMETER IRE_FLOSUM /
+REG1.2005.TU_GAS_REG2_REG1_01.GAS.ANNUAL.IMP.INDCO2.OUT 0.01
+/;
+PARAMETER FLO_COST /
+REG1.2005.TU_GAS_REG2_REG1_01.INDCO2.ANNUAL.MEURO05 0.5
+REG1.2005.IDM1ETOT.INDCO2.ANNUAL.MEURO05 0.002
+/;
+PARAMETER FLO_CUM /
+REG1.IDM1ETOT.INDCO2.2010.2050.UP 100000000
+/;
+PARAMETER S_FLO_FUNC /
+REG1.2030.IDM1ETOT.NRG.ACT.2.1 1.1
+REG1.2010.IDM1ETOT.INDCO2.INDCO2.1.1 1.05
+REG1.2030.IDM1ETOT.INDCO2.INDCO2.2.2 0.9
+REG1.2030.FTE-INDGAS.NRG.INDGAS.2.3 0.95
+REG1.2030.ELCTNGAS01.ELCCO2.ELCCO2.2.3 0.8
+REG1.2030.TU_GAS_REG2_REG1_01.INDCO2.INDCO2.2.1 1.2
+/;
+PARAMETER ACT_UPS /
+REG1.2005.ELCTEGAS00.ANNUAL.FX 0.25
+REG2.2005.ELCTNGAS01.ANNUAL.FX 0.35
+/;
+PARAMETER NCAP_AF /
+REG1.2005.ELCTEGAS00.SD.UP 0.85
+REG2.2006.ELCTNGAS01.SD.UP 0.85
+/;
+PARAMETER NCAP_AFC /
+REG1.2005.TU_GAS_REG2_REG1_01.GAS.ANNUAL 0.9
+/;
+PARAMETER S_NCAP_AFS /
+REG1.2030.ELCTEGAS00.SD.2.2 0.2
+REG2.2030.ELCTNGAS01.SD.2.3 0.5
+REG1.2020.ELCTECOA00.W.2.1 0.3
+REG1.2020.TU_GAS_REG2_REG1_01.ANNUAL.2.1 0.7
+/;
+PARAMETER S_COM_FR /
+REG1.2030.DTCAR.SD.2.3 1.2
+REG1.2030.ELC.WD.2.1 1.1
+/;

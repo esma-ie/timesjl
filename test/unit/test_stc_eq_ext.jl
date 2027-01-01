@@ -1,0 +1,176 @@
+# M1.3 change 74e: the uncertain data that reach the equation files through a text macro, and the damage cost of a
+# stochastic run (src/ext/stc/eq_ext.jl): recurrin.stc L46-49 (COEF_AFMX, RTCS_FR, COM_FRMX), setglobs.gms L353
+# with stages.stc L215 (RTP_FFCS), bnd_elas.mod L20-26, eqobjels.mod L50, eqdamage.mod L29, L69, L95, L107,
+# v4.9.8.
+#
+# In CI: demo12_stcmx from its input fixture through TIMES.jl's own steps, without its S_FLO_FUNC (ppm_ext.vda
+# L76-83 stops on it until change 71b), then stages.stc and the SOW tags; RTP_FFCS, the elastic demand and the
+# damage costs by hand. The damage part is demo12_dam's pre-solve state with a tree by hand.
+# Against GAMS: the whole LP of demo12_stcmx and the four other cases in test_stc_bounds.jl
+# (TIMESJL_STC_REFERENCE, TIMESJL_STC_WHOLE_LP).
+
+using TIMES: TimesModel, PRESOLVE_STEPS, stages_stc!, sow_tags, set_sow!, gvalues, gmembers, gput!, gset, gparam, gparam_opt, gv, GNum,
+             GEPS, mod_vars_stc!, coef_afmx_stc, com_frmx_stc, rtp_ffcs_stc, ffcs_at, RtcsFrStc, dam_cost_stc!, rtdam_stc, dam_nodes_stc,
+             dam_prep!, eq_damage!, bnd_dam!, bnd_elas!, BoundTable
+import JuMP
+
+const EXT_SWITCHES = Dict("OBJ" => "MOD", "VDA" => "YES", "DSCAUTO" => "YES", "REDUCE" => "YES", "VAR_UC" => "NO", "XTQA" => "YES")
+ext_tags!(tm) = (g = sow_tags(tm.data, tm.switches); foreach(f -> setfield!(tm.tags, f, getfield(g, f)), fieldnames(typeof(g))); tm)
+ext_put!(tm, n, N, kv...) = (x = gvalues(tm, n, N); foreach(((k, a),) -> x[k] = a, kv); gput!(tm, n, x))
+function ext_state()
+    tm = TimesModel(joinpath(FIXTURES, "demo12_stcmx_input"); switches=copy(EXT_SWITCHES))
+    gput!(tm, "S_FLO_FUNC", Dict{NTuple{7,String},Float64}())
+    for (_, n, f) in PRESOLVE_STEPS
+        n == "coef_cpt" && break
+        n == "prep_ext" && (tm.switches["STAGES"] = "YES")
+        f(tm)
+    end
+    stages_stc!(tm)
+    return ext_tags!(tm)
+end
+
+@testset "the macros of the stochastic run in the equations" begin
+tm = ext_state()
+@test tm.tags.stochastic && tm.tags.sows == ["1", "2", "3"]
+
+@testset "RTCS_FR and COM_FRMX (recurrin.stc L48-49)" begin
+    fr, cf = gparam(tm, "RTCS_FR"), com_frmx_stc(tm)
+    @test fr isa RtcsFrStc && gparam(tm, "RTCS_FR") === fr
+    rs, plain, frmx = gparam(tm, "RS_FR"), gparam(tm, "COM_FR"), gparam(tm, "RTCS_FRMX")
+    k(t) = ("REG1", t, "DTCAR", "SD", "S")
+    set_sow!(tm, "3")
+    # 0.08727 is GAMS's RCS_SSFR of the case for SOW 3, which year '0' holds for the periods of stage 2
+    @test gv(fr, k("2020")).v ≈ gv(frmx, k("2020")).v + 0.08727272727272713 rtol = 1e-9
+    @test gv(fr, k("2015")).v == gv(frmx, k("2015")).v                     # stage 1: SOW 3 is at node 1
+    @test gv(cf, ("REG1", "2020", "DTCAR", "SD")).v ≈ gv(plain, ("REG1", "2020", "DTCAR", "SD")).v * 1.1428571428571428 rtol = 1e-9
+    # the two belong together: RS_FR(S,TS)*(1+RTCS_FR(S,TS)) is the share COM_FRMX(S)/COM_FRMX(TS) of each SOW
+    n = 0
+    for w in tm.tags.sows
+        set_sow!(tm, w)                                                    # the view reads the SOW of the row
+        for (r, t, c, s, ts) in keys(frmx.values)
+            c == "DTCAR" && r == "REG1" && w in tm.tags.sw_t[t] || continue
+            n += 1
+            @test gv(rs, (r, s, ts)).v * (1 + gv(fr, (r, t, c, s, ts))).v ≈ gv(cf, (r, t, c, s)).v / gv(cf, (r, t, c, ts)).v rtol = 1e-9
+        end
+    end
+    @test n > 100
+    # only through the model: the data keep the plain parameter, and so does a model without the tags
+    @test !(gparam(tm.data, "RTCS_FRMX") isa RtcsFrStc) && TIMES.rtcs_fr_target_stc(tm.data) == "RTCS_FRMX"
+    d = TimesModel(joinpath(FIXTURES, "demo12_stc_input"); switches=Dict{String,String}())
+    @test !d.tags.stochastic && com_frmx_stc(d) === gparam(d.data, "COM_FR")
+    # a period without COM_FR in the slice, a later one with it: RTCS_FRMX is -1 and the two records of RCS_SSFR cancel
+    # (stages.stc L270-271), so 1+RTCS_FR is exactly 0
+    q = deepcopy(tm); delete!(q.cache, "RTCS_FR_STC")
+    ext_put!(q, "RTCS_FRMX", 5, k("2020") => -1.0)
+    for x in (0.084442, -0.084442)                                         # added one by one to -1 these leave a rounding error
+        ext_put!(q, "RCS_SSFR", 6, ("REG1", "DTCAR", "SD", "S", "3", "0") => x, ("REG1", "DTCAR", "SD", "S", "3", "2020") => -x)
+        delete!(q.cache, "RTCS_FR_STC"); set_sow!(q, "3")
+        @test iszero(1 + gv(gparam(q, "RTCS_FR"), k("2020")))
+    end
+end
+
+@testset "COEF_AFMX (recurrin.stc L46)" begin
+    af = coef_afmx_stc(tm)
+    ext_put!(tm, "COEF_AF", 6, ("REG1", "2005", "2020", "ELCREWIN00", "SD", "UP") => 0.5, ("REG1", "2005", "2015", "ELCREWIN00", "SD", "UP") => 0.5)
+    af = coef_afmx_stc(tm)
+    f(w, t) = (set_sow!(tm, w); gv(af, ("REG1", "2005", t, "ELCREWIN00", "SD", "UP")).v)
+    @test f("2", "2020") ≈ 0.5 * (1 - 0.21052632) && f("1", "2020") == f("3", "2020") == f("2", "2015") == 0.5   # the period T, not V
+end
+
+@testset "RTP_FFCS: the row's SOW, or the node's beside a variable of the node (setglobs.gms L353)" begin
+    q = ("REG1", "2020", "ELCREWIN00", "NRG", "ACT")
+    gput!(tm, "RTP_FFCS", Dict((q..., "1") => 0.1, (q..., "3") => -0.2))
+    x = rtp_ffcs_stc(tm)
+    set_sow!(tm, "3")
+    @test gv(x, q).v == ffcs_at(x, q, nothing).v == -0.2
+    @test ffcs_at(x, q, "2020").v == -0.2 && ffcs_at(x, q, "2015").v == 0.1        # in 2015 SOW 3 is at node 1
+    set_sow!(tm, "2")
+    @test iszero(gv(x, q)) && ffcs_at(x, q, "2015").v == 0.1
+    d = TimesModel(joinpath(FIXTURES, "demo12_stc_input"); switches=Dict{String,String}())
+    gput!(d, "RTP_FFCS", Dict(q => 0.3))
+    @test ffcs_at(rtp_ffcs_stc(d), q, "2015").v == 0.3                              # five indexes: no SOW
+end
+
+@testset "bnd_elas.mod L20-26: one bound of VAS_ELAST for each SOW, with its COM_FRMX" begin
+    c = ("REG1", "2020", "DTCAR")
+    gput!(tm, "RTCS_VARC", Set([(c..., "SD"), ("REG1", "2015", "DTCAR", "SD")]))
+    gput!(tm, "RCJ", Set([("REG1", "DTCAR", "1", "LO")]))
+    gput!(tm, "DDF_QREF", Dict(c => 100.0, ("REG1", "2015", "DTCAR") => 100.0))
+    gput!(tm, "COM_BQTY", Dict{NTuple{3,String},Float64}())
+    gput!(tm, "COM_VOC", Dict((c..., "LO") => 0.4, ("REG1", "2015", "DTCAR", "LO") => 0.4))
+    gput!(tm, "COM_STEP", Dict(("REG1", "DTCAR", "LO") => 2.0))
+    gput!(tm, "MI_DOPE", Dict{NTuple{3,String},Float64}())
+    fr = gv(gparam(tm, "COM_FR"), (c..., "SD")).v
+    mod_vars_stc!(tm)
+    b = bnd_elas!(BoundTable(), tm).recs
+    @test collect(keys(b)) == ["VAS_ELAST"]
+    u = Dict(k[7] => v[2] for (k, v) in b["VAS_ELAST"] if k[2] == "2020")
+    @test sort!(collect(keys(u))) == ["1", "2", "3"] && u["1"] ≈ u["2"] ≈ 20 * fr && u["3"] ≈ 20 * fr * 1.1428571428571428
+    @test [k[7] for k in keys(b["VAS_ELAST"]) if k[2] == "2015"] == ["1"]           # SW_T(T,SOW)
+end
+end
+
+"demo12_dam's pre-solve state before eqdamage.mod, with three SOWs from 2020 and the uncertain costs `s`."
+function ext_dam(s; stages=true)
+    tm = TimesModel(joinpath(FIXTURES, "demo12_dam_presolve"); switches=Dict("DAMAGE" => "LP"))
+    gput!(tm, "DAM_NUM", Set{NTuple{4,String}}()); gput!(tm, "RTDAM", Set{NTuple{4,String}}())
+    ts = [k[1] for k in gset(tm, "MILESTONYR").keys]
+    w(t, a) = t >= "2020" ? a : "1"
+    gput!(tm, "SOW", Set([("1",), ("2",), ("3",)]))
+    gput!(tm, "SW_T", Set((t, w(t, a)) for t in ts for a in ("1", "2", "3")))
+    gput!(tm, "SW_TSW", Set((a, t, w(t, a)) for t in ts for a in ("1", "2", "3")))
+    gput!(tm, "S_DAM_COST", Dict{NTuple{6,String},Float64}(s))
+    stages && (tm.switches["STAGES"] = "YES"; ext_tags!(tm))
+    return tm
+end
+
+@testset "eqdamage.mod under STAGES" begin
+    cur = "MEuro05"
+    s = [("REG1", "2020", "TOTCO2", cur, "1", "1") => 0.1, ("REG1", "2020", "TOTCO2", cur, "1", "3") => 0.3, ("REG1", "2015", "TOTCO2", cur, "1", "1") => 0.05,
+         ("REG1", "2020", "TRACO2", cur, "1", "2") => 0.2, ("REG1", "2030", "TRACO2", cur, "2", "2") => 9.0, ("REG1", "2012", "TRACO2", cur, "1", "1") => 9.0,
+         ("REG1", "2030", "TRACO2", cur, "1", "7") => 9.0]
+    tm = ext_dam(s)
+    @testset "L29: an uncertain cost puts an EPS record into DAM_COST" begin
+        x = Dict(("REG1", "2020", "TOTCO2", cur) => 5.0)
+        @test dam_cost_stc!(tm, x) === x
+        # not stage '2', not a year that is no milestone, not a SOW that is not in the tree
+        @test x == Dict(("REG1", "2020", "TOTCO2", cur) => 5.0, ("REG1", "2015", "TOTCO2", cur) => 0.0, ("REG1", "2020", "TRACO2", cur) => 0.0)
+        @test isempty(dam_cost_stc!(ext_dam(s; stages=false), Dict{NTuple{4,String},Float64}()))
+    end
+    @testset "L69 and L95: the SOWs of the period, and every SOW for DELTA-ATM" begin
+        rxx = Set([("REG1", "2015", "TOTCO2"), ("REG1", "2020", "TOTCO2"), ("REG1", "2015", "DELTA-ATM")])
+        @test rtdam_stc(tm, rxx) == Set([("REG1", "2015", "TOTCO2", "1"); [("REG1", "2020", "TOTCO2", w) for w in ("1", "2", "3")]; [("REG1", "2015", "DELTA-ATM", w) for w in ("1", "2", "3")]])
+        @test rtdam_stc(ext_dam(s; stages=false), rxx) == Set((k..., "1") for k in rxx)
+        set_sow!(tm, "3")
+        @test [(w, x.v) for (w, x) in dam_nodes_stc(tm, "REG1", "2020", "TOTCO2", cur)] == [("3", 0.3)]
+        @test [(w, x.v) for (w, x) in dam_nodes_stc(tm, "REG1", "2015", "TOTCO2", cur)] == [("1", 0.05)]
+        # SWW(SOW,WW)*SWW(WW,SOW): (3,3) alone, for (3,1) has no (1,3)
+        @test first.(dam_nodes_stc(tm, "REG1", "2015", "DELTA-ATM", cur)) == ["3"]
+    end
+    @testset "dam_prep!, EQ_DAMAGE, EQ_OBJDAM and the bounds of VAS_DAM" begin
+        dam_prep!(tm)
+        @test ("REG1", "2020", "TRACO2", "2") in gset(tm, "RTDAM").members && !(("REG1", "2015", "TOTCO2", "2") in gset(tm, "RTDAM").members)
+        mod_vars_stc!(tm); eq_damage!(tm)
+        rows = tm.eqs.families["ES_DAMAGE"].keys
+        @test Set((k[2], k[4]) for k in rows if k[1] == "REG1" && k[3] == "TOTCO2" && k[2] in ("2015", "2020")) == Set([("2015", "1"), ("2020", "1"), ("2020", "2"), ("2020", "3")])
+        obj = tm.eqs.families["ES_OBJDAM"].refs
+        cf(row, t, w) = (f = JuMP.constraint_object(obj[("REG1", cur, row)]).func; Dict(JuMP.name(v) => x for (v, x) in f.terms if startswith(JuMP.name(v), "VAS_DAM(REG1,$t,TOTCO2,") && endswith(JuMP.name(v), ",$w)")))
+        a, b = cf("1", "2020", "1"), cf("3", "2020", "3")
+        @test !isempty(a) && length(a) == length(b)
+        @test all(b[replace(n, r",1\)$" => ",3)")] ≈ 3x for (n, x) in a)              # 0.3 against 0.1 (L107)
+        @test isempty(cf("3", "2020", "1")) && cf("3", "2015", "1") == cf("1", "2015", "1") && !isempty(cf("3", "2015", "1"))
+        # no record of S_DAM_COST for SOW 2: no damage term of 2020 for TOTCO2 in its row, whatever DAM_COST says (L106 is not STAGES's)
+        @test haskey(gvalues(tm, "DAM_COST", 4), ("REG1", "2020", "TOTCO2", cur)) && isempty(cf("2", "2020", "2"))
+        # L142-146 test RTDAM(R,T,C,SOW): SOW 3 is not in 2015, so its bound stays INF (L141)
+        ub = TIMES.dam_ub(tm); k = first(sort!([k for (k, x) in ub if k[1:3] == ("REG1", "2015", "TOTCO2") && isfinite(x)]))
+        @test TIMES.dam_up(tm, ub, k, "1") == TIMES.dam_up(tm, ub, k, "") == ub[k] && TIMES.dam_up(tm, ub, k, "3") == Inf
+        recs = bnd_dam!(BoundTable(), tm).recs["VAS_DAM"]
+        @test !isempty(recs) && Set(k[6] for k in keys(recs) if k[2] == "2020") == Set(["1", "2", "3"])
+    end
+    @testset "S_DAM_COST alone: DAM_COST has no record of its own" begin
+        t = ext_dam(s); gput!(t, "DAM_COST", Dict{NTuple{4,String},Float64}()); gput!(t, "SUM_OBJ", Dict(("OBJDAM", "OBJDAM") => 1.0, ("OBJINV", "OBJINV") => 1.0))
+        dam_prep!(t)
+        @test Set(k[1:3] for k in gset(t, "RTDAM").keys) == Set([("REG1", "2020", "TOTCO2"), ("REG1", "2015", "TOTCO2"), ("REG1", "2020", "TRACO2")])
+        @test haskey(gvalues(t, "SUM_OBJ", 2), ("OBJDAM", "OBJDAM"))                   # L68 after L29
+    end
+end

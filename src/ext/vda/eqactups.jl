@@ -23,7 +23,8 @@
 # Macro expansions: %EQ% -> EQ, %VAR%/%VARV%/%VARM% -> VAR, %SOW%/%SWT%/%SWS%
 # -> '' (setglobs.gms L348); %R_V_T% -> 'R,V,T' (maindrv.mod L39); RTS(S) ->
 # S (timslice.mod L39); %PGPRIM% -> 'ACT' (initmty.mod L138); COEF_AF%1 ->
-# COEF_AF (%1 is the empty %MX% of equ_ext.vda L90). The capacity macros:
+# COEF_AF (%1 is the empty %MX% of equ_ext.vda L90; in a stochastic run L45
+# reads COEF_AFMX, `coef_afmx_stc`, M1.3 change 74e). The capacity macros:
 #
 #   %UPSCAPS% (coef_ext.vda L30)  -SUM(TS_MAP(R,ALL_TS,S)$RPS_UPS(R,P,ALL_TS),VAR_UPS(R,V,T,P,ALL_TS,'N'))
 #   %CAPON%   (L34)  (COEF_CPT(R,V,T,P)*(VAR_NCAP(R,V,P)$T(V)+NCAP_PASTI(R,V,P)%RCAPSUB%))$PRC_VINT(R,P)+VAR_CAP(R,T,P)$RP_UX(R,P)
@@ -321,7 +322,7 @@ function eq_actups!(tm::TimesModel)
     ups_of_rp = indexby(rps_ups, (1, 2))                                   # (r,p) -> RPS_UPS(r,p,ts)
     tsmap = S("TS_MAP", 3)                                                 # (r,ts,s): ts at or above s
     kmap = get!(() -> indexby(gset_opt(d, "RVP_KMAP", 4), (1, 2, 3)), tm.cache, "RVP_KMAP/rvp")
-    coef_cpt, coef_vnt, coef_af, pasti = P("COEF_CPT", 4), P("COEF_VNT", 4), P("COEF_AF", 6), P("NCAP_PASTI", 3)
+    coef_cpt, coef_vnt, coef_af, pasti = P("COEF_CPT", 4), P("COEF_VNT", 4), coef_afmx_stc(tm), P("NCAP_PASTI", 3)
     capact, yrfr, stgprd = P("PRC_CAPACT", 2), P("G_YRFR", 2), P("RS_STGPRD", 2)
     act_ups, minld, lospl, act_time = P("ACT_UPS", 5), P("ACT_MINLD", 3), P("ACT_LOSPL", 4), P("ACT_TIME", 4)
     tsann_of_s = indexby(S("TS_ANN", 2), (1,))                             # (s,) -> TS_ANN(s,ts)

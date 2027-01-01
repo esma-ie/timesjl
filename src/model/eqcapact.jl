@@ -17,7 +17,8 @@
 #   re-runs itself with X1='' (setglobs.gms L374 -> L341), setting them all
 #   to ''; maindrv.mod L30 then re-empties MX (readbprice.mod L20-23 only uses
 #   MX to carry a MACRO switch). So COEF_AF%3 is COEF_AF in all three
-#   variants. %RCAPSBM% (L37) and %RCAPSUB% (L45) are set by prepret.dsc
+#   variants. In a stochastic run recurrin.stc L38 sets MX to MX, and the E and
+#   L variants read COEF_AFMX (`coef_afmx_stc`, M1.3 change 74e). %RCAPSBM% (L37) and %RCAPSUB% (L45) are set by prepret.dsc
 #   L87-88 when early retirement is on: the -VAR_SCAP term (`rcapsub!`, M1.3
 #   change 20b-2; docs/discrepancies.md D1, withdrawn).
 # - %R_V_T% -> 'R,V,T' (maindrv.mod L39).
@@ -240,7 +241,8 @@ function eq_capact!(tm::TimesModel, eqtype::AbstractString, bd::AbstractString, 
     tx = eq_periods(tm)   # %R_T%, %TX%: SUBT in a stepped run (maindrv.mod L38-40)
     pastyear = gset(tm, "PASTYEAR")
     coef_cpt = gparam(tm, "COEF_CPT")
-    coef_af = gparam(tm, "COEF_AF")
+    # COEF_AF%3: %3 is %MX% for FX and UP and nothing for LO (eqmain.mod L64-66, v4.9.8)
+    coef_af = bd == "LO" ? gparam(tm, "COEF_AF") : coef_afmx_stc(tm)
     prc_capact = gparam(tm, "PRC_CAPACT")
     g_yrfr = gparam(tm, "G_YRFR")
     ncap_pasti = gparam(tm, "NCAP_PASTI")
