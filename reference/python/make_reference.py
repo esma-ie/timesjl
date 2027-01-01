@@ -66,6 +66,7 @@ import datetime as dt
 import gzip
 import hashlib
 import json
+import math
 import os
 import platform
 import re
@@ -84,7 +85,7 @@ from runlimits import (DEFAULT_RAM_GB, GamsWatch, PoolRun, default_max_parallel,
                        default_slot_dir, limit_threads, model_threads, runfile_solves_once, threads_override)
 from gdx2arrow import convert_gdx, gams_system_directory  # noqa: E402
 
-HARNESS_VERSION = "0.3.11"  # 0.3.11 (21 Dec 2026): solver_opt_override_dir, the reference override option file, and solver_options_source in each solve run; 0.3.10 (27 Nov 2026): M1.6, postsolve/ (the solution before the reports, www_out.cgi) and vd/ (gdx2veda's files); 0.3.9 (26 Nov 2026): the run pool (runlimits.py: thread classes, phases, peak RAM); 0.3.8 (26 Nov 2026): TIMES v4.9.8; a --only pass refuses a reference made with another TIMES commit; 0.3.7 (20 Nov 2026): $ONIMPLICITASSIGN in the pre-solve run of a SENSIS run (runfile.py); 0.3.6 (19 Nov 2026): work_files, files copied into the work folder (the base prices of elastic demand); 0.3.5 (15 Nov 2026): parse_solves reads MODEL STATISTICS with "N projected"; 0.3.4 (14 Nov 2026): steps/<k>/ of stepped runs (www_in.cgi, www_out.cgi); 0.3.3 (14 Nov 2026): equ/, the checkpoint of stepped runs (equ_ext.tjlref); 0.3.2 (9 Nov 2026): raw/tjl_presolve_qa_check.log; 0.3.1 (5 Nov 2026): --only convert; 0.3.0 (31 Oct 2026): M1.3 checkpoints, --only presolve; 0.2.4 (29 Oct 2026): run limits (threads, parallel runs); 0.2.3: model overrides; 0.2.2: raw/tjl_<run>.run; 0.2.1: extra_dd_dirs; 0.2.0: pre-solve run
+HARNESS_VERSION = "0.3.12"  # 0.3.12 (1 Jan 2027): a solve without an objective (GAMS writes NA) is recorded with none and is CHECK; 0.3.11 (21 Dec 2026): solver_opt_override_dir, the reference override option file, and solver_options_source in each solve run; 0.3.10 (27 Nov 2026): M1.6, postsolve/ (the solution before the reports, www_out.cgi) and vd/ (gdx2veda's files); 0.3.9 (26 Nov 2026): the run pool (runlimits.py: thread classes, phases, peak RAM); 0.3.8 (26 Nov 2026): TIMES v4.9.8; a --only pass refuses a reference made with another TIMES commit; 0.3.7 (20 Nov 2026): $ONIMPLICITASSIGN in the pre-solve run of a SENSIS run (runfile.py); 0.3.6 (19 Nov 2026): work_files, files copied into the work folder (the base prices of elastic demand); 0.3.5 (15 Nov 2026): parse_solves reads MODEL STATISTICS with "N projected"; 0.3.4 (14 Nov 2026): steps/<k>/ of stepped runs (www_in.cgi, www_out.cgi); 0.3.3 (14 Nov 2026): equ/, the checkpoint of stepped runs (equ_ext.tjlref); 0.3.2 (9 Nov 2026): raw/tjl_presolve_qa_check.log; 0.3.1 (5 Nov 2026): --only convert; 0.3.0 (31 Oct 2026): M1.3 checkpoints, --only presolve; 0.2.4 (29 Oct 2026): run limits (threads, parallel runs); 0.2.3: model overrides; 0.2.2: raw/tjl_<run>.run; 0.2.1: extra_dd_dirs; 0.2.0: pre-solve run
 EXPECTED_TIMES_VERSION = "4.9.8"  # v4.9.7 @ d9a6a25 until 26 Nov 2026 (CLAUDE.md, Baseline)
 EXPECTED_TIMES_COMMIT = "7064680"
 VARIANTS = {"reduce_off": {"REDUCE": "NO"}, "as_run": {}}
@@ -156,11 +157,23 @@ def numbered_files(folder: Path, pattern: str) -> list[Path]:
     return out
 
 
+def finite(x) -> float | None:
+    """A GAMS number as a float; None where it is none. GAMS writes the objective of a solve that
+    returned no solution as NA (an infeasible model; also INF, UNDF), and GAMS Transfer reads NA as a
+    NaN, which json would write as ``NaN``, not valid JSON."""
+    try:
+        v = float(x)
+    except (TypeError, ValueError):
+        return None
+    return v if math.isfinite(v) else None
+
+
 def parse_solves(lst: Path) -> list[dict]:
     """One entry per SOLVE of a GAMS listing, in order: rows, columns, nonzeros (MODEL STATISTICS),
     solver status, model status and objective (SOLVE SUMMARY). GAMS adds "N projected" after the
     number of single variables when it moved N starting levels onto their bounds (in a stepped run the
-    levels of an earlier step can lie outside a bound by a rounding)."""
+    levels of an earlier step can lie outside a bound by a rounding). A solve that returned no
+    solution has the objective None (``finite``)."""
     if not lst.exists():
         return []
     text = lst.read_text(errors="replace")
@@ -168,7 +181,7 @@ def parse_solves(lst: Path) -> list[dict]:
     stats = [{"rows": num(r), "columns": num(c), "nonzeros": num(n)} for r, c, n in re.findall(
         r"^MODEL STATISTICS\s+BLOCKS OF EQUATIONS\s+[\d,]+\s+SINGLE EQUATIONS\s+([\d,]+)\s+"
         r"BLOCKS OF VARIABLES\s+[\d,]+\s+SINGLE VARIABLES\s+([\d,]+)(?:[ \t]+[\d,]+[ \t]+projected)?\s+NON ZERO ELEMENTS\s+([\d,]+)", text, flags=re.M)]
-    sums = [{"solver_status": int(s), "model_status": int(m), "objective": float(o) if o else None}
+    sums = [{"solver_status": int(s), "model_status": int(m), "objective": finite(o)}
             for s, m, o in re.findall(
         r"^\*\*\*\* SOLVER STATUS\s+(\d+)[^\n]*\n\*\*\*\* MODEL STATUS\s+(\d+)[^\n]*\n"
         r"(?:\*\*\*\* OBJECTIVE VALUE\s+(\S+))?", text, flags=re.M)]
@@ -381,7 +394,7 @@ def read_solveinfo(gdx: Path, sysdir: str | None) -> dict:
     df = c["TJL_SOLVEINFO"].records
     if df is None:
         return {}
-    return {str(r.iloc[0]): float(r["value"]) for _, r in df.iterrows()}
+    return {str(r.iloc[0]): finite(r["value"]) for _, r in df.iterrows()}
 
 
 def make_one(args, suite, model_name: str, variant: str, source_info: dict):
@@ -796,7 +809,8 @@ def solve_status_problems(runs: dict) -> list[str]:
     reference is CHECK, never OK (q1 of 18 Dec 2026, answered no by James on 21 Dec 2026). Checked:
     TJL_SOLVEINFO's codes (``solveinfo``: modelstat, solvestat; the run's last SOLVE), and every SOLVE
     of the run's listing (``solves``, else a stepped run's ``steps``: model_status, solver_status of
-    each SOLVE SUMMARY). A solve run with no codes recorded is not shown optimal, so it is listed too.
+    each SOLVE SUMMARY). A SOLVE recorded without an objective (``objective`` None, harness 0.3.12) is
+    listed whatever its codes say. A solve run with no codes recorded is not shown optimal, so it is listed too.
     The pre-solve and CONVERT runs solve nothing and are not checked here; neither is a case made to
     abort (finish, expect_abort)."""
     code = lambda x: "?" if x is None else (int(x) if float(x).is_integer() else x)  # noqa: E731
@@ -815,6 +829,8 @@ def solve_status_problems(runs: dict) -> list[str]:
             m, s = st.get("model_status"), st.get("solver_status")
             if (m, s) != (1, 1):
                 out.append(f"{tag} solve {st.get('step', '?')}: model status {code(m)}, solver status {code(s)}")
+            if "objective" in st and st["objective"] is None:
+                out.append(f"{tag} solve {st.get('step', '?')}: no objective value")
     return out
 
 
