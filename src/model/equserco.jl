@@ -81,7 +81,11 @@ set), which every test of it compares with YES:
 
 - but a `\$SET` of the run file (scoped) hides every global the source sets (G62): a run with
   `\$SET VAR_UC NO` keeps NO although UC_TIME has data, and a stepped run with it stops (solve.stp L14);
-- a `\$SETGLOBAL VAR_UC NO` of the run is replaced by the YES of those two lines;
+- a `\$SETGLOBAL VAR_UC NO` of the run is replaced by the YES of those two lines. For L447 that holds for a
+  line before the run file's `\$BATINCLUDE initmty.mod`; one after it replaces the YES of L447 in its turn, and
+  a stepped run then stops at solve.stp L14 (G132). `run_switches` keeps no position and reads every line as if
+  it stood before: recorded against M1.5 change 18 (plan-q41 b). GAMS compiles L197 after all of them, so
+  with UC_TIME or UC_UCN data and no TIMESTEP the position does not matter;
 - else the run's own value. One pair of quotes is taken off, as `\$SET` and `\$IF` do.
 
 `\$SET` and `\$SETGLOBAL` thus differ where the value is not YES and one of the two lines acts.
@@ -89,15 +93,18 @@ set), which every test of it compares with YES:
 table made by hand without it is an error in such a run, since either reading could be wrong.
 
 The CARD of L197 is taken when GAMS compiles the line, so it counts the records of the data (EPS
-included, zeros not; nothing in the source adds any): `note_uc_card!` keeps it before the
-interpolation, since coef_ext.vda L55-57 can empty UC_TIME later. A state that starts from a GAMS dump
-past that point has no such note, and the state itself is read.
+included, zeros not). `note_uc_card!` keeps it before the interpolation, which can empty UC_UCN:
+fillparm.gms L54 resets an interpolation option at year 0 to MIN(0,option), so a UC_UCN that holds
+nothing but positive options there (other than 2, 12, ..., which fill in EPS) has no record afterwards. UC_TIME
+always keeps one: filparam.gms resets no option, and coef_ext.vda L57 zeroes milestone years only, for
+constraints whose record at year 0 is -13. A state that starts from a GAMS dump made after the
+interpolation has no such note, and the state itself is read (U50).
 
-GAMS: initmty.mod L446-447, eqmain.mod L197, solve.stp L14, v4.9.8.
+GAMS: initmty.mod L446-447, preppm.mod L174-175, fillparm.gms L54, eqmain.mod L197, solve.stp L14, v4.9.8.
 """
 function var_uc_value(tm::TimesModel)
     v = _unquoted(gswitch(tm, "VAR_UC", ""))
-    set_yes = stepped(tm) || get(() -> uc_card(tm), tm.cache, "UC_TIME+UC_UCN")::Bool
+    set_yes = stepped(tm) || haskey(tm.switches, UC_CARD) || uc_card(tm)
     isempty(v) && return set_yes ? "YES" : nothing
     (v == "YES" || !set_yes) && return v
     scope = get(tm.switches, VAR_UC_SCOPE, "")
@@ -116,8 +123,21 @@ _unquoted(v::AbstractString) = length(v) >= 2 && v[1] == v[end] && v[1] in ('\''
 "CARD(UC_TIME)+CARD(UC_UCN) > 0 on the state (eqmain.mod L197)."
 uc_card(tm::TimesModel) = !isempty(gparam_opt(tm.data, "UC_TIME", 3)) || !isempty(gparam_opt(tm.data, "UC_UCN", 5))
 
-"Keep `uc_card` of the data, before the interpolation: eqmain.mod L197 is a compile-time `\$IFE` (v4.9.8)."
-note_uc_card!(tm::TimesModel) = (tm.cache["UC_TIME+UC_UCN"] = uc_card(tm); tm)
+"The key of `tm.switches` that `note_uc_card!` sets when UC_TIME or UC_UCN came with data."
+const UC_CARD = "UC_TIME+UC_UCN"
+
+"""
+    note_uc_card!(tm) -> tm
+
+Keep `uc_card` of the data, before the interpolation: eqmain.mod L197 is a compile-time `\$IFE` (v4.9.8).
+It is kept with the switches, as the other compile-time facts of the data are (`data_switches!`), so that
+it goes along when a run's state is carried into another TimesModel (the gate's chain from the input dump
+does that at every checkpoint; the cache stays behind).
+"""
+function note_uc_card!(tm::TimesModel)
+    uc_card(tm) ? (tm.switches[UC_CARD] = "YES") : delete!(tm.switches, UC_CARD)
+    return tm
+end
 
 "The key of `tm.switches` that tells how the run file set VAR_UC: \"SET\" or \"SETGLOBAL\" (`var_uc_value`)."
 const VAR_UC_SCOPE = "VAR_UC_SCOPE"
@@ -188,18 +208,29 @@ end
     uc_row!(tm, name, key, eqtype, lhs, rhs) -> Union{ConstraintRef,Nothing}
 
 `gconstraint!` for a user-constraint row, whose right side can hold an infinite constant in the typed
-form (an INF in the data). GAMS 54.6.1 (G133) writes `=L= +INF` and `=G= -INF` as a free row (=N=) with
-a zero right-hand side, and stops on `=G= +INF`, `=L= -INF` and an infinite `=E=` ("RHS value +INF in
-equation below will cause infeasibility"). A row with no variable is `gconstraint!`'s in every case.
+form (an INF in the data). What GAMS 54.6.1 does with one (G133):
+
+| right-hand side | =E= | =G= | =L= |
+| --- | --- | --- | --- |
+| +INF, with a variable | stop | stop | free row (=N=) |
+| -INF, with a variable | stop | free row | stop |
+| +INF, no variable | stop | stop | no row |
+| -INF, no variable | no row | no row | no row |
+
+So the check of a row with no variable lets every -INF pass, in =E= and =L= too. A term with an EPS
+coefficient is a variable here (G5). The free row has a zero right-hand side.
 """
 function uc_row!(tm::TimesModel, name::AbstractString, key::Tuple, eqtype::String, lhs::JuMP.AffExpr, rhs::JuMP.AffExpr)
     b = rhs.constant
-    (isfinite(b) || _all_cancel(lhs, rhs)) && return gconstraint!(tm, name, key, eqtype, lhs, rhs)
-    (eqtype == "L" && b == Inf) || (eqtype == "G" && b == -Inf) ||
+    isfinite(b) && return gconstraint!(tm, name, key, eqtype, lhs, rhs)
+    eps = _eps_exprs(tm)
+    empty = !(lhs in eps || rhs in eps) && _all_cancel(lhs, rhs)          # as `gconstraint!` decides it
+    isnan(b) && throw(ArgumentError("$(colname(uppercase(name), key)): the right-hand side adds +INF and -INF (UC_TIME with an infinite UC_RHS* value)"))
+    (b == Inf && eqtype == "L") || (b == -Inf && (eqtype == "G" || empty)) ||
         throw(ArgumentError("$(colname(uppercase(name), key)): a right-hand side of $b in an =$eqtype= row; GAMS stops (RHS value will cause infeasibility)"))
     lhs.constant = 0.0
     rhs.constant = 0.0
-    return gconstraint!(tm, name, key, "N", lhs, rhs)
+    return gconstraint!(tm, name, key, "N", lhs, rhs)                     # no row when `empty`
 end
 
 _gset_from(name::String, keys::Vector{NTuple{N,String}}, d::DumpData) where {N} =
