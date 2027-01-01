@@ -433,6 +433,7 @@ function ginclude!(g::GamsCompile, path::AbstractString, args::Vector{String})
     n = length(lines)
     block = IOBuffer()
     bstart = 1
+    mcont = 0                         # the line that continues a `$MACRO` ending with `\` (eqlducs.vda L60-61 SPRSV, ABS)
     flush!() = begin
         t = String(take!(block))
         # after maindrv.mod the run file is TIMES code too (the harness's TJL_SOLVEINFO statements)
@@ -464,6 +465,14 @@ function ginclude!(g::GamsCompile, path::AbstractString, args::Vector{String})
             end
             jump = gdollar!(g, gsubst(g, rest), path, i)
             jump === :exit && break       # $EXIT: the rest of this file is not read
+            occursin(r"^\s*macro\b.*\\\s*$"i, rest) && (mcont = i + 1)
+            if jump isa Tuple && i == mcont
+                # code from a $IF line that continues a macro: part of the macro's body, not a statement
+                gnoterefs!(g, jump[2])
+                i += 1
+                bstart = i
+                continue
+            end
             if jump isa Tuple
                 # code from a $IF line: the start of the next block
                 i += 1
