@@ -14,4 +14,5 @@ until change 74g, so neither changes a run today.
    S_FLO_CUM(...,'UP','1',SOW) under STAGES without SPINES. TIMES.jl still
    tests FLO_CUM 'UP'. The two differ where the uncertain limit is EPS and
    the deterministic one is not, or the other way round; no case has that.
-   Found by reading, with a unit test in the patch; not run in GAMS.
+   Found by a search of the v4.9.8 source for S_FLO_CUM, S_COM_CUM and
+   %SW1%, with a unit test in the patch; not run in GAMS.

@@ -337,10 +337,10 @@ if haskey(ENV, "TIMESJL_STC_REFERENCE")
                 # (3) the columns of GAMS's matrix; a column without a record has its family's declared bounds
                 lp = TIMES.Reference.canonical_from_dump(joinpath(dir, "matrix"), joinpath(dir, "matrix_dictmap"))
                 tab = Dict(TIMES.Reference.canonical_key(f, k) => v for (f, m) in bt.recs for (k, v) in m)
-                ncol, nset, bad, fams = 0, 0, 0, Set{String}()
+                ncol, bad, fams, set = 0, 0, Set{String}(), Dict{String,Int}()
                 for (name, col) in lp.cols
                     f = TIMES.Reference.family(name)
-                    ncol += 1; push!(fams, f); nset += haskey(tab, name)
+                    ncol += 1; push!(fams, f); haskey(tab, name) && (set[f] = get(set, f, 0) + 1)
                     a = get(tab, name, TIMES.default_bounds(tm, f))
                     bst_eq2(a, (col.lb, col.ub)) || (bad += 1; bad <= 5 && println(c, "/", var, ": ", name, " TIMES.jl ", a, " GAMS ", (col.lb, col.ub)))
                 end
@@ -349,7 +349,8 @@ if haskey(ENV, "TIMESJL_STC_REFERENCE")
                 TIMES.apply_bounds!(tm)
                 mine = TIMES.Reference.canonical_from_jump(tm.model)
                 @test all(((n, x),) -> haskey(lp.cols, n) && bst_eq2((x.lb, x.ub), (lp.cols[n].lb, lp.cols[n].ub)), mine.cols)
-                println("   root ", i, " ", c, "/", var, ": ", nrec, " variable records; ", ncol, " columns (", nset, " with a bound set, ",
+                println("   root ", i, " ", c, "/", var, ": ", nrec, " variable records; ", ncol, " columns (", sum(values(set)), " with a bound set: ",
+                        join((string(f, " ", n) for (f, n) in sort!(collect(set))), ", "), "; ",
                         length(mine.cols), " made by TIMES.jl); families ", join(sort!(collect(fams)), " "))
                 if get(ENV, "TIMESJL_STC_WHOLE_LP", "") == "1"
                     @testset "the whole LP" begin

@@ -41,22 +41,32 @@ Check (v4.9.8 references made under Windows), at 1e-9:
   ways, on those and on demo12_stcmx, spines and tradeoff (1,696 to 2,636
   records). Left out: VAS_UC of demo12_tradeoff, which solve.stc changes
   between its solves, before the dump.
-- S_FLO_CUM, S_COM_CUM, FLO_CUM, COM_CUM, RC_CUMCOM, SW_PHASE and SW_PARM
-  from GAMS's coef dump to its pre-solve dump on the seven cases.
+- S_FLO_CUM, S_COM_CUM, FLO_CUM, COM_CUM, RC_CUMCOM and SW_PARM from GAMS's
+  coef dump to its pre-solve dump on the seven cases. Not compared: CNT, and
+  SW_PHASE on tradeoff, which solve.stc has changed by then (the test holds it
+  to -1, from the text).
+- A second set of references, made on Linux, holds a pre-solve dump for two of
+  these, demo12_stc and stc3 with REDUCE off, and no matrix: their variable
+  records match too.
 
 The whole LP, with TIMESJL_STC_WHOLE_LP=1: run once with the first commit
-of change 74c laid over this one, it is GAMS's on the same four cases, both
+of change 74c and the two edits this change asks for (`eqcumflo.jl`,
+`qack_prep.jl`) laid over this one, it is GAMS's on the same four cases, both
 variants: rows, columns, coefficients, right-hand sides, bounds and
-objective, by name, at 1e-9. Without 74c the differences are in the
-objective's rows and columns alone.
+objective, by name, at 1e-9. Without all three the differences are in
+the objective's rows and columns alone.
 
 A deterministic model: all 67 order fingerprints are the same, bounds
 included.
 
-What the references reach: S_CAP_BND UP (not on stc3), S_FLO_CUM UP, also
-EPS, S_COM_CUM NET UP (stc3 alone), S_UC_RHSRT UP (not on stc3), and the count
-with 'N' records of UC_RHS and S_UC_RHS (tradeoff). Everything else of the new
-file has unit tests with values by hand only (`test/unit/test_stc_bounds.jl`);
-of the shared statements, no stochastic case has a record for the bounds of
-flows, trade, storage, elastic demand, COMPRD or REG_CUMCST, or for CAP_BND and
-the deterministic UC_RHS, UC_RHSR, UC_RHST and UC_RHSTS.
+What the references reach. Bounds set on columns of GAMS's matrix, by family:
+VAS_ACT (432 to 532), VAS_CUMFLO (48; 66 on stc3), VAS_UCRT (20; 24),
+VAS_UCRTS (18 to 31), VAS_CAP (2, both from S_CAP_BND; none on stc3) and
+VAS_CUMCOM (2, stc3 alone). Of the uncertain data that is S_CAP_BND UP,
+S_FLO_CUM UP (also EPS), S_COM_CUM NET UP and S_UC_RHSRT UP; on tradeoff also
+'N' records of UC_RHS and S_UC_RHS in the count. Every other statement of the
+new file has unit tests with values by hand only
+(`test/unit/test_stc_bounds.jl`). Every other family has no bound on a column
+in these cases: the storage bound of demo12_stcext (STGOUT_BND LO) sets none.
+`bnd_ucw_stc!` with SUC_L and the S_ tables empty gives the same table as the
+statements of change 73 it replaces, on hand-made data of the six families.

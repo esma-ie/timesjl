@@ -42,8 +42,7 @@
 #
 # Not translated yet; data or switches that need them raise UnportedError:
 # elastic demand (bnd_elas.mod), MACRO (bnd_macro.tm),
-# a STAGES run (its statements are translated, M1.3 change 74d: the SOW tags here
-# and src/ext/stc/bounds.jl; the refusal goes with change 74g), dynamic timeslices (dynslite.vda, NORTS), VDA trade bounds
+# STAGES, dynamic timeslices (dynslite.vda, NORTS), VDA trade bounds
 # (bnd_ire.vda, PREMILE), DSC semi-continuous capacity (mod_vars.dsc L18-19,
 # NCAP_SEMI), damage (eqdamage.mod L141-156), MACRO/MICRO demand
 # (pp_micro.mod L86-90, RD_NLP), POWERFLO (powerflo.vda), load points
@@ -290,7 +289,7 @@ The SOW tags (sow_tags.jl; `setbound!` with `sw`): L14 is `%VAR%_%1.LO(..
 makes a column for an element outside the set SOW); L22-24 run inside `LOOP(SW_T(T%SWD%),` under
 STAGES (L20): the SOWs of period T (`sw = t`).
 
-GAMS: bnd_stg.mod L12-27 with bndmain.mod L36-37, v4.9.7.
+GAMS: bnd_stg.mod L12-27 with bndmain.mod L36-37, v4.9.8.
 """
 function bnd_stg!(bt::BoundTable, tm::TimesModel, var::String, io::String, lo::GNum)
     rp_sts, rps_stg = gset(tm, "RP_STS"), gset(tm, "RPS_STG")
@@ -345,7 +344,7 @@ STAGES for %5: the SOWs of period T (`sw = t`). The uncertain bounds S_CAP_BND
 (bnd_set.mod L29-33) follow in `bnd_cap_stc!` (src/ext/stc/bounds.jl; M1.3
 change 74d).
 
-GAMS: bndmain.mod L44-46 and L51-52 with bnd_set.mod L20-25, v4.9.7.
+GAMS: bndmain.mod L44-46 and L51-52 with bnd_set.mod L20-25, v4.9.8.
 """
 function bnd_ncap_cap!(bt::BoundTable, tm::TimesModel)
     t_set, rtp, rp = gset(tm, "MILESTONYR"), gset(tm, "RTP"), gset(tm, "RP")
@@ -439,7 +438,7 @@ In a stochastic run (L9: %SW1% is `S_`) L12 and L16 are statements on
 S_FLO_CUM (`bnd_cum_flo_stc`, src/ext/stc/bounds.jl), and FLO_CUM keeps L13-14
 and L19-20.
 
-GAMS: bnd_cum.mod L12-20, v4.9.7.
+GAMS: bnd_cum.mod L12-20, v4.9.8.
 """
 function bnd_cum_flo(tm::TimesModel, flo_cum::GamsParam{6}=gparam(tm, "FLO_CUM"))
     tab = gtable(flo_cum)
@@ -513,7 +512,7 @@ solve.stp L227) moves the modifier of the first to the '0' key and sets none
 again, as for FLO_CUM (`bnd_cum_flo`, D41); the EPS that L31 left under FX
 gives EPS under LO and UP and is cleared (L30).
 
-GAMS: bnd_cum.mod L27-38, v4.9.7.
+GAMS: bnd_cum.mod L27-38, v4.9.8.
 """
 function bnd_cum_com(tm::TimesModel, com_cum::GamsParam{6}=gparam(tm, "COM_CUM"),
                      rc_cumcom_in=gset(tm, "RC_CUMCOM"))
@@ -626,7 +625,7 @@ S_FLO_CUM and S_COM_CUM in the place of FLO_CUM and COM_CUM in a stochastic
 run (%SW1%, %SW2%: L9): `bnd_cum_stc!` (src/ext/stc/bounds.jl; M1.3 change
 74d).
 
-GAMS: bnd_cum.mod L23-24, L39-40 and L44-48, v4.9.7 (included with %1 =
+GAMS: bnd_cum.mod L23-24, L39-40 and L44-48, v4.9.8 (included with %1 =
 COM_VAR since %2 = 0, bndmain.mod L64).
 """
 function bnd_cum!(bt::BoundTable, tm::TimesModel)
