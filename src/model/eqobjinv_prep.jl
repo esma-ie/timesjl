@@ -13,7 +13,8 @@
 # by `eqobj.jl` from the state this leaves.
 #
 # Not translated (UnportedError): %VALIDATE% YES (L115, L144, L266, L270),
-# %ETL% YES (L55), %STAGES% (L296). %DISCSHIFT% is 0.5 when MID_YEAR is YES
+# %ETL% YES (L55). %STAGES% (L296) has no data statement in this file: its term of the equation is
+# `obj_sic_stc!` (src/ext/stc/eq_obj.jl, M1.3 change 74c), and the refusal below stays until change 74g. %DISCSHIFT% is 0.5 when MID_YEAR is YES
 # (maindrv.mod L70), else the run's DISCSHIFT, else 0 (L19).
 
 """

@@ -49,7 +49,8 @@
 # MACRO (eqobj.tm), ETL, elastic demand (RCJ: eqobjels.mod and EQ_OBJ L89-90), damage
 # costs (DAM_COST: eqdamage.mod changes OBV and SUM_OBJ), capacity-related flow costs (cal_caps.mod:
 # RPC_CAPFLO/NCAP_COM),
-# VALIDATE, STAGES. OBJANN YES (eqobj.mod L70: eqobjann.tm; mod_equa.mod L31, L49) is eqobjann.jl
+# VALIDATE. A STAGES run is refused here too until change 74g, although its objective is translated
+# (`objective_rows!`; the stochastic lines are in src/ext/stc/eq_obj.jl, M1.3 change 74c). OBJANN YES (eqobj.mod L70: eqobjann.tm; mod_equa.mod L31, L49) is eqobjann.jl
 # (M1.5 change 11).
 
 """
@@ -187,7 +188,8 @@ end
 """
     eq_obj!(tm::TimesModel) -> Int
 
-Generate EQ_OBJ and its four components; returns the number of rows.
+Generate EQ_OBJ and its four components; returns the number of rows. What is not translated is
+refused first (`objective_unported`); the rows are made by `objective_rows!`.
 
     EQ_OBJ .. -objZ + SUM(RDCUR(R,CUR),
                 SUM((ITEM,OBV)\$SUM_OBJ(ITEM,OBV), VAR_OBJ(R,OBV,CUR)*SUM_OBJ(ITEM,OBV))) =E= 0;
@@ -196,35 +198,62 @@ The SOW tags (sow_tags.jl): each component row is `%EQ%_OBJx(RDCUR(R,CUR)
 %SOW%)`, one per SOW (`sow_rows`, `sowkey`), and reads `%VAR%_OBJ(R,OBV,CUR
 %SOW%)`. EQ_OBJ itself is the deterministic line of eqobj.mod L75 (`\$IFI NOT
 %STAGES%==YES`), with the untagged objZ; under STAGES that line is
-`%EQ%_ROBJ(REG(R)%SOW%)` and L103-123 add EQ_EXPOBJ, EQ_UPDEV, `%EQ%_SOBJ` and
-the stochastic EQ_OBJ: change 74.
+`%EQ%_ROBJ(REG(R)%SOW%)` and L103-125 add EQ_EXPOBJ, EQ_UPDEV, `%EQ%_SOBJ` and
+the stochastic EQ_OBJ: `eq_obj_stc!` (src/ext/stc/eq_obj.jl, M1.3 change 74c).
 
 GAMS: eqobj.mod L26-28 and L75-98; eqobjinv.mod L280-321; eqobjfix.mod
 L182-225; eqobjvar.mod L14-113; eqobsalv.mod L92-140, v4.9.7.
 """
 function eq_obj!(tm::TimesModel)
     objective_unported(tm)
+    return objective_rows!(tm)
+end
+
+"""
+    objective_rows!(tm::TimesModel) -> Int
+
+The rows of `eq_obj!` without its refusals: the components, then EQ_OBJ, or under the stochastic SOW tags
+the rows of `eq_obj_stc!`. Apart from `eq_obj!`, only the tests call it: a STAGES run stays refused by
+`objective_unported` until change 74g.
+
+GAMS: as `eq_obj!`; eqobj.mod L75-76 and L103-125, v4.9.8.
+"""
+function objective_rows!(tm::TimesModel)
     # mod_equa.mod L31 (`$IFI %OBJANN% == YES $GOTO CORE`) leaves the four component rows out of the model and
     # L49 adds EQ_OBJANN, EQ_ANNFIX, EQ_ANNINV and EQ_ANNVAR (eqobj.mod L70: eqobjann.tm; M1.5 change 11)
     n = objann_on(tm) ? eq_objann!(tm) : eq_objinv!(tm) + eq_objfix!(tm) + eq_objvar!(tm) + eq_objsalv!(tm)
     timesed_on(tm) && (n += eq_objels!(tm))          # eqobj.mod L49: eqobjels.mod (M1.3 change 69)
-    so = sum_obj(tm)
+    tm.tags.stochastic && return n + eq_obj_stc!(tm)   # L76, L103-125
     x = objective_context(tm)
     lhs = JuMP.AffExpr(0.0)
     addterm!(lhs, GNum(-1.0), tm, "OBJZ"; tagged=false)   # objZ, no tag (L75)
-    bd = [k[1] for k in gset(tm, "BD").keys]
     for (r, cur) in x.rdcur
-        for ((_, obv), w) in sort!(collect(so))
-            (obv,) in x.obv || continue
-            addterm!(lhs, GNum(w), tm, "VAR_OBJ", r, obv, cur)
-        end
-        # L89: +SUM(BD,VAR_OBJELS(R,BD,CUR)*BDSIG(BD))$SUM_OBJ(R,'OBJELS')  (%TIMESED% YES)
-        if timesed_on(tm) && get(so, (r, "OBJELS"), 0.0) != 0
-            foreach(b -> addterm!(lhs, GNum(bdsig(b)), tm, "VAR_OBJELS", r, b, cur), bd)
-        end
+        objective_terms!(lhs, tm, x, r, cur)
     end
     gconstraint!(tm, "EQ_OBJ", (), "E", lhs, JuMP.AffExpr(0.0)) === nothing || (n += 1)
     return n
+end
+
+"""
+    objective_terms!(lhs, tm, x, r, cur) -> lhs
+
+The terms of one region and currency in EQ_OBJ, or in ES_ROBJ(R,SOW) for the SOW of the row:
+
+    SUM((ITEM,OBV)\$SUM_OBJ(ITEM,OBV), %VAR%_OBJ(R,OBV,CUR %SOW%)*SUM_OBJ(ITEM,OBV))
+    +SUM(BD,%VAR%_OBJELS(R,BD,CUR %SOW%)*BDSIG(BD))\$SUM_OBJ(R,'OBJELS')      (%TIMESED% YES)
+
+GAMS: eqobj.mod L86, L89, v4.9.8.
+"""
+function objective_terms!(lhs::JuMP.AffExpr, tm::TimesModel, x, r, cur)
+    so = sum_obj(tm)
+    for ((_, obv), w) in sort!(collect(so))
+        (obv,) in x.obv || continue
+        addterm!(lhs, GNum(w), tm, "VAR_OBJ", r, obv, cur)
+    end
+    if timesed_on(tm) && get(so, (r, "OBJELS"), 0.0) != 0
+        foreach(b -> addterm!(lhs, GNum(bdsig(b)), tm, "VAR_OBJELS", r, b, cur), [k[1] for k in gset(tm, "BD").keys])
+    end
+    return lhs
 end
 
 "Right-hand side of a component row: `SUM(OBV,SUM_OBJ(item,OBV)*VAR_OBJ(R,OBV,CUR))`."
@@ -256,8 +285,9 @@ end
 The SOW tags (sow_tags.jl): the row is `%EQ%_OBJINV(RDCUR(R,CUR) %SOW%)`
 (L280); the investments are `%VART%_NCAP(R,T,P %SWS%)` (L289) and
 `%VARV%_NCAP(R,V,P %SWS%)` (L316), `at` the period of the investment.
+Under the stochastic tags L296-299 add the uncertain investment cost (`obj_sic_stc!`).
 
-GAMS: eqobjinv.mod L280-321, v4.9.7 (ETL L292 and STAGES L296-299 refused).
+GAMS: eqobjinv.mod L280-321, v4.9.7 (ETL L292 refused); L296-299, v4.9.8.
 """
 function eq_objinv!(tm::TimesModel)
     x = objective_context(tm)
@@ -289,6 +319,7 @@ function eq_objinv!(tm::TimesModel)
                                    gv(x.cor_salvi, (r, v, p, cur)) / gv(x.obj_divi, (r, v, p)))
                 end
             end
+            tm.tags.stochastic && obj_sic_stc!(lhs, tm, x, r, cur, capjd)               # L296-299 (M1.3 change 74c)
             addconst!(lhs, gv(x.obj_iad, (r, cur)))
             for (_, v, p, _, k, y) in get(x.sumiii_of_r, (r,), NO6)                     # decommissioning
                 ((v,) in x.v && (k,) in x.k && (y,) in x.y) || continue
@@ -472,8 +503,9 @@ The SOW tags (sow_tags.jl): the row is `%EQ%_OBJVAR(RDCUR(R,CUR) %SOW%)`
 and storage costs in `SUM(SW_TSW(SOW,T,WW), ...)` with %SOW% set to `,WW`, so
 each of those terms is read `at = t`; the capacity-related flows are
 `%VARV%_NCAP(R,V,P %SWS%)` and `%VARM%_SCAP(R,V,T,P %SWS%)` (cal_caps.mod L21,
-L26) and the blending `%VART%_BLND(R,T,BLE,OPR %SWS%)` (L106). S_COM_TAX (L48)
-is change 74.
+L26) and the blending `%VART%_BLND(R,T,BLE,OPR %SWS%)` (L106). The uncertain tax
+S_COM_TAX (L48) is `com_tax_stc!` (M1.3 change 74c). The shape factor of L83 has a
+SOW index under STAGES (RTP_FFCS(R,V,P,C,C,WW)): change 74e.
 
 `rows` (M1.5 change 11) is for EQ_ANNVAR, which includes this file as
 `\$BATINCLUDE eqobjvar.mod mod *` (eqobjcst.tm L51): the `*` comments out L22
@@ -604,6 +636,7 @@ function eq_objvar!(tm::TimesModel; rows::Union{Nothing,Function}=nothing)
                 addterm!(lhs, w, tm, var, r, t, c, s; at=t)
             end
         end
+        tm.tags.stochastic && com_tax_stc!(lhs, tm, x, r, cur; period=tq)   # L48 (M1.3 change 74c)
         for (rr, t, p, c, s) in rtpcs_varf
             (rr == r && (t,) in x.t && tok(t)) || continue
             # Prices of imports/exports from/to external regions (L54-59).
