@@ -1,0 +1,3 @@
+kind: unconfirmed
+---
++ | U50 | eqmain.mod L197, `$IFE CARD(UC_TIME)+CARD(UC_UCN)>0`, in a chain that starts from a GAMS dump after the input (a checkpoint of the gate) | The CARD is that of the data when GAMS compiles the line (G132). TIMES.jl keeps it in `preppm!` (`note_uc_card!`); a chain that starts later has no such note and reads the state. Where coef_ext.vda L55-57 has emptied UC_TIME (its period-length switch -13 at year 0), there is no UC_UCN data and VAR_UC is not set by the run, that reads "no data" without a message and gives the typed rows, where GAMS has YES. A run from the DD files or the input dump is not affected. | A crafted case with UC_TIME -13 at year 0 only, or a record of the card in the dumps. Found in M1.5 change 25. |
