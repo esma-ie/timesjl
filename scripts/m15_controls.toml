@@ -119,8 +119,8 @@ class = "translated"
 note = "initmty.mod L454; prepret.dsc, init_ext.vda, pp_prelv.vda, ppm_ext.vda"
 [RETIRE]
 class = "translated"
-note = "YES: prepret.dsc"
-pending = "any other value is refused (prepret_unported, prepret.dsc L16-18): to read which values GAMS takes and where they belong"
+note = "YES: prepret.dsc (initmty.mod L454 sets it with PGPRIM 'ACT', the default, so in every ordinary run)"
+pending = "any other value is refused (prepret_unported). What GAMS does with it, from prepret.dsc, letter case ignored ($IFI, L16, L18, L39-40): NO drops PRC_RCAP (L16), so the file exits at L20 and there is no retirement; any value but YES skips the shift of L18, so L20 and L24 look at PRC_RCAP alone and RCAP_BND does not add to it; MIP also sets SOLMIP YES (L40); DSC YES at L39 would set SOLMIP to the value itself (init_ext.dsc L23 has made DSC NO by then, unless there are lumpy investments)"
 [DSCAUTO]
 class = "translated"
 note = "initmty.mod L453: loads the DSC extension (dsc_loaded); early retirement in blocks (RCAP_BLK data) is translated on this route (M1.7 change 2: init_ext.dsc L19 sets SOLMIP YES); a model with lumpy investment data (PRC_DSCNCAP, NCAP_DISC, NCAP_SEMI, PRC_SEMI) is refused"

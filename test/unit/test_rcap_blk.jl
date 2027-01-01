@@ -12,11 +12,11 @@ const RBLK_CASE = joinpath(@__DIR__, "..", "..", "reference", "dd", "demo12_rcap
 rblk_run(; file=joinpath(RBLK_CASE, "demo12_rcapblk.run"), dd=RBLK_CASE, kw...) =
     run_model(file; dd=[times_demo_dir(), dd], out=mktempdir(), verbose=false, threads=2, kw...)
 "A copy of the case with its run file and its DD file changed."
-function rblk_variant(; run=identity, data=identity)
+function rblk_variant(; run=identity, data=identity, solve=false)
     d = mktempdir()
     write(joinpath(d, "demo12_rcapblk.run"), run(read(joinpath(RBLK_CASE, "demo12_rcapblk.run"), String)))
     write(joinpath(d, "rcapblk.dd"), data(read(joinpath(RBLK_CASE, "rcapblk.dd"), String)))
-    return rblk_run(; file=joinpath(d, "demo12_rcapblk.run"), dd=d, solve=false)
+    return rblk_run(; file=joinpath(d, "demo12_rcapblk.run"), dd=d, solve)
 end
 sub(p...) = s -> (foreach(q -> occursin(first(q), s) || error("no $(first(q))"), p); replace(s, p...))
 
@@ -151,11 +151,29 @@ end
     @test !any(x -> x[4] == "ELCTEGAS00", b.eqs.families["EQ_DSCRET"].keys)
 end
 
+@testset "blocks with no retirement data, with REDUCE NO, with DC power flow" begin
+    dd(c) = joinpath(@__DIR__, "..", "..", "reference", "dd", c)
+    # no PRC_RCAP, RCAP_BND or PRC_REFIT: prepret.dsc exits at L20 (no VNRET), so RCAP_BLK does nothing
+    off = rblk_variant(data=s -> replace(s, r"SET PRC_RCAP\n/\n.*?/\n"s => ""))
+    @test off.ok && solmip(off.model) && discrete_columns(off.model.model) == 0
+    @test !haskey(off.model.eqs.families, "EQ_DSCRET") || isempty(off.model.eqs.families["EQ_DSCRET"].keys)
+    # the variant REDUCE NO of the gate: more rows, the same optimum
+    full = rblk_variant(run=sub("\$SET REDUCE  YES" => "\$SET REDUCE  NO"), solve=true)
+    @test full.ok && discrete_columns(full.model.model) == 57
+    @test full.objective ≈ RBLK.objective rtol = 1e-6
+    # SOLMIP YES with %DSC% NO leaves the PTDF equations linear (powerflo.vda L165, L229 ask for both)
+    ptdf = rblk_variant(data=s -> s * "\n" * join((read(joinpath(dd("demo12_" * f), f * ".dd"), String) for f in ("pf", "pfa", "pfd", "ptdf")), "\n"))
+    @test ptdf.ok && discrete_columns(ptdf.model.model) == 57 && !isempty(gvalues(ptdf.model, "GR_PTDF", 6))
+end
+
 @testset "what stays refused" begin
     stop(r, text) = !r.ok && r.status === :not_translated && r.error isa UnportedError && occursin(text, sprint(showerror, r.error))
     # the DSC extension is not loaded: GAMS clears the blocks (L120) and solves an LP
     @test stop(rblk_variant(run=sub("DSCAUTO               YES" => "DSCAUTO               NO")), "SOLMIP is not YES")
     @test stop(rblk_variant(data=sub("ELCTECOA00 20" => "ELCTECOA00 INF")), "infinite retirement block")
+    # a gas grid: its direction columns are binary under SOLMIP YES (gasgrids.vda L61-62, L106), whatever set it
+    gg = read(joinpath(@__DIR__, "..", "..", "reference", "dd", "demo12_gg", "gg.dd"), String)
+    @test stop(rblk_variant(data=s -> s * "\n" * gg), "gas grids with %SOLMIP% YES")
     # lumpy investments
     @test stop(rblk_variant(data=s -> s * "\nPARAMETER\nNCAP_SEMI ' '/\nREG1.2005.ELCTNGAS01 1\n/\n"), "NCAP_SEMI")
     tm = TimesModel(RBLK.model.data; switches=merge(RBLK.model.switches, Dict("TIMESTEP" => "15")))
