@@ -31,8 +31,8 @@ ignore = ["docs/", ".github/", "*.md", "LICENSE", "AUTHORS.md", "CITATION.cff"]
 # the state writer of src/coef/state.jl several hundred times, and every stage reads its data through
 # src/model/gams_data.jl, yet each of the two counted for one stage only.
 #
-# After each file: the names that are called from outside its folder, and from where. Of the 21 files,
-# 12 are called from the folder of another stage; the last 9 are called from src/ext/ only ("ext only"),
+# After each file: the names that are called from outside its folder, and from where. Of the 23 files,
+# 12 are called from the folder of another stage; the last 11 are called from src/ext/ only ("ext only"),
 # and are listed because it is not recorded which stage each extension file runs in.
 #
 # A unit test helps to keep the list true (reference/python/test_sched.py, StageTableTests): it fails
@@ -65,6 +65,8 @@ every_stage = [
     "src/model/cal_red.jl",          # cal_nored!: ext only
     "src/model/eqcapact.jl",         # afs_solve, capact_unported_afs_changes: ext only
     "src/model/eqstgtss.jl",         # stg_prev, var_sts!: ext only
+    "src/prep/fillvint.jl",          # vintopt1, fillvint!: ext only
+    "src/coef/fillwave.jl",          # waver_yes: ext only
 ]
 # Not checked: src/model/bndmain.jl has its own `gassign!` (for tables of any type; the state writer's is
 # for tables of numbers). Whether a call in src/prep/ or src/coef/ ever reaches it depends on the types

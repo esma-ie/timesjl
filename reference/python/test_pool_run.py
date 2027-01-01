@@ -16,6 +16,7 @@ import time
 import unittest
 import _thread
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -130,8 +131,7 @@ class PhaseTests(LauncherCase):
         r = json.loads(rec.read_text())
         self.assertEqual((r["returncode"], r["pool_threads"], [x[1:] for x in r["pool_phases"]]),
                          (0, 12, [["after-barrier", AFTER_BARRIER_THREADS], ["reporting", 1]]))
-        # The record holds GB to two decimals, and the command alone is a few MB, which can round to 0.00
-        # (so it did on the GitHub runner, 28 Nov 2026). It holds 64 MB, read while it waits.
+        # the command holds 64 MB, read while it waits
         self.assertGreaterEqual(r["peak_ram_gb"], 0.06)
         self.assertLess(r["peak_ram_gb"], 1.0)
 
@@ -280,6 +280,30 @@ class InProcessTests(LauncherCase):
         self.assertEqual((rc, out), (0, ["TIMESJL_POOL_MARKERS=1", MARK + "reporting"]))
         self.assertEqual(dict(os.environ), before)
         self.assertEqual(self.entries(), [])
+
+    def test_a_command_shorter_than_the_poll_is_measured(self):
+        rec = self.tmp / "short.json"
+        code = "import time; time.sleep(.1); b = bytearray(64 << 20); time.sleep(.4)"
+        rc = pool_run.launch([sys.executable, "-c", code], 6, "t", 1.0, slot_dir=self.dir, pool=48, measure=False,
+                             ram_poll_s=30.0, out=io.BytesIO(), quiet=True, record=rec)
+        self.assertEqual(rc, 0)
+        self.assertGreater(json.loads(rec.read_text())["peak_ram_gb"], 0.064)
+
+    def test_an_unmeasured_peak_is_null_in_the_record(self):
+        rec = self.tmp / "none.json"
+        with mock.patch("runlimits.tree_memory", lambda _: (None, None)):
+            self.assertEqual(self.launch("say:x", record=rec)[0], 0)
+        r = json.loads(rec.read_text())
+        self.assertIn("peak_ram_gb", r)
+        self.assertIsNone(r["peak_ram_gb"])
+
+    def test_an_interrupt_before_the_first_sample(self):
+        rec = self.tmp / "early.json"
+        with mock.patch.object(pool_run, "PeakRam", side_effect=KeyboardInterrupt):
+            rc, _ = self.launch(self.w("never"), grace_s=0.2, record=rec)
+        r = json.loads(rec.read_text())
+        self.assertNotEqual(rc, 0)
+        self.assertEqual((r["returncode"], r["peak_ram_gb"], self.entries()), (rc, None, []))
 
     def test_a_ledger_entry_in_use_is_written_again(self):
         # Windows: the entry cannot be replaced while a program that reads the ledger has it open

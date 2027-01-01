@@ -76,6 +76,17 @@ class IndicatorTests(unittest.TestCase):
                 self.assertEqual(finish(Path(d), {"runs": runs, "dumps": {}}, "m", "v"), "CHECK")
             self.assertIn(f"solved without its indicator constraints: {tag}: {solver.lower()}.op2", out.getvalue())
 
+    def test_an_option_file_with_one_of_the_two_lines_is_check(self):
+        times(self.work)
+        ended = {"returncode": 0, "solveinfo": {"modelstat": 1.0, "solvestat": 1.0}}
+        for held, whole in ((LINES[:1], False), (LINES[1:], False), (LINES, True)):
+            (self.work / "cplex.op2").write_text("threads 6\n" + "\n".join(held) + "\n")
+            rec = indicator_record(self.work, "solve_cplex", "CPLEX", "model")
+            self.assertEqual((rec["lines"], rec["in_option_file"]), (LINES, whole), held)
+            with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
+                status = finish(Path(d), {"runs": {"solve_cplex": {**ended, "indicators": rec}}, "dumps": {}}, "m", "v")
+            self.assertEqual(status, "OK" if whole else "CHECK", held)
+
     def test_a_run_without_them_records_nothing(self):
         self.assertIsNone(indicator_record(self.work, "solve_cplex", "CPLEX"))
         self.assertEqual(list(self.work.iterdir()), [])

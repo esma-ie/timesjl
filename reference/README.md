@@ -343,10 +343,45 @@ per run and at most 4 runs at a time" (29 Oct 2026):
   solver log it does not recognise, keeps what it took (its class; 2 with
   GAMS/HiGHS) from its first solve to the end. The manifest records
   `pool_threads`, `pool_phases` and the run's `peak_ram_gb`.
+- The peak RAM is that of GAMS and every process it starts, together, read every
+  tenth of a second for the first 10 seconds and every 2 seconds after that, with
+  the kernel's own record of each process's peak (Linux) for what falls between
+  two readings. A process that starts and ends between two readings is not seen.
+  From harness 0.3.14 `peak_ram_gb` is given to the MB, and is null
+  when nothing could be read: null means "not measured". Until 0.3.13 the readings
+  were 2 seconds apart from the start, the first one taken as GAMS started, so a
+  run of under 2 seconds (almost every run of a demo12 case) was recorded as 0.0 or
+  0.01. From 0.3.14 only a run that ends within about a tenth of a second can
+  still get such a value. Both are read as "not measured", whatever the harness: GAMS alone takes
+  more (the smallest peak measured is 0.033 GB). The same change makes
+  `wall_s` end when GAMS ends; before, it ended at the next reading, up to 2
+  seconds later, so a run of a fifth of a second was recorded as 2.0 seconds. Do
+  not compare `wall_s` of short runs across the two.
 - A run starts only when its threads are free (reserved threads within 48 less
   the 2 kept free; the measured load also leaving 2 CPUs idle) and its RAM is
-  free (its last `peak_ram_gb` plus 10%, or 16 GB the first time). There is no
-  limit on the number of runs. The ledger is one JSON file per run in
+  free: the `peak_ram_gb` of its last OK run plus 10%, and 0.5 GB at least
+  (`ram_need` in `runlimits.py`). A run with no measured peak reserves its model's
+  `ram_gb`, a key a suite entry may carry (GB, above 0); without the key, 4 GB for
+  the `crafted` tier and 16 GB for any other model (`first_ram_gb`). The 4 GB is
+  from the reference jobs of 126 crafted demo12 cases, each of which held at most
+  0.45 GB, the harness included (read by the job scheduler every 5 seconds).
+- A run that was not OK may have stopped before its peak, so it can raise what the
+  next one reserves, never lower it: after a good run of 60 GB and any number of
+  failed ones, the next reserves 66 GB, or 10% above the largest failed peak if
+  that is more. OK is judged per run, by the rules that make a reference OK or
+  CHECK (`runs_ok` in `make_reference.py`): the return code, the status, gap and
+  solver of every solve, the dumps and Veda files it owes and, for a case made to
+  abort, its abort.
+  A solve cut short by its time limit is therefore not OK, though GAMS returns 0.
+  The manifest carries what the runs before it showed (`ram_known`, per run:
+  `ok_gb`, the peak of the last OK run, and `failed_gb`, the largest since then),
+  because the folder of the old reference is removed before the first run. While
+  there is no manifest the same record is in the work folder
+  (`<work>/<model>/<variant>/ram_known.json`), so an interrupted pass loses only
+  its own peaks; that file is not found if the next pass is given another `--work`
+  or the work folder is deleted. Harness 0.3.13 and earlier carry nothing: after
+  them only the manifest's own runs count.
+- There is no limit on the number of runs. The ledger is one JSON file per run in
   `<temp>/timesjl-run-slots`, changed under a lock file; the wait to start is
   `slot_wait_s`, not part of `wall_s`. Runs that do not use the ledger (Veda, a
   Julia script started without the launcher below) are seen only through the

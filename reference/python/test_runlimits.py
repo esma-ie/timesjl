@@ -14,8 +14,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from runlimits import (AFTER_BARRIER_THREADS, HIGHS_SOLVE_THREADS, GamsWatch, PoolRun, _Lock, ledger, limit_threads,  # noqa: E402
-                       model_threads, pid_alive, runfile_solves_once, solve_hold)
+import runlimits  # noqa: E402
+from runlimits import (AFTER_BARRIER_THREADS, DEFAULT_RAM_GB, FIRST_SAMPLES_FOR_S, FIRST_SAMPLES_S,  # noqa: E402
+                       HIGHS_SOLVE_THREADS, MIN_RAM_GB, GamsWatch, PeakRam, PoolRun, _Lock, first_ram_gb, ledger,
+                       limit_threads, model_threads, pid_alive, ram_known, ram_need, runfile_solves_once, solve_hold, tree_memory)
 
 NL = chr(10)
 
@@ -282,17 +284,22 @@ class GamsWatchTests(unittest.TestCase):
                     self.n += 1
                     return None if self.n == 1 else 0
 
-            limits = {"threads": 12, "pool": 48, "slot_dir": ledger_dir, "peaks": {f"solve_{solver.lower()}": 0.1}}
+                def wait(self, timeout):
+                    return 0
+
+            limits = {"threads": 12, "pool": 48, "slot_dir": ledger_dir, "first_ram_gb": 4.0}
+            if solver == "HIGHS":
+                limits["ram_needs"] = {"solve_highs": 0.7, "convert": 99.0}
             with mock.patch.object(make_reference, "GamsWatch", Watch), \
                     mock.patch.object(make_reference.subprocess, "Popen", Proc), \
-                    mock.patch.object(make_reference.time, "sleep", lambda s: None), \
                     mock.patch.object(make_reference.PoolRun, "_fits", lambda self, runs: ""):
                 res = make_reference.run_gams("gams", work, "t.run", [], solver, [], f"solve_{solver.lower()}",
                                               False, limits=limits)
             self.assertIn("threads=12", res["command"])
             self.assertEqual((entries[0]["threads"], entries[0]["earmark"]), (1, res["pool_threads"]))
-            seen[solver] = (res["pool_threads"], entries[1]["threads"])
-        self.assertEqual(seen, {"HIGHS": (2, 2), "CPLEX": (12, 12)})
+            # the RAM: what the run needs by its last peak, else the model's
+            seen[solver] = (res["pool_threads"], entries[1]["threads"], entries[0]["ram_gb"])
+        self.assertEqual(seen, {"HIGHS": (2, 2, 0.7), "CPLEX": (12, 12, 4.0)})
 
     def test_unrecognised_solver_log_keeps_its_class(self):
         with pool("a", 6, self.dir) as run:
@@ -300,6 +307,286 @@ class GamsWatchTests(unittest.TestCase):
             self.log.write_text(NL.join(["Running IPX", "--- Reading solution for model TIMES", ""]))
             w.poll()
             self.assertEqual(run.threads, 6)
+
+
+def fake_proc(root: Path, tree: dict) -> Path:
+    """A made-up /proc: ``{pid: (resident kB, peak kB, [children])}``; None for the sizes: ended, not waited for."""
+    for pid, (rss, hwm, children) in tree.items():
+        (root / str(pid) / "task" / str(pid)).mkdir(parents=True, exist_ok=True)
+        (root / str(pid) / "status").write_text(
+            f"Name:\tgams{NL}" + ("" if rss is None else f"VmHWM:\t{hwm} kB{NL}VmRSS:\t{rss} kB{NL}"))
+        (root / str(pid) / "task" / str(pid) / "children").write_text(" ".join(map(str, children)) + " ")
+    return root
+
+
+@unittest.skipIf(sys.platform == "win32", "reads /proc")
+class PeakRamTests(unittest.TestCase):
+    def setUp(self):
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        self.dir = Path(t.name)
+
+    def memory(self, tree, pid=1):
+        for f in sorted(self.dir.rglob("*"), reverse=True):
+            f.rmdir() if f.is_dir() else f.unlink()
+        with mock.patch.object(runlimits, "PROC", fake_proc(self.dir, tree)):
+            return tuple(None if x is None else round(x * 1e9 / 1024) for x in tree_memory(pid))
+
+    def test_the_whole_tree_together_and_the_largest_peak_of_one(self):
+        # gams, its shell, the solver below it, and a process that is not theirs
+        tree = {1: (1000, 4000, [2]), 2: (200, 300, [3]), 3: (5000, 9000, []), 7: (80000, 90000, [])}
+        self.assertEqual(self.memory(tree), (6200, 9000))
+
+    def test_a_process_that_ends_meanwhile_does_not_lose_the_rest(self):
+        self.assertEqual(self.memory({1: (1000, 4000, [8, 2, 9]), 2: (200, 300, []), 9: (None, None, [])}), (1200, 4000))
+
+    def test_a_thread_that_ends_meanwhile_does_not_lose_the_others(self):
+        for t in ("10", "12"):                      # unreadable, on either side of the thread with the child
+            (self.dir / "1" / "task" / t / "children").mkdir(parents=True)
+        with mock.patch.object(runlimits, "PROC", fake_proc(self.dir, {1: (1000, 1000, []), 2: (200, 300, [])})):
+            (self.dir / "1" / "task" / "11").mkdir()
+            (self.dir / "1" / "task" / "11" / "children").write_text("2 ")
+            with mock.patch.object(Path, "glob", lambda p, _: [p / t / "children" for t in ("10", "11", "12")]):
+                self.assertEqual(round(tree_memory(1)[0] * 1e9 / 1024), 1200)
+
+    def test_nothing_read_is_not_measured(self):
+        self.assertEqual(self.memory({}), (None, None))
+        self.assertEqual(self.memory({1: (None, None, [])}), (None, None))
+
+    def test_the_peak_over_the_samples(self):
+        ram = PeakRam(1)
+        self.assertIsNone(ram.gb)
+        for now, top, want in ((None, None, None), (0.0004, 0.0004, None), (0.0271, 0.03, 0.03), (0.0412, 0.03, 0.041),
+                               (0.01, 0.01, 0.041), (None, None, 0.041)):
+            with mock.patch.object(runlimits, "tree_memory", lambda _: (now, top)):
+                ram.sample()
+            self.assertEqual(ram.gb, want)
+
+    def test_samples_are_close_at_first(self):
+        ram = PeakRam(1, poll_s=2.0)
+        self.assertEqual(ram.wait_s(), FIRST_SAMPLES_S)
+        self.assertLessEqual(FIRST_SAMPLES_S, 0.1)
+        ram._t0 -= FIRST_SAMPLES_FOR_S
+        self.assertEqual(ram.wait_s(), 2.0)
+        self.assertEqual(PeakRam(1, poll_s=0.05).wait_s(), 0.05)
+
+    def test_a_run_shorter_than_the_poll_is_measured(self):
+        # half a second, with 64 MB held from a tenth of a second on, in a child: the first sample misses it
+        child = "import time; time.sleep(.1); b = bytearray(64 << 20); time.sleep(.4)"
+        code = f"import subprocess, sys; subprocess.run([sys.executable, '-c', {child!r}])"
+        looks = []
+
+        class Watch(GamsWatch):
+            def poll(self):
+                looks.append(self.run.threads)
+                super().poll()
+
+        with pool("a", 6, self.dir) as run:
+            t0 = time.monotonic()
+            proc = subprocess.Popen([sys.executable, "-c", code])
+            w = Watch(run, self.dir / "none.log", proc.pid, single_solve=True, poll_s=30.0)
+            w.follow(proc)
+        self.assertEqual(proc.returncode, 0)
+        self.assertLess(time.monotonic() - t0, 15.0)            # it ends with the run, not at the next look
+        self.assertEqual(len(looks), 1)                         # the log is read every poll_s, as before
+        self.assertGreater(w.peak_ram_gb, 0.064)
+        self.assertLess(w.peak_ram_gb, 1.0)
+
+
+class RamNeedTests(unittest.TestCase):
+    def test_a_first_run_by_model(self):
+        for model, want in (({"tier": "crafted"}, 4.0), ({"tier": "crafted", "ram_gb": 30}, 30.0), ({"tier": "core"}, DEFAULT_RAM_GB),
+                            ({"tier": "milestone", "ram_gb": 0.8}, 0.8), ({}, 16.0)):
+            self.assertEqual(first_ram_gb(model), want, model)
+        for bad in (0, -1, True, "4", None, float("nan"), float("inf")):
+            with self.assertRaisesRegex(ValueError, "m: ram_gb = "):
+                first_ram_gb({"name": "m", "ram_gb": bad})
+
+    def test_a_later_run_by_what_is_known(self):
+        for known, want in (({}, 4.0), ({"ok_gb": 20.0}, 22.0), ({"ok_gb": 2.5}, 2.8), ({"ok_gb": 0.027}, MIN_RAM_GB),
+                            # runs that were not OK: no proof of a small need, but of a large one
+                            ({"failed_gb": 0.2}, 4.0), ({"failed_gb": 20.0}, 22.0), ({"ok_gb": 20.0, "failed_gb": 0.2}, 22.0),
+                            ({"ok_gb": 20.0, "failed_gb": 30.0}, 33.0), ({"ok_gb": 1.0, "failed_gb": 0.2}, 1.1)):
+            self.assertEqual(ram_need(known, 4.0), want, known)
+        self.assertGreater(MIN_RAM_GB, 0.0)
+
+    def test_what_is_known_after_a_run(self):
+        both = {"ok_gb": 60.0, "failed_gb": 70.0}
+        for before, peak, ok, want in (({}, 60.0, True, {"ok_gb": 60.0}), ({}, 0.2, False, {"failed_gb": 0.2}),
+                                       (both, 50.0, True, {"ok_gb": 50.0}), (both, 0.2, False, both),
+                                       (both, 80.0, False, {"ok_gb": 60.0, "failed_gb": 80.0}), (both, 0.011, True, {"ok_gb": 0.011}),
+                                       # not measured: null, and 0.0 or 0.01 from harness 0.3.13 and earlier
+                                       *((both, x, ok, both) for x in (None, 0.0, 0.01) for ok in (True, False))):
+            self.assertEqual(ram_known(before, {"peak_ram_gb": peak}, ok), want, (before, peak, ok))
+        self.assertEqual(ram_known(both, {}, True), both)
+
+    def test_the_wait_names_a_small_need(self):
+        with mock.patch.object(runlimits, "ram_gb", lambda: (100.0, 50.0)):
+            why = PoolRun("a", 1, 0.5, pool=48, keep_free=2)._fits([{"threads": 1, "ram_gb": 90.0}])
+        self.assertEqual(why, "90 of 90 GB RAM reserved, 0.5 GB needed")
+
+
+CUT_SHORT = {"modelstat": 7.0, "solvestat": 3.0}          # GAMS returns 0 and the solve ran into its time limit
+TAGS = ("solve_cplex", "presolve", "convert")
+
+
+class RamOfTheNextRunTests(unittest.TestCase):
+    """The RAM each run of a reference reserves when the reference is made again: make_one and finish, with
+    stand-ins for the GAMS process, its peak and the GDX files."""
+
+    def setUp(self):
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        self.dir = Path(t.name)
+        self.out = self.dir / "ref" / "m" / "as_run"
+        self.mf = self.out / "manifest.json"
+        self.kept = self.dir / "work" / "m" / "as_run" / "ram_known.json"
+        (self.dir / "m.run").write_text(NL.join(["$BATINCLUDE initsys.mod", "$BATINCLUDE initmty.mod", "$BATINCLUDE maindrv.mod mod", ""]))
+
+    def make(self, want="OK", tier="core", only=None, expect=None, **runs):
+        """One pass; ``runs``: per run its peak, or what differs from a good run. Returns the GB each run reserved."""
+        import argparse
+        import contextlib
+        import io
+        import types
+        import make_reference
+        plan = {t: {"peak": 1.0, "rc": 0, "info": {"modelstat": 1.0, "solvestat": 1.0}, "gone": (), "lst": "", "stop": False,
+                    **(r if isinstance(r, dict) else {"peak": r})} for t, r in {**dict.fromkeys(TAGS, {}), **runs}.items()}
+        held = {}
+
+        class Pool(PoolRun):
+            def __init__(self, label, threads, ram, **kw):
+                self.tag = label.split()[-1]
+                held[self.tag] = ram
+                super().__init__(label, threads, ram, **kw)
+
+        class Proc:
+            pid = 1
+
+            def __init__(self, cmd, cwd=None, **_):
+                run = plan[cwd.name]
+                if run["stop"]:
+                    raise KeyboardInterrupt
+                self.returncode = run["rc"]
+                (cwd / f"tjl_{cwd.name}.lst").write_text(run["lst"])
+
+        class Watch:
+            phases = []
+
+            def __init__(self, run, *_, **__):
+                self.peak_ram_gb = plan[run.tag]["peak"]
+
+            def follow(self, proc):
+                pass
+
+        model = {"kind": "run", "tier": tier, "run_file": str(self.dir / "m.run"), **({"expect_abort": expect} if expect else {})}
+        args = argparse.Namespace(gams="gams", solvers=["CPLEX"], sysdir=None, only=only, out=self.dir / "ref", work=self.dir / "work",
+                                  limits={"threads": 6, "pool": 0, "max_parallel": 0})
+        with mock.patch.multiple(make_reference, PoolRun=Pool, GamsWatch=Watch, keep_vd=lambda *_: None, keep_postsolve=lambda *_: None,
+                                 ran_record=lambda *_: None, convert=lambda gdx, *_: None if gdx.stem in plan[gdx.parent.name]["gone"] else {},
+                                 read_solveinfo=lambda gdx, _: plan[gdx.parent.name]["info"]), \
+                mock.patch.object(make_reference, "subprocess", types.SimpleNamespace(Popen=Proc)), contextlib.redirect_stdout(io.StringIO()):
+            try:
+                status = make_reference.make_one(args, {"models": {"m": model}, "fill": lambda m: m}, "m", "as_run",
+                                                 {"path": str(self.dir), "version": "x"})
+            except KeyboardInterrupt:
+                status = "interrupted"
+        self.assertEqual(status, want)
+        return held
+
+    def edit(self, change):
+        m = json.loads(self.mf.read_text())
+        change(m)
+        self.mf.write_text(json.dumps(m))
+
+    def test_a_failed_run_does_not_lower_the_next(self):
+        self.assertEqual(self.make(solve_cplex=60.0, convert=3.0), {"solve_cplex": 16.0, "presolve": 16.0, "convert": 16.0})
+        self.assertEqual(self.make("CHECK", solve_cplex={"peak": 0.2, "rc": 3}), {"solve_cplex": 66.0, "presolve": 1.1, "convert": 3.3})
+        self.assertEqual(self.make(solve_cplex=50.0), {"solve_cplex": 66.0, "presolve": 1.1, "convert": 1.1})
+        self.assertEqual(self.make()["solve_cplex"], 55.0)                          # a good run does lower it
+
+    def test_several_failures_in_a_row(self):
+        self.make(solve_cplex=60.0)
+        for peak, need in ((0.2, 66.0), (80.0, 66.0), (None, 88.0), (0.2, 88.0), (0.3, 88.0)):
+            self.assertEqual(self.make("CHECK", solve_cplex={"peak": peak, "rc": 3})["solve_cplex"], need)
+        self.assertEqual(self.make(solve_cplex=50.0)["solve_cplex"], 88.0)
+        self.assertEqual(self.make()["solve_cplex"], 55.0)
+
+    def test_a_first_run_that_fails(self):
+        for tier, first in (("crafted", 4.0), ("core", 16.0)):                      # the first figure is not kept
+            self.assertEqual(self.make("CHECK", tier=tier, solve_cplex={"peak": 0.2, "rc": 3})["solve_cplex"], first)
+        self.make("CHECK", solve_cplex={"peak": 20.0, "rc": 3})
+        self.assertEqual(self.make()["solve_cplex"], 22.0)
+
+    def test_a_run_that_returns_0_and_is_not_ok_is_a_failed_one(self):
+        solve, step = "solve_cplex", "**** SOLVER STATUS     3 x\n**** MODEL STATUS      7 x\n"
+        size = ("MODEL STATISTICS\n\nBLOCKS OF EQUATIONS  1  SINGLE EQUATIONS  1\nBLOCKS OF VARIABLES  1  SINGLE VARIABLES  1\n"
+                "NON ZERO ELEMENTS  1\n")
+        for tag, how in ((solve, {"info": CUT_SHORT}), (solve, {"info": {}}), (solve, {"lst": size + step}), (solve, {"gone": ("tjl_final",)}),
+                         (solve, {"gone": ("tjl_coef",)}), ("presolve", {"gone": ("tjl_presolve",)}), ("presolve", {"gone": ("tjl_prep",)}),
+                         ("convert", {"gone": ("tjl_matrix",)}), ("convert", {"gone": ("tjl_dictmap",)})):
+            with self.subTest(tag=tag, how=how):
+                self.make(**dict.fromkeys(TAGS, 60.0))
+                self.make("CHECK", **{t: 20.0 for t in TAGS if t != tag}, **{tag: {"peak": 0.2, **how}})
+                held = self.make()
+                self.assertEqual(held.pop(tag), 66.0)
+                if how.get("gone") != ("tjl_coef",):                                # either run may have owed it
+                    self.assertEqual(set(held.values()), {22.0})                    # the runs beside it were OK
+
+    def test_every_rule_of_finish_counts_for_its_own_run(self):
+        from make_reference import runs_ok
+        good = {"returncode": 0, "solveinfo": {"modelstat": 1.0, "solvestat": 1.0}}
+        ran = lambda s: {"solvers_asked": {"run": "CPLEX", "command_line": {}}, "solvers_ran": {  # noqa: E731
+            "solve_summaries": 1, "solver_calls": 1, "solves": [{"step": 1, "type": "LP", "solver": s}]}}
+        gap = lambda g: {"mixed_integer": {"solver_asked": "CPLEX", "optcr_required": 0.0, "solve_summaries": 1, "solver_calls": 1,  # noqa: E731
+                                           "solves": [{"step": 1, "type": "MIP", "solver": "CPLEX", "optcr": g, "optca": 0.0}]}}
+        for tag, right, wrong in (("solve_cplex", ran("CPLEX"), ran("HIGHS")), ("solve_cplex", gap(0.0), gap(0.1)),
+                                  ("solve_cplex", *({"indicators": {"option_file": "cplex.op2", "in_option_file": x}} for x in (True, False))),
+                                  ("convert", {"steps_match_solve": True}, {"steps_match_solve": False})):
+            for more, ok in ((right, True), (wrong, False)):
+                runs = {"solve_cplex": dict(good), "convert": dict(good), "presolve": {"returncode": 0}}
+                runs[tag].update(more)
+                self.assertEqual(runs_ok(self.dir, {"runs": runs}), {**dict.fromkeys(runs, True), tag: ok}, more)
+        two = {"solve_cplex": good, "solve_highs": good}
+        for name, bad in (("vd_highs", ["solve_highs"]), ("final_highs", ["solve_highs"]), ("vd", list(two)), ("steps/1/final", list(two))):
+            m = {"runs": two, **({"vd": {name: {"returncode": 2}}} if name.startswith("vd") else {"dumps": {name: None}})}
+            self.assertEqual([t for t, ok in runs_ok(self.dir, m).items() if not ok], bad, name)
+
+    def test_a_case_made_to_abort_is_measured_when_it_aborts_so(self):
+        abort = {"rc": 3, "lst": "**** Exec Error at line 1: Execution halted: abort 'as meant'\n"}
+        kw = {"expect": {"returncode": 3, "message": "as meant"}}
+        self.make(**kw, **{t: {**abort, "peak": 60.0} for t in TAGS})
+        self.make("CHECK", **kw, **{t: {**abort, "peak": 20.0} for t in TAGS[1:]}, solve_cplex={"peak": 0.2, "rc": 2})
+        self.assertEqual(self.make("CHECK", **kw), {"solve_cplex": 66.0, "presolve": 22.0, "convert": 22.0})
+
+    def test_an_interrupted_pass_keeps_what_was_known(self):
+        self.make(solve_cplex=60.0, convert=3.0)
+        for _ in range(2):
+            self.assertEqual(self.make("interrupted", solve_cplex=0.2, convert={"stop": True})["solve_cplex"], 66.0)
+            self.assertFalse(self.mf.exists())
+            self.assertTrue(self.kept.exists())
+        self.assertEqual(self.make(solve_cplex=50.0), {"solve_cplex": 66.0, "presolve": 1.1, "convert": 3.3})
+        self.assertFalse(self.kept.exists())
+        self.kept.write_text(json.dumps({"solve_cplex": {"ok_gb": 99.0}}))           # a manifest goes before it
+        self.assertEqual(self.make()["solve_cplex"], 55.0)
+
+    def test_an_only_pass(self):
+        self.make(solve_cplex=60.0)
+        self.make("CHECK", solve_cplex={"peak": 0.2, "rc": 3})
+        self.assertEqual(self.make("CHECK", only="presolve", presolve={"peak": 9.0}), {"presolve": 1.1})
+        self.assertEqual(self.make("CHECK", only="presolve", presolve={"peak": 0.2, "rc": 3}), {"presolve": 9.9})
+        self.assertEqual(self.make(), {"solve_cplex": 66.0, "presolve": 9.9, "convert": 1.1})
+
+    def test_a_manifest_of_an_older_harness(self):
+        def older(m):
+            del m["ram_known"]
+            m.update(harness_version="0.3.9", status="OK")                         # its status was blind to the solve
+
+        self.make(solve_cplex=60.0, presolve=0.01, convert=0.0)
+        self.edit(older)
+        self.assertEqual(self.make("CHECK", solve_cplex={"peak": 0.2, "info": CUT_SHORT}), {"solve_cplex": 66.0, "presolve": 16.0, "convert": 16.0})
+        self.edit(older)                                                           # it carried nothing: the first figure
+        self.assertEqual(self.make()["solve_cplex"], 16.0)
 
 
 if __name__ == "__main__":
