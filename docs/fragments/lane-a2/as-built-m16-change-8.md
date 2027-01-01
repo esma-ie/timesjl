@@ -105,7 +105,10 @@ VAR_SCAP from `final/`.
   and PAR_OBJSAL gives the CST_SALV of `final/` exactly through cost_ann.rpt
   L205 and L208 (PAR_OBJSAL itself is cleared before `final/`, solsetv.v3
   L203). No folder reaches a stop. 31 more folders have no report output
-  that loads and are left out.
+  that loads and are left out. The run over all folders was made before the
+  division rule had its final form, which changes only what a zero divisor
+  does; 18 of the folders (all four large models among them) were compared
+  again with it on 1 Jan 2027, with the same result.
 - What the references exercise: L9 with entries of RTP_OFF on 21 folders;
   L12-18 on all; L80-83 on all, the RVPRL branch of L82 with entries on 21
   and OBJ_SUMS3 on 32.
