@@ -135,7 +135,9 @@ MIP_OPTCR = {"zero": 0.0, "etl": 1e-6}
 MIP_TYPES = ("MIP", "MINLP", "MIQCP")
 # The gap a solver says it runs with, from its part of the GAMS log: (relative, absolute). A solver
 # option file goes before GAMS's OPTCR, and the model attribute reads NA, so only the log tells. Both
-# solvers print only the values that are not their own defaults (1e-4, relative, for both).
+# solvers print a gap only when it is not their own default, which is 1e-4 (relative) and 1e-6 (absolute)
+# for both. GAMS passes 0 for an OPTCR or OPTCA of 0, its OPTCA unless a run sets one, so a solve with zero
+# gaps prints both lines, and a line that is missing means the solver's default, never 0.
 GAP_LINES = {
     "CPLEX": (r"^CPXPARAM_MIP_Tolerances_MIPGap[ \t]+(\S+)", r"^CPXPARAM_MIP_Tolerances_AbsMIPGap[ \t]+(\S+)"),
     "HIGHS": (r"^[ \t]*mip_rel_gap[ \t]*=[ \t]*(\S+)", r"^[ \t]*mip_abs_gap[ \t]*=[ \t]*(\S+)"),
@@ -225,9 +227,13 @@ def solver_gaps(log: Path) -> list[dict]:
 
 
 def mixed_integer_record(work: Path, tag: str, solver: str) -> dict | None:
-    """The gap and the solver of a run's mixed-integer solves (harness 0.3.12), None for a run that has
-    none: ``solver_asked`` (the harness's ``solver``; CONVERT in the CONVERT run), ``rule`` (tjl_mip.txt, equ_ext.tjlref), ``optcr_required`` (MIP_OPTCR) and per SOLVE its type, the
-    solver GAMS ran, and ``optcr`` and ``optca`` in force in that solver (None: not shown in its log)."""
+    """The gap and the solver of a run's mixed-integer solves (harness 0.3.12), None for a run that is
+    not mixed-integer (no rule named, no such solve in its listing): ``solver_asked`` (the harness's
+    ``solver``; CONVERT in the CONVERT run), ``rule`` (tjl_mip.txt, equ_ext.tjlref), ``optcr_required``
+    (MIP_OPTCR), the number of SOLVE SUMMARYs in the listing (``solve_summaries``) and of solver calls in
+    the log (``solver_calls``), of any model type, and ``solves``: per mixed-integer SOLVE its type, the
+    solver GAMS ran, and ``optcr`` and ``optca`` in force in that solver (None: not shown in its log). The
+    pre-solve run of a mixed-integer model names the rule too, and has no solves."""
     note = work / MIP_RULE_FILE
     rule = note.read_text(errors="replace").strip().lower() if note.exists() else None
     types = solve_types(work / f"tjl_{tag}.lst")
@@ -236,6 +242,7 @@ def mixed_integer_record(work: Path, tag: str, solver: str) -> dict | None:
     gaps = solver_gaps(work / f"tjl_{tag}.log")
     paired = len(gaps) == len(types) and all(g["solver"].upper() == s.upper() for g, (_, s) in zip(gaps, types))
     return {"solver_asked": solver, "rule": rule, "optcr_required": MIP_OPTCR.get(rule),
+            "solve_summaries": len(types), "solver_calls": len(gaps),
             "solves": [{"step": k + 1, "type": t, "solver": s, "optcr": gaps[k]["optcr"] if paired else None,
                         "optca": gaps[k]["optca"] if paired else None}
                        for k, (t, s) in enumerate(types) if t in MIP_TYPES]}
@@ -669,6 +676,10 @@ def presolve_run(args, model, overrides, idirs, extra, out, work_root, manifest,
                    final_gdx=True, gdx_name="tjl_presolve", limits=args.limits)
     res["gams_version"] = gams_version_line(work / f"tjl_{tag}.lst")
     res["abort_lines"] = abort_lines(work / f"tjl_{tag}.lst")
+    # no solve, but the hook names the rule: it tells a --only pass that the kept solve runs are mixed-integer
+    mip = mixed_integer_record(work, tag, args.solvers[0])
+    if mip is not None:
+        res["mixed_integer"] = mip
     manifest["runs"][tag] = res
     manifest["dumps"]["presolve"] = convert(work / "tjl_presolve.gdx", out / "presolve", args.sysdir)
     for name in CHECKPOINTS:
@@ -900,16 +911,38 @@ def solve_status_problems(runs: dict) -> list[str]:
     return out
 
 
+def unseen_solves(mip: dict) -> str | None:
+    """Why the ``solves`` of a mixed-integer run's record cannot be all of its solves, None when they can:
+    the listing has another number of SOLVE SUMMARYs than the log has solver calls (OPTION
+    SOLPRINT=SILENT leaves them out), or it has no mixed-integer solve."""
+    n, calls = mip.get("solve_summaries"), mip.get("solver_calls")
+    if n is None or n != calls:
+        return f"{'?' if n is None else n} solves in the listing, {'?' if calls is None else calls} solver calls in the log"
+    return None if mip["solves"] else "no mixed-integer solve in the listing"
+
+
 def gap_problems(runs: dict) -> list[str]:
     """The mixed-integer solves (``mixed_integer``, mixed_integer_record) not made with the gap their rule
-    requires: relative 0, and then no absolute gap either, or ETL's 1e-6 (plan-q38). A gap the log does
-    not show is listed too: it is the solver's default or unknown, not the required one. Only the solve
-    runs: CONVERT solves nothing."""
+    requires: relative 0, and then an absolute gap of 0 too, or ETL's relative 1e-6 (plan-q38). A gap the
+    log does not show is listed too: it is the solver's default or unknown, not the required one. So is a
+    solve run with solves that its record does not show (unseen_solves), and, when any run of the
+    reference is mixed-integer, a solve run without a record (one kept by a --only pass from harness
+    0.3.11 or earlier). Only the solve runs: CONVERT and the pre-solve run solve nothing.
+
+    Open: under ETL's rule an absolute gap above 0 is recorded (``optca``) and not judged."""
     out = []
+    mixed = [tag for tag, r in runs.items() if r.get("mixed_integer")]
     for tag, r in runs.items():
-        mip = r.get("mixed_integer")
-        if not mip or not tag.startswith("solve_"):
+        if not tag.startswith("solve_"):
             continue
+        mip = r.get("mixed_integer")
+        if not mip:
+            if mixed:
+                out.append(f"{tag}: no record of its gap and solver, but the reference is mixed-integer ({', '.join(mixed)})")
+            continue
+        unseen = unseen_solves(mip)
+        if unseen:
+            out.append(f"{tag}: {unseen}")
         need = mip.get("optcr_required")
         for st in mip["solves"]:
             got, where = st["optcr"], f"{tag} solve {st['step']} ({st['solver']})"
@@ -919,7 +952,9 @@ def gap_problems(runs: dict) -> list[str]:
                 out.append(f"{where}: optcr {need:g} required, none shown in the log")
             elif not math.isclose(got, need, rel_tol=1e-9):
                 out.append(f"{where}: optcr {got:g}, {need:g} required")
-            elif need == 0 and st["optca"]:
+            elif need == 0 and st["optca"] is None:
+                out.append(f"{where}: optca 0 required, none shown in the log")
+            elif need == 0 and st["optca"] != 0:
                 out.append(f"{where}: optca {st['optca']:g}, 0 required")
     return out
 
@@ -927,10 +962,20 @@ def gap_problems(runs: dict) -> list[str]:
 def solver_problems(runs: dict) -> list[str]:
     """The mixed-integer solves that GAMS gave to another solver than the one asked for, in any case of
     its name (``solver_asked`` against the SOLVER line of the SOLVE SUMMARY): a run called solve_highs
-    must not hold a CPLEX solve. In the CONVERT run another solver means that no matrix was written."""
-    return [f"{tag} solve {st['step']} ({st['type']}): {st['solver']} ran, {mip['solver_asked']} was asked for"
-            for tag, mip in ((t, r.get("mixed_integer")) for t, r in runs.items()) if mip
-            for st in mip["solves"] if st["solver"].upper() != mip["solver_asked"].upper()]
+    must not hold a CPLEX solve. In the CONVERT run another solver means that no matrix was written. A
+    run with solves that its record does not show (unseen_solves) is listed too. Not the pre-solve run,
+    which has no SOLVE; a solve run without a record is in gap_problems."""
+    out = []
+    for tag, r in runs.items():
+        mip = r.get("mixed_integer")
+        if not mip or tag == "presolve":
+            continue
+        unseen = unseen_solves(mip)
+        if unseen:
+            out.append(f"{tag}: {unseen}")
+        out += [f"{tag} solve {st['step']} ({st['type']}): {st['solver']} ran, {mip['solver_asked']} was asked for"
+                for st in mip["solves"] if st["solver"].upper() != mip["solver_asked"].upper()]
+    return out
 
 
 def check_override_roots(suite: dict, models: list[str], repo: Path = REPO) -> None:
