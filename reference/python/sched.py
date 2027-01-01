@@ -571,16 +571,23 @@ def unchanged_since(job: dict, hist: dict, repo: Path, table: dict | None = None
 _STEP = re.compile(r"^== (.+?): (.*)$")
 _TIMED = re.compile(r"(?:^|[(;,]\s*)([A-Za-z][A-Za-z0-9>. \-]*?) in ([0-9]+(?:\.[0-9]+)?) s\b")
 _WHOLE = re.compile(r"^whole run ([0-9]+(?:\.[0-9]+)?) s\b")
+# the last line of scripts/gate_exit.jl: the code the script is about to end with, and why
+EXIT_LINE = re.compile(r"^\S+\.jl: exit code (\d+) \((.*?)\): \d+ comparisons passed, ")
 
 
-def log_metrics(text: str) -> tuple[dict[str, float], dict[str, int]]:
+def log_metrics(text: str) -> tuple[dict[str, float], dict[str, int | str]]:
     """The times and verdicts in a job's log: the lines ``== <step>: PASS (... generated in 651.0 s)`` of the
     probe and gate scripts and ``== <model>: model generated in 13.3 s`` of run_model. Times in seconds, by
     ``<step> | <what>``; verdicts counted. A time counts where it starts the text or follows ``(``, ``;``
-    or ``,``, so that a folder name before "in" is not taken for a step."""
+    or ``,``, so that a folder name before "in" is not taken for a step. Where the log holds the last line of
+    scripts/gate_exit.jl, the verdicts get ``exit_line``: its code, or ``error`` if the script broke off."""
     times: dict[str, float] = {}
     verdicts = {"PASS": 0, "FAIL": 0, "REFUSED": 0}
     for ln in text.splitlines():
+        e = EXIT_LINE.match(ln)
+        if e:
+            verdicts["exit_line"] = "error" if "ended in an error" in e.group(2) else int(e.group(1))
+            continue
         m = _STEP.match(ln)
         if not m:
             continue
@@ -605,15 +612,16 @@ def passed(job: dict) -> bool:
     return job["state"] == DONE and not job.get("fail_lines")
 
 
-GATE_EXITS = (4, 5)              # scripts/gate_exit.jl: a run refused by TIMES.jl; nothing compared, or not all that was asked
-
-
 def timed(result: dict) -> bool:
-    """Whether the times of a finished job (a line of results.jsonl) count: it ended ``done``, or ``failed``
-    for what its comparisons said (FAIL lines, or a code of ``GATE_EXITS``) and not for an error before any.
-    Until 1 Jan 2027 such a gate job ended with exit code 0, so its times were kept as ``done``."""
-    return result.get("state") == DONE or (result.get("state") == FAILED and (
-        bool((result.get("verdicts") or {}).get("FAIL") or result.get("fail_lines")) or result.get("exit") in GATE_EXITS))
+    """Whether the times of a finished job (a line of results.jsonl) count: its script came to its own end. The
+    gate and probe scripts say so in their last line (``exit_line`` of ``log_metrics``), and the job must have
+    ended with the code of that line: 1, 4 and 5 count too, since a comparison that failed takes as long as one
+    that passed. A job that was killed, or that broke off in an error, never counts, whatever its log said
+    before. A log without that line (an older commit, another script): only ``done`` counts."""
+    said = (result.get("verdicts") or {}).get("exit_line")
+    if said is None:
+        return result.get("state") == DONE
+    return result.get("state") in (DONE, FAILED) and said == result.get("exit")
 
 
 def record_history(hist: dict, job: dict) -> None:

@@ -62,9 +62,12 @@
 # where this file starts, so it also holds the loading and compilation of TIMES.jl (not Julia's own
 # start, a fraction of a second). scripts/run_timing.jl reads the line.
 #
-# The exit code (1 Jan 2027; scripts/gate_exit.jl, which says why): 0 every comparison passed, 1 one failed or
-# the script ended in an error, 4 TIMES.jl refuses a run ("not translated") and nothing failed, 5 nothing was
-# compared, or the matrix or solve asked for is not in the reference. The last line gives the code and the counts.
+# The exit code (1 Jan 2027; scripts/gate_exit.jl, which says why): 0 every comparison made passed, 1 one failed
+# or the script ended in an error, 4 TIMES.jl refuses a run ("not translated") and nothing failed, 5 something
+# asked for was not compared: nothing at all, no run of a model named on the command line, the matrix or solve of
+# an option, or the steps of a stepped run, which are part of the gate without any option. The last line gives
+# the code and the counts, and names the coef and pre-solve dumps and QA logs the reference lacks (these alone
+# leave the code at 0). A stepped run counts each step and then the run as a whole.
 
 const GATE_T0 = time()
 include(joinpath(@__DIR__, "m13_probe.jl"))      # M13_STEPS, M13_SEGMENTS, run_switches, runfile_of, suite_switches
@@ -418,9 +421,19 @@ function gate13(refdir, model; roots=Dict{String,String}(), variant="reduce_off"
     end
     stp = TIMES.stepped(tm)
     refused = false         # TIMES.jl refuses a segment: the chain ends there
+    absent!(what) = push!(tally.absent, "$model/$variant $what")     # not in the reference: named in the last line
+    no_dump = ""            # the checkpoint the chain stops before, because the reference has no dump of it
+    stp && !isdir(joinpath(dir, "equ")) && absent!("equ")           # gate_segments then goes on without it
     snap = nothing          # a stepped run: TIMES.jl's state at the equ checkpoint, for the steps
     for (a, b) in gate_segments(tm, dir)
-        isdir(joinpath(dir, b)) || (say("== ", model, "/", variant, ": no ", b, " dump; the chain ends at ", a); break)
+        if !isdir(joinpath(dir, b))
+            say("== ", model, "/", variant, ": no ", b, " dump; the chain ends at ", a)
+            segs = [s[2] for s in gate_segments(tm, dir)]
+            foreach(absent!, segs[findfirst(==(b), segs):end])      # the later ones are not compared either
+            "presolve" in segs && absent!("QA log at presolve")
+            no_dump = b
+            break
+        end
         stp && a == "equ" && isdir(joinpath(dir, "steps")) &&
             (snap = qa_carry!(TimesModel(deepcopy(tm.data); switches=tm.switches), tm))
         names = gate_symbols(tm.data)                 # the segment's start dump
@@ -443,7 +456,7 @@ function gate13(refdir, model; roots=Dict{String,String}(), variant="reduce_off"
         ref = DumpData(joinpath(dir, b))
         r = layer1(tm, ref, filter(n -> haskey(ref.dump.symbols, n), names))
         bad = filter(!ispass, r)
-        ok &= verdict!(tally, isempty(bad))
+        isempty(r) ? absent!("$b (its dump holds none of the symbols)") : (ok &= verdict!(tally, isempty(bad)))
         say("== ", model, "/", variant, " input -> ", b, ": ", isempty(bad) ? "PASS" : "FAIL", " (", length(r), " symbols, ",
                 sum(d -> d.n_ref, r; init=0), " GAMS records; ", a, " -> ", b, " in ", round(t; digits=1), " s",
                 stp && b == "presolve" ? "; stepped run: less the $(length(STEPPED_LOOP_SYMBOLS)) symbols the loop of solve.stp assigns" : "", ")")
@@ -458,6 +471,7 @@ function gate13(refdir, model; roots=Dict{String,String}(), variant="reduce_off"
                 ok &= verdict!(tally, qok)
                 say("== ", model, "/", variant, " QA log at ", b, ": ", qok ? "PASS" : "FAIL", " (", note, ")")
             else
+                absent!("QA log at $b")
                 say("== ", model, "/", variant, " QA log at ", b, ": no GAMS log (reference/python/keep_qa_log.py)")
             end
         end
@@ -471,20 +485,23 @@ function gate13(refdir, model; roots=Dict{String,String}(), variant="reduce_off"
     gate = reached in ("ppm", "coef", "equ", "presolve")
     say("== ", model, "/", variant, ": M1.3 chain", from_dd === nothing ? " " : " from DD files ",
             ok && gate ? "PASS" : "FAIL", " to ", reached, " (TIMES.jl ", round(t_all; digits=1), " s)")
-    # asked for by option and not made, because the reference lacks a dump it needs (a refusal is counted already)
-    unmade!(what) = (from_dd !== nothing || solve) && !refused && push!(tally.unmade, "$model/$variant $what")
+    # asked for and not made, because the reference lacks a dump it needs (a refusal is counted already)
+    unmade!(what) = refused || push!(tally.unmade, "$model/$variant $what")
     # M1.4: the model from TIMES.jl's own state, against GAMS's matrix and objective
     if stp
-        # M1.5: no single model; the steps of solve.stp, each against GAMS's (stepped_check)
+        # M1.5: no single model; the steps of solve.stp, each against GAMS's (stepped_check). They are part of
+        # the gate without any option: not made, they give code 5 (1 Jan 2027)
         if snap === nothing || reached != "presolve"
-            unmade!("steps")
+            unmade!(string("steps (", !isdir(joinpath(dir, "steps")) ? "no steps folder" : !isdir(joinpath(dir, "equ")) ? "no equ dump" :
+                                      "no $no_dump dump", ")"))
             say("== ", model, "/", variant, ": stepped run (TIMESTEP ", TIMES.gswitch(tm, "TIMESTEP", ""), "): ",
-                    snap === nothing ? "no per-step reference (steps/, harness 0.3.4), the steps are not run" :
+                    !isdir(joinpath(dir, "steps")) ? "no per-step reference (steps/, harness 0.3.4), the steps are not run" :
+                    !isdir(joinpath(dir, "equ")) ? "no equ dump (harness 0.3.3), the steps are not run" :
                                        "the chain did not reach the pre-solve state, the steps are not run")
             return ok && gate
         end
         if solve && solver != "highs"
-            unmade!("steps")
+            unmade!("steps (the stepped solve is HiGHS only)")
             say("== ", model, "/", variant, ": stepped run: not solved with ", GATE_SOLVERS[solver],
                     " (the stepped solve is HiGHS only)")
             return ok && gate
@@ -492,7 +509,7 @@ function gate13(refdir, model; roots=Dict{String,String}(), variant="reduce_off"
         return stepped_check(snap, dir, model, variant; tally) && ok && gate
     end
     if reached != "presolve"
-        unmade!("model")
+        from_dd === nothing && !solve || unmade!("model")
     elseif from_dd !== nothing || solve
         ok &= model_check(tm, dir, model, variant; solve, solver, sources=from_dd, pool_last, tally)
     end
@@ -504,15 +521,13 @@ if abspath(PROGRAM_FILE) == @__FILE__
     take_local!(args)
     solve = "--solve" in args
     filter!(!=("--solve"), args)
-    i = findfirst(==("--solver"), args)
-    solver = i === nothing ? "highs" : lowercase(args[i+1])
-    i === nothing || deleteat!(args, i:i+1)
+    solver = lowercase(something(take_option!(args, "--solver"), "highs"))
     haskey(GATE_SOLVERS, solver) || error("--solver is highs or cplex, not $solver")
     solver == "highs" || solve || error("--solver $solver needs --solve")
     solver == "cplex" && include(joinpath(@__DIR__, "gams_cplex.jl"))   # GAMS.jl only when asked for
-    i = findfirst(==("--from-dd"), args)
-    from_dd = i === nothing ? nothing : abspath(args[i+1])
-    i === nothing || deleteat!(args, i:i+1)
+    from_dd = take_option!(args, "--from-dd")
+    from_dd === nothing || (from_dd = abspath(from_dd))
+    named = !isempty(named_models(args))        # and an unknown option is an error
     refdir, roots, models = parse_probe_args(args)
     # the run pool (reference/python/pool_run.py): the last run of this process that has a reference; after
     # its solve the run keeps 1 thread. Not known (a model named twice): nothing is told, the class stays.
@@ -520,22 +535,18 @@ if abspath(PROGRAM_FILE) == @__FILE__
     last_run = allunique(models) && !isempty(runs) ? last(runs) : nothing
     gate_exit("m13_gate.jl") do tally
         t0 = GATE_T0
-        for model in models, variant in ("reduce_off", "as_run")
-            try
-                before = not_passed(tally)
-                ok = Base.invokelatest(gate13, refdir, model; roots, variant, from_dd, solve, solver,
-                                       pool_last=(model, variant) == last_run, tally)
-                # gate13 says no and counted no reason: never a pass
-                ok || not_passed(tally) > before || verdict!(tally, false)
-            catch e
-                e isa TIMES.UnportedError || rethrow()
-                tally.refused += 1
-                say("== ", model, "/", variant, ": not translated: ", sprint(showerror, e))
-            end
+        whole_run = function (model, variant)
             t1 = time()
             say("== ", model, "/", variant, ": whole run ", round(t1 - t0; digits=1), " s (wall time, with the checks against GAMS",
                     t0 == GATE_T0 ? " and the loading of TIMES.jl" : "", ")")
             t0 = t1
+        end
+        gate_runs(tally, models, ("reduce_off", "as_run"); named, after=whole_run) do model, variant
+            before = not_passed(tally)
+            ok = Base.invokelatest(gate13, refdir, model; roots, variant, from_dd, solve, solver,
+                                   pool_last=(model, variant) == last_run, tally)
+            # gate13 says no and counted no reason: never a pass
+            ok || not_passed(tally) > before || verdict!(tally, false)
         end
     end
 end

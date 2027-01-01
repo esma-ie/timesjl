@@ -11,7 +11,8 @@
 # the PyPI demo GAMS: no SOLVE, so any licence will do) and TJL_PYTHON on
 # Windows (the harness venv's python.exe). Both variants are run. The work
 # files go to a temporary folder; nothing is written to the reference. Exit code (1 Jan 2027): 0 every
-# replay passed, 1 one failed, 5 nothing was compared (scripts/gate_exit.jl).
+# replay made passed, 1 one failed or the script ended in an error (GAMS's too), 4 TIMES.jl refuses a run,
+# 5 nothing was compared, or no run of a model named on the command line (scripts/gate_exit.jl).
 #
 # Replays: ppmain.mod L616-1357 and ppm_ext.vda L11-169 from the prelv checkpoint (change 9:
 # pp_qafs.mod, SHAPE/MULTI, the defaults, the capacity-only flows; change
@@ -76,11 +77,13 @@ function replay13(refdir, model; roots, variant, tally::GateTally=GateTally())
     n > 0 && println("     QA: auto-relaxed: ", n)
 end
 
+"Every run the command line `args` names, counted in `tally`; `replay` is what is done for one."
+function replay13_runs(args, tally; replay=replay13)
+    named = !isempty(named_models(args))
+    refdir, roots, models = parse_probe_args(args)
+    gate_runs((model, variant) -> replay(refdir, model; roots, variant, tally), tally, models, ("reduce_off", "as_run"); named)
+end
+
 if abspath(PROGRAM_FILE) == @__FILE__
-    refdir, roots, models = parse_probe_args(ARGS)
-    gate_exit("m13_replay.jl") do tally
-        for model in models, variant in ("reduce_off", "as_run")
-            replay13(refdir, model; roots, variant, tally)
-        end
-    end
+    gate_exit(tally -> replay13_runs(ARGS, tally), "m13_replay.jl")
 end

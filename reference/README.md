@@ -375,12 +375,18 @@ $py = "C:\git\esma\.timesjl-venv\Scripts\python.exe"
   `TIMESJL_THREADS` set to the class, which the scripts give to HiGHS.
 - The command's output appears as usual, and its exit code is the launcher's.
   `m13_gate.jl`, `m13_probe.jl`, `m12_probe.jl`, `m13_replay.jl` and
-  `m13_cross_eval.jl` end with 0 only if every comparison passed, 1 if one
+  `m13_cross_eval.jl` end with 0 if every comparison made passed, 1 if one
   failed or the script stopped in an error, 4 if nothing failed but TIMES.jl
-  refuses a run ("not translated"), and 5 if nothing was compared or the
-  matrix or solve asked for is not in the reference; their last line says
-  which and why (`scripts/gate_exit.jl`). To `tq` every code but 0 is a job
-  that did not pass. Until 31 Dec 2026 they ended with 0 also after a FAIL
+  refuses a run ("not translated"), and 5 if something asked for was not
+  compared: nothing at all, no run of a model named on the command line, the
+  matrix or solve of an option of `m13_gate.jl`, the steps of a stepped run
+  (with or without options), or a variant named for `m13_cross_eval.jl`.
+  Their last line says which and why, and names what the reference lacks
+  without a change of the code, such as a coef or pre-solve dump or a QA log
+  (`scripts/gate_exit.jl`). An unknown option stops them with 1. To `tq`
+  every code but 0 is a job that did not pass; its times still count
+  (`tq spread`, a bisect) if the last line shows that the script came to its
+  own end. Until 31 Dec 2026 they ended with 0 also after a FAIL
   line, and `m11_probe.jl`, `m11_large.jl`, `m14_probe.jl` and
   `parity_report.jl` still do:
   read their text.

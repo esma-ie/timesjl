@@ -91,10 +91,11 @@ function probe12(refdir, model; roots=Dict{String,String}(), variant="reduce_off
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__
+    named = !isempty(named_models(ARGS))
     refdir, roots, models = parse_probe_args(ARGS)
     gate_exit("m12_probe.jl") do tally
-        for model in models
-            probe12(refdir, model; roots, tally)
+        gate_runs(tally, models, ("reduce_off",); named) do model, variant
+            probe12(refdir, model; roots, variant, tally)
         end
     end
 end

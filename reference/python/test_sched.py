@@ -549,22 +549,39 @@ class LearningTests(unittest.TestCase):
         self.assertEqual(sched.gap_for(job("a", model="M"), gaps), 4.0)                 # no stages named: the largest
         self.assertEqual(sched.gap_for(job("a", model="other"), gaps), 0.0)
 
-    def test_the_times_of_a_gate_job_that_did_not_pass_count(self):
-        """A gate job ends with 1, 4 or 5 since 1 Jan 2027, not with 0: its times are kept as they were."""
-        self.assertTrue(sched.timed({"state": "done", "exit": 0}))
-        self.assertTrue(sched.timed({"state": "failed", "exit": 1, "verdicts": {"FAIL": 2}}))
-        self.assertTrue(sched.timed({"state": "failed", "exit": 4}) and sched.timed({"state": "failed", "exit": 5}))
-        self.assertFalse(sched.timed({"state": "failed", "exit": 1, "verdicts": {"FAIL": 0}}))      # an error
-        self.assertFalse(sched.timed({"state": "cancelled", "exit": None, "verdicts": {"FAIL": 1}}))
-        rs = [{"id": f"j{k}", "key": "chain-M", "state": s, "exit": e, "commit": "c1", "times": {"M | ppm": t}, "verdicts": {"FAIL": f}}
-              for k, (s, e, f, t) in enumerate([("done", 0, 0, 10.0), ("failed", 1, 1, 10.2), ("failed", 1, 0, 99.0)])]
+    # the last line of scripts/gate_exit.jl, as test/unit/test_gate_exit.jl has it
+    GATE_END = "g.jl: exit code 1 (a comparison failed): 2 comparisons passed, 1 failed, 0 refused\n"
+    GATE_BROKE = "g.jl: exit code 1 (a comparison failed; the script ended in an error): 2 comparisons passed, 1 failed, 0 refused, 1 error\n"
+
+    def test_the_last_line_of_a_gate_script(self):
+        self.assertNotIn("exit_line", sched.log_metrics(self.LOG)[1])                     # an older log
+        times, verdicts = sched.log_metrics(self.LOG + self.GATE_END + "[pool_run] exit code 1\n")
+        self.assertEqual((len(times), verdicts), (5, {"PASS": 3, "FAIL": 1, "REFUSED": 0, "exit_line": 1}))
+        self.assertEqual(sched.log_metrics(self.LOG + self.GATE_BROKE + "ERROR: boom\n")[1]["exit_line"], "error")
+
+    def test_the_times_of_a_job_count_if_its_script_came_to_its_own_end(self):
+        def res(state, code, said=None, fail=0):
+            return {"state": state, "exit": code, "verdicts": {"FAIL": fail, **({} if said is None else {"exit_line": said})}}
+        for code in (1, 4, 5):
+            self.assertTrue(sched.timed(res("failed", code, code)))                         # 1 without a FAIL line too: a CHECK line
+        self.assertTrue(sched.timed(res("done", 0, 0)) and sched.timed({"state": "done", "exit": 0}))
+        self.assertFalse(sched.timed(res("failed", 1, "error", fail=1)))                    # broke off after a FAIL line
+        self.assertFalse(sched.timed(res("failed", 1, fail=1)))                             # the same, before gate_exit or in another script
+        self.assertFalse(sched.timed(res("failed", None, fail=1)) or sched.timed(res("failed", -9, 1, fail=1)))   # killed
+        self.assertFalse(sched.timed(res("failed", 4)) or sched.timed(res("failed", 5)))    # a code alone says nothing
+        self.assertFalse(sched.timed(res("cancelled", None, 1, fail=1)))
+
+    def test_a_job_that_broke_off_is_in_no_table(self):
+        """The case of the first reading: cut off at 30 s after a FAIL line, between two whole runs."""
+        rs = [{"id": f"j{k}", "key": "chain-M", "state": "failed", "exit": 1, "commit": "c1", "times": {"M | ppm": t},
+               "verdicts": {"FAIL": 1, "exit_line": said}} for k, (said, t) in enumerate([(1, 10.0), (1, 10.2), ("error", 99.0)])]
         self.assertEqual([x["n"] for x in sched.spread(rs)], [2])
-        bis = {"key": "chain-M", "what": "M | ppm", "from": "a", "to": "c", "order": ["b"]}
-        rs = [{"id": c, "key": "chain-M" if c != "b" else "bisect:chain-M", "state": "done" if c == "a" else "failed",
-               "exit": 0 if c == "a" else 1, "commit": c, "times": {"M | ppm": t}, "wall_s": t, "ended": k, "verdicts": {"FAIL": int(c != "a")},
-               "bisect": bis if c == "b" else None} for k, (c, t) in enumerate([("a", 10.0), ("b", 20.0), ("c", 20.0)])]
-        (t,) = [t for t in sched.bisect_table(rs) if t["what"] == "M | ppm"]
-        self.assertEqual((t["first_slower"], t["open"]), ("b", 0))
+        bis = {"key": "chain-M", "what": "whole job", "from": "a", "to": "c", "order": ["b"]}
+        rs = [{"id": c, "key": "bisect:chain-M" if c == "b" else "chain-M", "state": "failed", "exit": 1, "commit": c, "times": {},
+               "wall_s": t, "ended": k, "verdicts": {"FAIL": 1, "exit_line": "error" if c == "b" else 1},
+               "bisect": bis if c == "b" else None} for k, (c, t) in enumerate([("a", 210.0), ("b", 30.0), ("c", 300.0)])]
+        (t,) = [t for t in sched.bisect_table(rs) if t["what"] == "whole job"]
+        self.assertEqual(([x["s"] for x in t["rows"]], t["first_slower"], t["open"]), ([210.0, None, 300.0], "c", 1))
 
     def test_spread(self):
         def res(k, key, s, commit="c1", busy=0.0, state="done"):
@@ -902,6 +919,21 @@ class DaemonTests(unittest.TestCase):
                        "the ladder's higher rung cancelled, a job that only comes after it run")
             self.assertEqual((self.job(a)["state"], self.job(a)["exit"]), ("failed", code))
             self.assertIsNone(self.q.history()[f"gate{code}"].get("last_pass_commit"))
+
+    def test_the_daemon_keeps_what_the_last_line_says(self):
+        """From the log of a real job to ``timed``: what its script said of its own end is in results.jsonl."""
+        fail = "say:== m/v ppm: FAIL (1 symbols; ppm in 9.0 s)"
+        end, broke = (f"say:{ln.strip()}" for ln in (LearningTests.GATE_END, LearningTests.GATE_BROKE))
+        check = "say:g.jl: exit code 1 (a reference step is unusable): 2 comparisons passed, 0 failed, 0 refused, 1 stopped by the reference"
+        want = {}
+        for name, cmd, counts in (("whole", (fail, end, "exit:1"), True), ("check", (check, "exit:1"), True),
+                                  ("broke", (fail, broke, "exit:1"), False), ("early", (fail, "exit:1"), False),
+                                  ("old", (fail, "exit:0"), True), ("killed", (fail, end, "exit:137"), False)):
+            j = self.add(name, *cmd)
+            self.until(lambda: self.job(j)["state"] in ("done", "failed"), f"{name} over")
+            want[name] = counts
+        res = [json.loads(ln) for ln in (self.q.dir / "results.jsonl").read_text().splitlines()]
+        self.assertEqual({r["name"]: sched.timed(r) for r in res}, want)
 
     def test_the_solve_gate_raises_and_lowers_the_charge(self):
         g1, g2, e1, e2 = (str(self.d / n) for n in ("g1", "g2", "e1", "e2"))
