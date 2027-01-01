@@ -177,7 +177,7 @@ class Daemon:
             a = min(1.0, dt / 30.0)
             rt["rate"] = r if rt["rate"] is None else (1 - a) * rt["rate"] + a * r
         rt["cpu"], rt["t"], rt["ram"] = cpu, now, ram
-        if round(ram, 3) > 0:          # 0.0: tree_stats could not measure; not a peak (runlimits.ram_need)
+        if round(ram, 3) > 0:          # 0.0: tree_stats could not measure; not a peak (runlimits.ram_known)
             job["peak_ram_gb"] = round(max(job.get("peak_ram_gb") or 0.0, ram), 3)
 
     def _markers(self, job: dict, now: float) -> None:

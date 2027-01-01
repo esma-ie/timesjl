@@ -346,11 +346,13 @@ per run and at most 4 runs at a time" (29 Oct 2026):
 - The peak RAM is that of GAMS and every process it starts, together, read every
   tenth of a second for the first 10 seconds and every 2 seconds after that, with
   the kernel's own record of each process's peak (Linux) for what falls between
-  two readings. From harness 0.3.14 `peak_ram_gb` is given to the MB, and is null
+  two readings. A process that starts and ends between two readings is not seen.
+  From harness 0.3.14 `peak_ram_gb` is given to the MB, and is null
   when nothing could be read: null means "not measured". Until 0.3.13 the readings
   were 2 seconds apart from the start, the first one taken as GAMS started, so a
   run of under 2 seconds (almost every run of a demo12 case) was recorded as 0.0 or
-  0.01. Both are read as "not measured", whatever the harness: GAMS alone takes
+  0.01. From 0.3.14 only a run that ends within about a tenth of a second can
+  still get such a value. Both are read as "not measured", whatever the harness: GAMS alone takes
   more (the smallest peak measured is 0.033 GB). The same change makes
   `wall_s` end when GAMS ends; before, it ended at the next reading, up to 2
   seconds later, so a run of a fifth of a second was recorded as 2.0 seconds. Do
