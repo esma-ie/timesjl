@@ -23,8 +23,12 @@
 "The init_ext.vda paths this model would take that are not translated; empty when init_ext_vda! can run."
 function init_ext_vda_unported(tm)
     out = String[]
-    yes(n) = yes_ifi(tm.switches, n)                  # a value with blanks is YES too (G119): no test here has quotes
-    yes("CLI") && push!(out, "init_ext.vda L129 (CLI YES: climate extension, outside Phase 1)")
+    # STAGES, SENSIS, SPINES: maindrv.mod L33-35, `$IFI` without quotes: any case, blanks dropped (G119). L133 itself is
+    # a `$IF`, and reads the YES that L33 or L35 made
+    yes(n) = yes_ifi(tm.switches, n)
+    # CLI: L129 is a `$IF` without quotes: YES in capitals alone, blanks dropped. "yes " loads nothing in GAMS (initmty.mod
+    # L466 has quotes) and is no YES here; `yes` without a blank loads the extension: the DD reader stops at initmty.cli L120, `prep_ext_unported` on a dump
+    gif_equal(gswitch(tm, "CLI", "%CLI%"), "YES") && push!(out, "init_ext.vda L129 (CLI YES: climate extension, outside Phase 1)")
     yes("STAGES") && push!(out, "init_ext.vda L133 (STAGES YES)")
     # SPINES or SENSIS turns the stochastic extension on too (initmty.mod L435-437, maindrv.mod L33-36; `$IFI`,
     # so any case), though the run file does not set STAGES: translated in M1.3 changes 71-76 (docs/m13-plan.md)

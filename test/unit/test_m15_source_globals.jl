@@ -2,7 +2,8 @@
 # the run is stepped, are in the table of controls (`SOURCE_GLOBALS`, `switch_table`, src/dd/controls.jl), so that
 # the refusals see a feature the run brought in without a control of its own: the extension's file loaded by hand,
 # the run's control dropped after initmty.mod, or set in a file that includes initmty.mod and ends. And the refusals
-# of a STAGES run compare the control as GAMS's `$IFI` does, with a blank at the end (`yes_ifi`).
+# of a STAGES run compare the control as GAMS's `$IFI` does, with a blank at the end (`yes_ifi`); the one of CLI at
+# init_ext.vda L129 as its `$IF` does, in capitals alone.
 # GAMS: initmty.stc L10; initmty.abs L8; initmty.tm L8; initmty.mod L435-437, L441-447, L461, L466, L470, L486;
 # init_ext.vda L129; maindrv.mod L33-36, L40, v4.9.8.
 #
@@ -135,10 +136,11 @@ end
         @test c26_stop(run) == "not yet translated: maindrv.mod L33-36 ($k YES: the stochastic extension)"
     end
     # CLI: initmty.mod L466 tests '%CLI%', which is false, and init_ext.vda L129 %CLI%, which is true: GAMS does not
-    # compile it (errors 120, 140)
+    # compile it (errors 120, 140, 170); the other values of CLI: the last test set
     run = c26_run(; stc=false, pre="\$SET CLI \"YES \"")
     @test occursin("init_ext.vda L129 (CLI YES", something(c26_stop(run), "the model is generated"))
-    # ECB and MCA: tested in quotes alone (initmty.mod L461, L470), so GAMS compiles the plain model, as TIMES.jl does
+    # ECB and MCA: initmty.mod L461, L470 have quotes (the tests without them need data with RTC_MS, mod_ext.vda L51-52,
+    # or a stochastic run), so GAMS compiles the plain model, as TIMES.jl does
     @test c26_stop(c26_run(; stc=false, pre="\$SET ECB \"YES \"\n\$SET MCA \"YES \"")) === nothing
     # the other refusals of a STAGES run, on a model whose table is given by hand
     sw = Dict("OBJ" => "MOD", "STAGES" => "YES ")
@@ -151,4 +153,82 @@ end
     plain = TIMES.TimesModel(joinpath(C26_FIXTURES, "demo12_cumc_presolve"); switches=Dict("OBJ" => "MOD", "STAGES" => "NO"))
     @test TIMES.bounds_unported(plain) === TIMES.objective_unported(plain) === nothing
     @test isempty(TIMES.eqobjinv_prep_unported(plain)) && !("solve.stp L10-13" in first.(TIMES.stp_unported(plain)))
+end
+
+# The six values of the as-built note of change 26 (docs/m15-plan.md), as `$SET X <value>` gives them
+const C26_VALUES = ["YES", "yes", "YES ", "yes ", " YES", "NO"]
+c26_set(k, v) = "\$SET $k " * (v == strip(v) ? v : "\"$v\"")
+
+@testset "YES, yes, \"YES \", \"yes \", \" YES\", NO: each test of change 26 against its GAMS line" begin
+    # The four ways the source writes the test, in GAMS 54.6.1 (a small program, 1 Jan 2027): with quotes a blank counts
+    for (form, ci, want) in (("%X%==YES", false, [true, false, true, false, true, false]),
+                             ("%X%==YES", true, [true, true, true, true, true, false]),
+                             ("'%X%'==YES", false, [true, false, false, false, false, false]),
+                             ("'%X%'==YES", true, [true, true, false, false, false, false]))
+        @test [first(TIMES.gcompare(replace(form, "%X%" => v), ci)) for v in C26_VALUES] == want
+    end
+    any_case, capitals = [true, true, true, true, true, false], [true, false, true, false, true, false]
+    quoted = [true, true, false, false, false, false]
+    tm = TIMES.TimesModel(joinpath(C26_FIXTURES, "demo12_cumc_presolve"); switches=Dict("OBJ" => "MOD"))
+    "`f` under each of the six values of `k`, alone"
+    function six(f, k)
+        r = Bool[]
+        for v in C26_VALUES
+            tm.switches[k] = v
+            push!(r, f())
+        end
+        delete!(tm.switches, k)
+        return r
+    end
+    stops(f) = try (f(); false) catch e; e isa UnportedError || rethrow(); true end
+    init(text) = () -> any(x -> occursin(text, x), TIMES.init_ext_vda_unported(tm))
+    # init_ext.vda L129 `$IF %CLI%==YES`; L133 `$IF %STAGES%==YES` after maindrv.mod L33 `$IFI %STAGES% == YES`; L34, L35 `$IFI`
+    @test six(init("L129 (CLI YES"), "CLI") == capitals
+    @test six(init("L133 (STAGES YES)"), "STAGES") == any_case
+    for k in ("SENSIS", "SPINES")
+        @test six(init("L33-36 ($k YES"), k) == any_case
+    end
+    # STAGES after maindrv.mod L33: the bound files, eqobj.mod L75-76, eqobjinv.mod L296
+    @test six(() -> stops(() -> TIMES.bounds_unported(tm)), "STAGES") == any_case
+    @test six(() -> stops(() -> TIMES.objective_unported(tm)), "STAGES") == any_case
+    @test six(() -> !isempty(TIMES.eqobjinv_prep_unported(tm)), "STAGES") == any_case
+    # the families: STAGES, SPINES by maindrv.mod L33, L35; the extensions by initmty.mod L461-470, `$IFI` with quotes
+    family(k) = () -> "(variant $k)" in [x.family for x in TIMES.untranslated_families(tm)]
+    for (k, want) in ("STAGES" => any_case, "SPINES" => any_case, "ETL" => quoted, "CLI" => quoted, "ABS" => quoted,
+                      "ECB" => quoted, "MCA" => quoted)
+        @test six(family(k), k) == want
+    end
+    # solve.stp L10-13 (`$IFI`) and L149 with clearsol.stp L26 (`$IFI %CLI%==YES`)
+    for k in ("STAGES", "SENSIS", "SPINES")
+        @test six(() -> "solve.stp L10-13" in first.(TIMES.stp_unported(tm)), k) == any_case
+    end
+    @test six(() -> "solve.stp L149, clearsol.stp L26" in first.(TIMES.stp_unported(tm)), "CLI") == any_case
+    # the reports read STAGES after maindrv.mod L33-35
+    for k in ("STAGES", "SENSIS", "SPINES")
+        @test [TIMES.rpt_stages(TIMES.ReportState(joinpath(C26_FIXTURES, "demo12_cumc_presolve"); labels=String[],
+                                                  switches=Dict(k => v))) for v in C26_VALUES] == any_case
+    end
+    # the SOW tags: maindrv.mod L66-67, `$IF %STAGES%==YES` after L33-35. GAMS has SW_TAGS for the same forms of demo12_stc
+    # (under SPINES with a blank it does not compile the run)
+    tags(k) = [TIMES.sow_tags(tm.data, Dict(k => v)).stochastic for v in C26_VALUES]
+    @test tags("STAGES") == any_case && tags("SPINES") == any_case && !any(tags("SENSIS"))
+    # STEPPED: initmty.mod L445-446 are `$IF SET`, no comparison: any value counts
+    for k in ("TIMESTEP", "FIXBOH"), v in C26_VALUES
+        sw = TIMES.switch_table(Dict("STEPPED" => ("+", :times, false), k => (v, :run, true)), Set([k]))
+        @test sw == Dict(k => v)
+    end
+end
+
+# The forms a run adds to the table above, the value read from the run file ("YES " is in the set before it)
+@testset "the values in a run" begin
+    # GAMS compiles the stochastic model, or the sensitivity run; SPINES with a blank it does not compile (error 140)
+    for (k, text) in ("STAGES" => C26_STAGES, "SENSIS" => "(SENSIS YES", "SPINES" => "(SPINES YES"), v in ("yes ", " YES")
+        @test occursin(text, something(c26_stop(c26_run(; pre=c26_set(k, v))), "the model is generated"))
+    end
+    # CLI. "yes ", "Yes ": initmty.mod L466 and init_ext.vda L129 are both false: GAMS compiles the plain model. YES, yes:
+    # L466 loads the extension (the DD reader stops in initmty.cli). "YES ", " YES": errors 120, 140, 170 at L129
+    @test c26_stop(c26_run(; stc=false, pre=c26_set("CLI", "yes "))) === nothing
+    @test c26_stop(c26_run(; stc=false, pre="\$SETGLOBAL CLI \"yes \"")) === nothing
+    @test occursin("init_ext.vda L129 (CLI YES", something(c26_stop(c26_run(; stc=false, pre=c26_set("CLI", " YES"))), "the model is generated"))
+    @test_throws r"initmty\.cli" run_model(c26_run(; stc=false, pre=c26_set("CLI", "yes")); dd=C26_DIRS, solve=false, verbose=false)
 end
