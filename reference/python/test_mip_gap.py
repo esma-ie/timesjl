@@ -17,7 +17,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 from make_reference import (MIP_RULE_FILE, finish, gap_problems, mixed_integer_record,  # noqa: E402
-                            solve_types, solver_gaps)
+                            solve_types, solver_gaps, solver_problems)
 
 GAMS = HERE.parent / "gams"
 
@@ -43,14 +43,14 @@ def highs(rel=None):
 
 class MipGapTests(unittest.TestCase):
 
-    def record(self, lst, log, rule=None, tag="solve_cplex"):
+    def record(self, lst, log, rule=None, tag="solve_cplex", solver="CPLEX"):
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
             (d / f"tjl_{tag}.lst").write_text(lst)
             (d / f"tjl_{tag}.log").write_text(log)
             if rule:
                 (d / MIP_RULE_FILE).write_text(rule + "\n")
-            return mixed_integer_record(d, tag)
+            return mixed_integer_record(d, tag, solver)
 
     def test_an_lp_run_records_nothing(self):
         self.assertIsNone(self.record(summary("LP", "CPLEX"), cplex()))
@@ -58,7 +58,7 @@ class MipGapTests(unittest.TestCase):
 
     def test_the_gap_in_force_is_read_from_the_log(self):
         rec = self.record(summary("MIP", "CPLEX"), cplex("0"), "zero")
-        self.assertEqual(rec, {"rule": "zero", "optcr_required": 0.0, "solves": [
+        self.assertEqual(rec, {"solver_asked": "CPLEX", "rule": "zero", "optcr_required": 0.0, "solves": [
             {"step": 1, "type": "MIP", "solver": "CPLEX", "optcr": 0.0, "optca": 0.0}]})
         self.assertEqual(gap_problems({"solve_cplex": {"mixed_integer": rec}}), [])
         rec = self.record(summary("MIP", "HIGHS"), highs("0"), "zero", "solve_highs")
@@ -90,10 +90,29 @@ class MipGapTests(unittest.TestCase):
         rec = self.record(lst, cplex("0") + cplex() + cplex("0.02"), "zero")
         self.assertEqual([(s["step"], s["optcr"]) for s in rec["solves"]], [(1, 0.0), (3, 0.02)])
 
-    def test_the_solver_gams_ran_is_recorded(self):
+    def test_another_solver_than_the_one_asked_for_is_a_problem(self):
         # LP=HIGHS on the command line does not choose the solver of a MIP
-        rec = self.record(summary("MIP", "CPLEX"), cplex("0"), "zero", "solve_highs")
-        self.assertEqual(rec["solves"][0]["solver"], "CPLEX")
+        def problems(ran, asked, tag, log=""):
+            rec = self.record(summary("MIP", ran), log, "zero", tag, asked)
+            return solver_problems({tag: {"mixed_integer": rec}})
+        self.assertEqual(problems("CPLEX", "HIGHS", "solve_highs"),
+                         ["solve_highs solve 1 (MIP): CPLEX ran, HIGHS was asked for"])
+        self.assertEqual(problems("CPLEX", "CONVERT", "convert"),
+                         ["convert solve 1 (MIP): CPLEX ran, CONVERT was asked for"])
+        self.assertEqual(problems("HIGHS", "highs", "solve_highs") + problems("CONVERT", "CONVERT", "convert"), [])
+        self.assertEqual(solver_problems({"solve_cplex": {"returncode": 0}}), [])
+        # CONVERT solves nothing, so it has no gap to check
+        rec = self.record(summary("MIP", "CONVERT"), "", "zero", "convert", "CONVERT")
+        self.assertEqual(gap_problems({"convert": {"mixed_integer": rec}}), [])
+
+    def test_another_solver_is_check(self):
+        for asked, want in (("CPLEX", "OK"), ("HIGHS", "CHECK")):
+            run = {"returncode": 0, "solveinfo": {"modelstat": 1.0, "solvestat": 1.0},
+                   "mixed_integer": self.record(summary("MIP", "CPLEX"), cplex("0"), "zero", solver=asked)}
+            out = io.StringIO()
+            with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(out):
+                self.assertEqual(finish(Path(d), {"runs": {"solve_x": run}, "dumps": {"final": {}}}, "m", "v"), want)
+            self.assertEqual("not the solver asked for: solve_x solve 1 (MIP): CPLEX ran" in out.getvalue(), want == "CHECK")
 
     def test_parsers_without_a_file(self):
         self.assertEqual((solve_types(Path("none.lst")), solver_gaps(Path("none.log"))), ([], []))
@@ -123,6 +142,8 @@ class MipGapTests(unittest.TestCase):
         self.assertTrue(all(ln.startswith("$") for ln in code[:stop]))
         self.assertEqual([ln for ln in code[:stop] if "execute_unload" in ln],
                          ["$IF SET TJL_CHECKPOINTS $IF SET STEPPED execute_unload 'tjl_equ.gdx';"])
+        solver = code.index("$IFI '%TJL_MIXLP%%TJL_NONLP%P'==MIP OPTION MIP = %gams.lp%;")
+        self.assertTrue(stop < solver < etl)                       # under ETL too, never in an LP run
         self.assertIn(f"$ECHO zero > {MIP_RULE_FILE}", code)
 
 

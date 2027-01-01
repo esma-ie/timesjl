@@ -18,18 +18,28 @@ $IF SET TJL_CHECKPOINTS $IF SET STEPPED execute_unload 'tjl_equ.gdx';
 * and every file that sets SOLMIP has been read: init_ext.dsc L19-20,
 * gasgrids.vda L30, prepret.dsc L39-40, eqlducs.vda L129 (equ_ext.vda L91;
 * TJLREF comes after VDA, initmty.mod L473). The test is that of solve.mod
-* L24, L30-31. A run that is not mixed-integer leaves before any statement.
+* L24-32. A run that is not mixed-integer leaves before any statement.
 * OPTION OPTCR here comes after one in the run file and takes the place of
 * GAMS's default. ETL keeps its own 0.000001 (initmty.etl L9, the only line of
 * the TIMES source that sets OPTCR). A solver option file still goes before
 * both, so make_reference.py reads the value in force from the solver's log.
 * tjl_mip.txt tells it which rule applies: zero or etl.
+* The solver: LP=<solver> on the command line, which is how the harness names it
+* (%gams.lp%), does not choose the solver of a MIP, so the same solver is set for
+* MIP here, under ETL too, CONVERT included. Only where solve.mod L32 gives the
+* type MIP: with MINLP (NONLP set, L25-29) GAMS keeps its own choice of solver.
 *==============================================================================*
 $SETLOCAL TJL_MIXLP ''
 $IF SET MIXLP $SETLOCAL TJL_MIXLP %MIXLP%
 $IF '%ETL%' == YES $SETLOCAL TJL_MIXLP MI
 $IF '%SOLMIP%'==YES $SETLOCAL TJL_MIXLP MI
 $IFI NOT '%TJL_MIXLP%'==MI $EXIT
+$SETLOCAL TJL_NONLP ''
+$IF SET NONLP $SETLOCAL TJL_NONLP %NONLP%
+$IF '%DAMAGE%'==NLP $SETLOCAL TJL_NONLP NL
+$IF '%MICRO%'==YES $SETLOCAL TJL_NONLP NL
+$IF '%MACRO%'==YES $SETLOCAL TJL_NONLP NL
+$IFI '%TJL_MIXLP%%TJL_NONLP%P'==MIP OPTION MIP = %gams.lp%;
 $IF '%ETL%' == YES $ECHO etl > tjl_mip.txt
 $IF '%ETL%' == YES $EXIT
 $ECHO zero > tjl_mip.txt

@@ -7,4 +7,7 @@ kind: harness-note
   winning. `equ_ext.tjlref` therefore sets `OPTION OPTCR = 0` after the run file's own options, in
   mixed-integer runs only and not under ETL, and the harness reads the gap in force from the solver's log
   (the model attribute reads NA unless the model sets it). `LP=<solver>` on the command line does not choose
-  the solver of a MIP: GAMS ran its default MIP solver, CPLEX, with `LP=HIGHS` and with `LP=CONVERT`.
+  the solver of a MIP: GAMS ran its default MIP solver, CPLEX, with `LP=HIGHS` and with `LP=CONVERT` (then no
+  matrix is written). `equ_ext.tjlref` therefore also sets `OPTION MIP = %gams.lp%`, under ETL too, where
+  solve.mod L24-33 gives the type MIP. An MINLP or NLP run keeps GAMS's own choice of solver; an MINLP run is
+  then CHECK, because the harness compares the solver that ran with the one asked for.
