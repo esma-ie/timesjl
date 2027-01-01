@@ -699,6 +699,26 @@ harness:
 A `DUC` set in an included file is not seen beforehand (CHECK), and a stepped
 run with `DUC YES` is not built (its steps use the same option file numbers).
 
+## Probes of GAMS and its solvers
+
+[`probes/`](probes/) holds tiny GAMS models, with no TIMES data, for what the
+mixed-integer references depend on and GAMS's documentation does not settle:
+
+```
+python reference/probes/run_probes.py --out <folder>
+```
+
+| Probe | Question | Cases |
+| --- | --- | --- |
+| `sos1_semicontinuous` | Does the solver honour SOS1 variables, and semi-continuous ones with a finite and an infinite upper bound (`mod_vars.dsc` L14-19)? | CPLEX (the control), HiGHS |
+| `default_mip_solver` | Which solver does a MIP get when `MIP=` is not given, and does `LP=` change it? | no solver named, `LP=CPLEX`, `LP=HIGHS`, all three named |
+| `mip_marginals` | Which marginals does a MIP return: those of the LP with the discrete variables fixed, of the relaxation, or none? | CPLEX, HiGHS |
+| `convert_types` | How does CONVERT record the type of a discrete column in `DumpGDX` and `DictMap`? | CONVERT, with the harness's options |
+
+Each `.gms` file states the results it can have and what each means. The script
+writes `probe_<name>.txt`: the GAMS version, the solver that ran and the result,
+with no licence line, no path and no time.
+
 ## Without a licensed GAMS
 
 The demo licence of the PyPI GAMS system runs the harness itself, but it
