@@ -1,0 +1,3 @@
+kind: harness-note
+---
+- The gate scripts and a mixed-integer model (M1.7 change 2, 1 Jan 2027): `m13_gate.jl`, `parity_report.jl` and `m11_probe.jl` solve it with HiGHS to a zero relative gap (`TIMES.set_mip_gap!`), as its references are (plan-q38), and the cross-evaluation (`as_feasible_as`) also asks for integer levels within 1e-6. An LP's run is unchanged. Not done: TIMES.jl's own CPLEX solve through GAMS (`gams_cplex.jl`, `solve_cplex_in_gams!`) keeps GAMS's default gap; the line it needs, before those of the option file, is `TIMES.discrete_columns(m) > 0 && JuMP.set_attribute(m, "optcr", 0.0)`, not tested here because it runs GAMS.

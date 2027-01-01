@@ -212,6 +212,7 @@ function layer23_checks!(checks, runrec, run, presolve, matrix, dictmap, points,
     JuMP.set_attribute(tm.model, "threads", TIMES.pool_gate(parse(Int, get(ENV, "TIMESJL_THREADS", "12"))))   # the job scheduler's solve gate
     # interior point (then crossover) for large models, as m11_probe.jl; HiGHS's default below
     length(ref.rows) > 100_000 && JuMP.set_attribute(tm.model, "solver", "ipm")
+    TIMES.set_mip_gap!(tm.model)          # a mixed-integer model: a zero relative gap, as its reference (plan-q38)
     ts = @elapsed JuMP.optimize!(tm.model)
     # the run pool (reference/python/pool_run.py): after the last solve of the process the run keeps 1 thread
     TIMES.pool_release()

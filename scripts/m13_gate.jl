@@ -221,6 +221,7 @@ function model_check(tm, dir, model, variant; solve=false, solver="highs", sourc
         JuMP.set_optimizer(tm.model, HiGHS.Optimizer)
         JuMP.set_silent(tm.model)
         JuMP.set_attribute(tm.model, "threads", threads)
+        TIMES.set_mip_gap!(tm.model)          # a mixed-integer model: a zero relative gap, as its reference (plan-q38)
         JuMP.set_time_limit_sec(tm.model, HIGHS_TIME_LIMIT)
         ts = @elapsed JuMP.optimize!(tm.model)
         st = JuMP.termination_status(tm.model)
