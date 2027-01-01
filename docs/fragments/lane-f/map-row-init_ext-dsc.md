@@ -1,0 +1,4 @@
+kind: map-row
+---
+- | `init_ext.dsc` | L11-23 | `src/ext/dsc/init_ext.jl` (`init_ext_dsc!`) | M1.3 | done for models without discrete or semi-continuous capacity data (no statement applies; %DSC% becomes NO); PRC_DSCNCAP, NCAP_DISC, NCAP_SEMI, PRC_SEMI or RCAP_BLK data refused (the DSC extension comes after core and VDA, translation-guide.md Decisions) | demo12 (DSCAUTO YES), as the maindrv.mod L55 row |
++ | `init_ext.dsc` | L11-23 | `src/ext/dsc/init_ext.jl` (`init_ext_dsc!`) | M1.3, M1.7 (2) | done for models without lumpy investment data (%DSC% becomes NO); L19 (RCAP_BLK data sets SOLMIP YES) is `dsc_data_switches!`; PRC_DSCNCAP, NCAP_DISC, NCAP_SEMI or PRC_SEMI data refused (lumpy investments, their own change) | demo12 (DSCAUTO YES), as the maindrv.mod L55 row; L19: demo12_rcapblk (unit test; GAMS reference to be made) |

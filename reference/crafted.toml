@@ -2037,3 +2037,19 @@ redistribute = "public"
 kind = "run"
 run_file = "{crafted}/demo12_damcur/demo12_damcur.run"
 idirs = ["{times_demo}/model", "{crafted}/demo12_damcur"]
+
+# TIMES_Demo demo12 + demo12_rcapblk/rcapblk.dd (1 Jan 2027): early retirement in blocks (RCAP_BLK), a
+# mixed-integer model (init_ext.dsc L19, SOLMIP YES); prepret.dsc L45-47, L92-95, L120-128. M1.7 change 2.
+# Solve its references to a zero gap (optcr=0, plan-q38).
+[[model]]
+name = "TIMES_Demo-demo12_rcapblk"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_rcapblk/demo12_rcapblk.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_rcapblk"]
