@@ -64,6 +64,11 @@ class ProbeTests(unittest.TestCase):
         # a run that stops leaves its line, and the next cases still run
         self.assertIn("== mip_marginals.gms LP=HIGHS MIP=HIGHS RMIP=HIGHS\nGAMS return code 3; solver that ran: HIGHS (MIP)\n"
                       "no result: the run stopped before the probe wrote one", files["probe_mip_marginals.txt"])
+        # who asks for the marginals of a MIP: nobody, TIMES's own settings, GAMS's option, CPLEX's option
+        cases = [ln.split(" ", 2)[2] for ln in files["probe_mip_marginals.txt"].splitlines() if ln.startswith("== ")]
+        cplex, highs = "LP=CPLEX MIP=CPLEX RMIP=CPLEX", "LP=HIGHS MIP=HIGHS RMIP=HIGHS"
+        self.assertEqual(cases, [f"{s}{more}" for s in (cplex, highs) for more in
+                                 ("", " --TIMES=YES", " --TIMES=YES requestMarginals=1")] + [f"{cplex} --TIMES=YES --FINAL=YES"])
         types = files["probe_convert_types.txt"]
         self.assertIn("  jb (Set, 'binary variables'): 1 records, columns j\n    b3\n  js1 (Set, 'sos1 variables'): no records\n", types)
         self.assertIn("tjl_dictmap.gdx: not written", types)

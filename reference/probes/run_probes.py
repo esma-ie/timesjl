@@ -30,7 +30,9 @@ PROBES = {
     "sos1_semicontinuous": [(f, [*s, *more]) for s in BOTH for f, more in
                             (("sos1.gms", []), ("semicont.gms", ["--UP=10"]), ("semicont.gms", ["--UP=INF"]))],
     "default_mip_solver": [("default_mip.gms", a) for a in ([], ["LP=CPLEX"], ["LP=HIGHS"], solver_args("HIGHS"))],
-    "mip_marginals": [("mip_marginals.gms", s) for s in BOTH],
+    "mip_marginals": [("mip_marginals.gms", [*s, *more]) for s in BOTH for more in
+                      ([], ["--TIMES=YES"], ["--TIMES=YES", "requestMarginals=1"])]
+                     + [("mip_marginals.gms", [*BOTH[0], "--TIMES=YES", "--FINAL=YES"])],     # HiGHS has no such option
     "convert_types": [("convert_types.gms", solver_args("CONVERT"))],
 }
 # the GDX files of convert_types and the symbols not worth printing: the rows and the coefficients

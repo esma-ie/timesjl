@@ -712,7 +712,7 @@ python reference/probes/run_probes.py --out <folder>
 | --- | --- | --- |
 | `sos1_semicontinuous` | Does the solver honour SOS1 variables, and semi-continuous ones with a finite and an infinite upper bound (`mod_vars.dsc` L14-19)? | CPLEX (the control), HiGHS |
 | `default_mip_solver` | Which solver does a MIP get when `MIP=` is not given, and does `LP=` change it? | no solver named, `LP=CPLEX`, `LP=HIGHS`, all three named |
-| `mip_marginals` | Which marginals does a MIP return: those of the LP with the discrete variables fixed, of the relaxation, or none? | CPLEX, HiGHS |
+| `mip_marginals` | Which marginals does a MIP return: those of the LP with the discrete variables fixed, of the relaxation, or none? | both, each bare, with the settings of a TIMES solve, and with `requestMarginals=1` too; CPLEX also with `solvefinal 1` |
 | `convert_types` | How does CONVERT record the type of a discrete column in `DumpGDX` and `DictMap`? | CONVERT, with the harness's options |
 
 Each `.gms` file states the results it can have and what each means. The script
