@@ -381,6 +381,7 @@ ev_state(dir; kw...) = ReportState(dir; labels=String[], kw...)
         @test !rpt_stages(ev_state(dir))
         @test all(k -> rpt_stages(ev_state(dir; switches=Dict(k => "Yes"))), ("STAGES", "SENSIS", "SPINES"))
         @test !rpt_stages(ev_state(dir; switches=Dict("STAGES" => "NO")))
+        @test rpt_stages(ev_state(dir; switches=Dict("STAGES" => "YES ")))       # `$IFI` drops the blank (G119)
     end
 end
 

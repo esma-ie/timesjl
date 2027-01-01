@@ -94,8 +94,8 @@ when it is not found. With the DD files at hand the table is GAMS's.
 
 A run file that never includes maindrv.mod is read to its end (the table an include on a last line
 would see). One that includes initmty.tm (MACRO YES) stops with the DD reader's `UnportedError`, and
-one that names an extension as an argument of initmty.mod with an `ArgumentError`: its file sets
-globals the table does not hold (`SOURCE_GLOBALS`).
+one that names an extension as an argument of initmty.mod with an `ArgumentError`: the extension
+joins %EXTEND% (initmty.mod L473), which the table does not hold.
 
 # GAMS: the run file; initsys.mod L35-36, initmty.mod L138, L415-490, initmty.*, setglobs.gms L339, v4.9.8
 """

@@ -132,7 +132,7 @@ function bounds_unported(tm::TimesModel)
     notempty_par(name, N) = !isempty(gparam_opt(d, name, N))
     yes("MICRO") && throw(UnportedError("pp_micro.mod NLP (TIMES-Micro's VAR_DEM bounds, %MICRO% YES)"))
     yes("MACRO") && throw(UnportedError("bnd_macro.tm (MACRO)"))
-    yes("STAGES") && throw(UnportedError("stochastic bounds (STAGES)"))
+    yes_ifi(tm.switches, "STAGES") && throw(UnportedError("stochastic bounds (STAGES)"))
     for sw in ("SPOINT", "LPOINT", "FIXBOH", "STEPPED")
         haskey(tm.switches, sw) && throw(UnportedError("bounds under $sw (spoint.mod L63-87 / maindrv.mod L40)"))
     end
