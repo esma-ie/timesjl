@@ -14,7 +14,8 @@ rptmisc.rpt L164-192 (`src/report/rptmisc_uc.jl`, `rptmisc_uc!`, step
   UC_RHSMAP has five indices under YES and six otherwise (eqmain.mod
   L206-208, the same test after the last line that sets %VAR_UC%). The
   run file alone does not tell: a stepped run, a demo licence (K3) and
-  data in UC_TIME or UC_UCN also set it. When it is not YES only the
+  data in UC_TIME or UC_UCN also set it, unless the run file's own `$SET`
+  hides that global value (G7, G62). When it is not YES only the
   filter of L192 is run, on an empty PAR_UCSL; the marginals then come from
   par_uc.rpt (row 20). TIMES.jl's own UC_RHSMAP always has five indices,
   so a state from a TIMES.jl solve (row 18) must carry the switch (U49).
@@ -36,7 +37,10 @@ rptmisc.rpt L164-192 (`src/report/rptmisc_uc.jl`, `rptmisc_uc!`, step
   SOW index) is refused, as in change 12.
 - **Final after this change**: VAR_UC, PAR_UCSL, PAR_UCSM, PAR_UCMAX.
   Nothing on the path of a deterministic run writes them later when
-  %VAR_UC% is YES.
+  %VAR_UC% is YES, with one exception: the ECB extension with market
+  sharing data (RTC_MS defined). Its rpt_ext.ecb clears PAR_UCSL, PAR_UCSM
+  and PAR_UCMAX (L59), solves again (L67) and includes rptlite.rpt a second
+  time (L69), and with it these lines. That is not part of this change.
 - **Proof.** Layer 4 at 1e-6 and exact: VAR_UC, PAR_UCSL, PAR_UCSM and
   PAR_UCMAX on the 303 loadable runs of demo12 and its crafted cases,
   after the translated steps before it, and on the 8 runs of OTCGEN,
@@ -44,5 +48,13 @@ rptmisc.rpt L164-192 (`src/report/rptmisc_uc.jl`, `rptmisc_uc!`, step
   what the step reads of the earlier reports was made first: R_DF (L11)
   and the option test of L90. GAMS's own lines L163-192 on 240 random small states: equal exactly. The hand-made
   dump has a row for each statement.
-- **What no reference reaches**: L190 and L192. The crafted case
-  `demo12_rptuc` is written for them; U49.
+- **The references made after the change** (31 Dec 2026 and 1 Jan 2027, REDUCE off
+  and as run). `demo12_rptuc` passes, and proves L192: without the filter,
+  or without its ABS, PAR_UCSL no longer matches. `demo12_ucnot`,
+  `demo12_ucnoslk` and `demo12_ucyes` (M1.5 change 25) have %VAR_UC% not
+  YES: the jump of L166 is taken, and VAR_UC, PAR_UCSL and PAR_UCMAX stay as
+  they were, as in GAMS; PAR_UCSM there is par_uc.rpt's (row 20).
+- **What no reference proves**: L190. `demo12_rptuc` reaches it, but there
+  VAR_UC and VAR_UCR of BET_REG have the same level, so L188 has already
+  written what L190 writes, and PAR_UCMAX matches without L190 too. L190
+  rests on the hand-made dump and the random GAMS states; U49.

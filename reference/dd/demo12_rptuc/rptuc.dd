@@ -1,5 +1,6 @@
 * TIMES.jl crafted case demo12_rptuc (M1.6 change 13, 31 Dec 2026): the report of the user
-* constraints, rptmisc.rpt L164-192, v4.9.8: the two statements no other case reaches.
+* constraints, rptmisc.rpt L164-192, v4.9.8: the two statements no other case reaches. It proves
+* L192; it does not prove L190.
 * - L192, RPT_OPT UCN.9 = 0.1: the levels below 0.1 of a region and a period are removed from
 *   PAR_UCSL (an option above 0.1 is removed by rptmisc.rpt L90 before L192 reads it):
 *   - SML_POS (REG1, by period): 0.0001 of the activity of ELCTECOA00, above 0.1 in the first
@@ -9,7 +10,9 @@
 *     period, and kept: L192 reads the entries of a region only;
 *   - demo12's own UC_RNW-PP_LOW has levels of zero (EPS), which L192 removes.
 * - L190, PAR_UCMAX by process from the regional variable: BET_REG, a UC_ACTBET constraint with a
-*   regional bound (UC_RHSR). demo12_ucbet has the other three kinds.
+*   regional bound (UC_RHSR). demo12_ucbet has the other three kinds. VAR_UC and VAR_UCR of BET_REG
+*   have the same level (the bound), so L188 has already written what L190 writes: PAR_UCMAX is the
+*   same without L190, which rests on the hand-made dump of the unit test and on random GAMS states.
 * The bounds are loose, so demo12's optimum is not changed.
 * Added to TIMES_Demo demo12 (etsap-TIMES/TIMES_Demo @ 962db86, CC BY 4.0).
 $ONEMPTY

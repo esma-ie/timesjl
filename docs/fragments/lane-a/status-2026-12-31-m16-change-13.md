@@ -4,5 +4,6 @@ kind: status
   the reports (rptmisc.rpt L164-192; PAR_UCSL, PAR_UCSM, PAR_UCMAX and the
   filter RPT_OPT UCN.9). Layer 4 at 1e-6 and exact on the 311 loadable open
   v4.9.8 reference runs: demo12 and its crafted cases, OTCGEN, OTNYC, OTUS9r
-  and TIMES-NZ. No reference reaches L190 or L192 (U49); the crafted case
-  `demo12_rptuc` is written for them, its reference still to be made.
+  and TIMES-NZ. The crafted case `demo12_rptuc`, its reference made the same
+  day, passes and proves the filter (L192). No reference proves L190: it
+  rests on a hand-made dump and random GAMS states (U49).

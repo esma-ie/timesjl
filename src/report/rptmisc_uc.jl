@@ -21,8 +21,10 @@
 # The two compile-time jumps, and how the state shows them:
 # - L166 `$IF NOT %VAR_UC%==YES $GOTO UC_DONE`. %VAR_UC% is YES when the run file sets it, in a
 #   stepped run (initmty.mod L447), under a demo or community licence (initmty.mod L448; known
-#   difference K3) or when UC_TIME or UC_UCN has data (eqmain.mod L197). The switches of the run
-#   file alone do not tell. eqmain.mod L206-208 make the same test, after the last line that sets
+#   difference K3) or when UC_TIME or UC_UCN has data (eqmain.mod L197). These three are
+#   `$SETGLOBAL`: a run file's own `$SET VAR_UC NO` is read before them and hides them (G7, G62), so
+#   %VAR_UC% stays NO even with data in UC_TIME and UC_UCN (the case demo12_ucnot). The switches of
+#   the run file alone do not tell. eqmain.mod L206-208 make the same test, after the last line that sets
 #   it, and declare UC_RHSMAP(REG,T,UC_N,UC_NUMBER,S) under YES and
 #   UC_RHSMAP(REG,T,UC_N,UC_NUMBER,S,BD) otherwise: so the test is the dimension of UC_RHSMAP
 #   (`rptmisc_var_uc`). Like L166 it is case-exact (`yes` is not YES, G112).
