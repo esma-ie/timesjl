@@ -375,6 +375,39 @@ function bnd_dynslite!(bt, tm)
 end
 
 """
+The largest violation of a row without a column that GAMS lets pass: an absolute limit, one and the
+same for =E=, =L= and =G= and for every size of the terms. Measured on GAMS 54.6.1 (G134): a
+violation of this double passes, the next double, 1.0000000000000015e-15, stops the SOLVE.
+"""
+const GAMS_EMPTY_ROW_TOL = 1.0000000000000013e-15
+
+"""
+    empty_row_violation(set, d) -> Float64
+
+By how much a row left without a column is violated, `d` being its right-hand side less its fixed
+terms (GAMS's listing prints it as `0 =E= d`, `0 =L= d` or `0 =G= d`): `abs(d)` for =E=, `-d` for
+=L=, `d` for =G=, never below 0, and 0 for a free row (=N=). As in GAMS 54.6.1 (G134) a `d` of +INF
+violates =E= and =G=, and a `d` of -INF violates nothing, not even =E= and =L=; an undefined `d`
+(INF less INF) violates nothing. Today no generated row brings an infinite `d`: JuMP refuses a row
+made with an infinite constant.
+"""
+function empty_row_violation(set, d::Float64)
+    (isnan(d) || d == -Inf) && return 0.0
+    v = set isa JuMP.MOI.EqualTo ? abs(d) : set isa JuMP.MOI.LessThan ? -d : set isa JuMP.MOI.GreaterThan ? d :
+        set isa JuMP.MOI.Interval ? 0.0 :                         # =N=: the one interval row, -Inf to Inf (gconstraint!)
+        throw(ArgumentError("a row of GAMS's types E, L, G or N expected, got the set $set"))
+    return max(v, 0.0)
+end
+
+"""
+    empty_row_rounding(n, scale) -> Float64
+
+How far rounding alone can take the constant of an empty row in TIMES.jl from GAMS's: `n` fixed
+terms, `scale` the sum of the absolute values of the right-hand side and the terms. See `holdfixed!`.
+"""
+empty_row_rounding(n::Integer, scale::Float64) = isfinite(scale) ? (n + 16) * eps(Float64) * scale : 0.0
+
+"""
     holdfixed!(tm) -> Int
 
 `%MODEL_NAME%.HOLDFIXED=1` (dynslite.vda L114): GAMS generates the model with every fixed variable
@@ -383,11 +416,30 @@ between 0 and EPS stays: the bound table's `eps`) as a constant. Each such colum
 right-hand side of its rows, and the column leaves the model; a row left with no column is not
 generated. Returns the number of columns held.
 
-Not confirmed: what GAMS does when such a row's constant does not hold (0 =E= 1, say). The row is
-removed here without that check, where `gconstraint!` stops on a row that never had a variable and
-is infeasible. The TIMES source does not say, and no fixture has the case: on the five public
-dynamic-timeslice fixtures the only rows removed are 14 rows of EQ_ACTRMPC (demo12_tsoff_disp),
-and their constants hold.
+A row left with no column is checked before it goes, as GAMS 54.6.1 does (G134). Where its constant
+does not hold, GAMS reports "Equation infeasible due to rhs value", lists every such row and ends the
+job at the SOLVE; in a stepped run it ends at the step that has the row, and no later step runs.
+`holdfixed!` stops with an ArgumentError that names the rows, before a row or a column has left the
+model. A row that keeps a column is the solver's to judge, in GAMS and here.
+
+The limit. GAMS stops above an absolute violation of 1e-15 (`GAMS_EMPTY_ROW_TOL`), whatever the size
+of the terms, on its own sum: each side of the equation added in the order it is written, the
+constants among the fixed terms, then left less right. That sum cannot be repeated here: the
+constants of a side are already one number, the terms of one variable one coefficient, and the order
+is JuMP's. With terms of 1000 the two sums can differ by 1e-13, one of them clean and the other not,
+so the bare 1e-15 would stop runs that GAMS solves. The limit is therefore
+1e-15 + (n + 16)*eps*(abs(rhs) + sum of abs(term)), n being the number of fixed terms
+(`empty_row_rounding`): two orders of adding n + 1 numbers differ by at most n*eps times that sum,
+to first order in eps, and the 16 is an allowance, chosen and not derived, for the last digits of the
+coefficients and of the right-hand side, which are products and sums themselves.
+
+What this costs: a violation above 1e-15 and within that rounding stops GAMS when GAMS's own sum has
+it too, which cannot be known here. Such a row is removed as before, with a warning that names it; a
+row whose sum is clean here and only in GAMS is not goes without one. What the limit does not cover:
+constants that cancelled before the row reached this function (1e9 less 1e9 in one equation) can
+leave a rounding error larger than it, and then a stop GAMS may not make.
+
+`gconstraint!` tests a row that never had a variable exactly, without GAMS's 1e-15: a separate test.
 
 The rows and the columns that leave the model leave the equation store (`deleteeqs!`) and the
 variable store with it, so both stores list exactly what the model holds. The rows are created by
@@ -396,7 +448,8 @@ at their creation.
 
 GAMS: dynslite.vda L114, v4.9.8 (the same line in v4.9.7). The TIMES source only sets the attribute;
 what it does to the generated matrix is GAMS's own behaviour, checked at layer 2 against GAMS's
-matrix on the demo12_tsoff fixtures (test/fixtures/public_fixtures.toml).
+matrix on the demo12_tsoff fixtures (test/fixtures/public_fixtures.toml), and for the constants with
+small GAMS programs (G134).
 """
 function holdfixed!(tm)
     m = tm.model
@@ -413,18 +466,37 @@ function holdfixed!(tm)
     end
     isempty(fixed) && return 0
     empty = JuMP.ConstraintRef[]
+    stops, near = String[], String[]
     for (F, Sx) in JuMP.list_of_constraint_types(m)
         F <: JuMP.GenericAffExpr || continue
+        free = Sx <: JuMP.MOI.Interval                            # an =N= row has no right-hand side to move a term to
         for con in JuMP.all_constraints(m, F, Sx)
-            f = JuMP.constraint_object(con).func
+            obj = JuMP.constraint_object(con)
+            f = obj.func
+            rhs = free ? 0.0 : JuMP.normalized_rhs(con)
             shift = 0.0
             for (v, a) in f.terms
                 haskey(fixed, v) && (shift += a * fixed[v])
             end
-            shift == 0 || JuMP.set_normalized_rhs(con, JuMP.normalized_rhs(con) - shift)
-            all(v -> haskey(fixed, v), keys(f.terms)) && push!(empty, con)
+            (shift == 0 || free) || JuMP.set_normalized_rhs(con, rhs - shift)
+            all(v -> haskey(fixed, v), keys(f.terms)) || continue
+            push!(empty, con)
+            d = rhs - shift
+            viol = empty_row_violation(obj.set, d)
+            viol > GAMS_EMPTY_ROW_TOL || continue
+            scale = abs(rhs) + sum(abs(a * fixed[v]) for (v, a) in f.terms; init=0.0)
+            sense = obj.set isa JuMP.MOI.EqualTo ? "E" : obj.set isa JuMP.MOI.LessThan ? "L" : "G"
+            push!(viol > GAMS_EMPTY_ROW_TOL + empty_row_rounding(length(f.terms), scale) ? stops : near,
+                  "$(JuMP.name(con)) (0 =$sense= $d)")
         end
     end
+    isempty(stops) ||
+        throw(ArgumentError("$(length(stops)) row(s) whose variables are all fixed cannot hold; GAMS ends the run at " *
+                            "the SOLVE (\"Equation infeasible due to rhs value\", HOLDFIXED, dynslite.vda L114): " *
+                            _some_rows(stops)))
+    isempty(near) ||
+        @warn "$(length(near)) row(s) whose variables are all fixed miss by no more than rounding and are removed; " *
+              "GAMS, which allows 1e-15, can stop on them (HOLDFIXED, dynslite.vda L114): " * _some_rows(near)
     deleteeqs!(tm, empty)             # from the model, in this order, and from the equation store
     for f in values(tm.vars.families)
         filter!(k -> !haskey(fixed, f.refs[k]), f.keys)
@@ -434,6 +506,8 @@ function holdfixed!(tm)
     return length(fixed)
 end
 
+"The first 20 of `rows`, and how many more there are, for a message."
+_some_rows(rows) = join(first(rows, 20), "; ") * (length(rows) > 20 ? "; and $(length(rows) - 20) more" : "")
 
 """
     rts_off(tm) -> Function

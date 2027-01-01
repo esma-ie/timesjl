@@ -115,6 +115,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "#221 d4: the equation store after holdfixed! (dynslite.vda L114) lists the rows of the model" begin
         include("unit/test_holdfixed_store.jl")
     end
+    @testset "M1.3 change 81: a row whose variables are all fixed and that cannot hold stops (dynslite.vda L114, HOLDFIXED)" begin
+        include("unit/test_holdfixed_rhs.jl")
+    end
     @testset "Coefficients: coef_ptr.mod (M1.2)" begin
         include("unit/test_coef_ptr.jl")
     end
