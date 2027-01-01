@@ -219,6 +219,41 @@ c26_set(k, v) = "\$SET $k " * (v == strip(v) ? v : "\"$v\"")
     end
 end
 
+# The join with M1.3 change 74, M1.5 change 25 and M1.6 change 16: the other readers of these controls, each against its line
+@testset "the six values: the readers corrected at the join" begin
+    dump = joinpath(C26_FIXTURES, "demo12_cumc_presolve")
+    any_case = [true, true, true, true, true, false]
+    for v in C26_VALUES, k in ("STAGES", "SPINES", "SENSIS")
+        # one comparison under two names: `switch_yes` (sow_tags.jl) and `yes_ifi` (controls.jl)
+        @test TIMES.switch_yes(Dict(k => v), k) == TIMES.yes_ifi(Dict(k => v), k)
+    end
+    model(sw...) = TIMES.TimesModel(dump; switches=Dict("OBJ" => "MOD", "STAGES" => "NO", sw...))
+    # maindrv.mod L33-36: OBJANN goes off under STAGES or SPINES, and stays on under SENSIS (then refused)
+    for k in ("STAGES", "SPINES")
+        @test [!TIMES.objann_on(model("OBJANN" => "YES", k => v)) for v in C26_VALUES] == any_case
+    end
+    for (v, on) in zip(C26_VALUES, any_case)
+        tm = model("OBJANN" => "YES", "SENSIS" => v)
+        @test TIMES.objann_on(tm) && any(contains("SENSIS YES"), TIMES.objann_unported(tm)) == on
+    end
+    # eqobjinv.mod L296 `$IFI NOT %STAGES%==YES` after maindrv.mod L33-35, so under SENSIS and SPINES too
+    for k in ("SENSIS", "SPINES")
+        @test [!isempty(TIMES.eqobjinv_prep_unported(model(k => v))) for v in C26_VALUES] == any_case
+    end
+    # rptlite.rpt L131 `$IFI %SENSIS%==YES` after maindrv.mod L36
+    sensis(sw...) = TIMES.rpt_sensis(TIMES.ReportState(dump; labels=String[], switches=Dict{String,String}(sw...)))
+    @test [sensis("SENSIS" => v) for v in C26_VALUES] == any_case
+    @test [!sensis("SENSIS" => "YES", "SPINES" => v) for v in C26_VALUES] == any_case
+    # initmty.mod L429 `$IFI %OBLONG%==YES`, no quotes: %CTST% is `**0`; L431 is `'%OBLONG%%OBJ%'==YESALT`, with quotes
+    for (v, on) in zip(C26_VALUES, any_case)
+        tm = model("OBJ" => "ALT", "OBLONG" => v)
+        want = on ? "**0" : "**EPS"
+        @test TIMES.ctst(tm) == TIMES.objective_switches(tm).ctst == want
+        @test TIMES.rpt_ctst(TIMES.ReportState(dump; labels=String[], switches=Dict("OBJ" => "ALT", "OBLONG" => v))) == want
+        @test TIMES.varcost(tm) == TIMES.objective_switches(tm).varcost == (v in ("YES", "yes") ? "LIN" : "")
+    end
+end
+
 # The forms a run adds to the table above, the value read from the run file ("YES " is in the set before it)
 @testset "the values in a run" begin
     # GAMS compiles the stochastic model, or the sensitivity run; SPINES with a blank it does not compile (error 140)

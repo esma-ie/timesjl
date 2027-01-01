@@ -198,7 +198,13 @@ end
     for s in ("STAGES", "SENSIS", "SPINES")
         @test_throws "STAGES" rpt_dam!(rdam_state(switches=Dict(s => "yes")))
     end
-    @test_throws "CLI" rpt_dam!(rdam_state(switches=Dict("CLI" => "YES")))
+    # L19-20 `$IF %CLI%==YES`, no quotes: capitals alone, blanks dropped; "yes " is the ordinary report (M1.5 change 26, the join)
+    for v in ("YES", "YES ", " YES")
+        @test_throws "CLI" rpt_dam!(rdam_state(switches=Dict("CLI" => v)))
+    end
+    for v in ("yes ", "NO")
+        @test rdam_same(rdam_vals(rpt_dam!(rdam_state(switches=Dict("CLI" => v))), "DAM_OBJ"), RDAM_OBJ)
+    end
     @test RPT_DAM_STEP[2] == "rptmain.mod L38; rpt_dam.mod L10-54"
 end
 

@@ -169,11 +169,10 @@ mv_refusal(f, tm) = try (f(tm); "") catch e; e isa TIMES.UnportedError ? sprint(
             @test TIMES.init_ext_vda_unported(tm) ==
                   vcat(on(st) ? ["init_ext.vda L133 (STAGES YES)"] : String[],
                        ["maindrv.mod L33-36 ($n YES: the stochastic extension)" for (n, v) in (("SPINES", sp), ("SENSIS", se)) if on(v)])
-            # the other readers of maindrv.mod L33-35: `stages_stc` on every value, `objann_on` (L36, a copy of the
-            # lines) on a value without quotes, which it does not drop
+            # the other readers of maindrv.mod L33-35, on every value: `stages_stc`, and `objann_on` (L36)
             @test TIMES.stages_stc(tm) == Dict('S' => "YES", 'y' => "Yes", '-' => "")[g]
             tm.switches["OBJANN"] = "YES"
-            "'YES'" in (st, sp, se) || @test TIMES.objann_on(tm) == (g != 'S')
+            @test TIMES.objann_on(tm) == (g != 'S')
         end
     end
 end

@@ -105,7 +105,8 @@ function preppm!(tm)
 
     # --- L9-13: %INTEXT_ONLY%, %DATAGDX%, %PREP_ANS% ---------------------------------
     # L11: prepxtra.mod SAVE, L81: Z=CARD("%GDXPATH%%RUN_NAME%")+16
-    z_save = uppercase(gswitch(tm, "DATAGDX", "")) == "YES" ?
+    # L11 is `$IFI %DATAGDX% == YES` without quotes: blanks dropped (G119)
+    z_save = switch_yes(tm.switches, "DATAGDX") ?
              GNum(length(gswitch(tm, "GDXPATH", "") * gswitch(tm, "RUN_NAME", "")) + 16.0) : nothing
 
     # --- L17-25: the years of the interpolation ---------------------------------------

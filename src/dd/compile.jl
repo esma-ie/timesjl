@@ -316,7 +316,8 @@ end
 function gdomain_filter!(g::GamsCompile, file, line)
     isempty(g.outside) && return nothing
     n, first1 = length(g.outside), g.warnlog[1]
-    gvar(g, "DATAGDX") == "YES" || throw(UnportedError(
+    # setglobs.gms L13, `$IF NOT %DATAGDX%==YES` without quotes: capitals alone, blanks dropped (G119)
+    gif_equal(something(gvar(g, "DATAGDX"), "%DATAGDX%"), "YES") || throw(UnportedError(
         "$n records with a label outside its domain set, without \$SET DATAGDX YES: GAMS keeps them " *
         "(setglobs.gms L13: no GDX filter). First: $first1"))
     for (s, key) in g.outside

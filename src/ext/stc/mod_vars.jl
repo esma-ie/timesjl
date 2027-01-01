@@ -54,9 +54,8 @@
 # - `gg_ire!` (src/ext/vda/gasgrids.jl) names VAR_ACT and VAR_IRE as written, with
 #   `tagged=false`: after the call here they are not declared, so it stops with a `KeyError`.
 # - `eq_objann!` (src/model/eqobjann.jl) names VAR_NCAP, VAR_OBJ and VAR_SCAP with `tagged=false`.
-#   GAMS sets OBJANN to NO under the tags (maindrv.mod L36), and `objann_on` follows that for a
-#   value without quotes. It does not drop quotes, so a quoted STAGES or SPINES beside OBJANN YES
-#   leaves OBJANN on there; `generate!` refuses the run before it asks.
+#   GAMS sets OBJANN to NO under the tags (maindrv.mod L36), and `objann_on` follows that through
+#   `stages_switch`, so the tags and OBJANN cannot both be on.
 #
 # Not here: the variables the extensions declare with the same tags, some with the SOW index
 # not last. Of the translated extensions, each with the part of change 74 that translates its
