@@ -11,11 +11,11 @@
 *   cost, tax and subsidy, a fixed tax and subsidy, and a multiplier over the years (NCAP_FOMM and
 *   NCAP_FTAXM 2, NCAP_FSUBM 3; the year-0 records (3) extend each index back to the vintage of the
 *   residual capacity): L59-62, L110-113.
-* - ELCTNCOA01 in both regions, a new plant that demo12 builds (as in demo12_rptobj): a small
+* - ELCTNCOA01 in both regions, a new plant that demo12 builds in REG1 (as in demo12_rptobj): a small
 *   investment tax and subsidy, a small fixed tax and subsidy, and shapes over the age with
 *   multipliers over the years for the fixed cost, the tax and the subsidy: L50-51, L99-103.
-* The first two are costs of capacity that is there already; the last are small. Not solved yet when
-* it was written: the reference is to show that ELCTNCOA01 is still built.
+* The first two are costs of capacity that is there already; the last are small. In the
+* references (GAMS 54.6.1, v4.9.8, both variants) ELCTNCOA01 is still built, in REG1 (2010, 2015, 2030, 2050).
 $ONEMPTY
 $ONEPS
 $ONWARNING

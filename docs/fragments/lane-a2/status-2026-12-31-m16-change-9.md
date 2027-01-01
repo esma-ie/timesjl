@@ -9,7 +9,7 @@ kind: status
   by hand, the five costs and NCAP_YES equal `final/` exactly: 208 of 208
   runs, the demo12 cases and OTCGEN, OTNYC, OTUS9r and TIMES-NZ (Linux).
   Against GAMS's own lines on 1,700 random small states: equal, or both
-  stop. No reference reaches STAGES, RPT_OPT('OBJ','2') without ANNCOST
-  LEV, or NCAP_DLAGC; the crafted cases `demo12_anncst` and
-  `demo12_anncnt` are added for the last two, their references to be made
-  (docs/m16-plan.md, "Change 9 as built"; G129).
+  stop. The crafted cases `demo12_anncst` (NCAP_DLAGC) and `demo12_anncnt`
+  (RPT_OPT('OBJ','2') without ANNCOST LEV) are added, and on their four
+  reference runs the costs equal `final/` too (1 Jan 2027). No reference
+  reaches STAGES (docs/m16-plan.md, "Change 9 as built"; G129).

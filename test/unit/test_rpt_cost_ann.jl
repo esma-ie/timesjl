@@ -5,7 +5,8 @@
 # One hand-made case (`CostAnnHelpers.base`: one region, three processes, three periods) and one row per change to it,
 # each statement and each condition with a row that shows it. The expected values (CA_WANT) are the ones GAMS 54.6.1
 # gives for the same data with L15-121 of cost_ann.rpt taken verbatim (31 Dec 2026), never the output of the Julia code;
-# the first testset works some of them out by hand. A second table has the divisions: where GAMS logs a division by
+# the first testset works some of them out by hand. (Row "L112: a subsidy with a shape": L110-114 verbatim, 1 Jan 2027.)
+# A second table has the divisions: where GAMS logs a division by
 # zero the function stops, and nowhere else (G129).
 # With TIMESJL_LAYER4_REFERENCE (reference run folders, `;` between them, as test_rpt_layer4.jl reads it) also against
 # GAMS's own runs: the five costs and NCAP_YES equal `final/`.
@@ -335,7 +336,7 @@ const CA_ROWS = [
     ("L110: not in OBJ_FCUR", [CA.cut("OBJ_FCUR", (CA4..., CA_E))], (;)),
     ("L111: RTP_CPTYR", [CA.cut("RTP_CPTYR", ("R1", "2004", "2010", "P2"))], (;)),
     ("L111: two currencies", [CA_USD..., CA.add("OBJ_FCUR", (CA4..., CA_U)), CA.put("OB_FOM", ("R1", "P2", CA_U, "2004") => 2.0)], (;)),
-    ("L112: a subsidy with a shape", [CA.put("OB_FSB", ("R1", "P2", CA_E, "2004") => 0.25), CA.add("RTP_SHAPE", (CA4..., "3", "1", "3"))], (;)),
+    ("L112: a subsidy with a shape", [CA.put("OB_FSB", ("R1", "P2", CA_E, "2004") => 0.25), CA.add("RTP_SHAPE", (CA4..., "3", "1", "2"))], (;)),   # class '3' with another MULTI than class '2'
     ("L111: two shapes", [CA.add("RTP_SHAPE", (CA4..., "1", "2", "3"))], (;)),
     # L117-119
     ("L117-119: with CNT", [CA_CNT, CA.put("OB_FTX", ca_all("P3", CA_E, 1.0)...)], (;)),
@@ -979,7 +980,7 @@ L111: RTP_CPTYR | CST_FIXC | 2004.2010.P2=none
 L111: RTP_CPTYR | CST_FIXX | 2004.2010.P2=none
 L111: two currencies | CST_FIXC | 2004.2005.P2=32 2004.2010.P2=24 2004.2020.P2=16
 L111: two currencies | CST_FIXX | 2004.2005.P2=none 2004.2010.P2=none 2004.2020.P2=none
-L112: a subsidy with a shape | CST_FIXX | 2004.2005.P2=4 2004.2010.P2=4 2004.2020.P2=3
+L112: a subsidy with a shape | CST_FIXX | 2004.2005.P2=4 2004.2010.P2=5 2004.2020.P2=4
 L111: two shapes | CST_FIXC | 2004.2010.P2=20 2004.2020.P2=16
 L117-119: with CNT | CST_INVC | 2000.2005.P2.INV=2.8 2000.2010.P2.INV=1.4 2004.2005.P2.INV=1.3333333333333333 2004.2005.P2.INV+=1.3333333333333333
 L117-119: with CNT | CST_INVC | 2004.2010.P2.INV=0.6666666666666666 2004.2010.P2.INV+=0.6666666666666666 2004.2020.P2.INV=0.3333333333333333

@@ -30,14 +30,19 @@ in the hub `src/report/report.jl`).
 - **Refused.** L65-73, the investment costs of endogenous technology
   learning (%ETL% is exactly YES), as the plan row says. Nothing else.
 - **Where the state comes from.** Nothing L15-121 read comes from
-  rpt_objc.rpt (change 8): it writes CNT, PAR_OBJCAP and PASTSUM, and
-  L16, L19 and L39 set or clear each of them before it is read (with CNT 0
-  PAR_OBJCAP is not read). RTP_OBJ, RTP_NPV, RTP_CAPVL, NCAP_YES, COEF_CRF
-  and the levels of VAR_SCAP come from rpt_obj.rpt L1-127 (change 6),
-  RPT_OPT, SYSINV and SYSONE from rptlite.rpt (change 4), the rest from
-  the model. CSTVPJ and CSTVNT, which L54-56 read as they are found, are
-  written in cost_ann.rpt alone and cleared at L105 and L126, so they are
-  empty on entry in every run; the function follows the lines all the same.
+  rpt_objc.rpt (change 8), which writes CNT, PAR_OBJCAP and PASTSUM: L16
+  sets CNT, and L19 clears PAR_OBJCAP before it is read (with CNT 0 it is
+  not read). PASTSUM is read at L44 only with STAGES, for past vintages
+  too, and L39 clears nothing and gives values to milestone vintages only;
+  the past ones are empty because rpt_obj.rpt L118 clears PASTSUM (its L87
+  may have filled them). rpt_objc.rpt writes it for milestone years only
+  and clears it at L128 on every path, a clear that change 8 has to keep.
+  RTP_OBJ, RTP_NPV, RTP_CAPVL, NCAP_YES, COEF_CRF and the levels of
+  VAR_SCAP come from rpt_obj.rpt L1-127 (change 6), RPT_OPT, SYSINV and
+  SYSONE from rptlite.rpt (change 4), the rest from the model. CSTVPJ and
+  CSTVNT, which L54-56 read as they are found, are written in cost_ann.rpt
+  alone and cleared at L105 and L126, so they are empty on entry in every
+  run; the function follows the lines all the same.
 - **State that passes from one block to the next.** FIL holds model years
   at L47, the past year of the residual capacities at L54 or L91; COEF_CAP
   is the retired share up to L31 and the remaining share from L117;
@@ -57,7 +62,8 @@ Checks (Linux, 31 Dec 2026):
   and OTCGEN, OTNYC, OTUS9r and TIMES-NZ). On every one the five costs and
   NCAP_YES equal `final/`: the same records in the same order, EPS in the
   same places, the values exact. 31 more folders do not load (no manifest,
-  or no label order) and are left out.
+  or no label order) and are left out. On 1 Jan 2027 the same held on the four
+  runs of the two crafted cases below.
 - Against GAMS 54.6.1 with L15-123 taken verbatim: 1,700 random small
   states (every fourth with STAGES YES), 1,418 equal in every symbol the
   lines write and 282 on which both stop; and 2,750 states with zeros or
@@ -67,15 +73,20 @@ Checks (Linux, 31 Dec 2026):
   over 100 changes to it, a row for each statement and condition, with the
   values GAMS gives for them. Of 154 wrong forms of the function 151 make a
   row fail, one (no refusal of ETL) fails the refusal test, and two mean
-  the same as the right one.
-- What no reference reaches: L39 (STAGES); L91 and the terms under CNT at
-  L96 and L98 (RPT_OPT('OBJ','2') without ANNCOST LEV); OBJ_SUMIVS and
-  OBJ_DLAGC at L83-84 (no case has NCAP_DLAGC); costs in two currencies; a
-  call with %1 and %2; and every stop. Reached by few runs: L20-30 by the 4
-  runs of demo12_lev and demo12_levstd, L101 and L107 by the 2 runs of
-  demo12_bndcst.
-- Two crafted cases are added for the reachable ones, their references
-  still to be made: `demo12_anncst` (NCAP_DLAGC; costs, taxes, subsidies
-  and multipliers of a residual capacity) and `demo12_anncnt` (the same
-  with RPT_OPT OBJ.2 = 1). L39 needs a reference of a stochastic case with
-  report output.
+  the same as the right one. The second reading found one more that no row
+  caught, RTP_SHAPE class '2' read for '3' at L113; the row for a subsidy
+  with a shape catches it since 1 Jan 2027.
+- Two crafted cases are added, with references of both variants (REDUCE off
+  and as run; GAMS 54.6.1, v4.9.8): `demo12_anncst` (NCAP_DLAGC; costs,
+  taxes, subsidies and multipliers of a residual capacity) and
+  `demo12_anncnt` (the same with RPT_OPT OBJ.2 = 1). The first reaches
+  OBJ_SUMIVS and OBJ_DLAGC at L83-84, the second L91 and the terms under CNT
+  at L96 and L98. Each matters there: without it the costs differ from
+  `final/`.
+- What no reference reaches: L39 (STAGES); costs in two currencies; a call
+  with %1 and %2; and every stop. L39 needs a reference of a stochastic case
+  with report output. Reached by few runs: L20-25 by 6 (demo12_lev,
+  demo12_levstd and demo12_anncnt), L27-30 by 4 (demo12_lev and
+  demo12_levstd), L101 and L107 by 6 (demo12_bndcst, demo12_anncst and
+  demo12_anncnt), L91 and the terms under CNT by the 2 of demo12_anncnt,
+  OBJ_SUMIVS and OBJ_DLAGC by the 2 of demo12_anncst.
