@@ -23,7 +23,7 @@
 #   stepped run (initmty.mod L447), under a demo or community licence (initmty.mod L448; known
 #   difference K3) or when UC_TIME or UC_UCN has data (eqmain.mod L197). These three are
 #   `$SETGLOBAL`: a run file's own `$SET VAR_UC NO` is read before them and hides them (G7, G62), so
-#   %VAR_UC% stays NO even with data in UC_TIME and UC_UCN (the case demo12_ucnot). The switches of
+#   %VAR_UC% stays NO even with data in UC_TIME and UC_UCN (the case demo12_ucnot of M1.5 change 25). The switches of
 #   the run file alone do not tell. eqmain.mod L206-208 make the same test, after the last line that sets
 #   it, and declare UC_RHSMAP(REG,T,UC_N,UC_NUMBER,S) under YES and
 #   UC_RHSMAP(REG,T,UC_N,UC_NUMBER,S,BD) otherwise: so the test is the dimension of UC_RHSMAP

@@ -51,7 +51,7 @@ rptmisc.rpt L164-192 (`src/report/rptmisc_uc.jl`, `rptmisc_uc!`, step
 - **The references made after the change** (31 Dec 2026 and 1 Jan 2027, REDUCE off
   and as run). `demo12_rptuc` passes, and proves L192: without the filter,
   or without its ABS, PAR_UCSL no longer matches. `demo12_ucnot`,
-  `demo12_ucnoslk` and `demo12_ucyes` (M1.5 change 25) have %VAR_UC% not
+  `demo12_ucnoslk` and `demo12_ucyes` (crafted cases of M1.5 change 25, which merges after this change) have %VAR_UC% not
   YES: the jump of L166 is taken, and VAR_UC, PAR_UCSL and PAR_UCMAX stay as
   they were, as in GAMS; PAR_UCSM there is par_uc.rpt's (row 20).
 - **What no reference proves**: L190. `demo12_rptuc` reaches it, but there
