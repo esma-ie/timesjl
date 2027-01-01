@@ -17,9 +17,9 @@
 *   (L24: once, for all seven attributes). FLO_SHAR is not interpolated by default: 2010 has a value in 2005,
 *   and 2020 none in 2015, which then counts as 0 (L32).
 * - REG1 CHPVIN1, a new combined heat and power plant on gas (the heat HETX, the output group CHPOUT):
-*   NCAP_CDME and NCAP_CHPR (UP). NCAP_ILED -1: with the periods of OBJ MOD the start of a period is never
-*   before the middle of its LEAD years, so only a negative lead time lets that middle decide PASTSUM (2030
-*   and 2050). ppmain.mod L481 makes it an EPS lead time later.
+*   NCAP_CDME and NCAP_CHPR (UP). NCAP_ILED -1: under OBJ MOD a period from the second on never starts before
+*   the middle of its LEAD years, so only a negative lead time lets that middle decide PASTSUM (2030, 2050; the
+*   first period can, when LEAD > 1: here it is 1). ppmain.mod L481 makes it an EPS lead time later.
 * The new plants are cheap, with a limit on their capacity, so that the optimum uses them.
 $ONEMPTY
 $ONEPS
