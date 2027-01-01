@@ -267,7 +267,6 @@ Every `UnportedError` with a message written in the source, and every message of
 | `src/coef/coef_ext.jl` | `coef_ext_unported` | coef_ext.cli (CLI YES) |
 | `src/coef/coef_ext.jl` | `coef_ext_unported` | coef_ext.etl (ETL YES) |
 | `src/coef/coef_ext.jl` | `coef_ext_unported` | coef_ext.msa/mlf (MACRO set) |
-| `src/coef/coef_ext.jl` | `coef_ext_unported` | coef_ext.vda L14-17 (WAVER YES: fillwave.gms) |
 | `src/coef/coef_obj.jl` | `coef_obj_unported` | coef_obj.mod L114, L137, L191-201 (VALIDATE YES) |
 | `src/coef/coef_shp.jl` | `ShapeTable` | coef_shp.mod L11: AGEJ has … members, not the declared ('1','1') |
 | `src/dd/compile.jl` | `G_REFUSED_INCLUDES` | files the DD reader does not include: INITMTY.TM |
@@ -306,7 +305,10 @@ Every `UnportedError` with a message written in the source, and every message of
 | `src/dd/controls.jl` | `solve_now_unported` | solve.stc L56, through solve.stp L292-294 (SOLVE_NOW NO in a SENSIS run with STEPPED set, by FIXBOH or by the run, and no TIMESTEP: TIMES v4.9.8 on GAMS 54.6.1 does not compile it, error 141. L56 includes the report code of rptlite.rpt, and with SOLVE_NOW NO there is no SOLVE statement before it (solve.mod L22). To check the data without a solve, leave SOLVE_NOW NO out and call run_model with solve=false) |
 | `src/dd/controls.jl` | `solve_now_unported` | solve.stp L316 (SOLVE_NOW NO in a SPINES run stepped by TIMESTEP: TIMES v4.9.8 on GAMS 54.6.1 does not compile it, error 141, first at pextlevs.stc L16. L316 includes pextlevs.stc, which reads the marginals and levels of the stochastic model, and with SOLVE_NOW NO there is no SOLVE statement before it (solve.mod L22). To check the data without a solve, leave SOLVE_NOW NO out and call run_model with solve=false) |
 | `src/ext/dsc/init_ext.jl` | `init_ext_dsc_unported` | init_ext.dsc L12-20 (… has data: discrete/semi-continuous capacity, DSC extension) |
-| `src/ext/dsc/prepret.jl` | `eq_ret!` | EQ_DSCRET: retirements in blocks (RCAP_BLK, prepret.dsc L92-95) |
+| `src/ext/dsc/init_ext.jl` | `rcap_blk_unported` | init_ext.dsc L19, prepret.dsc L120 (RCAP_BLK has data and SOLMIP is not YES: the DSC extension is not loaded, DSCAUTO or DSC not YES, and GAMS solves an LP without the blocks; or the run sets SOLMIP itself: with $SET GAMS solves that LP too, with $SETGLOBAL it replaces the value and keeps the blocks) |
+| `src/ext/dsc/init_ext.jl` | `rcap_blk_unported` | prepret.dsc L92-95 (RCAP_BLK data in a stepped run, TIMESTEP: early retirement in blocks) |
+| `src/ext/dsc/init_ext.jl` | `rcap_blk_unported` | prepret.dsc L95 (an infinite retirement block, RCAP_BLK = INF or -INF) |
+| `src/ext/dsc/prepret.jl` | `drcap_var!` | prepret.dsc L46, L92-95 (retirement blocks, RCAP_BLK, in a stochastic run) |
 | `src/ext/dsc/prepret.jl` | `prepret_unported` | prepret.dsc L16-18 (RETIRE …: only YES is translated) |
 | `src/ext/vda/gasgrids.jl` | `gasgrids_unported` | gasgrids.vda L30, L73-75 (GG_PP has data: pressure points, a MIP) |
 | `src/ext/vda/gasgrids.jl` | `gasgrids_unported` | gasgrids.vda L62, L106 (gas grids with %SOLMIP% YES: binary VAR_GG_Y) |
@@ -325,7 +327,6 @@ Every `UnportedError` with a message written in the source, and every message of
 | `src/ext/vda/prep_ext.jl` | `prep_ext_unported` | main_ext.mod prep_ext (ETL YES: the ETL extension) |
 | `src/ext/vda/prep_ext.jl` | `prep_ext_unported` | main_ext.mod prep_ext (MCA YES: the MCA extension) |
 | `src/ext/vda/prep_ext.jl` | `prep_ext_unported` | prep_ext.tm/.mlf (MACRO set) |
-| `src/ext/vda/prep_ext.jl` | `prep_ext_unported` | prep_ext.vda L63 (WAVER YES) |
 | `src/model/bndmain.jl` | `bounds_unported` | %R_T% = RT_PP(R,T) (REG_FIXT, maindrv.mod L41) |
 | `src/model/bndmain.jl` | `bounds_unported` | bnd_ire.vda (VDA fixed trade before PREMILE) |
 | `src/model/bndmain.jl` | `bounds_unported` | bnd_macro.tm (MACRO) |
@@ -403,12 +404,11 @@ From the M1.5 inventory of TIMES's control variables (`scripts/m15_controls.toml
 | PREP_ANS | outside | preppm.mod L12-13 |
 | RPOINT | refused | spoint.mod; maindrv.mod L105; initmty.mod L441 |
 | SENSIS | refused | maindrv.mod L33-36; initmty.mod L435 |
-| SOLMIP | outside | solve.mod L31; prepret.dsc L10, L45, L120; gasgrids.vda L61-62, L106; powerflo.vda L165, L229; mod_ext.dsc L9; init_ext.dsc L19-20; gasgrids.vda L30; eqlducs.vda L129; prepret.dsc L39-40; prepret.dsc L39; init_ext.dsc; initmty.mod |
+| SOLMIP | outside | solve.mod L31; prepret.dsc L10, L45, L120; gasgrids.vda L61-62, L106; powerflo.vda L165, L229; mod_ext.dsc L9; init_ext.dsc L19; gasgrids.vda L30; eqlducs.vda L129; prepret.dsc L39-40; prepret.dsc L39; init_ext.dsc; initmty.mod |
 | SPINES | refused | maindrv.mod L33-36; initmty.mod L436 |
 | SPOINT | refused | spoint.mod; maindrv.mod L104, L123; initmty.mod L442 |
 | STAGES | refused | init_ext.vda L133 |
 | VALIDATE | outside | — |
-| WAVER | refused | fillwave.gms; coef_ext.vda L14-17 |
 
 Read by GAMS and not refused by TIMES.jl in every case yet (an open item of the inventory): a run that sets one of these may go on without a message.
 
@@ -421,7 +421,7 @@ Read by GAMS and not refused by TIMES.jl in every case yet (an open item of the 
 
 ### Citation debt
 
-The baseline is TIMES v4.9.8, but 369 lines in 100 files of `src/` still name v4.9.7, 294 of them on a `GAMS:` citation line. Most are citations written before the move to v4.9.8; their line numbers are those of v4.9.7.
+The baseline is TIMES v4.9.8, but 353 lines in 98 files of `src/` still name v4.9.7, 278 of them on a `GAMS:` citation line. Most are citations written before the move to v4.9.8; their line numbers are those of v4.9.7.
 
 <!-- END generated by scripts/release_refusals.jl -->
 

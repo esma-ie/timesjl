@@ -252,7 +252,10 @@ Run a TIMES model from its run file and DD files, without GAMS:
 4. with `solve=true`, solve it (HiGHS by default, with `threads` threads; another JuMP optimizer
    takes its own options, e.g. `JuMP.optimizer_with_attributes`) and, with
    `write_solution=true`, write the level and marginal of every variable and equation to
-   `out/solution/` (Arrow files; layout in docs/arrow-v1.md);
+   `out/solution/` (Arrow files; layout in docs/arrow-v1.md). A model with integer columns (retirement in
+   blocks, RCAP_BLK) is solved by HiGHS to a zero relative gap unless the option file gives
+   `mip_rel_gap`; another optimizer keeps its own gap. Where the solver gives no marginals for it, as
+   HiGHS, they are written as NA, with a message, and step 5 is left out;
 5. after an optimal solve with %TIMESED% neither 0 nor YES (an elastic demand base run, maindrv.mod
    L121-122), write the base prices to `out/com_bprice` and `out/%GDXPATH%%RUN_NAME%_DP`, Arrow
    folders that a later run with %TIMESED% YES reads in place of GAMS's GDX files (`write_bprice`;
@@ -398,6 +401,7 @@ function run_model(runfile::AbstractString; dd=String[], out=nothing, solve::Boo
         round(tw; digits=1), " s")
     sw = maindrv_switches(g)                       # the controls as GAMS compiled them (M1.5 change 18)
     tm = TimesModel(out; switches=sw, reduce=uppercase(get(sw, "REDUCE", "NO")) == "YES")
+    dsc_empty_blocks!(tm, g)                      # init_ext.dsc L19: RCAP_BLK DEFINED with no record
     qa_warnings!(tm, g.warnings)                  # $IF WARNINGS (ppmain.mod L35)
 
     tp = 0.0
@@ -458,6 +462,7 @@ function run_model(runfile::AbstractString; dd=String[], out=nothing, solve::Boo
     say("== $name: model generated in $(round(tg; digits=1)) s: ", JuMP.num_constraints(m; count_variable_in_set_constraints=false),
         " rows, ", JuMP.num_variables(m), " columns")
     solve || return result(true, :generated; tm=tm)
+    highs && mip_gap!(attrs, m) && say("== $name: ", discrete_columns(m), " integer columns: solved to a zero relative gap (mip_rel_gap 0)")
     JuMP.set_optimizer(m, optimizer)
     JuMP.set_silent(m)
     gate!()
@@ -470,6 +475,9 @@ function run_model(runfile::AbstractString; dd=String[], out=nothing, solve::Boo
     st = JuMP.termination_status(m)
     obj = st == JuMP.OPTIMAL ? JuMP.objective_value(m) : nothing
     say("== $name: ", JuMP.solver_name(m), " ", st, " in ", round(ts; digits=1), " s", obj === nothing ? "" : ", objective $obj")
+    JuMP.has_values(m) && !JuMP.has_duals(m) && discrete_columns(m) > 0 &&
+        say("== $name: the solver gives no marginals for a mixed-integer model: ",
+            write_solution ? "the saved solution has levels only (marginals NA), and no base prices" : "levels only")
     if write_solution && JuMP.has_values(m)
         sdir = joinpath(out, "solution")
         tw = @elapsed TIMES.write_solution(tm, sdir; source="$name: solved by TIMES.jl from its DD files",

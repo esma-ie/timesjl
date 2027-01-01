@@ -158,6 +158,7 @@ function dd_input(dir, model, variant, sources, sw)
     sw = swc
     # REDUCE YES generates the reduced model (cal_red.red), as scripts/m13_cross_eval.jl sets it
     tm = TimesModel(out; switches=sw, reduce=uppercase(get(sw, "REDUCE", "NO")) == "YES")
+    TIMES.dsc_empty_blocks!(tm, g)          # init_ext.dsc L19: RCAP_BLK DEFINED with no record
     qa_warnings!(tm, g.warnings)            # $IF WARNINGS (ppmain.mod L35) from the reader's own count
     return tm, ok
 end
@@ -240,6 +241,7 @@ function model_check(tm, dir, model, variant; solve=false, solver="highs", sourc
         JuMP.set_optimizer(tm.model, HiGHS.Optimizer)
         JuMP.set_silent(tm.model)
         JuMP.set_attribute(tm.model, "threads", threads)
+        TIMES.set_mip_gap!(tm.model)          # a mixed-integer model: a zero relative gap, as its reference (plan-q38)
         JuMP.set_time_limit_sec(tm.model, HIGHS_TIME_LIMIT)
         ts = @elapsed JuMP.optimize!(tm.model)
         st = JuMP.termination_status(tm.model)

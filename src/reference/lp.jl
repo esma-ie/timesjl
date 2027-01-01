@@ -445,16 +445,55 @@ function compare_lp(a::CanonicalLP, b::CanonicalLP; rtol::Real=1e-9, atol::Real=
     return LPComparison(counts, fam, examples)
 end
 
+# What a level of a discrete column breaks, beside its bounds: see `evaluate_point`.
+_offint(v) = abs(v - round(v))
+
 """
-    evaluate_point(lp, x; tol=1e-6) -> NamedTuple
+    _col_violation(c, v) -> (bound, integrality)
+
+The two violations of the level `v` of column `c`: of its bounds, scaled by `max(1, |bound|)`, and the
+distance to the nearest whole number (0 for a type that need not be whole). A semi-continuous or
+semi-integer column is 0 or within `[lb, ub]`: the smaller of the two violations counts.
+"""
+function _col_violation(c::ColData, v::Float64)
+    bound = _viol(v, c.lb, c.ub)
+    c.type in (:semicont, :semiint) && (bound = min(bound, abs(v)))
+    return bound, c.type in (:binary, :integer, :semiint) ? _offint(v) : 0.0
+end
+
+_viol(v, lo, hi) = max(lo - v, v - hi, 0.0) / max(1.0, abs(isinf(lo) ? 0.0 : lo), abs(isinf(hi) ? 0.0 : hi))
+
+"""
+    _sos_violation(type, levels) -> Float64
+
+The largest level that would have to be 0 for the set to hold, its members in the order of the set: at most
+one level other than 0 in a SOS1 set, at most two, and those neighbours, in a SOS2 set. The levels kept are
+chosen so that this number is the smallest.
+"""
+function _sos_violation(type::Symbol, levels::Vector{Float64})
+    a, n = abs.(levels), type === :sos1 ? 1 : 2
+    length(a) <= n && return 0.0
+    return minimum(maximum(a[k] for k in eachindex(a) if !(i <= k < i + n)) for i in 1:length(a)-n+1)
+end
+
+"""
+    evaluate_point(lp, x; tol=1e-6, int_tol=tol) -> NamedTuple
 
 Layer-3 cross-evaluation: evaluate a solution `x` (column key => value) from
 one model in the other model's canonical LP. Returns the objective value, the
 largest row and bound violations (scaled by `max(1, |bound|)`), whether both
 are within `tol`, the columns of `lp` missing from `x` (taken as 0) and the
 worst rows.
+
+The discrete columns (`COL_TYPES`) and the special ordered sets count in `feasible` too:
+- `max_integrality_violation`: the largest distance of a binary, integer or semi-integer column to a whole
+  number, within `int_tol`. Not scaled: 1000.4 is as far from a whole number as 0.4;
+- a semi-continuous or semi-integer column may be 0 beside its bounds `[lb, ub]` (`max_bound_violation`);
+- `max_sos_violation`: the largest level that should be 0 in a special ordered set, within `tol`.
+Both are 0 for an LP, whose result is the one of the rows and bounds alone.
 """
-function evaluate_point(lp::CanonicalLP, x::AbstractDict{<:AbstractString,<:Real}; tol::Real=1e-6, nworst::Int=10)
+function evaluate_point(lp::CanonicalLP, x::AbstractDict{<:AbstractString,<:Real}; tol::Real=1e-6, int_tol::Real=tol,
+                        nworst::Int=10)
     val(k) = Float64(get(x, k, 0.0))
     missing_cols = [k for k in keys(lp.cols) if !haskey(x, k)]
     obj = lp.objconstant + sum((c.obj * val(k) for (k, c) in lp.cols if c.obj != 0); init=0.0)
@@ -462,13 +501,18 @@ function evaluate_point(lp::CanonicalLP, x::AbstractDict{<:AbstractString,<:Real
     for ((r, c), a) in lp.coefs
         haskey(act, r) && (act[r] += a * val(c))
     end
-    viol(v, lo, hi) = max(lo - v, v - hi, 0.0) / max(1.0, abs(isinf(lo) ? 0.0 : lo), abs(isinf(hi) ? 0.0 : hi))
-    rowv = sort!([(viol(act[k], r.lo, r.hi), k) for (k, r) in lp.rows]; rev=true)
-    bndv = maximum((viol(val(k), c.lb, c.ub) for (k, c) in lp.cols); init=0.0)
+    rowv = sort!([(_viol(act[k], r.lo, r.hi), k) for (k, r) in lp.rows]; rev=true)
+    bndv, intv = 0.0, 0.0
+    for (k, c) in lp.cols
+        b, i = _col_violation(c, val(k))
+        bndv, intv = max(bndv, b), max(intv, i)
+    end
+    sosv = maximum((_sos_violation(t, val.(ks)) for (t, ks) in lp.sos); init=0.0)
     maxrow = isempty(rowv) ? 0.0 : rowv[1][1]
     return (objective=obj, max_row_violation=maxrow, max_bound_violation=bndv,
-            feasible=(maxrow <= tol && bndv <= tol), missing_columns=missing_cols,
-            worst_rows=[(k, v) for (v, k) in rowv[1:min(nworst, length(rowv))] if v > 0])
+            feasible=(maxrow <= tol && bndv <= tol && intv <= int_tol && sosv <= tol), missing_columns=missing_cols,
+            worst_rows=[(k, v) for (v, k) in rowv[1:min(nworst, length(rowv))] if v > 0],
+            max_integrality_violation=intv, max_sos_violation=sosv)
 end
 
 """

@@ -110,7 +110,8 @@ Cross-evaluation of a GAMS optimum: `g` is its evaluation in the TIMES.jl LP,
 `gref` in the GAMS LP itself (CONVERT export), both from `evaluate_point`
 with every violated row listed. Passes when the point is feasible at `tol`
 here, or when every row it violates here by more than `tol` it violates at
-least as much in the GAMS LP, and no bound more than there. The second case
+least as much in the GAMS LP, and no bound, integrality or special ordered set
+more than there. The second case
 is a reference optimum outside its own model's tolerance (CPLEX;
 docs/known-differences.md K1), which no translation can
 make feasible.
@@ -119,12 +120,25 @@ function as_feasible_as(g, gref; tol=1e-6)
     g.feasible && return true
     vref = Dict(gref.worst_rows)
     return all(((k, v),) -> v <= tol || v <= get(vref, k, 0.0) + 1e-12, g.worst_rows) &&
-           g.max_bound_violation <= max(tol, gref.max_bound_violation) + 1e-12
+           g.max_bound_violation <= max(tol, gref.max_bound_violation) + 1e-12 &&
+           g.max_integrality_violation <= max(tol, gref.max_integrality_violation) + 1e-12 &&
+           g.max_sos_violation <= max(tol, gref.max_sos_violation) + 1e-12
 end
 
-"Text for a GAMS optimum that violates its own model by more than 1e-6 (see as_feasible_as)."
-own_violation(gref) = "its optimum violates the GAMS LP by $(round(gref.max_row_violation; sigdigits=3))" *
-                      (isempty(gref.worst_rows) ? "" : " at $(gref.worst_rows[1][1])") * ", identically here"
+"""
+Text for a GAMS optimum that violates its own model by more than 1e-6 (see as_feasible_as). In a model with
+discrete columns an integrality or special-ordered-set violation is named, and the rows then only when they are
+over 1e-6 too; an LP has neither.
+"""
+function own_violation(gref; tol=1e-6)
+    r3(x) = round(x; sigdigits=3)
+    what = String[]
+    gref.max_integrality_violation > tol && push!(what, "the integrality of a column by $(r3(gref.max_integrality_violation))")
+    gref.max_sos_violation > tol && push!(what, "a special ordered set by $(r3(gref.max_sos_violation))")
+    (isempty(what) || gref.max_row_violation > tol) &&
+        pushfirst!(what, "the GAMS LP by $(r3(gref.max_row_violation))" * (isempty(gref.worst_rows) ? "" : " at $(gref.worst_rows[1][1])"))
+    return "its optimum violates " * join(what, " and ") * ", identically here"
+end
 
 """
 Layer 3: HiGHS optimum of the TIMES.jl model against each GAMS objective, and
@@ -168,6 +182,7 @@ function layer3(tm, mref, ref, dir, manifest; pool_last::Bool=false)
     JuMP.set_silent(tm.model)
     # Interior point (then crossover) above 100,000 rows; HiGHS's default below.
     length(ref.rows) > 100_000 && JuMP.set_attribute(tm.model, "solver", "ipm")
+    TIMES.set_mip_gap!(tm.model)          # a mixed-integer model: a zero relative gap, as its reference (plan-q38)
     t = @elapsed JuMP.optimize!(tm.model)
     # the run pool (reference/python/pool_run.py): after the last solve of the process the run keeps 1 thread
     TIMES.pool_release()

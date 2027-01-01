@@ -276,6 +276,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "The coef -> pre-solve step: eqobj and eqobjinv data (M1.3 change 25)" begin
         include("unit/test_m13_coef_presolve.jl")
     end
+    @testset "Early retirement in blocks, a mixed-integer model: RCAP_BLK (M1.7 change 2)" begin
+        include("unit/test_rcap_blk.jl")
+    end
     @testset "Cumulative bounds: bnd_cum.mod L12-40 on demo12_cumc (M1.3)" begin
         include("unit/test_bnd_cum.jl")
     end

@@ -282,6 +282,7 @@ whose PRC_REACT it emptied would lose the switch in the dumps after
 function data_switches!(tm)
     any(n -> !isempty(gparam_opt(tm.data, n[1], n[2])), (("PRC_REACT", 3), ("GR_PTDF", 6), ("GG_KGF", 4))) &&
         (tm.switches["POWERFLO"] = "YES")
+    dsc_data_switches!(tm)              # init_ext.dsc L19: SOLMIP YES with RCAP_BLK data (src/ext/dsc/init_ext.jl)
     return tm
 end
 
