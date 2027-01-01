@@ -669,6 +669,108 @@ recorded and not judged. The hook also gives the MIP to the harness's solver
 (`OPTION MIP = %gams.lp%`; `LP=` alone does not), CONVERT included, and a
 solve that another solver made is CHECK.
 
+From harness 0.3.13 every run also names its solver for all three linear model
+types on the command line, `LP=`, `MIP=` and `RMIP=` (left out for a type the
+solver does not take, such as `MIP=` for IPOPT). The hook's `OPTION MIP` stays:
+an `OPTION MIP` in a run file goes before the command line, and the hook comes
+after both. TIMES itself never solves an RMIP (`solve.mod` L24-33). For an LP
+run the two parameters are the only change to the command line.
+
+The command line does not prove which solver ran, since an `OPTION` statement
+goes before it. So each run in the manifest holds two records, LP runs included:
+
+- `solvers_asked`, what was asked: `run`, the solver the run is named after
+  (CONVERT in the CONVERT run), and `command_line`, the last solver named there
+  for each model type, a suite entry's `gams_args` included;
+- `solvers_ran`, what GAMS ran: the model type and the solver of every SOLVE, from
+  the SOLVE SUMMARYs of the listing (`solves`), the number of these
+  (`solve_summaries`) and the number of solver calls in the log (`solver_calls`).
+
+The reference is CHECK (`not the solver asked for`) when a solve run or the
+CONVERT run has a SOLVE made by another solver than either record of
+`solvers_asked` names for it, when the two numbers differ (`OPTION
+SOLPRINT=SILENT` writes no SOLVE SUMMARY), or when no SOLVE was read. Two cases
+it is there for: a `MIP=` in `gams_args`, which the hook overrides, and a line
+such as `option reslim=100, LP=cplex;` in a run file, which the harness does not
+take out (it takes out a line that holds only `option LP=...;`).
+
+A run made by an older harness has no `solvers_ran`. An `--only` pass keeps such a
+run as it is and does not turn the reference to CHECK for this: the solver of its
+LP solves is then not recorded, and only its name and its `raw/` listing tell it.
+A mixed-integer run of harness 0.3.12 is still checked through `mixed_integer`.
+
+**Indicator constraints (`DUC YES`, the discrete unit commitment; harness
+0.3.13).** TIMES does not put them in the model it generates. At run time
+`eqlducs.vda` writes two option file lines to `indic.txt` (L145-152), for
+example `indic eq_sdind_0(...)$var_onind(...) 0`, sets the option file number
+to 2 (L152; `solve.mod` L14), and makes `cplex.op2` from `cplex.opt` and those
+lines, if `cplex.opt` is in the work folder (L153; L154 for Xpress; no other
+solver). Without them the rows `eq_sdind_0` and `eq_sdind_1` (L158-175) hold
+together, which is another model. So for a run file with `DUC YES` the
+harness:
+
+- places a `cplex.opt` with one comment line where the model has none;
+- refuses to start with a solver other than CPLEX and Xpress;
+- records the lines, the option file the solver read and its text in the run's
+  `indicators`, keeps `raw/tjl_<run>_indic.txt`, and ends with CHECK if a solve
+  run's option file lacks the lines;
+- gives CONVERT its options as `convert.op2`. CONVERT has no option for an
+  indicator, so `matrix/` holds both equations as ordinary rows; `indicators`
+  of the CONVERT run says which column switches each row on, and at which value.
+
+Three forms of the switch are not seen beforehand: a `DUC` set in an included
+file, one in double quotes (`$SET DUC "YES"`), and one behind a condition
+(`$IFI 1==1 $SET DUC YES`). No file is placed and no solver refused for them, and
+the run ends with CHECK if a solve's option file lacks the lines. A stepped run
+with `DUC YES` is not built (its steps use the same option file numbers).
+
+## Probes of GAMS and its solvers
+
+[`probes/`](probes/) holds tiny GAMS models, with no TIMES data, for what the
+mixed-integer references depend on and GAMS's documentation does not settle:
+
+```
+python reference/probes/run_probes.py --out <folder>
+```
+
+| Probe | Question | Cases |
+| --- | --- | --- |
+| `sos1_semicontinuous` | Does the solver honour SOS1 variables, and semi-continuous ones with a finite and an infinite upper bound (`mod_vars.dsc` L14-19)? | CPLEX (the control), HiGHS |
+| `default_mip_solver` | Which solver does a MIP get when `MIP=` is not given, and does `LP=` change it? | no solver named, `LP=CPLEX`, `LP=HIGHS`, all three named |
+| `mip_marginals` | Which marginals does a MIP return: those of the LP with the discrete variables fixed, of the relaxation, or none? | both, each bare, with the settings of a TIMES solve, and with `requestMarginals=1` too; CPLEX also with `solvefinal 1` |
+| `convert_types` | How does CONVERT record the type of a discrete column in `DumpGDX` and `DictMap`? | CONVERT, with the harness's options |
+
+Each `.gms` file states the results it can have and what each means. The script
+writes `probe_<name>.txt`: the GAMS version, the solver that ran and the result,
+with no licence line, no path and no time.
+
+The answers (GAMS 54.6.1, 1 January 2027):
+
+- **SOS1 and semi-continuous variables.** CPLEX honours both. HiGHS honours
+  semi-continuous variables, with a finite and with an infinite upper bound, but
+  refuses a model with SOS1 variables (model status 14, solve status 6, no
+  solution). So a case with SOS1 variables (the lumpy investments, `VAR_DNCAP`)
+  has CPLEX as its only reference.
+- **Default solver.** A MIP goes to CPLEX when no solver is named, and also with
+  `LP=HIGHS` alone; with `MIP=HIGHS` HiGHS solves it. Hence the three
+  parameters of every run.
+- **Marginals.** As the harness runs a MIP, GAMS returns NA as the marginal of
+  every row and column, with either solver. This is GAMS 54's default, not an
+  effect of the probe: the solve of the LP with the discrete variables fixed,
+  which gives the marginals, is skipped unless asked for (release notes of GAMS
+  54: `requestMarginals`, and CPLEX's `solvefinal`, now 0). With
+  `requestMarginals=1`, or `solvefinal 1` in `cplex.opt`, CPLEX returns those of
+  the fixed LP. HiGHS has no such option and returns NA with
+  `requestMarginals=1` too. NA counts as nonzero in a `$`-condition and stays NA
+  in a product, so the TIMES reports taken from marginals (`PAR_COMBALEM`,
+  `PAR_ACTM`, `PAR_NCAPM` and the others, `rptmisc.rpt` L21-64) read NA; those
+  taken from levels do not change. The harness does not ask for marginals.
+- **CONVERT.** `jb`, `ji`, `jsc` and `jsi` hold the column, `js1` and `js2` the SOS
+  set and the column, and a column is in one of them only. The bounds of a
+  semi-continuous column in `x` are its two limits, not 0 and the upper one. The
+  label of a discrete column follows its type (`b3`, `sc5`, `s1s1('7')`) and is the
+  same in `DictMap`. `canonical_from_dump` (`src/reference/lp.jl`) reads them.
+
 ## Without a licensed GAMS
 
 The demo licence of the PyPI GAMS system runs the harness itself, but it
