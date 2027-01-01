@@ -102,7 +102,7 @@ qlab12(s::AbstractString) = rpad(s, max(12, length(s)))
 "`:<>w`: centred in width `w` (the extra blank on the right)."
 function qcenter(s::AbstractString, w::Integer)
     n = length(s)
-    n >= w && return String(s)
+    n >= w && return String(first(s, w))
     l = div(w - n, 2)
     return " "^l * s * " "^(w - n - l)
 end
@@ -156,12 +156,24 @@ qnum(x::GNum, w::Integer, d::Integer; left::Bool=false) = qnum(x.eps ? 0.0 : x.v
 "A number in QLOG's default width and decimals (QLOG.NW, QLOG.ND)."
 qnum(q::QaLog, x) = qnum(x, q.nw, q.nd)
 
-"The run title, %SYSTEM.TITLE% (initsys.mod L1 and L19)."
+"""
+    qa_title(tm) -> String
+
+The run title, %SYSTEM.TITLE%: initsys.mod L1, and L17-19 when the run sets RUNTIMES:
+
+    \$ SET TMP Restart                                                            (L17)
+    \$ IF %SYSTEM.LICENSELEVEL%==2 \$SET TMP Runtime                              (L18; `licence_level2`)
+    \$ IF SET RunTimes \$TITLE %SYSTEM.TITLE% -- %TMP% (v%RunTimes%)              (L19)
+
+L19 asks only whether RUNTIMES is set: one set to nothing gives `(v)` (GAMS 54.6.1, a small program, 1 Jan 2027).
+pp_qaput.mod L10 writes the title in 43 places (`qcenter`), so a RUNTIMES of more than 8 characters is cut there.
+
+GAMS: initsys.mod L1, L17-19, v4.9.8.
+"""
 function qa_title(tm)
     t = "TIMES -- VERSION " * string(TIMES_GAMS_VERSION)
-    rt = gswitch(tm, "RUNTIMES", "")
-    isempty(rt) || (t *= " -- Restart (v" * rt * ")")
-    return t
+    haskey(tm.switches, "RUNTIMES") || return t
+    return t * " -- " * (licence_level2(tm) ? "Runtime" : "Restart") * " (v" * tm.switches["RUNTIMES"] * ")"
 end
 
 gscal_qa(tm, n) = gscalar(tm, n)

@@ -1,0 +1,3 @@
+kind: crafted-case
+---
++ | `demo12_optsow/` | TIMES_Demo demo12 (`etsap-TIMES/TIMES_Demo` @ `962db86`, CC BY 4.0) | `demo12_optsow.run`: `demo12.run` with `$SET MAXSOW 5`, `SHARELAX NO`, `RUNTIMES 4.9.8-demo12` and the include of `optsow.dd`. `optsow.dd`: a user constraint named 1500; FLO_SHAR with the sum 1 on both refineries in 2030, LO in REG1 and FX in REG2 | M1.5 change 17, 1 Jan 2027: the label order of `initsys.mod` L38 (1500 comes before demo12's names) and the size of ALLSOW (L107-108); the shares without the relaxation (`pp_qafs.mod` L59-60, L76, L100); a title that is cut at 43 places. In TIMES.jl (HiGHS, REDUCE YES) 3306 rows, 4497 columns, objective 24,049,166.46. Its GAMS reference and gates are to run |

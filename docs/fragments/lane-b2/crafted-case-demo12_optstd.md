@@ -1,0 +1,3 @@
+kind: crafted-case
+---
++ | `demo12_optstd/` | TIMES_Demo demo12 (`etsap-TIMES/TIMES_Demo` @ `962db86`, CC BY 4.0) and `demo12_objinv/` | `demo12_optstd.run`: `demo12.run` with `$SET OBJ STD` in place of MOD, `$SET DISCSHIFT 0.3` and the includes of `objinv.dd` (demo12_objinv) and `optstd.dd`. `optstd.dd`: the periods B to E, without gaps; in 2010, 2020 and 2030 the middle year is not the milestone year | M1.5 change 17, 1 Jan 2027: the standard objective on the user's own periods (`ppmain.mod` L142-165, ALTOBJ 0) and the discounting shift on a process with NCAP_DRATE (`eqobjinv.mod` L76-80). In TIMES.jl (HiGHS, REDUCE YES) 3237 rows, 4499 columns, objective 27,441,716.96. Its GAMS reference and gates are to run |

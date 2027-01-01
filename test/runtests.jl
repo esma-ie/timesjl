@@ -44,6 +44,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "M1.5 change 12: VINTOPT 1, the weighted attributes of vintaged processes, on hand-made data and demo12_vintopt1" begin
         include("unit/test_m15_vintopt.jl")
     end
+    @testset "M1.5 change 17: run options no reference had set (RUNTIMES, SHARELAX, MAXSOW, EOTIME, GDXPATH), on the crafted cases" begin
+        include("unit/test_m15_options.jl")
+    end
     @testset "M1.5 change 13: WAVER YES, residual capacities and demands averaged over the periods, on hand-made data and demo12_waver" begin
         include("unit/test_m15_waver.jl")
     end
