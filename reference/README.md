@@ -677,6 +677,28 @@ file goes before the command line, and the hook comes after both. TIMES itself
 never solves an RMIP (`solve.mod` L24-33). For an LP run the two parameters are
 the only change to the command line.
 
+**Indicator constraints (`DUC YES`, the discrete unit commitment; harness
+0.3.13).** TIMES does not put them in the model it generates. At run time
+`eqlducs.vda` writes two option file lines to `indic.txt` (L145-152), for
+example `indic eq_sdind_0(...)$var_onind(...) 0`, sets the option file number
+to 2 (L152; `solve.mod` L14), and makes `cplex.op2` from `cplex.opt` and those
+lines, if `cplex.opt` is in the work folder (L153; L154 for Xpress; no other
+solver). Without them the rows `eq_sdind_0` and `eq_sdind_1` (L158-175) hold
+together, which is another model. So for a run file with `DUC YES` the
+harness:
+
+- places a `cplex.opt` with one comment line where the model has none;
+- refuses to start with a solver other than CPLEX and Xpress;
+- records the lines, the option file the solver read and its text in the run's
+  `indicators`, keeps `raw/tjl_<run>_indic.txt`, and ends with CHECK if a solve
+  run's option file lacks the lines;
+- gives CONVERT its options as `convert.op2`. CONVERT has no option for an
+  indicator, so `matrix/` holds both equations as ordinary rows; `indicators`
+  of the CONVERT run says which column switches each row on, and at which value.
+
+A `DUC` set in an included file is not seen beforehand (CHECK), and a stepped
+run with `DUC YES` is not built (its steps use the same option file numbers).
+
 ## Without a licensed GAMS
 
 The demo licence of the PyPI GAMS system runs the harness itself, but it
