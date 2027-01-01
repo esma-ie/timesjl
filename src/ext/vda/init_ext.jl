@@ -55,6 +55,7 @@ function init_ext!(tm)
     readbprice!(tm)                                   # maindrv.mod L28-29 (M1.3 change 69)
     dsc_loaded(tm) && init_ext_dsc!(tm)
     init_ext_vda!(tm)
+    abs_on(tm) && init_ext_abs!(tm)                   # init_ext.abs (src/ext/abs, M1.7 change 7)
     return tm
 end
 
