@@ -41,6 +41,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "M1.5 change 21: OBLONG under OBJ MOD when the run file sets OBLONG itself" begin
         include("unit/test_m15_oblong.jl")
     end
+    @testset "M1.5 change 12: VINTOPT 1, the weighted attributes of vintaged processes, on hand-made data and demo12_vintopt1" begin
+        include("unit/test_m15_vintopt.jl")
+    end
     @testset "run_model: the solver option file (highs.opt), as GAMS reads <solver>.opt" begin
         include("unit/test_solver_options.jl")
     end

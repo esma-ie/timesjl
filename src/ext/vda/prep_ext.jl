@@ -23,8 +23,8 @@
 # init_ext.dsc leaves YES only with discrete-capacity data (refused there,
 # init_ext.jl). The other extensions (ECB, MACRO, ETL, CLI, ABS, MCA) are
 # refused, as are gas grids under %POWERFLO%
-# YES (L37, powerflo.vda PREP: `powerflo_prep!`, M1.3 change 27a), %VINTOPT% 1 (L42-43,
-# fillvint.gms with arguments) and %WAVER% YES (L63). L63 is compiled only
+# YES (L37, powerflo.vda PREP: `powerflo_prep!`, M1.3 change 27a) and %WAVER% YES (L63).
+# %VINTOPT% 1 (L42-43): `fillvint!` (src/prep/fillvint.jl, M1.5 change 12). L63 is compiled only
 # with %WAVER% YES (`$IFI` takes the rest of the line), so without it the line
 # does nothing. L75 (`$IF NOT DEFINED VNRET $CLEAR RCAP_OCAP`) is a
 # compile-time directive: its effect is already in the dumps (G2).
@@ -43,7 +43,6 @@ function prep_ext_unported(tm)
     yes("POWERFLO") && append!(out, powerflo_unported(tm))
     # UC_ACTBET: init_ext.vda L131-132 compiles an assignment to UC_FLOBET, so it is DEFINED (L35); its
     # records are those init_ext! copied, and a DEFINED UC_FLOBET without records changes nothing (ucbet.jl)
-    strip(gswitch(tm, "VINTOPT", "")) == "1" && push!(out, "prep_ext.vda L42-43 (VINTOPT 1: fillvint.gms with arguments)")
     yes("WAVER") && push!(out, "prep_ext.vda L63 (WAVER YES)")
     return out
 end
@@ -85,11 +84,12 @@ end
 prep_ext.vda on the state of `st.tm`: commodity-specific availabilities
 (NCAP_AFAC, NCAP_AFCS), the ACT_EFF groups (RPC_ACE, RPG_1ACE), ACT_FLO, the
 VDA parameters interpolated, dynamic process bounds (equcrtp.vda PREP_EXT),
+with %VINTOPT% 1 VDA_FLOP and ACT_EFF averaged over the vintages (L42-43),
 FLO_FUNCX of non-vintaged processes, the residual capacities PRC_RESID
 interpolated over their lifetimes (RTP_CPTYR), and the QA overrides
 (IFQ, COM_LIM, ACT_MINLD, RPC_CAPFLO, FLO_ASHAR, cost-neutral ILEDs).
 
-GAMS: prep_ext.vda L11-83, v4.9.7.
+GAMS: prep_ext.vda L11-83, v4.9.8 (the same lines in v4.9.7).
 """
 function prep_ext_vda!(st::InterpState)
     tm = st.tm
@@ -183,6 +183,12 @@ function prep_ext_vda!(st::InterpState)
     resloadc_prep!(st, T)
     # L39: $BATINCLUDE equcrtp.vda PREP_EXT
     equcrtp_prep_ext!(st)
+
+    # --- L42-43: $IF %VINTOPT%==1 $BATINCLUDE fillvint VDA_FLOP|ACT_EFF R 'P,CG,TS' X_RPGS (M1.5 change 12) ---
+    if vintopt1(tm)
+        fillvint!(st, "VDA_FLOP", "R", "P,CG,TS")
+        fillvint!(st, "ACT_EFF", "R", "P,CG,TS")
+    end
 
     # --- L44: FLO_FUNCX(R,LL,P,C,CG)$(NOT PRC_VINT(R,P)) = 0 ----------------------------------
     vint = gset(tm, "PRC_VINT").members

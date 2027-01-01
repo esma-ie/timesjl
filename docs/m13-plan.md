@@ -201,7 +201,7 @@ investments and block retirements, the discrete unit commitment, ETL,
 TIMES-Micro) and MACRO (checked with IPOPT) come after it, refused with a
 message until then (docs/decisions.md, 17 Nov 2026).
 
-James, 18 Nov 2026 (q1 and q2 of the gate audit below): also in the gate are shaped availability (NCAP_AFM, NCAP_AFX, NCAP_AFSM, NCAP_AFSX; coef_cpt.mod L42-58, pp_shapr.mod L19-40); the rest of dynamic timeslices (the re-interpolation of dynslite.vda L94-102, and the RTS(S) rows of the storage, dispatching, EQ(l)_ASHAR, EQL_CAPFLO, unit commitment, residual load curve and power-flow families); GR_DEMFR as input data (powerflo.vda L107, L131). %IREAUXBAL% set by the run without %POWERFLO% (cal_ire.mod L30), in the gate from q1, left it on 19 Nov 2026 (James: "yes, leave IREAUXBAL refused"; no GAMS code to translate, #149 d1): it stays refused with its message. Moved to M1.5 as run options, refused with their message until then: %OBJANN% YES (eqobjann.tm), %VALIDATE% YES, %VINTOPT% 1 (fillvint.gms), %WAVER% YES (fillwave.gms), %INTEXT_ONLY% YES and %PREP_ANS% YES; and user constraints with VAR_UC not YES (eqmain.mod L204-207, L229-232; equcwrap.mod L13), and the VDA trade bounds and prices from an earlier run (bnd_ire.vda, equ_ext.vda L67; GDX_IREBND and GDX_IPRIC, init_ext.vda L137-151).
+James, 18 Nov 2026 (q1 and q2 of the gate audit below): also in the gate are shaped availability (NCAP_AFM, NCAP_AFX, NCAP_AFSM, NCAP_AFSX; coef_cpt.mod L42-58, pp_shapr.mod L19-40); the rest of dynamic timeslices (the re-interpolation of dynslite.vda L94-102, and the RTS(S) rows of the storage, dispatching, EQ(l)_ASHAR, EQL_CAPFLO, unit commitment, residual load curve and power-flow families); GR_DEMFR as input data (powerflo.vda L107, L131). %IREAUXBAL% set by the run without %POWERFLO% (cal_ire.mod L30), in the gate from q1, left it on 19 Nov 2026 (James: "yes, leave IREAUXBAL refused"; no GAMS code to translate, #149 d1): it stays refused with its message. Moved to M1.5 as run options, refused with their message until then: %OBJANN% YES (eqobjann.tm), %VALIDATE% YES, %VINTOPT% 1 (fillvint.gms; translated, M1.5 change 12), %WAVER% YES (fillwave.gms), %INTEXT_ONLY% YES and %PREP_ANS% YES; and user constraints with VAR_UC not YES (eqmain.mod L204-207, L229-232; equcwrap.mod L13), and the VDA trade bounds and prices from an earlier run (bnd_ire.vda, equ_ext.vda L67; GDX_IREBND and GDX_IPRIC, init_ext.vda L137-151).
 
 James, 22 Nov 2026 (the chat, after the M1.3 audit of that day: "option 2, move stochastics out of the gate, but do not start tests with v4.9.8 until Monday's nightly's not todays"): the stochastic extension leaves the gate. Change 70 (its DD reader, #185) is merged; changes 71-76 come after the gate, as MACRO and the mixed-integer features do, and STAGES, SPINES and SENSIS runs stay refused at init_ext with their message until then. The move of the baseline to TIMES v4.9.8 (CLAUDE.md, "Baseline") follows the gate, and no v4.9.8 test runs before the nightly of Monday 23 Nov 2026: the nightly of Sunday 22 Nov runs on v4.9.7, on the merged stack, as the gate's last evidence.
 
@@ -295,7 +295,7 @@ Every refusal left in `src/` was listed (`UnportedError`, the `*_unported` lists
 | Dynamic timeslices: the re-interpolation (dynslite.vda L94-102) and the RTS(S) rows of the other families | translated: the RTS(S) rows in change 67, the re-interpolation in change 68 (19 Nov 2026) |
 | GR_DEMFR as input data (powerflo.vda L107, L131) | translated: change 65 (19 Nov 2026) |
 | %IREAUXBAL% set by the run without %POWERFLO% (cal_ire.mod L30) | stays refused: no GAMS code to translate (#149 d1); out of the gate (James, 19 Nov 2026) |
-| %OBJANN%, %VALIDATE%, %VINTOPT% 1, %WAVER%, %INTEXT_ONLY%, %PREP_ANS% | M1.5 (q1) |
+| %OBJANN%, %VALIDATE%, %VINTOPT% 1, %WAVER%, %INTEXT_ONLY%, %PREP_ANS% | M1.5 (q1); %VINTOPT% 1 translated in M1.5 change 12 |
 | VAR_UC not YES; bnd_ire.vda with GDX_IREBND and GDX_IPRIC | M1.5 (q2) |
 | Restart points (SPOINT, LPOINT, RPOINT, FIXBOH), REG_FIXT | M1.5 |
 | Damage costs from a base run (DAM_ELAST 'N'; wrtbprice.mod L21-25, readbprice.mod L24-25 and L37-45), refused since change 69 and not listed on 18 Nov 2026 | after the gate, before Phase 1 closes (James, 22 Nov 2026, #192 d1) |
@@ -995,7 +995,7 @@ The M1.4 gate (#117): its criteria of 14 Nov 2026 pass in the same pass (the cha
   unit-commitment parameters, UC_FLOBET, COM_CSTBAL, FLO_ASHAR, RPC_CAPFLO,
   cost-neutral ILEDs (NCAP_BND 'N') and PRC_DYNUC with every side and
   option. GAMS confirmed how `SUM(COM_TYPE(CG(R)),1)` counts (G42, L71).
-  Refused: STAGES, POWERFLO, WAVER YES, %VINTOPT% 1, GR_VARGEN data, the
+  Refused: STAGES, POWERFLO, WAVER YES, %VINTOPT% 1 (translated since, M1.5 change 12), GR_VARGEN data, the
   ECB, MACRO, ETL, CLI, ABS and MCA extensions, and UC_ACTBET data (whether
   UC_FLOBET is DEFINED then depends on the DD files; lifted by change 47,
   17 Nov 2026). On OTUS9r the step
@@ -1018,7 +1018,7 @@ The M1.4 gate (#117): its criteria of 14 Nov 2026 pass in the same pass (the cha
   2 without data, 11, 15, 1012, -1), rounding and EPS in the step, the
   group-integrity removal (L272-277), L301, a user and a material shadow
   group, and the capacity-related flows. GAMS confirmed that MOD keeps the
-  sign of its first argument (G43). Refused: %VINTOPT% 1 (L245-251). L253
+  sign of its first argument (G43). Refused: %VINTOPT% 1 (L245-251; translated since, M1.5 change 12). L253
   (`SET SUBT(T) / SET.T /`) is a compile-time data statement, in every dump.
 - (7b) ppmain.mod L329-460 (the commodity and process timeslice levels:
   levels a region lacks, COM_TS/COM_TSL, RCS, RCS_COMTS, COM_OFF through

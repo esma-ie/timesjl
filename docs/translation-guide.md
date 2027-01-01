@@ -108,7 +108,8 @@ Any mismatch blocks the merge. Record known, justified differences in
   of dynamic timeslices, GR_DEMFR data and %IREAUXBAL% without %POWERFLO%
   are in the M1.3 gate; %OBJANN%, %VALIDATE%, %VINTOPT% 1, %WAVER%,
   %INTEXT_ONLY%, %PREP_ANS%, VAR_UC not YES and the trade bounds of an
-  earlier run (bnd_ire.vda) move to M1.5 (docs/m13-plan.md, Gate audit).
+  earlier run (bnd_ire.vda) move to M1.5 (docs/m13-plan.md, Gate audit);
+  %VINTOPT% 1 is translated since (M1.5 change 12).
   James, 27 Nov 2026 (m16-q5): %VALIDATE%, %INTEXT_ONLY% and %PREP_ANS%
   move on, after M1.7; they stay refused with their message. M1.6 may
   start before the M1.5 gate, its harness change first (m16-q1); its gate

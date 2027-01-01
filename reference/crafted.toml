@@ -2037,3 +2037,20 @@ redistribute = "public"
 kind = "run"
 run_file = "{crafted}/demo12_damcur/demo12_damcur.run"
 idirs = ["{times_demo}/model", "{crafted}/demo12_damcur"]
+
+# TIMES_Demo demo12 + vintopt1.dd with VINTOPT 1 (1 Jan 2027): the weighted attributes of vintaged processes
+# (fillvint.gms L22-35; prep_ext.vda L42-43; preppm.mod L245-251): each of the seven attributes over several years,
+# a process of PRC_SIMV, and lead times and lives that take both branches of the MIN and the MAXes of PASTSUM.
+# M1.5 change 12.
+[[model]]
+name = "TIMES_Demo-demo12_vintopt1"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_vintopt1/demo12_vintopt1.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_vintopt1"]
