@@ -128,11 +128,11 @@ CLI, of demo12_stc without its STAGES line for the other three):
 | STAGES | the five forms of YES | the stochastic model (SW_TAGS) | refused, init_ext.vda L133 |
 | SENSIS | the five forms of YES | the sensitivity run (SW_NOTAGS) | refused, maindrv.mod L33-36 |
 | SPINES | YES, yes | the stochastic model (SW_TAGS) | refused, maindrv.mod L33-36 |
-| SPINES | `"YES "`, `"yes "`, `" YES"` | not compiled, error 140 (eqmain.mod L30 has quotes) | refused, the same |
+| SPINES | `"YES "`, `"yes "`, `" YES"` | not compiled, error 140, first at equcrtp.vda L75 | refused, the same |
 | CLI | YES, yes | compiled with the climate extension | the DD reader stops, initmty.cli L120 |
 | CLI | `"YES "`, `" YES"` | not compiled, errors 120, 140, 170 | refused, init_ext.vda L129 |
 | CLI | `"yes "`, also with `$SETGLOBAL` | the plain model | the plain model |
-| CLI with TIMESTEP 20 | `"yes "` | not compiled, error 140 (solve.stp L149 reads CM_MAXC, which only initmty.cli declares) | refused when the run is solved, solve.stp L149; with `solve=false` it returns `:stepped`, as a stepped run does whatever `stp_unported` refuses |
+| CLI with TIMESTEP 20 | `"yes "` | not compiled, error 140, first at clearsol.stp L26, which solve.stp L60 includes | refused when the run is solved, solve.stp L149; with `solve=false` it returns `:stepped`, as a stepped run does whatever `stp_unported` refuses |
 | all four | NO | the plain model | the plain model |
 
 On a state built from a dump, CLI `yes` or `Yes` without a blank is no longer
