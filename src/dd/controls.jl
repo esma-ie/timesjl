@@ -895,7 +895,8 @@ function maindrv_switches(g)
     s.at === nothing && throw(ArgumentError("maindrv_switches: the compile did not reach \$BATINCLUDE maindrv.mod"))
     sw = switch_table(s.at, s.runset)
     g.licencelevel == 0 || (sw[LICENCE_LEVEL] = string(g.licencelevel))             # initmty.mod L448 (`var_uc_value`; K3)
-    # initmty.mod L447-448 leave VAR_UC without a value only when TIMESTEP or a $DROPGLOBAL came after them: say so
+    # initmty.mod L447-448 leave VAR_UC without a value only when TIMESTEP or a $DROPGLOBAL came after them, or when
+    # the run file never includes initmty.mod (`run_switches` takes such a file): say so
     !haskey(sw, "VAR_UC") && (haskey(sw, "TIMESTEP") || g.licencelevel == 2) && (sw[VAR_UC_SCOPE] = "UNSET")
     return sw
 end

@@ -80,6 +80,7 @@ let fixtures = TOML.parsefile(joinpath(FIXTURES, "public_fixtures.toml"))["fixtu
         @test_throws ArgumentError var_uc(lv("2"; var="NO", scope="SETGLOBAL", TIMESTEP="20"))
         # stages.stc L20 with a table made by hand without the scope: read as a $SETGLOBAL
         @test var_uc(var_uc_stages!(mk("demo12_uc"; var="NO")))
+        @test var_uc_stages!(mk("demo12_uc"; scope="UNSET")).switches[VAR_UC_SCOPE] == "SETGLOBAL"     # L20 has set it
         @test uc_includes(mk("demo12_uc"; var="YES")) == (("E", nothing),)
         @test uc_includes(mk("demo12_uc")) == (("E", "FX"), ("G", "LO"), ("L", "UP"))
     end

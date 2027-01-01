@@ -88,6 +88,9 @@ YES. The table's `VAR_UC_SCOPE` says what the value is, and only L197 is left to
 - "UNSET", no value there, in a run with TIMESTEP or at level 2 (a TIMESTEP set after initmty.mod, which L446
   does not see; a `\$DROPGLOBAL VAR_UC` after initmty.mod): YES with the data, else not set.
 
+In a stochastic run a fourth line comes between maindrv.mod and L197: stages.stc L20, `\$SETGLOBAL VAR_UC YES`.
+`var_uc_stages!` applies it to the table, so this function then finds YES, or the run has stopped there (L21).
+
 A stepped run where the result is not YES stops, as GAMS does (solve.stp L14; in `run_model` the DD reader meets that
 line first and stops there). Checked against GAMS 54.6.1 on 990
 small programs (G132; the lines named here in their places).
@@ -114,7 +117,7 @@ L1122-1131 and L1209, or one L56 switched off for a -13 at year 0),
 so a UC_TIME with no other record than those is empty at the coef checkpoint. A state that starts from a
 GAMS dump made after the interpolation has no such note, and the state itself is read (U50).
 
-GAMS: initmty.mod L445-448, preppm.mod L174-175, fillparm.gms L54, coef_ext.vda L55-57, eqmain.mod L197, solve.stp L14, v4.9.8.
+GAMS: initmty.mod L445-448, preppm.mod L174-175, fillparm.gms L54, coef_ext.vda L55-57, eqmain.mod L197, solve.stp L14, stages.stc L20-21, v4.9.8.
 """
 function var_uc_value(tm::TimesModel)
     v = _unquoted(gswitch(tm, "VAR_UC", ""))

@@ -1,8 +1,7 @@
 kind: request
 target: docs/m15-plan.md
 ---
-For the join of M1.5 changes 18 and 25. `request-run-switches-var-uc.md` is
-answered by it, every point: take that file out.
+For the join of M1.5 changes 18 and 25.
 
 1. "Change 25 as built", the first two items, in place of "The value
 (`var_uc_value`, G132): ..." and "The licence level (K3): ...":
@@ -66,3 +65,10 @@ either YES (eqmain.mod L197); the run file's own $SET hides all three
 (maindrv_switches, src/dd/controls.jl; var_uc_value, src/model/equserco.jl). A
 value other than YES stops a stepped run (solve.stp L14), a scoped one also a
 stochastic run (stages.stc L21).
+
+7. `scripts/m15_controls.toml`, `[BOTIME]`, the `pending` text, in place of "Not
+refused and not followed through every read: VARCOST and VAR_UC set by the run
+file's own $SET.":
+
+Not refused and not followed through every read: VARCOST set by the run file's own
+$SET (VAR_UC is followed since M1.5 change 25: see [VAR_UC]).
