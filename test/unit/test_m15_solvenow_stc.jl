@@ -199,10 +199,10 @@ end
         ("demo12_sensis", NO * TS, [C24_SENSIS => "\$SET SENSIS YES\n\$SET STAGES YES"], "", nothing),
         ("demo12_stc", NO * TS, [], "", nothing),
         # the same with TIMESTEP set only after initmty.mod, where no STEPPED is set yet (maindrv.mod L38 sets it)
-        ("demo12_sensis", NO, [], "\$SET TIMESTEP 20", nothing),
-        ("demo12_sensis", NO * FB, [], "\$SET TIMESTEP 20", nothing),
-        ("demo12_sensis", NO * "\n\$SET STEPPED YES", [], "\$SET TIMESTEP 20", nothing),
-        ("demo12_stc", NO, [], "\$SET TIMESTEP 20", nothing),
+        ("demo12_sensis", NO, [], "\$SET TIMESTEP 20", :late),
+        ("demo12_sensis", NO * FB, [], "\$SET TIMESTEP 20", :late),
+        ("demo12_sensis", NO * "\n\$SET STEPPED YES", [], "\$SET TIMESTEP 20", :late),
+        ("demo12_stc", NO, [], "\$SET TIMESTEP 20", :late),
         # SPINES beside SENSIS with STEPPED set and no TIMESTEP: GAMS compiles (solve.stp L293, L296)
         ("demo12_sensis", NO * FB, [C24_SENSIS => "\$SET SENSIS YES\n\$SET SPINES YES"], "", nothing),
         ("demo12_sensis", NO * "\n\$SET STEPPED YES", [C24_SENSIS => "\$SET SENSIS YES\n\$SET SPINES yes"], "", nothing),
@@ -251,9 +251,11 @@ end
     ]
     for (case, now, subst, late, want) in FORMS
         m = c24_refusal(c24_run(case, now; subst=sub(subst...), late=late))
-        @test c24_kind(m) === want
+        @test c24_kind(m) === (want === :late ? nothing : want)
         # nothing else stops these compiles: where this change does not refuse, the compile goes on
         want === nothing && @test m === nothing
+        # :late, a TIMESTEP set only after initmty.mod: M1.5 change 18 stops it (GAMS stops too, solve.stp L13)
+        want === :late && @test m !== nothing && occursin("initmty.mod reads %TIMESTEP%", m)
     end
 end
 

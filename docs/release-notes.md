@@ -99,13 +99,95 @@ written as Arrow folders, not GDX files. Any other difference is a parity failur
 
 ### Known issues
 
-- A run file that sets a switch with `$SETGLOBAL` where GAMS resets it can give a
-  different model from GAMS. Found by reading both codes (28 Dec 2026), not yet seen
-  in a run: setglobs.gms L339 sets `TIMESED` to 0 as a global (included at
-  maindrv.mod L23), so `$SETGLOBAL TIMESED YES` in a run file builds no elastic
-  demand in GAMS, while TIMES.jl's `run_model` reads the line and builds it
-  (`src/run.jl`). Set `TIMESED` with `$SET` in the run file until a later change
-  reads the switches as GAMS compiles them (James, 28 Dec 2026).
+The list of the tag v27.0.0: the faults and gaps known on 1 January 2027 that can change a run's model or result, or
+stop a run, without a message that says so in full. Several are corrected
+since, on `main`; the notes of the next release will say which. "Read" means found by reading the
+two codes and not yet seen in a run. What TIMES.jl does not translate yet is in the next
+section, not here.
+
+**Run options that TIMES.jl reads differently from GAMS**
+
+- `run_model` reads the switches from the lines of the run file (`run_switches`,
+  `src/run.jl`), not as GAMS compiles them. It takes `$SET`, `$SETGLOBAL` and
+  `$SETLOCAL` as the same thing; it does not see a switch that is set in an included
+  file, behind a `$IF`, or second on a line; it does not see `$DROP`; it takes a line
+  inside an `$ONTEXT` block as a setting; and it does not take off double quotes.
+  Write each switch as a plain `$SET NAME VALUE` line of the run file, before
+  `$BATINCLUDE initsys.mod`, without quotes. Write words such as YES, NO and LIN in
+  capitals; leave the names of runs, files and folders as they are. One case:
+  `$SETGLOBAL TIMESED YES` builds no elastic demand in GAMS, because setglobs.gms L339
+  sets the global to 0 again, while TIMES.jl builds it (read).
+- `OBLONG NO` together with `OBJ MOD` is ignored: TIMES.jl takes `OBJ MOD` as
+  `OBLONG YES`, and the objective differs from GAMS's.
+- `DAMAGE NO` is ignored: a model with `DAM_COST` data keeps its damage costs.
+- `SOLVE_NOW NO` is ignored: `run_model` solves the model. Call it with `solve=false`.
+- `VAR_UC yes` in small letters is read as `YES`. GAMS compares this switch exactly
+  (eqmain.mod L206), so it takes `yes` as not YES and builds the user constraints
+  without slack variables. Write `YES` in capitals.
+- `VAR_UC NO` is taken as YES when the model has `UC_TIME` or `UC_UCN` data, or the run
+  is stepped. GAMS keeps NO: nested user constraints then drop out, and a stepped run
+  stops (read).
+- `VDA NO`, and `POWERFLO NO` on a model with grid data, are ignored: TIMES.jl builds the
+  model as with YES (read).
+- `TIMESED yes` in small letters, or `TIMESED` with the name of a base-price file that
+  exists, builds no elastic demand in TIMES.jl; GAMS builds it. Write `YES` (read).
+- `REDUCE yes` in small letters reduces the model only in part. The optimum should be the
+  same, but the rows and columns have not been compared with GAMS's. Write `YES`.
+- `MACRO NO` stops the run with "not yet translated", although it asks for nothing. Take
+  the line out.
+- `run_model` with `licence_level=2` does not set `VAR_UC YES`, as GAMS does with a demo
+  licence: a model with user constraints is refused. Add `$SET VAR_UC YES`.
+- `SHARELAX no` in small letters turns the relaxation off in TIMES.jl and leaves it on
+  in GAMS (read).
+- `DSC YES` in the run file, on a model without discrete data: GAMS can make the solve a
+  mixed-integer one, and TIMES.jl solves the LP (read). Use
+  `DSCAUTO YES` instead.
+- `DAMAGE NLP` without `DAM_COST` data is solved as an LP. GAMS calls its NLP solver for
+  the same model, which then has no nonlinear term (read).
+- `XTQA YES` in a run file without a `$SET VDA YES` line: the extended checks are left
+  out of `QA_CHECK.LOG`. The model is not affected. Add the
+  line `$SET VDA YES` (read).
+- These options are ignored without a message, or only followed in part: `ERR_ABORT NO`;
+  the extensions ECB, STC and MCA named as an argument of `initmty.mod` (CLI and ABS
+  named there stop with a misleading syntax error); a name that the TIMES source sets
+  for itself (`INVLIF`, `EXTEND`, or `CTST` set with `$SETGLOBAL`, for example); and the
+  options in the last table of the next section.
+- These options are translated but have never been compared with a GAMS run that sets
+  them: `OBJ STD`, `DISCSHIFT`, `CUCSCAL`, `CUFSCAL`, `EOTIME`, `MAXSOW`, `DEF_IEBD`,
+  `GDXPATH`, `RUNTIMES`, `SHARELAX NO`, `SHARETOL`, `TRIVINT`, `VINTOPT 2`,
+  `MEMCLEAN NO`, `SHELL ANSWER` and `DEBUG YES`.
+
+**The model**
+
+- With dynamic timeslices, a constraint that does not hold and whose variables are all
+  fixed is dropped without a message, and the run can end as optimal. GAMS stops such a
+  run with "Equation infeasible due to rhs value" (`HOLDFIXED`, dynslite.vda L114;
+  `holdfixed!`, `src/ext/vda/dynslite.jl`).
+- A constraint that has no variable at all is checked exactly (`gconstraint!`,
+  `src/model/equations.jl`). GAMS allows a difference of 1e-15, so a rounding error can
+  stop a run in TIMES.jl that GAMS solves.
+- Two records for cumulative amounts (limits, or coefficients of user constraints) that
+  fall on the same years, at least one of them given with `BOH` or `EOH`, are not taken
+  in GAMS's order, and the wrong one can be kept (ppmain.mod L1009-1025) (read).
+- A `DAM_COST` that holds only EPS values, or no record, leaves unused columns
+  `VAR_OBJ(R,'OBJDAM',CUR)` in the model. The optimum is the same.
+- `OBJ ALT` in a stepped run (`TIMESTEP`) of more than one step stops with an error that
+  names the GAMS line. GAMS itself divides by zero there, skips the solve of that step
+  and ends with "Normal completion" (#222).
+- A `UC_DYNBND` record of type `N` is treated as a dynamic bound, and the constraint loses
+  its terms; GAMS skips the record (equcrtp.vda L17-27) (read).
+- A `$IF` that stands alone on the line before `$BATINCLUDE maindrv.mod` does not act on
+  that include (read).
+
+**Solvers and speed**
+
+- A solver option file is read only for HiGHS. `run_model` with another optimizer,
+  CPLEX through GAMS.jl included, does not read VEDA's `cplex.opt` or any other option
+  file, and the run says so: the solver then runs with its defaults. Pass the options
+  yourself with `JuMP.optimizer_with_attributes`. HiGHS passed that way counts as
+  another optimizer too: `highs.opt` and `threads` do not apply to it.
+- Building a large model takes much longer than in GAMS, and a large run can look as if
+  it hangs while it does (`docs/timings.md`).
 
 ## What TIMES.jl refuses
 
