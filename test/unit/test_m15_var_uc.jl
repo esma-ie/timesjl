@@ -306,6 +306,21 @@ let fixtures = TOML.parsefile(joinpath(FIXTURES, "public_fixtures.toml"))["fixtu
                 end
             end
         end
+        # +INF and -INF add to 0, and the UC_TIME sum over the regions comes before the right-hand side (GAMS 54.6.1,
+        # small programs with FPD 5): right-hand side of an EQL_UCT row, UC_TIME of REG1 and of REG2 => the result
+        for (v, t1, t2, hi) in ((Inf, -Inf, 0.0, 0.0), (-Inf, Inf, 0.0, 0.0), (Inf, -Inf, 2.0, 0.0), (Inf, 2.0, -Inf, 0.0), (-Inf, 2.0, Inf, 0.0),
+                                (7.0, Inf, -Inf, 7.0), (7.0, -Inf, Inf, 7.0), (Inf, Inf, -Inf, Inf), (7.0, 1.0, 2.0, 22.0))
+            tm = mk("demo12_uc"; var="NO", scope="SET")
+            n = "AU_NUC_MaxCAP"
+            gput!(tm, "UC_RHSRT", Dict{NTuple{4,String},Float64}()); gput!(tm, "UC_RHSRTS", Dict{NTuple{5,String},Float64}())
+            gput!(tm, "UC_R_SUM", Set((r, n) for r in ("REG1", "REG2")))
+            gput!(tm, "UC_TS_SUM", Set((r, n, "ANNUAL") for r in ("REG1", "REG2")))
+            gput!(tm, "UC_T_EACH", Set((r, n, "2015") for r in ("REG1", "REG2")))
+            gput!(tm, "UC_RHST", Dict((n, "2015", "UP") => v))
+            gput!(tm, "UC_TIME", Dict((n, r, "2015") => t for (r, t) in (("REG1", t1), ("REG2", t2)) if t != 0))
+            eq_uc!(tm)
+            @test only(r.hi for (k, r) in canonical_from_jump(tm.model).rows if startswith(k, "EQL_UCT(")) == hi
+        end
         # the same through the data: no term is left in the row when the constraint has no capacity term
         for (b, eq, v) in (("UP", "EQL", -Inf), ("FX", "EQE", -Inf), ("LO", "EQG", -Inf), ("UP", "EQL", Inf))
             tm = mk("demo12_uc")

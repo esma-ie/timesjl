@@ -205,6 +205,21 @@ function uc_rhs!(rhs::JuMP.AffExpr, tm::TimesModel, bd, var::String, varkey::Tup
 end
 
 """
+    uc_time_const!(rhs, terms) -> rhs
+
+Add the UC_TIME constant of a row, equserco.mod L117-118: the sum of `terms` first, as GAMS evaluates the
+SUM, then that to the right-hand side already there. In GAMS +INF and -INF add to 0, within the SUM and
+between the two (54.6.1, G133), where floating point gives NaN.
+
+GAMS: equserco.mod L112-118, v4.9.8.
+"""
+function uc_time_const!(rhs::JuMP.AffExpr, terms)
+    add(a, b) = isinf(a) && b == -a ? 0.0 : a + b
+    rhs.constant = add(rhs.constant, foldl(add, (x.v for x in terms); init=0.0))
+    return rhs
+end
+
+"""
     uc_row!(tm, name, key, eqtype, lhs, rhs) -> Union{ConstraintRef,Nothing}
 
 `gconstraint!` for a user-constraint row, whose right side can hold an infinite constant in the typed
@@ -219,13 +234,14 @@ form (an INF in the data). What GAMS 54.6.1 does with one (G133):
 
 So the check of a row with no variable lets every -INF pass, in =E= and =L= too. A term with an EPS
 coefficient is a variable here (G5). The free row has a zero right-hand side.
+
+GAMS: equserco.mod L23 (the row), L110-118 (its sense and right side), v4.9.8.
 """
 function uc_row!(tm::TimesModel, name::AbstractString, key::Tuple, eqtype::String, lhs::JuMP.AffExpr, rhs::JuMP.AffExpr)
     b = rhs.constant
     isfinite(b) && return gconstraint!(tm, name, key, eqtype, lhs, rhs)
     eps = _eps_exprs(tm)
     empty = !(lhs in eps || rhs in eps) && _all_cancel(lhs, rhs)          # as `gconstraint!` decides it
-    isnan(b) && throw(ArgumentError("$(colname(uppercase(name), key)): the right-hand side adds +INF and -INF (UC_TIME with an infinite UC_RHS* value)"))
     (b == Inf && eqtype == "L") || (b == -Inf && (eqtype == "G" || empty)) ||
         throw(ArgumentError("$(colname(uppercase(name), key)): a right-hand side of $b in an =$eqtype= row; GAMS stops (RHS value will cause infeasibility)"))
     lhs.constant = 0.0
@@ -1511,10 +1527,7 @@ function eq_uc_include!(tm::TimesModel, setup, eq::String, bd::Union{String,Noth
     # SUM((%7V(T))$UC_TIME(UC_N,R,T), %5 UC_TIME(UC_N,R,T)*FPD(T))) over `regions`.
     function add_time!(rhs, n, regions, t)
         (t,) in modlyear || return rhs
-        for r in regions
-            haskey(uc_time, (n, r, t)) && addconst!(rhs, gv(uc_time, (n, r, t)) * gv(fpd, (t,)))
-        end
-        return rhs
+        return uc_time_const!(rhs, (gv(uc_time, (n, r, t)) * gv(fpd, (t,)) for r in regions if haskey(uc_time, (n, r, t))))
     end
 
     # L118, %8 = 1: SUM((%7V(T))$UC_TIME(UC_N,R,T), UC_TIME(UC_N,R,T)*(LEAD(T)$UC_DYNDIR(R,UC_N,'RHS')
@@ -1523,12 +1536,13 @@ function eq_uc_include!(tm::TimesModel, setup, eq::String, bd::Union{String,Noth
     dyndir = gset(tm, "UC_DYNDIR")
     function add_time_dyn!(rhs, n, regions, t)
         (t,) in modlyear || return rhs
+        terms = GNum[]
         for r in regions
             haskey(uc_time, (n, r, t)) || continue
             rhsdir = (r, n, "RHS") in dyndir
-            addconst!(rhs, gv(uc_time, (n, r, t)) * (gif(gv(lead, (t,)), rhsdir) + gif(gv(lagt, (t,)), !rhsdir)))
+            push!(terms, gv(uc_time, (n, r, t)) * (gif(gv(lead, (t,)), rhsdir) + gif(gv(lagt, (t,)), !rhsdir)))
         end
-        return rhs
+        return uc_time_const!(rhs, terms)
     end
     t_succ, rtsuc = gset(tm, "UC_T_SUCC"), setup.rtsuc
     # The rows of the dynamic families: `%SOW%` with the local `%SWS%`, SW_UCT(UC_N,T,SOW) (equcwrap.mod L16, L34-40;
@@ -1551,11 +1565,12 @@ function eq_uc_include!(tm::TimesModel, setup, eq::String, bd::Union{String,Noth
     # SUM((%7V(T))$UC_TIME(UC_N,R,T), SUM(UC_T_SUM(R,UC_N,T), UC_TIME(UC_N,R,T)*FPD(T))): the
     # inner SUM over an already-controlled T is a condition (G18).
     function add_time_several!(rhs, n, regions)
+        terms = GNum[]
         for r in regions, (_, _, t) in get(tsum_of_rn, (r, n), _NO3)
             ((t,) in milestonyr && (t,) in modlyear && haskey(uc_time, (n, r, t))) || continue
-            addconst!(rhs, gv(uc_time, (n, r, t)) * gv(fpd, (t,)))
+            push!(terms, gv(uc_time, (n, r, t)) * gv(fpd, (t,)))
         end
-        return rhs
+        return uc_time_const!(rhs, terms)
     end
     uc_n_order = [k[1] for k in gset(tm, "UC_N").keys]
     for n in uc_n_order
@@ -1650,9 +1665,7 @@ function eq_uc_include!(tm::TimesModel, setup, eq::String, bd::Union{String,Noth
             rhs = JuMP.AffExpr(0.0)
             uc_rhs!(rhs, tm, bd, "VAR_UCRTS", (n, r, t, sl), "UC_RHSRTS", (r, n, t, sl))
             if (t,) in modlyear && haskey(uc_time, (n, r, t))      # L117 with %5 = the (SIDE, S) sum
-                for (side, _) in pairs
-                    addconst!(rhs, gv(gparam(tm, "UC_SIGN"), (side,)) * (gv(uc_time, (n, r, t)) * gv(fpd, (t,))))
-                end
+                uc_time_const!(rhs, (gv(gparam(tm, "UC_SIGN"), (side,)) * (gv(uc_time, (n, r, t)) * gv(fpd, (t,))) for (side, _) in pairs))
             end
             uc_row!(tm, fam("UCRS"), swt(tm, (r, t, n, tsl, sl), t), eq, lhs, rhs) === nothing || (n_rows += 1)
         end

@@ -19,7 +19,8 @@ User constraints with %VAR_UC% not YES, in `src/model/equserco.jl`.
   for UP, each with its right-hand side as a constant (`uc_rhs!`,
   equserco.mod L114) and the UC_TIME term of the slack form. An N gives no
   row. An infinite right-hand side is GAMS's free row, no row or stop
-  (`uc_row!`, G133): with no variable in the row, -INF is never a stop.
+  (`uc_row!`, G133): with no variable in the row, -INF is never a stop;
+  an infinite UC_TIME of the opposite sign gives 0 (`uc_time_const!`).
 - No longer refused: `uc_unported` and `eqmain_prep_unported` are gone.
 - `run_switches` (`src/run.jl`) keeps whether the run file wrote `$SET` or
   `$SETGLOBAL` (`VAR_UC_SCOPE`): with UC_TIME or UC_UCN data GAMS gives two
