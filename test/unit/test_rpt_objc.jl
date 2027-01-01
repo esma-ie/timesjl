@@ -358,7 +358,7 @@ end
 end
 
 @testset "rpt_objc.rpt: the divisions GAMS evaluates stop on a zero divisor; the others divide nothing (G110)" begin
-    # each row is a state of rpt_objc.rpt L9-89 run on GAMS 54.6.1 with zero divisors (G110)
+    # each row is a state of rpt_objc.rpt L9-62 and L79-89 run on GAMS 54.6.1 with zero divisors (G110)
     D4, D3 = ["R", "ALLYEAR", "P", "CUR"], ["R", "ALLYEAR", "P"]
     # L13 and L26: a member of OBJ_SUMII and no OBJ_DIVI: GAMS logs a division by zero; also for EPS, and with no COR_SALVI
     for divi in (OC.none(3), Dict(oc_p1 => 0.0))
@@ -401,6 +401,53 @@ end
                                          oc_std(capjd=true)...)
     # without %CAPJD% OBJ_JD is not read
     @test_throws ArgumentError rpt_objc!(OC.base(["OBJ_DIVI" => (D3, OC.none(3)), "OBJ_JD" => (JD, OC.none(4))]; cnt=0.0); oc_std()...)
+    # an EPS record in COR_SALVI or OBJ_DIVI, on an entry no line reads: L13 evaluates every entry of OBJ_ICUR, so
+    # (R1,2012,P1), with no member of OBJ_SUMII and no OBJ_DIVI, is a division by zero
+    for (n, dom, k) in (("COR_SALVI", D4, ("R1", "2016", "P3", OCE)), ("OBJ_DIVI", D3, ("R1", "2016", "P3")))
+        ok = Dict{NTuple{length(k),String},Float64}(oc_vals(OC.base(), n))
+        rpt_objc!(OC.base([n => (dom, merge(ok, Dict(k => 1.0)))]; cnt=0.0); oc_std()...)
+        @test_throws ArgumentError rpt_objc!(OC.base([n => (dom, merge(ok, Dict(k => 0.0)))]; cnt=0.0); oc_std()...)
+    end
+    # an EPS record in OBJ_DISC: the other factor of its product, OBJ_JD, is no longer needed; and the other way round.
+    # An EPS in SALV_INV, behind the `$` of L15, changes nothing
+    nodivi = "OBJ_DIVI" => (D3, OC.none(3))
+    disc_r2(v) = "OBJ_DISC" => (DC, Dict(("R2", "2016", OCE) => v))
+    disc_eps = "OBJ_DISC" => (DC, Dict(("R1", "2010", OCE) => 1.0, ("R2", "2016", OCE) => 0.0))
+    @test_throws ArgumentError rpt_objc!(OC.base([nodivi, disc_eps, "OBJ_JD" => (JD, OC.none(4))]; cnt=0.0); oc_std(capjd=true)...)
+    for (v, stop) in ((1.0, false), (0.0, true))
+        st = OC.base([nodivi, disc_r2(1.0), "OBJ_JD" => (JD, Dict(("R1", OCE, "2010", "1") => 2.0, ("R2", OCE, "2010", "1") => v))]; cnt=0.0)
+        stop ? (@test_throws ArgumentError rpt_objc!(st; oc_std(capjd=true)...)) : (@test rpt_objc!(st; oc_std(capjd=true)...) === st)
+    end
+    st = OC.base([nodivi, disc_r2(1.0), "SALV_INV" => (["R", "ALLYEAR", "P", "ALLYEAR"], Dict(("R1", "2010", "P1", "2011") => 0.0))]; cnt=0.0)
+    @test rpt_objc!(st; oc_std()...) === st
+    # L26 needs what L13 needs, so L13 has stopped before it, but for an EPS: with an EPS in a cost (or, with L30, in
+    # OBJ_SIC or SALV_INV) OBJ_DISC is no longer needed, and L26 divides where L13 does not
+    C4 = ["R", "P", "CUR", "ALLYEAR"]
+    for n in ("OB_ICOST", "OB_ITAX", "OB_ISUB"), (v, stop) in ((1.0, false), (0.0, true))
+        st = OC.base([nodivi, disc_r2(1.0), n => (C4, Dict(("R1", "P1", OCE, "2010") => 1.0, ("R1", "P3", OCE, "2016") => v)), "OBJ_SUMIII" => (["R", "ALLYEAR", "P", "ALLYEAR", "ALLYEAR", "ALLYEAR"], OC.noset(6))])
+        stop ? (@test_throws ArgumentError rpt_objc!(st; oc_std()...)) : (@test rpt_objc!(st; oc_std()...) === st)
+    end
+    # the cost must be one of the process and currency (here of P3 and of USD); OBJ_SIC alone is not enough, since its
+    # term has OBJ_ICOST as a factor, but with an EPS in OBJ_SIC it is
+    nocost = ["OB_ICOST" => (C4, Dict(("R1", "P3", OCE, "2010") => 0.0, ("R1", "P1", "USD", "2010") => 1.0)), "OB_ITAX" => (C4, OC.none(4)), "OB_ISUB" => (C4, OC.none(4))]
+    st = OC.base(vcat([nodivi, disc_r2(1.0)], nocost))
+    @test rpt_objc!(st; oc_std()...) === st
+    nocost[1] = "OB_ICOST" => (C4, Dict(("R1", "P1", "USD", "2010") => 1.0))
+    for (v, stop) in ((1.0, false), (0.0, true))
+        st = OC.base(vcat([nodivi, disc_r2(1.0)], nocost, ["SW_TSW" => (["ALLSOW", "ALLYEAR", "ALLSOW"], [("1", "2010", "1")]),
+                          "OBJ_SIC" => (["R", "ALLYEAR", "P", "ALLSOW"], Dict(("R1", "2010", "P1", "1") => v))]))
+        stop ? (@test_throws ArgumentError rpt_objc!(st; oc_std(stages=true, sow=["1"])...)) : (@test rpt_objc!(st; oc_std(stages=true, sow=["1"])...) === st)
+    end
+    # so not with an EPS in the OBJ_ICOST of another process (OBJ_DISC is not needed then, a cost of P1 is); an EPS in
+    # SALV_INV, a factor of the same term at L30, takes the need for OBJ_ICOST and OBJ_DISC away
+    sic1 = ["SW_TSW" => (["ALLSOW", "ALLYEAR", "ALLSOW"], [("1", "2010", "1")]), "OBJ_SIC" => (["R", "ALLYEAR", "P", "ALLSOW"], Dict(("R1", "2010", "P1", "1") => 1.0))]
+    icost_eps = "OB_ICOST" => (C4, Dict(("R1", "P3", OCE, "2010") => 0.0, ("R1", "P1", "USD", "2010") => 1.0))
+    st = OC.base(vcat([nodivi, disc_r2(1.0), icost_eps], nocost[2:3], sic1))
+    @test rpt_objc!(st; oc_std(stages=true, sow=["1"])...) === st
+    for (v, stop) in ((1.0, false), (0.0, true))
+        st = OC.base(vcat([nodivi, disc_r2(1.0)], nocost, sic1, ["SALV_INV" => (["R", "ALLYEAR", "P", "ALLYEAR"], Dict(("R1", "2012", "P3", "2016") => v))]))
+        stop ? (@test_throws ArgumentError rpt_objc!(st; oc_std(stages=true, sow=["1"])...)) : (@test rpt_objc!(st; oc_std(stages=true, sow=["1"])...) === st)
+    end
     # L17: SUM/LEAD is evaluated for every T, also with an empty sum
     @test_throws ArgumentError rpt_objc!(OC.base(["LEAD" => (["ALLYEAR"], Dict(("2010",) => 2.0))]; cnt=0.0); oc_std()...)
     @test_throws ArgumentError rpt_objc!(OC.base(["LEAD" => (["ALLYEAR"], Dict(("2010",) => 2.0)),
@@ -423,6 +470,17 @@ end
     end
     rpt_objc!(OC.base(["OBJ_DIVIII" => (D3, OC.none(3)), "OBJ_SUMIII" => (S3, [("R1", "2010", "P2", "2010", "2012", "2013")])]); oc_std()...)
     rpt_objc!(OC.base(["OBJ_DIVIII" => (D3, OC.none(3)), "OBJ_SUMIII" => (S3, OC.noset(6))]); oc_std()...)
+    # L35: no record of OBJ_DISC for the region: nothing is divided; with an EPS in OB_DCC OBJ_DISC is no longer needed
+    nodiviii = "OBJ_DIVIII" => (D3, OC.none(3))
+    st = OC.base([nodiviii, disc_r2(1.0)])
+    @test rpt_objc!(st; oc_std()...) === st
+    @test_throws ArgumentError rpt_objc!(OC.base([nodiviii, disc_r2(1.0), "OB_DCC" => (C4, Dict(("R1", "P1", OCE, "2010") => 5.0, ("R1", "P3", OCE, "2016") => 0.0))]); oc_std()...)
+    # an EPS in COR_SALVD or OBJ_DIVIII: every entry of RTP at a milestone year is evaluated, also one without OBJ_SUMIII
+    for (n, dom, k) in (("COR_SALVD", D4, ("R1", "2016", "P3", OCE)), ("OBJ_DIVIII", D3, ("R1", "2016", "P3")))
+        ok = Dict{NTuple{length(k),String},Float64}(oc_vals(OC.base(), n))
+        rpt_objc!(OC.base([n => (dom, merge(ok, Dict(k => 1.0)))]); oc_std()...)
+        @test_throws ArgumentError rpt_objc!(OC.base([n => (dom, merge(ok, Dict(k => 0.0)))]); oc_std()...)
+    end
     # L46 and L56: evaluated for every member of OBJ_SUMIV, also when the inner sum is empty
     @test_throws ArgumentError rpt_objc!(OC.base(["OBJ_DIVIV" => (D3, Dict(oc_p2 => 7.0))]); oc_std()...)
     @test_throws ArgumentError rpt_objc!(OC.base(["OBJ_DIVIV" => (D3, Dict(oc_p1 => 2.0))]); oc_std()...)
@@ -430,9 +488,10 @@ end
                                                   "INVSPRED" => (["ALLYEAR", "AGE", "ALLYEAR", "ALLYEAR"], OC.noset(4))]); oc_std()...)
     # the entry of 2009 is not a T: its OBJ_DIVIV is not read
     rpt_objc!(OC.base(["OBJ_DIVIV" => (D3, Dict(oc_p1 => 2.0, oc_p2 => 7.0))]); oc_std()...)
-    # L80-87. GAMS evaluates the right-hand side, the quotient of L82 with it, when one of the three sums has records
-    # for the entry: OBJ_SUMS with OBJSCC, OBJ_SUMS3 with SALV_DEC, or OBJ_SUMIVS with SALV_INV. P1 has RVPRL and
-    # NCAP_YES; `no` takes the other sums away, so that each row has one of them. Without RTP_CAPVL:
+    # L80-87. GAMS evaluates the right-hand side, the quotient of L82 with it, when at each of R, T, P and CUR one of the
+    # three terms has records: OBJ_SUMS with OBJSCC and OBJ_DCEOH, OBJ_SUMS3 with SALV_DEC and OBJ_DCEOH, or OBJ_SUMIVS
+    # with SALV_INV, OBJ_DISC and OBJ_DLAGC. P1 has RVPRL and NCAP_YES; `no` takes the other sums away, so that each row
+    # has one of them at P. Without RTP_CAPVL:
     nocap = "RTP_CAPVL" => (D3, OC.none(3))
     S5, SI = ["R", "ALLYEAR", "P", "ALLYEAR", "ALLYEAR"], ["R", "ALLYEAR", "P", "ALLYEAR"]
     no_s, no_s3, no_ivs = "OBJ_SUMS" => (D3, OC.noset(3)), "OBJ_SUMS3" => (D3, OC.noset(3)), "OBJ_SUMIVS" => (S5, OC.noset(5))
@@ -443,8 +502,8 @@ end
         @test isempty(oc_vals(st, "PAR_OBJSAL"))
     end
     stops(Pair{String,Any}[])                                    # all three sums
-    # the first sum alone: in OBJ_SUMS with an OBJSCC, also one of another currency only; not without OBJSCC, and
-    # not with OBJSCC outside OBJ_SUMS
+    # the first sum alone: in OBJ_SUMS with an OBJSCC, also one of another currency only (at CUR the OBJ_DLAGC of the
+    # third term holds); not without OBJSCC, and not with OBJSCC outside OBJ_SUMS
     stops([no_s3, no_ivs])
     stops([no_s3, no_ivs, "OBJSCC" => (D4, Dict((oc_p1..., "USD") => 0.5))])
     nothing_divided([no_s3, no_ivs, "OBJSCC" => (D4, OC.none(4))])
@@ -462,6 +521,42 @@ end
     nothing_divided([no_s, no_s3, "SALV_INV" => (SI, Dict(("R1", "2010", "P2", "2013") => 0.9))])
     # none of the three: nothing is evaluated
     nothing_divided([no_s, no_s3, no_ivs])
+    # at CUR: OBJSCC or SALV_DEC of the currency with OBJ_DCEOH of the region and currency, or an OBJ_DLAGC of the
+    # process and currency, whichever term held at P. Without OBJ_DLAGC the first and second need their own:
+    no_dlc, usd_dceoh = "OB_DLC" => (C4, OC.none(4)), "OBJ_DCEOH" => (["R", "CUR"], Dict(("R1", "USD") => 0.5))
+    stops([no_s3, no_ivs, no_dlc])
+    stops([no_s, no_ivs, no_dlc])
+    nothing_divided([no_s3, no_ivs, no_dlc, "OBJSCC" => (D4, Dict((oc_p1..., "USD") => 0.5)), "SALV_DEC" => (D4, OC.none(4))])
+    nothing_divided([no_s, no_ivs, no_dlc, "SALV_DEC" => (D4, Dict((oc_p1..., "USD") => 0.5)), "OBJSCC" => (D4, OC.none(4))])
+    nothing_divided([no_s3, no_ivs, no_dlc, usd_dceoh])
+    nothing_divided([no_s, no_ivs, no_dlc, usd_dceoh])
+    # the OBJSCC of the currency counts at CUR for an entry outside OBJ_SUMS that the second term brings to P
+    stops([no_s, no_ivs, no_dlc, "SALV_DEC" => (D4, Dict((oc_p1..., "USD") => 0.5))])
+    # the OBJ_DLAGC in place of OBJ_DCEOH at CUR; of another process or currency it does not count
+    stops([no_s3, no_ivs, usd_dceoh])
+    for k in (("R1", "P2", OCE, "2013"), ("R1", "P1", "USD", "2013"))
+        nothing_divided([no_s3, no_ivs, usd_dceoh, "OB_DLC" => (C4, Dict(k => 2.0))])
+    end
+    # at R: no OBJ_DCEOH for the region: the third term must hold there, in any period and process; here it does not
+    # (no OBJ_SUMIVS, then no OBJ_DISC, no SALV_INV, no OBJ_DLAGC), then it does, with an OBJ_SUMIVS of P2
+    no_dceoh, ivs2 = "OBJ_DCEOH" => (["R", "CUR"], OC.none(2)), "OBJ_SUMIVS" => (S5, [("R1", "2012", "P2", "2013", "2014")])
+    nothing_divided([no_s3, no_ivs, no_dceoh])
+    stops([no_s3, ivs2, no_dceoh])
+    nothing_divided([no_s3, ivs2, no_dceoh, disc_r2(1.0)])
+    nothing_divided([no_s3, ivs2, no_dceoh, "SALV_INV" => (SI, OC.none(4))])
+    nothing_divided([no_s3, ivs2, no_dceoh, no_dlc])
+    # the third term alone needs OBJ_DISC for the region, OBJ_DLAGC for the process, and for the currency
+    nothing_divided([no_s, no_s3, no_dceoh, disc_r2(1.0)])
+    nothing_divided([no_s, no_s3, "OB_DLC" => (C4, Dict(("R1", "P2", OCE, "2013") => 2.0))])
+    nothing_divided([no_s, no_s3, "OBJSCC" => (D4, OC.none(4)), "SALV_DEC" => (D4, OC.none(4)), "OB_DLC" => (C4, Dict(("R1", "P1", "USD", "2013") => 2.0))])
+    # EPS: in RVPRL every entry is evaluated, also one in no sum, and in OBJ_DCEOH every entry with an OBJ_DCEOH for its
+    # region and currency; in OBJSCC OBJ_DCEOH is no longer needed;
+    # in OB_DLC the OBJ_DISC of the third term is not
+    stops([no_s, no_s3, no_ivs, "RVPRL" => (D3, Dict(oc_p1 => 1.0, ("R1", "2016", "P3") => 0.0))])
+    stops([no_s, no_s3, no_ivs, "OBJ_DCEOH" => (["R", "CUR"], Dict(("R1", OCE) => 0.5, ("R2", OCE) => 0.0))])
+    nothing_divided([no_s, no_s3, no_ivs, "OBJ_DCEOH" => (["R", "CUR"], Dict(("R1", OCE) => 0.5, ("R2", OCE) => 1.0))])
+    stops([no_s3, no_ivs, no_dlc, no_dceoh, "OBJSCC" => (D4, Dict((oc_p1..., OCE) => 0.5, ("R1", "2016", "P3", OCE) => 0.0))])
+    stops([no_s, no_s3, no_dceoh, disc_r2(1.0), "OB_DLC" => (C4, Dict(("R1", "P1", OCE, "2013") => 2.0, ("R1", "P3", OCE, "2016") => 0.0))])
     # evaluated, and no RVPRL or no NCAP_YES: the factor is 1 and nothing is divided (the entry not in OBJ_SUMS)
     for off in ("RVPRL" => (D3, OC.none(3)), "NCAP_YES" => (D3, OC.noset(3)))
         st = OC.base([nocap, no_s, off]; cnt=0.0)
