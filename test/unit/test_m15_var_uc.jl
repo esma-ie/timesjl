@@ -71,9 +71,8 @@ let fixtures = TOML.parsefile(joinpath(FIXTURES, "public_fixtures.toml"))["fixtu
         @test_throws ArgumentError var_uc(lv("2"; var="NO"))                            # no scope
         @test_throws ArgumentError var_uc(lv("2"; var="NO", scope="SET", TIMESTEP="20"))  # solve.stp L14
         @test var_uc(lv("2"; var="NO", scope="SETGLOBAL", TIMESTEP="20"))
-        # stages.stc L20-21 with a table made by hand without the scope: an error there too
-        @test_throws ArgumentError var_uc_stages!(mk("demo12_uc"; var="NO"))
-        @test var_uc(var_uc_stages!(mk("demo12_uc"))) && var_uc(var_uc_stages!(mk("demo12_uc"; var="'YES'")))
+        # stages.stc L20 with a table made by hand without the scope: read as a $SETGLOBAL
+        @test var_uc(var_uc_stages!(mk("demo12_uc"; var="NO")))
         @test uc_includes(mk("demo12_uc"; var="YES")) == (("E", nothing),)
         @test uc_includes(mk("demo12_uc")) == (("E", "FX"), ("G", "LO"), ("L", "UP"))
     end

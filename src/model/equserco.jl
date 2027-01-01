@@ -115,16 +115,13 @@ function var_uc_value(tm::TimesModel)
     (v == "YES" || !set_yes) && return v
     scope = get(tm.switches, VAR_UC_SCOPE, "")
     scope == "SETGLOBAL" && return "YES"
-    scope == "SET" || throw(_no_var_uc_scope(v, "initmty.mod L447-448 or eqmain.mod L197"))
+    scope == "SET" ||
+        throw(ArgumentError("VAR_UC is $v where the source sets it YES (initmty.mod L447-448 or eqmain.mod L197): GAMS keeps $v after a \$SET " *
+                            "of the run file and takes YES after a \$SETGLOBAL; the switch table needs $VAR_UC_SCOPE = SET or SETGLOBAL"))
     stepped(tm) &&
         throw(ArgumentError("VAR_UC is $v, set by the run file's own \$SET, in a stepped run: GAMS stops (solve.stp L14: Invalid VAR_UC setting for stepped mode)"))
     return v
 end
-
-"The error for a switch table, made by hand, with a VAR_UC that is not YES and no VAR_UC_SCOPE, where the source sets YES at `lines`."
-_no_var_uc_scope(v, lines) =
-    ArgumentError("VAR_UC is $v where the source sets it YES ($lines): GAMS keeps $v after a \$SET " *
-                  "of the run file and takes YES after a \$SETGLOBAL; the switch table needs $VAR_UC_SCOPE = SET or SETGLOBAL")
 
 """
 The key of `tm.switches` that holds GAMS's `%SYSTEM.LICENSELEVEL%`, written by `run_model` when its
@@ -170,15 +167,14 @@ stages.stc L20-21 (v4.9.8):
     \$IF NOT %VAR_UC%==YES \$ABORT Invalid VAR_UC setting in stochastic mode - abort.
 
 VAR_UC is YES from there on, unless a `\$SET` of the run file hides that with another value: GAMS stops
-(G132), and so does TIMES.jl. A table made by hand with such a value and no `VAR_UC_SCOPE` is an error, as in
-`var_uc_value`; `run_switches` always writes the scope, so no run file gives one.
+(G132), and so does TIMES.jl. A switch table made by hand with such a value and no `VAR_UC_SCOPE` is read here as a
+`\$SETGLOBAL`: YES, without a message, where `var_uc_value` stops on the same table in a stepped run, at licence
+level 2 or with UC_TIME or UC_UCN data. No run file gives such a table: `run_switches` always writes the scope.
 """
 function var_uc_stages!(tm::TimesModel)
     v = _unquoted(gswitch(tm, "VAR_UC", ""))
-    scope = get(tm.switches, VAR_UC_SCOPE, "")
-    scope == "SET" && v != "YES" &&
+    get(tm.switches, VAR_UC_SCOPE, "") == "SET" && v != "YES" &&
         throw(ArgumentError("VAR_UC is $v, set by the run file's own \$SET, in a stochastic run: GAMS stops (stages.stc L21: Invalid VAR_UC setting in stochastic mode)"))
-    isempty(scope) && !(v in ("", "YES")) && throw(_no_var_uc_scope(v, "stages.stc L20"))
     tm.switches["VAR_UC"] = "YES"
     return tm
 end
