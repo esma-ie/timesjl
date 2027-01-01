@@ -13,7 +13,11 @@
 #
 # Macro expansions: %EQ% -> EQ, %VAR%/%VARV% -> VAR, %SOW%/%SWT%/%SWS% -> ''
 # (setglobs.gms L348); %R_T% -> 'R,T' (maindrv.mod L39); %MX% -> '' so
-# COM_FR%MX% is COM_FR (see eqcapact.jl); %STAGES% is not YES (L109 drops).
+# COM_FR%MX% is COM_FR (see eqcapact.jl). Under %STAGES% YES in any case (`$IFI`, so a SENSIS
+# run too) L109 puts the product of the uncertain demand multipliers S_COM_PROJ in front of
+# COM_PROJ in L110 (`com_proj_stc`, src/ext/stc/eq_data.jl; M1.3 change 74b, v4.9.8). Translated
+# under the stochastic tags only. Until change 76 a SENSIS run is refused (`init_ext_vda_unported`,
+# `untranslated_families`); the builder called by itself gives the deterministic term there.
 #
 # Not translated yet; data that needs them raises UnportedError:
 # - capacity-related flows, cal_cap.mod (NCAP_COM, RPC_CAPFLO), which also
@@ -446,6 +450,12 @@ One include of eqcombal.mod: %2 = `eqtype`, %3 = `lim`, %4 = `kind`
              SUM(MI_DMAS(RD_AGG(R,COM),C), RD_SHAR(R,T,COM,C)*VAR_COMPRD(R,T,COM,'ANNUAL'))
             ) * COM_FR(R,T,C,S))\$DEM(R,C);
 
+Under %STAGES% YES in any case, COM_PROJ(R,T,C) is multiplied by
+`PROD(SW_MAP(T,SOW,J,WW)\$S_COM_PROJ(R,T,C,J,WW),S_COM_PROJ(R,T,C,J,WW))`, the local %SWS%
+of L109 (`com_proj_stc`; L109-110, v4.9.8). Here only under the stochastic tags. A SENSIS run is
+refused until change 76 (`init_ext_vda_unported`, `untranslated_families`); this builder called by
+itself gives the deterministic term there.
+
 GAMS: eqcombal.mod L19-113, v4.9.7.
 """
 function eq_combal!(tm::TimesModel, eqtype::String, lim::String, kind::String)
@@ -463,6 +473,7 @@ function eq_combal!(tm::TimesModel, eqtype::String, lim::String, kind::String)
     rd_agg = gset(tm, "RD_AGG")
     rd_shar = gparam(tm, "RD_SHAR")
     dmas_of_rc = indexby(gset(tm, "MI_DMAS"), (1, 3))   # (r,c) -> MI_DMAS(r,com,c)
+    sws = com_proj_stc(tm)   # L109 (v4.9.8): %SWS%, the product of S_COM_PROJ over SW_MAP(T,SOW,J,WW), under the stochastic tags; else nothing
     nstts, prc_map = gset(tm, "PRC_NSTTS"), gset(tm, "PRC_MAP")
     one = GNum(1.0)
     # elastic demand (L67, L101; %TIMESED% YES, M1.3 change 69)
@@ -536,7 +547,10 @@ function eq_combal!(tm::TimesModel, eqtype::String, lim::String, kind::String)
                 end
                 if (r, c) in dem                                          # L110
                     fr = gv(com_fr, (r, t, c, s))
-                    haskey(rd_nlp, (r, c)) || addconst!(rhs, gv(com_proj, (r, t, c)) * fr)
+                    if !haskey(rd_nlp, (r, c))
+                        # L109-110 (v4.9.8): (%SWS% COM_PROJ(R,T,C)$(NOT RD_NLP(R,C)) + ...) * COM_FR(R,T,C,S)
+                        addconst!(rhs, sws === nothing ? gv(com_proj, (r, t, c)) * fr : (sws(r, t, c) * gv(com_proj, (r, t, c))) * fr)
+                    end
                     for (_, com, _) in get(dmas_of_rc, (r, c), NTuple{3,String}[])
                         (r, com) in rd_agg || continue
                         addterm!(rhs, gv(rd_shar, (r, t, com, c)) * fr, tm, "VAR_COMPRD", r, t, com, "ANNUAL")

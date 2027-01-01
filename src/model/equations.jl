@@ -255,6 +255,7 @@ function TimesModel(data::DumpData; reduce::Bool=false, switches=Dict{String,Str
     model = JuMP.Model()
     sw = Dict{String,String}(uppercase(String(k)) => String(v) for (k, v) in switches)
     tm = TimesModel(model, VariableStore(model), EquationStore(), data, reduce, sw, Dict{String,Any}(), sow_tags(data, sw))
+    mod_vars_stc!(tm)   # mod_vars.mod at maindrv.mod L77, after L66 (`$IF %STAGES%==YES $%SW_TAGS%`): the VAS_ families; nothing in a run without the stochastic tags (M1.3 change 74a)
     return data_switches!(tm)
 end
 

@@ -21,18 +21,12 @@
 L37, the SOW tags of maindrv.mod L66-67): initmty.stc L10 sets it YES (global) whenever the run sets
 STAGES, SPINES or SENSIS to YES in any case (initmty.mod L435-437, `\$IFI`); then maindrv.mod L33
 sets it YES under STAGES, L34 `Yes` under SENSIS (scoped, so it hides the global YES: G62) and L35
-YES under SPINES, in that order. `""` when none of the three is YES.
+YES under SPINES, in that order. `""` when none of the three is YES. The lines L33-35 themselves are
+in `stages_switch` (src/model/sow_tags.jl), which the SOW tags and the refusals read too.
 
 GAMS: maindrv.mod L33-35, initmty.stc L10, initmty.mod L435-437, v4.9.8.
 """
-function stages_stc(tm)
-    ifi(n) = uppercase(strip(gswitch(tm, n, ""), ['\'', '"', ' '])) == "YES"
-    s = ""
-    ifi("STAGES") && (s = "YES")      # maindrv.mod L33: $IFI %STAGES% == YES $SET STAGES YES
-    ifi("SENSIS") && (s = "Yes")      # L34: $IFI %SENSIS% == YES $SET STAGES Yes
-    ifi("SPINES") && (s = "YES")      # L35: $IFI %SPINES% == YES $SET STAGES YES
-    return s
-end
+stages_stc(tm) = stages_switch(tm.switches)
 
 """
     stages_on_stc(tm) -> Bool
@@ -75,7 +69,7 @@ GAMS: recurrin.stc L13-50, v4.9.8.
 """
 function mxpar_stc(tm)
     stc = stages_on_stc(tm)
-    spines = uppercase(strip(gswitch(tm, "SPINES", ""), ['\'', '"', ' '])) == "YES"
+    spines = switch_yes(tm.switches, "SPINES")
     afs, cfr = hasdata(tm, "S_NCAP_AFS", 6), hasdata(tm, "S_COM_FR", 6)
     need = stc && (afs || cfr || spines)                            # L21-25
     return (; varmac=stc && stages_stc(tm) == "YES",                # L19
