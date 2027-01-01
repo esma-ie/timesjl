@@ -93,6 +93,7 @@ GAMS: preppm.mod L1-212, v4.9.7.
 function preppm!(tm)
     u = preppm_unported(tm)
     isempty(u) || throw(UnportedError(join(u, "; ")))
+    note_uc_card!(tm)                       # eqmain.mod L197 counts the data's records (src/model/equserco.jl)
     ax = YearAxis(tm)
     yv(y) = ax.yearval[y]
     dfl = "0"

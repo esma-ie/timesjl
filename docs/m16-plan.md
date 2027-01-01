@@ -92,7 +92,7 @@ core tier, REDUCE off and as run.
 | 17 | The Veda writer: `.vd`, `.vde`, `.vds` from the report parameters as times2veda.vdd lists them | times2veda.vdd (163) | gate criterion 2, with the parser of change 2 |
 | 18 | The reports as default output of `run_model`: Arrow v1 report parameters and the Veda files; the refusals (rptmain.rpt, DUMPSOL, SOLANS, BENCOST, the MACRO, ETL and extension reports) raised before the solve. Also the control lines that decide whether and how the report steps run, which changes 3 and 4 cite but do not act on; they are registered with `RPT_STEPS` (the managing session, 31 Dec 2026). And the data of `$SET RPT_OPT` at compile time: GAMS holds the record from rptlite.rpt L16 at the ppm and coef checkpoints, TIMES.jl does not, so layer 1 fails on RPT_OPT there for demo12_rptopt (one record, both variants, both routes; the matrix equals GAMS's from DD files; found 31 Dec 2026) | rptmain.mod L15, L21-22, L25-26, L29-36, L47; rptlite.rpt L11, L134 | gate criteria 5 and 7 |
 | 19 | The report of a stepped run (m16-g2, a) | solve.stp, the statements after its last solve (v4.9.7: L299-301, L325-330), then the reports | demo12_step, step2, step3 against `final/` and `vd/` at 1e-6 |
-| 20 | par_uc.rpt, with VAR_UC not YES; after M1.5 translates that option | par_uc.rpt (29; rptlite.rpt L161-164) | layer 4 on M1.5's crafted case |
+| 20 | par_uc.rpt, with VAR_UC not YES; M1.5 change 25 has translated that option. Included at rptmain.rpt L253 and rptlite.rpt L161. Like the step of change 13, it needs the value the model was built with (`var_uc`, `src/model/equserco.jl`), not the run file's line: a stepped run, UC_TIME or UC_UCN data and licence level 2 set YES, and the report state (`src/report/rpt_state.jl`) takes its switches from the run file alone | par_uc.rpt (29; rptlite.rpt L161-164) | layer 4 on M1.5's crafted case |
 | 22 | GDX_IREBND: an earlier run's PAR_IRE loaded as trade bounds (moved from M1.5, plan-q26) | init_ext.vda L137-152 (the PAR_IRE part); bnd_ire.vda (39) | criterion 11 (a) and (b) on a crafted base run and follow-up run |
 | 23 | GDX_IPRIC: an earlier run's PAR_IPRIC loaded as trade prices (moved from M1.5, plan-q26) | init_ext.vda L137-152 (the PAR_IPRIC part); equ_ext.vda L67 | criterion 11 (a) and (b) on the same pair or its own |
 | 21 | Gate close-out: the core and milestone tiers, timings, the evidence table | | the criteria below |
@@ -955,7 +955,7 @@ rptmisc.rpt L164-192 (`src/report/rptmisc_uc.jl`, `rptmisc_uc!`, step
 - **The references made after the change** (31 Dec 2026 and 1 Jan 2027, REDUCE off
   and as run). `demo12_rptuc` passes, and proves L192: without the filter,
   or without its ABS, PAR_UCSL no longer matches. `demo12_ucnot`,
-  `demo12_ucnoslk` and `demo12_ucyes` (crafted cases of M1.5 change 25, which merges after this change) have %VAR_UC% not
+  `demo12_ucnoslk` and `demo12_ucyes` (crafted cases of M1.5 change 25) have %VAR_UC% not
   YES: the jump of L166 is taken, and VAR_UC, PAR_UCSL and PAR_UCMAX stay as
   they were, as in GAMS; PAR_UCSM there is par_uc.rpt's (row 20).
 - **What no reference proves**: L190. `demo12_rptuc` reaches it, but there

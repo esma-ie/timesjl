@@ -291,7 +291,8 @@ it, goes to `out/steps/<k>/solution/` (`write_step_solution`), and there is no `
   `*` comments) with HiGHS's own option names. A line HiGHS does not take is left out with a note,
   and `threads` stays the limit (`highs_options`). Another solver's file in the run folder, such as
   VEDA's `cplex.opt`, is not read: the run says so.
-- `licence_level`: GAMS's `%SYSTEM.LICENSELEVEL%`, 0 as a full licence (`docs/known-differences.md` K3).
+- `licence_level`: GAMS's `%SYSTEM.LICENSELEVEL%`, 0 as a full licence (`docs/known-differences.md` K3). 2, a
+  demo licence, sets VAR_UC YES (initmty.mod L448) unless the run file's own `\$SET` says otherwise.
 - `verbose`: print one line per stage, starting `==` (as `scripts/run_dd.jl` does).
 - `pool_markers`: tell the workstation's run pool when the solve is over (`pool_phase`), so that the
   run keeps one thread from there. Only for a process whose last solve this is (`scripts/run_dd.jl`),

@@ -889,7 +889,9 @@ init_ext.vda L134-135, stages.stc L20). `maindrv_controls` applies L25-26 and L3
 function maindrv_switches(g)
     s = gsnap(g)
     s.at === nothing && throw(ArgumentError("maindrv_switches: the compile did not reach \$BATINCLUDE maindrv.mod"))
-    return switch_table(s.at, s.runset)
+    sw = switch_table(s.at, s.runset)
+    g.licencelevel == 0 || (sw[LICENCE_LEVEL] = string(g.licencelevel))             # initmty.mod L448 (`var_uc_value`; K3)
+    return sw
 end
 
 """
@@ -907,6 +909,7 @@ function switch_table(at, runset)
     for (k, (v, origin, scoped)) in at
         (origin === :run || (origin === :times && (haskey(SOURCE_GLOBALS, k) || k in runset))) || continue
         k == "TIMESED" && !scoped && (v = "0")                                     # setglobs.gms L339
+        k == "VAR_UC" && (sw[VAR_UC_SCOPE] = scoped ? "SET" : "SETGLOBAL")          # a $SET hides the global (`var_uc_value`; G132)
         sw[k] = v
     end
     return sw

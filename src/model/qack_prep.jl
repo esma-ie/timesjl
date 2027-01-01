@@ -248,9 +248,10 @@ function pp_qack_data!(tm::TimesModel)
     gput!(tm, "RPG_RED", rpg_red)
     # L53-54. $IFI %VAR_UC%==YES OPTION UC_GMAP_U<=UC_UCN: UC_UCN(UC_N,SIDE,ALL_R,ALLYEAR,UC_N) projected
     # onto (ALL_R,UC_N,UC_N), indices matched by domain left to right (G26): R from position 3, the
-    # first UC_N from position 1, the second from position 5. VAR_UC is YES whenever UC_UCN has data
-    # (eqmain.mod L197, `var_uc`).
-    gput!(tm, "UC_GMAP_U", var_uc(tm) ? Set((k[3], k[1], k[5]) for k in P("UC_UCN", 5).keys) : Set{NTuple{3,String}}())
+    # first UC_N from position 1, the second from position 5. This test alone is blind to case
+    # (`var_uc_anycase`): with VAR_UC yes the rows are typed and the nested constraints stay in them; with
+    # the run file's own VAR_UC NO they drop out of every row although UC_UCN has data (M1.5 change 25).
+    gput!(tm, "UC_GMAP_U", var_uc_anycase(tm) ? Set((k[3], k[1], k[5]) for k in P("UC_UCN", 5).keys) : Set{NTuple{3,String}}())
     no_rvp = S("NO_RVP", 3)
     rtp = filter(k -> !(k in no_rvp), gmembers(tm, "RTP", 3))
     gput!(tm, "RTP", rtp)

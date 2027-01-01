@@ -55,7 +55,10 @@ Claude Code in the terminal, VS Code, or the desktop app).
   M1.5 and M1.6 gate evidence comes from the same runs, and the gates close
   in order, M1.5 first and M1.6 the next morning. A full daytime run on the
   same commit counts as one of a gate's two evidence runs. The checks
-  themselves are unchanged.
+  themselves are unchanged. The two evidence runs (James, 1 Jan 2027;
+  plan-q58) are two complete runs on one commit, at any hour; many crafted
+  cases may run in one process, once a comparison has shown the same verdicts
+  as one process per case.
 - Approved plans (James, 3 Nov 2026): the Phase 1 plan is approved, with
   M1.3 in the order of `docs/m13-plan.md`. Work through it without waiting
   for a plan approval per change, and stop only to depart from it. James
@@ -67,7 +70,11 @@ Claude Code in the terminal, VS Code, or the desktop app).
   the night's runs to approve; no PR review and no merge.
   From Wednesday 30 Dec 2026 to 31 Jan 2027 (James, 29 Dec 2026): a review
   with merges at 9:00 and at 16:00, every day, weekends included. Rule E's
-  "one PR a day" reads "one PR per review" for those weeks.
+  "one PR a day" reads "one PR per review" for those weeks. Exception (James,
+  1 Jan 2027; plan-q62): from Monday 18 to Friday 22 Jan 2027, one review a
+  day, at a time that suits him. An evening message (James, 1 Jan 2027;
+  audit-8): at about 18:00, at most three questions, only when they hold up a
+  chain of work.
 - Release branch (James, 29 Dec 2026; plan-q29): `release-27.0` is cut at
   the merge of 28 Dec 2026 (`1fee991`). The release pass, its fixes and the
   tag v27.0.0 (1 Jan 2027) go on that branch; verified work merges to `main`
@@ -120,7 +127,12 @@ Claude Code in the terminal, VS Code, or the desktop app).
   off the public repository (Solver timings, below); the public figure
   uses GAMS's generation time from a run that calls no solver. The
   declaration of Thursday 31 Dec 2026 is a progress report against this
-  target.
+  target. Phase 2 is complete (James, 1 Jan 2027; p2-q21) when all eight open
+  models of the suite meet this target, with REDUCE on and with it off; James
+  declares it. Before M1.7 (James, 1 Jan 2027; p2-q20, an exception to
+  plan-q7): once the proven speed changes are on `main`, a test of plain number
+  arrays on OTCGEN's data, in scripts only, compared at 1e-9; under three times
+  faster, conversion included, the idea is dropped.
 - Speed work stays off `main` until the Phase 1 release (James, 28 Nov
   2026): it is developed and gated on the branch `phase2-speed`, which
   takes `main` in by merge after each daily merge (rule G; James, 14 Dec
@@ -232,7 +244,10 @@ Claude session that runs the lanes; it is also called the integrator.
   Until 31 Jan 2027 (James, 29 Dec 2026; plan-q36): at most eight lanes at
   once. Each Monday (4, 11, 18 and 25 Jan), at the 16:00 check-in, James
   and the managing session review whether more lanes or a second managing
-  session would speed up the plan's completion.
+  session would speed up the plan's completion. The eight places until the
+  code of M1.5 is done (James, 1 Jan 2027; plan-q56): A, A2, B, B2, C, F, F2
+  and P; F2 takes ABS, then IER. Each lane has three briefs waiting, and a check
+  at 22:00 that every lane has work.
   From 17 Dec 2026, at most
   five new questions in a day's "Decisions for you" list, each with a
   recommendation. An unanswered question stays on the Open decisions list
@@ -383,7 +398,8 @@ Any mismatch blocks the merge. Justified differences go in
   its class earmarked (other runs count it as taken, but for a queue job of 1
   thread that ends within 15 minutes), and takes the class when its solver
   starts; GAMS's own thread count is unchanged. A GAMS/HiGHS reference solve is charged 2 threads, not its
-  class (James, 31 Dec 2026; tq-q11). Timings: `tq_jobs.py` queues them, in the quiet
+  class (James, 31 Dec 2026; tq-q11); so is the CPLEX solve of a small crafted case (James, 1 Jan 2027;
+  plan-q59). Timings: `tq_jobs.py` queues them, in the quiet
   window (the machine to itself, from 02:00) until the noise measurement
   (`tq spread`) says otherwise; a solve whose time is compared waits for all
   its threads. The queue's folder (`local/queue`) is never committed.
@@ -392,7 +408,11 @@ Any mismatch blocks the merge. Justified differences go in
   once the noise measurement (`tq_jobs.py noise`: runs in the quiet window
   and runs beside load on pinned cores, on open models) shows its spread
   stays within the quiet spread plus a margin James has agreed. Until then
-  the quiet window stands. Gate evidence and timings may also run in the
+  the quiet window stands, with one exception (James, 1 Jan 2027; p2-q19): to
+  decide whether a speed change stays, both versions may be timed in turn on the
+  same pinned cores beside other work, three runs each, judged on the total and
+  only where the difference exceeds the spread; such a figure is never one of
+  record and is not published. Gate evidence and timings may also run in the
   daytime, at day-rate electricity (James, 29 Dec 2026; plan-q35 a).
   Around the clock (James, 30 Dec 2026; tq-q9; it replaces the nightly start at 23:01 of plan-q12 and lifts
   rule K's "no new compute rule" for this change): the queue runs jobs day and night, TIMES.jl's and
@@ -403,7 +423,9 @@ Any mismatch blocks the merge. Justified differences go in
   JRC probe runs at most once a day (James, 31 Dec 2026; tq-q10). Night-rate electricity is no longer a reason in scheduling. Priority classes, highest
   first: James's priority for the day; short proofs for lanes; the full check of `main`; long record runs
   (reference runs and his other models' runs); timings, which run pinned to one socket once the split
-  test has passed (plan-q32) and until then wait for the machine to themselves.
+  test has passed (plan-q32) and until then wait for the machine to themselves. Until the M1.6 gate the
+  checks of TIMES.jl go before waiting jobs of his other models, which run at most two GAMS solves at once
+  on the workstation (James, 1 Jan 2027; plan-q54).
 
 ## Test-model licences
 - Translate, test, debug, profile and improve TIMES.jl only on models with a

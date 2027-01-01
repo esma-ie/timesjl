@@ -59,7 +59,8 @@ const C18_INITMTY = "\$BATINCLUDE initmty.mod\n"
     end
     # the source's own: initmty.mod L427 (OBJ MOD), L453 (DSCAUTO YES)
     @test sw["OBLONG"] == "YES" && sw["DSC"] == "YES"
-    @test length(sw) == 16
+    @test sw["VAR_UC_SCOPE"] == "SET"        # how the run set VAR_UC, for `var_uc_value` (M1.5 change 25)
+    @test length(sw) == 17
     # left out: the globals the translated code has as constants or tests for being set
     for k in ("STEPPED", "RPOINT", "MACRO", "PGPRIM", "EOTIME", "RETIRE", "CTST", "EXTEND", "TIMESED", "GDXPATH", "DFLBL", "G2X6")
         @test !haskey(sw, k)

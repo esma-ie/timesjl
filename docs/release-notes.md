@@ -147,6 +147,10 @@ section, not here.
 - `XTQA YES` in a run file without a `$SET VDA YES` line: the extended checks are left
   out of `QA_CHECK.LOG`. The model is not affected. Add the
   line `$SET VDA YES` (read).
+- A stochastic run is refused when the run file sets `STAGES YES`. A run file that loads
+  the extension by hand instead (`$BATINCLUDE initmty.stc`, or `main_ext.mod initmty STC`,
+  after `initmty.mod`) is not recognised: TIMES.jl goes on as an ordinary run, without a
+  message, where GAMS makes a stochastic one.
 - These options are ignored without a message, or only followed in part: `ERR_ABORT NO`;
   the extensions ECB, STC and MCA named as an argument of `initmty.mod` (CLI and ABS
   named there stop with a misleading syntax error); a name that the TIMES source sets
@@ -169,6 +173,13 @@ section, not here.
 - Two records for cumulative amounts (limits, or coefficients of user constraints) that
   fall on the same years, at least one of them given with `BOH` or `EOH`, are not taken
   in GAMS's order, and the wrong one can be kept (ppmain.mod L1009-1025) (read).
+- Where `NCAP_BND` holds an `FX` and also an `UP` or `LO` with another value for the same
+  region, year and process, the `UP` or `LO` stays in force. GAMS assigns `FX` last
+  (bnd_set.mod L23-25), so the variable is fixed. Remove the `UP` or `LO` beside an `FX`.
+  No open model of the test suite has such data.
+- A `DAM_COST` in a currency that its own region does not discount in, but another region
+  does, is dropped. GAMS keeps it, and the commodity's balance becomes an equality with
+  a `VAR_COMNET` variable (eqdamage.mod L30): TIMES.jl has fewer rows and columns there.
 - A `DAM_COST` that holds only EPS values, or no record, leaves unused columns
   `VAR_OBJ(R,'OBJDAM',CUR)` in the model. The optimum is the same.
 - `OBJ ALT` in a stepped run (`TIMESTEP`) of more than one step stops with an error that
@@ -330,7 +341,6 @@ Every `UnportedError` with a message written in the source, and every message of
 | `src/model/eqcombal.jl` | `combal_unported` | cal_ire.mod L30 under %IREAUXBAL% without %POWERFLO% |
 | `src/model/eqcombal.jl` | `combal_unported` | eqcombal.mod L110 non-linear demand VAR_DEM (RD_NLP) |
 | `src/model/eqdamage.jl` | `damage_unported` | eqdamage.mod NLPDAM/BDNLP: damage costs under %DAMAGE% NLP (non-linear) |
-| `src/model/eqmain_prep.jl` | `eqmain_prep_unported` | eqmain.mod L205-226: user constraints with VAR_UC not YES |
 | `src/model/eqobj.jl` | `objective_unported` | ETL terms in the objective (eqobjinv.mod L292, eqobsalv.mod L102-103) |
 | `src/model/eqobj.jl` | `objective_unported` | MACRO objective (eqobj.tm, eqmain.mod L35) |
 | `src/model/eqobj.jl` | `objective_unported` | TIMES-Micro's term of the objective (EQ_OBJ L90, %MICRO% YES) |
@@ -348,7 +358,6 @@ Every `UnportedError` with a message written in the source, and every message of
 | `src/model/eqpeak.jl` | `peak_unported` | cal_ire.mod L30 under %IREAUXBAL% without %POWERFLO% |
 | `src/model/eqpeak.jl` | `peak_unported` | eqpeak.mod L49 %PEAKCHP% (IER extension, prep_ext.ier L21) |
 | `src/model/eqpeak.jl` | `peak_unported` | eqpeak.mod L82 non-linear demand VAR_DEM (RD_NLP) |
-| `src/model/equserco.jl` | `uc_unported` | user constraints with VAR_UC not YES (eqmain.mod L230-232, equcwrap.mod L13) |
 | `src/model/generate.jl` | `generate!` | equation families not translated yet: … |
 | `src/prep/curex.jl` | `curex_unported` | curex.gms L66 (TL_CT_COST: ETL or stochastic costs) |
 | `src/prep/curex.jl` | `curex_unported` | curex.gms L68 (S_DAM_COST: ETL or stochastic costs) |

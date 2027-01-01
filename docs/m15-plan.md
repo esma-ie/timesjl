@@ -157,7 +157,7 @@ file gives the step's objective.
 | 11 | Done, 30 Dec 2026 ("Change 11 as built", below). OBJANN YES, the annualised objective | eqobjann.tm; eqobjcst.tm | layers 1 to 3, both variants: demo12_objann, demo12_objannret, demo12_objannsal pass |
 | 12 | Open. VINTOPT 1 | fillvint.gms | a crafted case, to make |
 | 13 | Open. WAVER YES | fillwave.gms | a crafted case, to make |
-| 14 | Open. User constraints with VAR_UC not YES (see change 25, not merged yet) | eqmain.mod L204-207, L229-232; equcwrap.mod L13 | crafted cases demo12_ucnoslk, demo12_ucnot, demo12_ucyes, which come with change 25 |
+| 14 | Done as change 25. User constraints with VAR_UC not YES | eqmain.mod L204-207, L229-232; equcwrap.mod L13 | see row 25 |
 | 15 | Open. The restart points SPOINT, LPOINT, RPOINT | spoint.mod and its callers | criterion 4, below |
 | 16 | Open. FIXBOH with REG_FIXT, after change 15 | solve.stp and its callers | criterion 4, below |
 | 17 | Open. Crafted cases for OBJ STD, MID_YEAR, DISCSHIFT and VARCOST LIN (m15-g5) | the run files' switches | criterion 3, below |
@@ -167,6 +167,7 @@ file gives the step's objective.
 | 22 | Done, 31 Dec 2026 ("Change 22 as built", below). The OBJANN YES combinations change 11 refused, split by combination: (a) with DAM_COST, which GAMS does not compile; (b) with TIMESED and MI_DMAS; (c) in a stepped run | eqobjcst.tm L55-61; eqobjann.tm; solve.stp | (a) refused, no model to compare; (b) demo12_objannagg and (c) demo12_objannstp: layers 1 to 3, both variants, pass |
 | 23 | Done, 31 Dec 2026 ("Change 23 as built", below). A DAM_COST that is DEFINED with no record | eqmain.mod L262; eqdamage.mod L68, L72 | layers 1 to 3, both variants: demo12_damempty passes |
 | 24 | Done, 31 Dec 2026 ("Change 24 as built", below). SOLVE_NOW NO refused in the two kinds of stochastic run that GAMS compiles with YES and not with NO (m15-q1): SENSIS without SPINES and without TIMESTEP, and SPINES with TIMESTEP | solve.stc L56; solve.stp L316; pextlevs.stc | unit tests only: GAMS does not compile the runs |
+| 25 | Done, 1 Jan 2027 ("Change 25 as built", below). User constraints with VAR_UC not YES, and %VAR_UC% as GAMS sets it | initmty.mod L445-448; eqmain.mod L197, L204-207, L229-232; equcwrap.mod L13; equserco.mod | layers 1 to 3, both variants: demo12_ucnoslk, demo12_ucnot, demo12_ucyes pass |
 
 In change 3 a fixed variable stays a column: GAMS's matrix has the BACKWARD
 and FORWARD variables as columns with equal lower and upper bounds, and the
@@ -1810,8 +1811,86 @@ gate from the DD files, run that day on the integration branch (667f69a), passes
 layers 1 to 3 and the QA log on all four, both variants. It was not run on them
 from the input dump, nor again after the merge with the work of 1 Jan 2027.
 
+## Change 25 as built (1 Jan 2027)
+
+User constraints with %VAR_UC% not YES, in `src/model/equserco.jl`.
+
+- The value (`var_uc_value`, G132): the run's own, or YES where
+  initmty.mod L447 (a stepped run), L448 (licence level 2) or eqmain.mod L197
+  sets it and no `$SET` of the run file hides that. For L447 and L448 this is
+  a line before `$BATINCLUDE initmty.mod`. After a `$SETGLOBAL VAR_UC NO`
+  that stands behind it, without UC_TIME or UC_UCN data, GAMS stops in a
+  stepped run and has the typed rows at level 2, while TIMES.jl takes YES,
+  since `run_switches` keeps no position (change 18). With such data L197
+  sets YES again, and both have the slack form. `var_uc` compares it in capitals, `var_uc_anycase`
+  without regard to case, for pp_qack.mod L53 alone.
+- The licence level (K3): `run_model` puts its `licence_level`, which is also
+  the `--licence-level` of `scripts/run_dd.jl`, in the switch table under
+  `SYSTEM.LICENSELEVEL` when it is not 0, so it goes along with the switches
+  from state to state. The gate and the probes give none: level 0. The other
+  test of the level in the source, initsys.mod L18 (the word `Runtime` in the
+  title, with RUNTIMES set), is not followed; it does not touch the model.
+- The maps (`uc_setup`, eqmain.mod L206-226): with VAR_UC not YES they carry
+  the bound type as one more index.
+- The rows (`eq_uc!`): one pass per include of equcwrap.mod that acts
+  (`uc_includes`, eqmain.mod L229-232), so EQE_ for FX, EQG_ for LO and EQL_
+  for UP, each with its right-hand side as a constant (`uc_rhs!`,
+  equserco.mod L114) and the UC_TIME term of the slack form. An N gives no
+  row. An infinite right-hand side is GAMS's free row, no row or stop
+  (`uc_row!`, G133): with no variable in the row, -INF is never a stop;
+  an infinite UC_TIME of the opposite sign gives 0 (`uc_time_const!`).
+- No longer refused: `uc_unported` and `eqmain_prep_unported` are gone.
+- `run_switches` (`src/run.jl`) keeps whether the run file wrote `$SET` or
+  `$SETGLOBAL` (`VAR_UC_SCOPE`): with UC_TIME or UC_UCN data GAMS gives two
+  different models. A table made by hand that leaves it out is an error in
+  such a run.
+- A scoped value other than YES stops a stepped run and a stochastic run, as
+  solve.stp L14 and stages.stc L21 do (`var_uc_stages!`).
+- The records of UC_TIME and UC_UCN are counted before the interpolation
+  (`note_uc_card!`, called by `preppm!`), as `$IFE CARD` counts them when
+  GAMS compiles. The note is kept with the switches, so the gate's chain from
+  the input dump carries it from checkpoint to checkpoint. A chain that starts
+  from a GAMS dump made after the interpolation has no note and reads the
+  state. The two differ where the data had records and none is left: a UC_UCN
+  with nothing but positive interpolation options at year 0 (not 2, 12, ...),
+  which fillparm.gms L54 resets, and a UC_TIME with milestone years alone,
+  all of constraints that are not in UC_ON (one with no right-hand side
+  and no UC_DYNBND record, for example), which coef_ext.vda L57 zeroes (U50).
+
+Every read of %VAR_UC% in the source (v4.9.8):
+
+| File | What it does | TIMES.jl |
+| --- | --- | --- |
+| initmty.mod L446-448 | sets YES in a stepped run, and at licence level 2 | `var_uc_value`; the level as `run_model` is given it (K3) |
+| eqmain.mod L197, L206 | sets YES with UC_TIME or UC_UCN data; the shape of the maps | translated |
+| equcwrap.mod L13, equserco.mod L112-114 | the rows | translated |
+| eqdeclr.mod L155, mod_equa.mod L167 | declares and lists the EQG_ and EQL_ rows | nothing to translate |
+| bndmain.mod L69, dynslite.vda L126 | the bounds of the slack variables; UC_RHSMAP of the slices turned off | translated before; skipped when not YES |
+| pp_qack.mod L53 | UC_GMAP_U, any case | translated |
+| solve.stp L14 | abort in a stepped run | translated |
+| stages.stc L20-21 | sets YES, and aborts with a scoped value | translated |
+| spoint.mod L29 | restart points | M1.5, restart points |
+| rptmisc.rpt L166 | skips the levels and marginals of the slack variables and UCMAX (PAR_UCSL, PAR_UCSM, PAR_UCMAX; L167-190) when not YES | M1.6, change 13 |
+| rptmain.rpt L253, rptlite.rpt L161 | the marginals of the typed rows (par_uc.rpt) when not YES | M1.6, change 20 |
+| rptmain.tm L73, rpt_ext.mlf L91 | the same in MACRO runs | after M1.7 |
+
+Checks: the three crafted cases, both variants, against their references
+(GAMS 54.6.1, TIMES v4.9.8), from the DD files and with a solve: layers 1 to
+3, 24 PASS lines per case and no FAIL. Layers 1 and 2 at 1e-9 (every symbol, row, column, coefficient, right-hand
+side and bound). Within each row family
+the order is GAMS's; the families follow the order of equcwrap.mod, as in the
+slack form, and not GAMS's, which is that of the MODEL list (mod_equa.mod
+L155-191: UC, UCR, UCT, UCRS, UCTS, UCRT, UCRTS, UCSU, UCRSU, UCSUS, UCRSUS). The 67 order fingerprints are
+unchanged.
+
 ## Flagged
 
+- HOLDFIXED and user constraints whose variables are all fixed (found by
+  M1.5 change 25; settled by M1.3 change 81, known difference K6). In the
+  slack form (VAR_UC YES) an FX right-hand side fixes the slack too
+  (bnd_ucv.mod); in the typed form there is no slack, so LO and UP rows are
+  reached as well. `holdfixed!` dropped such a row without looking at its
+  constant, where GAMS stops the SOLVE (G134).
 - **FIXBOH** (a run fixed to an earlier solution up to a year) and
   **REG_FIXT** take their levels from a restart point (SPOINT or LPOINT),
   which TIMES.jl refuses, and no open model has one. Their branches of
@@ -1860,7 +1939,7 @@ sets the option, not that the code is wrong.
 | OBJANN YES | eqobjann.tm (100 lines); eqobjcst.tm (63 lines); eqobj.mod L70 (v4.9.8) | translated, changes 11 and 22; still refused with a message: with DAM_COST data, which GAMS does not compile (D58); with a demand aggregate that has no MI_ESUB record; in a stepped run with early retirements; with SENSIS YES | demo12_objann, demo12_objannret, demo12_objannsal, demo12_objannagg, demo12_objannstp |
 | VINTOPT 1 | fillvint.gms (35 lines); prep_ext.vda L42-43 (v4.9.7) | refused with its message | to make |
 | WAVER YES | fillwave.gms (21 lines); coef_ext.vda L14-17 (v4.9.7) | refused with its message | to make |
-| User constraints with VAR_UC not YES | eqmain.mod L204-207, L229-232; equcwrap.mod L13 (v4.9.7) | refused with its message | to make |
+| User constraints with VAR_UC not YES | eqmain.mod L197, L204-207, L229-232; equcwrap.mod L13; equserco.mod L112-114 (v4.9.8) | translated, change 25 (`src/model/equserco.jl`; "Change 25 as built") | demo12_ucnoslk, demo12_ucnot, demo12_ucyes; references made, gate from the DD files with a solve: PASS, both variants |
 | GDX_IREBND, GDX_IPRIC (trade bounds and prices from an earlier run) | init_ext.vda L137-152: `$LOAD` of the report parameters PAR_IRE and PAR_IPRIC, with RPC_IREIO and MILESTONYR, from the earlier run's GDX file; bnd_ire.vda (39 lines); equ_ext.vda L67 (v4.9.7) | refused with its message | to make: a base run and a run that reads it |
 | SPOINT, LPOINT, RPOINT (restart points) | spoint.mod (87 lines); maindrv.mod L104-105, L123; initmty.mod L441-442 | refused with its message | to make: a run that saves and a run that loads |
 | FIXBOH, REG_FIXT | initmty.mod L444-447; solve.stp (v4.9.7: L46-49, L158, L177, L180-181, L186-189, L234-264, L315-317, L330) | refused with its message; needs a restart point | to make, after the restart points |

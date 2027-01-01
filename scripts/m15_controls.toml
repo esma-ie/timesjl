@@ -130,8 +130,8 @@ note = "as DSCAUTO: init_ext.dsc L11-23 for a model without discrete capacity da
 pending = "M1.5 change 18 (G95): the two forms in which a DSC YES reaches the files after init_ext.dsc without its global NO are refused where the run reaches maindrv.mod (controls_unported, src/dd/controls.jl): a run file's own $SET DSC YES on a model without PRC_DSCNCAP ('init_ext.dsc L15-23 (DSC set YES by the run file's own $SET ...)'), and a DSC or DSCAUTO set or hidden so that GAMS and dsc_loaded disagree on loading the extension ('initmty.mod L453, L467 (the DSC extension: ...)'). A run file's own $SET DSC in another case than YES stops GAMS at compile time (initmty.dsc L9) and the DD reader at the same line. The values at the maindrv.mod line were seen in compile-only runs (G95); what the later files read is from the source and G62. James accepted the two refusals on 1 Jan 2027 (plan-q50)"
 [VAR_UC]
 class = "translated"
-note = "YES (every crafted run file; set by a stepped run, initmty.mod L447): translated"
-pending = "not YES is refused: eqmain.mod L204-207, L229-232; equcwrap.mod L13 (v4.9.7); in the M1.5 gate"
+note = "YES, the slack form, and not YES, the typed rows EQE_, EQG_ and EQL_ (eqmain.mod L205-232, equcwrap.mod L13, equserco.mod L112-114; M1.5 change 25). Unset or a global value becomes YES in a stepped run (initmty.mod L447), at licence level 2 (L448; the licence_level of run_model) and with UC_TIME or UC_UCN data (eqmain.mod L197); the run file's own $SET hides that (var_uc_value, src/model/equserco.jl; the form is kept by run_switches, src/run.jl), and a scoped value other than YES stops a stepped (solve.stp L14) and a stochastic run (stages.stc L21). Exact case, but for pp_qack.mod L53 ($IFI)"
+pending = "report side: the slack levels and marginals, skipped when not YES, rptmisc.rpt L166 (M1.6 change 13); par_uc.rpt, rptmain.rpt L253 and rptlite.rpt L161 (M1.6 change 20)"
 [REDUCE]
 class = "translated"
 note = "pp_reduce.red, M1.3; every model is checked with REDUCE off and as run. With ETL YES refused (pp_reduce.red L43), as ETL is"
@@ -743,7 +743,7 @@ class = "internal"
 note = "maindrv.mod L39 sets it T, L40 SUBT(T) in a stepped run; read in eqire.mod L14, eqirebnd.mod L18 and eqxbnd.mod L17 (eq_periods in src/model/eqire.jl L71, eqirebnd.jl L97, eqxbnd.jl L79)"
 [UCBD]
 class = "internal"
-note = "eqmain.mod L205 ($SETLOCAL, empty; ',BD' when VAR_UC is not YES, L206), read at L207-208 and L217-224; src/model/eqmain_prep.jl follows the empty form and refuses the other with VAR_UC (L31)"
+note = "eqmain.mod L205 ($SETLOCAL, empty; ',BD' when VAR_UC is not YES, L206), read at L207-208 and L217-224; both forms in uc_setup, src/model/equserco.jl (M1.5 change 25)"
 [UCLIM]
 class = "internal"
 note = "eqmain.mod L205-206 set it ($SETLOCAL) and no file of the source reads %UCLIM%: it changes nothing"

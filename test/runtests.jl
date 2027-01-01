@@ -134,6 +134,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "#221 d4: the equation store after holdfixed! (dynslite.vda L114) lists the rows of the model" begin
         include("unit/test_holdfixed_store.jl")
     end
+    @testset "M1.3 change 81: a row whose variables are all fixed and that cannot hold stops (dynslite.vda L114, HOLDFIXED)" begin
+        include("unit/test_holdfixed_rhs.jl")
+    end
     @testset "Coefficients: coef_ptr.mod (M1.2)" begin
         include("unit/test_coef_ptr.jl")
     end
@@ -335,6 +338,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     end
     @testset "demo12 variants: advanced features (docs/demo12-variants.md)" begin
         include("unit/test_variants.jl")
+    end
+    @testset "M1.5 change 25: user constraints with VAR_UC not YES (eqmain.mod L197-232, equcwrap.mod L13)" begin
+        include("unit/test_m15_var_uc.jl")
     end
     @testset "M1.3 gate: the chain from the input dump through the coefficients" begin
         include("unit/test_m13_chain.jl")

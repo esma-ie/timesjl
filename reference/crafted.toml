@@ -2071,3 +2071,50 @@ redistribute = "public"
 kind = "run"
 run_file = "{crafted}/demo12_waver/demo12_waver.run"
 idirs = ["{times_demo}/model", "{crafted}/demo12_waver"]
+
+# TIMES_Demo demo12 without its VAR_UC line + demo12_ucnoslk/ucnoslk.dd (1 Jan 2027): user constraints with
+# no slack variables, the eleven row families as EQE_, EQG_ and EQL_ (eqmain.mod L206, L230-232) (M1.5
+# change 25).
+[[model]]
+name = "TIMES_Demo-demo12_ucnoslk"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_ucnoslk/demo12_ucnoslk.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_ucnoslk"]
+
+# TIMES_Demo demo12 with $SET VAR_UC NO + demo12_ucn/ucn.dd + demo12_ucnot/ucnot.dd (1 Jan 2027): the run's
+# own NO against UC_TIME and UC_UCN data (eqmain.mod L197); the nested terms drop out (pp_qack.mod L53)
+# (M1.5 change 25).
+[[model]]
+name = "TIMES_Demo-demo12_ucnot"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_ucnot/demo12_ucnot.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_ucn", "{crafted}/demo12_ucnot"]
+
+# TIMES_Demo demo12 with $SET VAR_UC yes and the data of demo12_ucnot (1 Jan 2027): yes is not YES to $IF, so
+# no slack variables, but it is to the $IFI of pp_qack.mod L53, so the nested terms stay (M1.5 change 25).
+[[model]]
+name = "TIMES_Demo-demo12_ucyes"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_ucyes/demo12_ucyes.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_ucn", "{crafted}/demo12_ucnot", "{crafted}/demo12_ucyes"]
