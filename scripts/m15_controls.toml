@@ -238,8 +238,9 @@ class = "translated"
 note = "YES: eqobj.mod L70 includes eqobjann.tm (with eqobjcst.tm); mod_equa.mod L31 takes EQ_OBJFIX, EQ_OBJINV, EQ_OBJSALV and EQ_OBJVAR out of the model and L49 adds EQ_OBJANN, EQ_ANNFIX, EQ_ANNINV, EQ_ANNVAR; maindrv.mod L36 sets it NO under STAGES or SPINES YES. objann_on, eqobjann_prep!, eq_objann! in src/model/eqobjann.jl (M1.5 change 11; demo12_objann, demo12_objannret). MACRO's uses (mod_equa.tm L32, mod_vars.msa L33, equ_ext.msa L11-12, solprep.msa L38, L42, solve.msa L70) are outside Phase 1"
 pending = "four combinations are still refused with a message (objann_unported): DAM_COST data (eqobjcst.tm L55-56), a lasting refusal, since GAMS does not compile the combination in TIMES v4.9.8 (G107; m15-q3, James, 1 Jan 2027); TIMESED YES with a demand aggregate of MI_DMAS that has no MI_ESUB record, EPS included (eqobjcst.tm L57-61: GAMS would generate it with an empty term, so this one is refused by choice, for want of a reference; the term itself is translated, M1.5 change 22 b; layers 1 to 3 pass on its crafted case demo12_objannagg, both variants); a stepped run (TIMESTEP) with early retirements (eqobjann.tm L27-28, eqobjcst.tm L39: refused by choice, for want of a reference; a stepped run without them is translated, M1.5 change 22 c, crafted case demo12_objannstp, whose gates passed); and SENSIS YES (maindrv.mod L34, L36), whose GAMS behaviour is not confirmed (U20). ANNCOST LEV with OBJANN (eqobjann.tm L69) has no crafted case"
 [VINTOPT]
-class = "refused"
-note = "1: fillvint.gms, prep_ext.vda L42-43 (v4.9.7), refused. 2 is translated (ppmain, coef_csv)"
+class = "translated"
+note = "1: fillvint.gms L22-35 with its seven calls, prep_ext.vda L42-43 and preppm.mod L245-251 (v4.9.8): fillvint!, src/prep/fillvint.jl (M1.5 change 12; demo12_vintopt1). 2: fillvint.gms L15 (src/prep/preppm.jl, ppmain_life.jl, src/model/coef_csv.jl)"
+pending = "1: the GAMS reference of demo12_vintopt1 (layers 1 to 3) is to be made. 2: no run sets it (U6 c)"
 [WAVER]
 class = "refused"
 note = "fillwave.gms; coef_ext.vda L14-17 (v4.9.7)"

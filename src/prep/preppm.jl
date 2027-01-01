@@ -45,6 +45,8 @@ TRACKP and the scalars), which prep_ext.vda uses again. PRC_CAP when
 NCAP_OLIFE has data (prepret.dsc L29 clears it); INT_DEFAULT with G_NOINTERP
 (prepparm.gms L25). With currency conversion, what `curex_symbols` lists.
 Under %STAGES% YES, not the symbols prep_ext.stc writes (`prep_ext_stc_writes`).
+With %VINTOPT% 1, not PASTSUM: prep_ext.vda L42 (fillvint.gms L24-27) makes it
+later in the segment.
 """
 function preppm_symbols(tm)
     d = tm.data
@@ -56,6 +58,8 @@ function preppm_symbols(tm)
     hasdata(tm, "NCAP_OLIFE", 3) && push!(out, "PRC_CAP")
     iszero(gscalar(tm, "G_NOINTERP")) || push!(out, "INT_DEFAULT")
     append!(out, curex_symbols(tm))
+    # %VINTOPT% 1: the first fillvint call of prep_ext.vda (L42) makes PASTSUM (M1.5 change 12)
+    vintopt1(tm) && setdiff!(out, ["PASTSUM"])
     # %STAGES% YES: prep_ext.stc (preppm.mod L216, v4.9.8) changes these again later in the segment (M1.3 change 71)
     stages_on_stc(tm) && setdiff!(out, prep_ext_stc_writes())
     return unique!(out)
@@ -366,7 +370,8 @@ G29); and with PRC_SIMV, RTP takes the RVP records of the simulated
 processes. `\$IF DEFINED PRC_SIMV` holds with PRC_SIMV data or %VINTOPT% 2
 (L15 is then compiled, G1).
 
-GAMS: fillvint.gms L14-20, v4.9.7.
+GAMS: fillvint.gms L14-20, v4.9.8 (the same in v4.9.7). The calls with
+arguments (%VINTOPT% 1): `fillvint!` (fillvint.jl).
 """
 function fillvint_init!(tm, ax)
     # L14: OPTION CLEAR=PRC_YMIN,CLEAR=PASTSUM
@@ -416,14 +421,13 @@ end
 # M1.3 (7a): preppm.mod L218-252, after the prep checkpoint (prep_ext.vda,
 # L217): the SHAPE and multiplier indexes (preshape.gms), PRC_MARK from
 # FLO_MARK and the final DATAYEAR. L218 (%INTEXT_ONLY% YES: prepxtra.mod XTIE)
-# is refused at L10 (`preppm_unported`); L245-251 run only with %VINTOPT% 1,
-# refused here (fillvint.gms with its four-argument calls).
+# is refused at L10 (`preppm_unported`); L245-251 run only with %VINTOPT% 1
+# (fillvint.gms with its four arguments: `fillvint!`, fillvint.jl, M1.5 change 12).
 
 "The preppm.mod L218-252 paths this model would take that are not translated."
 function preppm_shape_unported(tm)
     out = String[]
     uppercase(gswitch(tm, "INTEXT_ONLY", "")) == "YES" && push!(out, "preppm.mod L218 (INTEXT_ONLY YES: prepxtra.mod XTIE)")
-    strip(gswitch(tm, "VINTOPT", "")) == "1" && push!(out, "preppm.mod L245-251 (VINTOPT 1: fillvint.gms)")
     return out
 end
 
@@ -460,9 +464,11 @@ const PRESHAPE_PARAMS = ["NCAP_AFX", "NCAP_AFSX", "NCAP_AFM", "NCAP_FOMX", "NCAP
 preppm.mod L218-252 on the state at the prep checkpoint: the SHAPE and
 multiplier indexes carried over the model years by their options
 (preshape.gms), UNCD7 cleared, PRC_MARK from FLO_MARK on the milestones, and
-DATAYEAR with the milestones and without '0'.
+DATAYEAR with the milestones and without '0'. With %VINTOPT% 1, FLO_FUNC,
+FLO_SUM, NCAP_CDME, NCAP_CHPR and FLO_SHAR of the vintaged processes averaged
+over the vintages (L246-250, `fillvint!`), and PASTSUM cleared (L251).
 
-GAMS: preppm.mod L218-252, preshape.gms L17-48, v4.9.7.
+GAMS: preppm.mod L218-252, preshape.gms L17-48, fillvint.gms L22-35, v4.9.8.
 """
 function preppm_shape!(tm)
     u = preppm_shape_unported(tm)
@@ -505,5 +511,15 @@ function preppm_shape!(tm)
     foreach(t -> push!(datayear, (t,)), T)
     delete!(datayear, ("0",))
     gput!(tm, "DATAYEAR", datayear)
+    # L245: $IF NOT %VINTOPT%==1 $EXIT
+    vintopt1(tm) || return tm
+    # L246-250: $BATINCLUDE fillvint <name> R <post> <cache>
+    fillvint!(st, "FLO_FUNC", "R", "P,CG1,CG2,TS")
+    fillvint!(st, "FLO_SUM", "R", "P,CG1,C,CG2,TS")
+    fillvint!(st, "NCAP_CDME", "R", "P")
+    fillvint!(st, "NCAP_CHPR", "R", "P,BD")
+    fillvint!(st, "FLO_SHAR", "R", "P,C,CG,TS,BD")
+    # L251: OPTION CLEAR=PASTSUM
+    gput!(tm, "PASTSUM", Dict{NTuple{3,String},Float64}())
     return tm
 end
