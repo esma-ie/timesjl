@@ -7,6 +7,7 @@ No GAMS needed: a stand-in does what eqlducs.vda does with the files of the work
 import argparse
 import contextlib
 import io
+import json
 import sys
 import tempfile
 import unittest
@@ -105,6 +106,32 @@ class IndicatorTests(unittest.TestCase):
         self.assertEqual((rec["indicators"]["lines"], rec["indicators"]["in_option_file"], status), (LINES, False, "OK"))
         seen, rec, status = self.convert("DUC NO")
         self.assertEqual((set(seen), "indicators" in rec, status), ({"convert.opt"}, False, "OK"))
+
+    def test_a_solve_run_from_end_to_end(self):
+        # make_one with stand-ins for GAMS, the GDX reader and the two runs after the solve
+        run = self.work / "m.run"
+        for duc, base in (("DUC YES", "harness"), ("DUC NO", None)):
+            run.write_text(RUN.format(duc=duc))
+
+            def gams(_gams, work, *_, **__):
+                self.assertEqual((work / "cplex.opt").exists(), base is not None)
+                if base:
+                    times(work)
+                return {"returncode": 0}
+
+            args = argparse.Namespace(gams="gams", solvers=["CPLEX"], sysdir=None, only=None, out=self.work / duc,
+                                      work=self.work / f"{duc}_work", limits={"threads": 6, "pool": 0, "max_parallel": 0})
+            suite = {"models": {"m": {"kind": "run", "run_file": str(run)}}, "fill": lambda m: m}
+            with mock.patch.multiple(make_reference, run_gams=gams, convert=lambda *_: {}, keep_vd=lambda *_: None,
+                                     read_solveinfo=lambda *_: {"modelstat": 1.0, "solvestat": 1.0},
+                                     presolve_run=lambda *_, **__: None, convert_run=lambda *_: None), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(make_reference.make_one(args, suite, "m", "as_run", {"path": str(self.work)}), "OK")
+            out = self.work / duc / "m" / "as_run"
+            rec = json.loads((out / "manifest.json").read_text())["runs"]["solve_cplex"]
+            self.assertEqual(rec["solver_options"], {})                 # the model has no option file of its own
+            self.assertEqual((rec.get("indicators") or {}).get("base"), base)
+            self.assertEqual((out / "raw" / "tjl_solve_cplex_indic.txt").exists(), base is not None)
 
     def test_another_solver_is_refused_before_the_run(self):
         run = self.work / "m.run"
