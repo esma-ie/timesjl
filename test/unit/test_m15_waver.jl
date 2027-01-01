@@ -279,6 +279,8 @@ end
     @test pasti[("REG1", "2009", "WAVPAS1")] == 3 && !haskey(pasti, ("REG1", "2010", "WAVPAS1"))
     @test gvalues(no, "NCAP_PASTI", 3)[("REG1", "2010", "WAVPAS1")] == 2
     # with VINTOPT 1 too: the same averages (fillvint.gms does not touch PRC_RESID and COM_PROJ)
-    both, _ = state("yes", "VINTOPT" => "1")
+    # written `yes ` here: every one of the three places takes it as YES, init_ext.vda L60 too (G119)
+    both, _ = state("yes ", "VINTOPT" => "1")
+    @test ("PASTI",) in gmembers(both, "INT_DEFAULT", 1) && gvalues(both, "NCAP_PASTI", 3) == pasti
     @test gvalues(both, "PRC_RESID", 3) == resid && gvalues(both, "COM_PROJ", 3) == proj
 end

@@ -27,11 +27,15 @@ v4.9.8. `fillwave!`, `src/coef/fillwave.jl`; L63 is in `prc_resid_vda!`.
   period to the year before. The three places now test the option the same way
   (`waver_yes`): until this change, `init_ext_vda!` did not see a value with a
   blank, such as `YES `, which GAMS takes as YES (G119).
-- **As GAMS has it, worth knowing.** Under OBJ ALT and LIN, coef_alt.lin L47
-  has made COEF_PVT again from the pulse years, so the weights of a period do
-  not add up to 1. In demo12 with OBJ ALT they add up to 1.07 in 2020 and 0.87
-  in 2050, and the demands change by that much although nothing in the data
-  does. demo12 with OBJ ALT is then infeasible with WAVER YES alone.
+- **OBJ ALT and LIN, worth knowing.** Where `%CTST%` is `**EPS` (OBJ LIN, or ALT
+  without OBLONG), coef_alt.lin L47 makes COEF_PVT again from the pulse years,
+  but L8 still divides the discount factors of PERIODYR by it. So the weights of
+  a period do not add up to 1, and a series that is constant in the data
+  changes. In TIMES.jl, demo12 with OBJ ALT has weights that add up to 1.07 in
+  2020 and 0.87 in 2050, and demo12 with WAVER YES is infeasible under OBJ ALT
+  and LIN (under ALT the two rows in the way were traced: the existing nuclear
+  capacity of 2020, 7 % larger, is above the limit of AU_NUC_MaxCAP in both
+  regions). No GAMS solve of this case has been made.
 - **A region without a currency in G_RCUR** keeps only its first period. With
   several currencies the last one gives the weights.
 - **The order.** fillwave.gms runs at the start of coef_ext.vda, after

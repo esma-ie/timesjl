@@ -43,7 +43,8 @@ year (%2) and `extrap` (%3, 0 or 1). `vda_disc` is VDA_DISC(R,ALLYEAR): empty fo
 - A region with several currencies in G_RCUR gets the weights of the last one; a region with none has only
   the record of L11's first statement, and its values at the later periods go.
 - The weights of a period add up to 1 where COEF_PVT is the sum of OBJ_DISC over its years in one currency
-  (coef_obj.mod L63-64), or with 1/D(T); under OBJ LIN and ALT coef_alt.lin L47 has made another COEF_PVT.
+  (coef_obj.mod L63-64), or with 1/D(T). They do not where %CTST% is `**EPS` (OBJ LIN, or ALT without OBLONG):
+  coef_alt.lin L47 has made COEF_PVT again there, from the pulse years.
 - The data are those of DM_YEAR, EPS records too (G3); a year outside DM_YEAR is not read from %1, but what
   MY_ARRAY held there on entry counts in the SUM. FIL2 is filled strictly between two data years.
 - L19 reads `DONE=(Z\$%3)` (`\$` binds first): never for %3 = 0, where the right side is 0, and for %3 = 1 when
