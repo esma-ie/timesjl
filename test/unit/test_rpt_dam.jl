@@ -5,7 +5,7 @@
 #    and 2020 (2000 is not in T), REG1 discounting in EUR and USD, REG2 in EUR. The expected values
 #    are worked out by hand from the GAMS statements.
 # 2. With ENV["TIMESJL_LAYER4_REFERENCE"] (reference run folders, `;` between them), not in CI:
-#    `RPT_DAM_STEP` on `postsolve/` against `final/` (layer 4, 1e-6 and exact), after the steps that
+#    `RPT_DAM_STEP` on `postsolve/` against `final/` (layer 4, at 1e-6 and at 1e-14 relative), after the steps that
 #    give VAR_COMNET its level, with the items of REG_ACOST, CST_PVC and REG_WOBJ that other reports
 #    write taken from `final/`: only the damage items are proved.
 
@@ -65,11 +65,13 @@ end # module RptDamHelpers
 # The state before rpt_dam.mod. Commodities: C1 endogenous damages (no 'N'), C2 DAM_ELAST 'N' 1, C3 no base
 # quantity, C4 no DAM_STEP 'FX' (DAM_STEP 'N' given), C5 DAM_ELAST 'N' -1, CM in RTC but not in RC.
 # `on`: whether eqdamage.mod was included (OBJDAM in OBV); `net1`: the level of VAR_COMNET of REG1's C1 in 2010;
-# `s`: the parameters of the form with %SWP% = S.
-function rdam_state(; on=true, net1=1.0, s=false, switches=Dict{String,String}())
+# `s`: the parameters of the form with %SWP% = S. `more`: symbol name => records to add, in place of a record with
+# the same labels (without the SOW label of %SWP% = S).
+function rdam_state(; on=true, net1=1.0, s=false, switches=Dict{String,String}(), more=Dict{String,Vector{Any}}())
+    with(x) = haskey(more, x[1]) ? (x[1:3]..., vcat([r for r in x[4] if !(r.first in first.(more[x[1]]))], more[x[1]])) : x
     pre, w = s ? ("S", ["ALLSOW"]) : ("", String[])
     at(k...) = s ? ("1", k...) : k
-    dir = RptDamHelpers.write_dump(mktempdir(), [
+    dir = RptDamHelpers.write_dump(mktempdir(), map(with, [
         ("ALL_REG", :set, ["*"], [("IMPEXP",), ("REG1",), ("REG2",)]), ("REG", :set, ["ALL_REG"], [("REG1",), ("REG2",)]), ("R", :alias, "REG"),
         ("ALLYEAR", :set, ["*"], [("2000",), ("2010",), ("2020",)]), ("MILESTONYR", :set, ["ALLYEAR"], [("2010",), ("2020",)]),
         ("T", :alias, "MILESTONYR"), ("COM", :set, ["*"], [(c,) for c in ("C1", "C2", "C3", "C4", "C5", "CM")]), ("C", :alias, "COM"),
@@ -123,7 +125,7 @@ function rdam_state(; on=true, net1=1.0, s=false, switches=Dict{String,String}()
          [at("REG1", "2010", "INV") => 1.0, at("REG2", "2000", "DAM") => 8.0]),                            # another item; a year not in T
         (pre * "CST_PVC", :parameter, vcat(w, ["SYSUC", "R", "C"]), [at("DAM", "REG1", "C4") => 9.0]),     # no DAM_STEP 'FX': stays
         (pre * "REG_WOBJ", :parameter, vcat(w, ["REG", "ITEM", "CUR"]),
-         [at("REG1", "INV", "EUR") => 1.0, at("REG2", "DAM", "USD") => 5.0])])                             # replaced by 0: no record
+         [at("REG1", "INV", "EUR") => 1.0, at("REG2", "DAM", "USD") => 5.0])]))                            # replaced by 0: no record
     return ReportState(dir; labels=String[], switches)
 end
 function rdam_vals(st, n)
@@ -192,11 +194,57 @@ end
     @test_throws "both tags" rpt_dam!(rdam_state(); prefix="S")
     # L29: a negative base of `**` is an execution error in GAMS (G13): 1*(-3) + 0.5*2 = -2
     @test_throws DomainError rpt_dam!(rdam_state(net1=-3.0))
+    @test_throws "region REG1, period 2010, commodity C1 has no value for currency EUR, with emissions of -2.0" rpt_dam!(rdam_state(net1=-3.0))
     for s in ("STAGES", "SENSIS", "SPINES")
         @test_throws "STAGES" rpt_dam!(rdam_state(switches=Dict(s => "yes")))
     end
     @test_throws "CLI" rpt_dam!(rdam_state(switches=Dict("CLI" => "YES")))
     @test RPT_DAM_STEP[2] == "rptmain.mod L38; rpt_dam.mod L10-54"
+end
+
+# L25-39 for a member without DAM_COST: (REG2,2010,C1) is in RXX by REG1's USD alone (G135), with emissions of -3.
+# GAMS does not evaluate the curve there, unless DAM_OBJ has an old record of the member or a parameter of the curve
+# has an EPS or infinite entry anywhere.
+# Each state was run with rpt_dam.mod itself on GAMS 54.6.1 in this form or on a smaller state.
+@testset "rpt_dam.mod L25-39: negative emissions in a row with no cost in its region's currencies" begin
+    neg = "VAR_COMNET" => Any[("REG2", "2010", "C1", "S1") => (-3.0, 0.0)]
+    old = "DAM_OBJ" => Any[("REG2", "2010", "C1", "EUR") => 9.0]
+    # not evaluated: the values are those of the state with emissions of 6
+    st = rpt_dam!(rdam_state(more=Dict(neg)))
+    @test ("REG2", "2010", "C1") in rpt_set(st, "RXX")
+    for (n, d) in (("DAM_OBJ", RDAM_OBJ), ("CST_DAM", RDAM_CST), ("REG_ACOST", RDAM_ACOST), ("CST_PVC", RDAM_PVC), ("REG_WOBJ", RDAM_WOBJ))
+        @test rdam_same(rdam_vals(st, n), d)
+    end
+    @test rdam_same(rdam_vals(rpt_dam!(rdam_state(s=true, more=Dict(neg)); prefix="S", index2="1"), "SDAM_OBJ"), Dict{Any,Any}(("1", k...) => x for (k, x) in RDAM_OBJ))
+    # an old record of DAM_OBJ for the member: evaluated; for another member: not
+    @test_throws "region REG2, period 2010, commodity C1" rpt_dam!(rdam_state(more=Dict(neg, old)))
+    @test !haskey(rdam_vals(rpt_dam!(rdam_state(more=Dict(old))), "DAM_OBJ"), ("REG2", "2010", "C1", "EUR"))
+    @test rdam_vals(rpt_dam!(rdam_state(more=Dict(neg, "DAM_OBJ" => Any[("REG2", "2020", "C1", "EUR") => 9.0]))), "DAM_OBJ") == rdam_vals(st, "DAM_OBJ")
+    # an EPS or infinite entry, here at labels the statement never reads: evaluated, and an execution error
+    for (n, k) in (("CST_DAM", ("REG1", "2020", "CM")), ("DAM_TVOC", ("REG1", "2000", "C1", "FX")), ("DAM_SIZE", ("REG1", "2010", "C3", "FX")),
+                   ("DAM_ELAST", ("REG1", "CM", "FX")), ("DAM_TQTY", ("REG1", "2000", "CM"))), x in (:eps, Inf)
+        @test_throws "region REG2, period 2010, commodity C1" rpt_dam!(rdam_state(more=Dict(neg, n => Any[k => x])))
+        @test rdam_same(rdam_vals(rpt_dam!(rdam_state(more=Dict(old, n => Any[k => x]))), "DAM_OBJ"), RDAM_OBJ)        # emissions of 6: 0 times the curve
+    end
+    # CST_DAM as L22 leaves it: EPS emissions of another row count
+    @test_throws DomainError rpt_dam!(rdam_state(more=Dict("VAR_COMNET" => Any[neg.second[1], ("REG1", "2010", "C3", "S1") => (:eps, 0.0)])))
+    # a DAM_COST entry in the region's own currency is evaluated, EPS too; an EPS in DAM_COST elsewhere (the base state has one) is not enough
+    @test_throws DomainError rpt_dam!(rdam_state(more=Dict(neg, "DAM_COST" => Any[("REG2", "2010", "C1", "EUR") => :eps])))
+end
+
+@testset "rpt_dam.mod L24, L49, L51: an EPS 'N' elasticity, 'N' without DAM_STEP 'FX', a negative sum" begin
+    # L24: with DAM_ELAST 'N' EPS the emissions are those of VAR_COMPRD: (8^2-4^2)/20 = 2.4 in place of (6^2-4^2)/20.
+    # L49: C4 has no DAM_STEP 'FX', so its 5*2.4 = 12 is in 'DAM-EXT+' alone.
+    st = rpt_dam!(rdam_state(more=Dict("DAM_ELAST" => Any[("REG1", "C4", "N") => :eps], "VAR_COMPRD" => Any[("REG1", "2010", "C4", "S1") => (8.0, 0.0)])))
+    @test rdam_vals(st, "DAM_OBJ")[("REG1", "2010", "C4", "EUR")] ≈ 12 rtol = 1e-12
+    w = rdam_vals(st, "REG_WOBJ")
+    @test w[("REG1", "DAM", "EUR")] ≈ RDAM_WOBJ[("REG1", "DAM", "EUR")] rtol = 1e-12
+    @test w[("REG1", "DAS", "EUR")] ≈ RDAM_WOBJ[("REG1", "DAS", "EUR")] rtol = 1e-12
+    @test w[("REG1", "DAM-EXT+", "EUR")] ≈ RDAM_X + RDAM_Y + 2 * 12 - 50 rtol = 1e-12
+    # L51: REG2's C1 costs -5*(6^2-4^2)/20 = -5, 'DAS' is 4: the sum of -1 is not above 0, so 'DAM' has no record
+    w = rdam_vals(rpt_dam!(rdam_state(more=Dict("DAM_COST" => Any[("REG2", "2020", "C1", "EUR") => -5.0]))), "REG_WOBJ")
+    @test !haskey(w, ("REG2", "DAM", "EUR")) && w[("REG2", "DAS", "EUR")] == 3.0
+    @test w[("REG2", "DAM-EXT+", "EUR")] ≈ -4 rtol = 1e-12
 end
 
 if haskey(ENV, "TIMESJL_LAYER4_REFERENCE")
@@ -224,7 +272,7 @@ if haskey(ENV, "TIMESJL_LAYER4_REFERENCE")
                 rpt_put!(st, n, GamsParam{3}(n, collect(keys(v)), v))
             end
             run_reports!(st; steps=[RPT_DAM_STEP])
-            for rtol in (1e-6, 0.0)
+            for rtol in (1e-6, 1e-14)                      # 1e-14: the last digits of `x**y` (G61)
                 stat = Dict(x.name => x.status for x in layer4(st, fin; rtol).symbols)
                 @test all(n -> stat[n] in (:pass, :unchanged), ["VAR_OBJ", "RXX", "CST_DAM", "DAM_OBJ", "REG_ACOST", "CST_PVC", "REG_WOBJ"])
             end

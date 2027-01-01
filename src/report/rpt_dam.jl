@@ -52,6 +52,38 @@ this file).
 rpt_dam_on(st::ReportState) = any(k -> label_key(k[1]) == "objdam", rpt_set(st, "OBV").keys)
 
 """
+    _dam_curve_everywhere(params...) -> Bool
+
+Whether GAMS evaluates the cost curve of rpt_dam.mod L28-38 also for the members of L25 where DAM_COST has
+no record: when one of the parameters in the curve (`params`: the values of CST_DAM as L22 leaves it,
+DAM_TVOC, DAM_SIZE, DAM_ELAST, DAM_TQTY) holds an EPS or an infinite entry, whatever its labels. An EPS in
+DAM_COST itself has no such effect, and an EPS that was there and is gone has none. A member with an old
+record of DAM_OBJ is evaluated in any case (`rpt_dam_cost!`).
+
+The source does not say this; it is what GAMS 54.6.1 does, run on 1 Jan 2027 with rpt_dam.mod itself on
+small states. An NA entry has the same effect in GAMS; `rpt_param` refuses it.
+
+# GAMS: rpt_dam.mod L25-39, v4.9.8
+"""
+_dam_curve_everywhere(params::AbstractDict...) = any(p -> any(x -> x == 0 || !isfinite(x), values(p)), params)
+
+"""
+    _dam_curve(q, tvoc, sz, base, n, lo, up) -> GNum
+
+The cost curve for the emissions `q` (CST_DAM after L22): `tvoc` DAM_TVOC 'N', `sz` DAM_SIZE 'N', `base`
+DAM_TQTY, and `n`, `lo`, `up` the entries of DAM_ELAST.
+
+# GAMS: rpt_dam.mod L28-38, v4.9.8
+"""
+function _dam_curve(q::GNum, tvoc::GNum, sz::GNum, base::GNum, n::GNum, lo::GNum, up::GNum)
+    x = tvoc * (gmin(q, sz) + sz * n)                                                                              # L28
+    x += (gpow(gmin(base, q), lo + 1) + n * (gpow(base, lo + 1) - gpow(sz, lo + 1)) - gpow(gmin(sz, q), lo + 1)) /
+         (gpow(base, lo) * (lo + 1))                                                                               # L29-33
+    q.v > base.v && (x += (gpow(q, up + 1) - gpow(base, up + 1)) / (gpow(base, up) * (up + 1)))                    # L34-36
+    return x + n * (q + n * base)                                                                                  # L38
+end
+
+"""
     rpt_dam_cost!(st; prefix="", sw=()) -> st
 
 The damage costs by commodity:
@@ -92,13 +124,23 @@ L44  CST_DAM(RXX(R,T,C)) = SUM(RDCUR(R,CUR),DAM_OBJ(R,T,C,CUR));
   elasticity 'LO' up to the base quantity DAM_TQTY and with 'UP' beyond it. A commodity
   without a base quantity has DAM_TQTY 0 and no elasticity (eqdamage.mod L38-40, L46-47): every
   power is then 0**0 = 1 or x**1, and the cost is DAM_COST times the emissions.
-- The division of L33 is evaluated for every member, that of L36 only above the base quantity
-  (G123). A DAM_TQTY of 0 with an elasticity would be a division by zero; eqdamage.mod L40
+- **Which members are evaluated.** L26 multiplies the curve by DAM_COST(R,T,C,CUR). Where that has no
+  record GAMS leaves the curve alone, with two exceptions: where DAM_OBJ holds an old record of that
+  member, and, for every member, when CST_DAM, DAM_TVOC, DAM_SIZE, DAM_ELAST or DAM_TQTY holds an EPS
+  or an infinite entry anywhere, also outside the statement's domain (`_dam_curve_everywhere`). The
+  result is 0 both ways, so it matters only where the curve has no value, and only for a row that is
+  in RXX through another region's currency (G135): any other row has a member with a cost. Where
+  DAM_COST has a record, EPS included, the curve is always evaluated. Run on GAMS 54.6.1.
+- In a member that is evaluated, the division of L33 always is, that of L36 only above the base
+  quantity (G123). A DAM_TQTY of 0 with an elasticity would be a division by zero; eqdamage.mod L40
   leaves no such state.
 - **Negative emissions.** MIN(..)**(..) of L29 and L32 with a CST_DAM below 0 is an execution error in
-  GAMS (G13) and stops here with a `DomainError`. EQ_DAMAGE keeps the emissions of a damage
-  commodity at or above 0; only without that equation can they be negative (a DAM_STEP 'N', which
-  disables it, or %DAMAGE% NO).
+  GAMS (G13) in a member that is evaluated, and stops here with a `DomainError` that names the member.
+  EQ_DAMAGE, whose left-hand side is a sum of non-negative variables, keeps the emissions of a damage
+  commodity at or above 0. They can be negative in three cases: %DAMAGE% NO, which leaves the equation
+  out; a DAM_STEP 'N' other than zero, with which the equation is there with a right-hand side of 0
+  (eqdamage.mod L87) and does not hold the emissions; and a row with no DAM_COST in a currency of its
+  own region, which has no equation (eqdamage.mod L79).
 - L44 sums the currencies with no conversion, as in GAMS.
 
 # GAMS: rpt_dam.mod L10-44, v4.9.8 (L12, L19-20, L27 and L41-42 not translated)
@@ -146,15 +188,23 @@ function rpt_dam_cost!(st::ReportState; prefix::AbstractString="", sw::Tuple{Var
         push!(get!(rcurs, r, String[]), cur)
     end
     obj = _rm_vals(st, prefix * "DAM_OBJ")
+    everywhere = _dam_curve_everywhere(cst, tvoc.values, size.values, elast.values, tqty.values)
     for (r, t, c) in rows
         q, sz, base = _sf_gv(cst, (sw..., r, t, c)), gv(size, (r, t, c, n_)), gv(tqty, (r, t, c))
         n, lo, up = gv(elast, (r, c, n_)), gv(elast, (r, c, lo_)), gv(elast, (r, c, up_))
         for cur in get(rcurs, r, String[])
-            x = gv(tvoc, (r, t, c, n_)) * (gmin(q, sz) + sz * n)                                                   # L28
-            x += (gpow(gmin(base, q), lo + 1) + n * (gpow(base, lo + 1) - gpow(sz, lo + 1)) - gpow(gmin(sz, q), lo + 1)) /
-                 (gpow(base, lo) * (lo + 1))                                                                       # L29-33
-            q.v > base.v && (x += (gpow(q, up + 1) - gpow(base, up + 1)) / (gpow(base, up) * (up + 1)))            # L34-36
-            x += n * (q + n * base)                                                                                # L38
+            if !(everywhere || haskey(cost, (r, t, c, cur)) || haskey(obj, (sw..., r, t, c, cur)))   # GAMS does not evaluate the curve
+                _sf_assign!(obj, (sw..., r, t, c, cur), GZERO)
+                continue
+            end
+            x = try
+                _dam_curve(q, gv(tvoc, (r, t, c, n_)), sz, base, n, lo, up)
+            catch e
+                e isa DomainError || rethrow()
+                throw(DomainError(q.v, "rpt_dam.mod L28-38 (TIMES v4.9.8): the damage cost curve of region $r, period $t, commodity $c has no " *
+                                       "value for currency $cur, with emissions of $(q.v) and a base quantity of $(base.v) (a negative number " *
+                                       "to a power, or a division by zero). GAMS records an execution error there and ends with return code 3"))
+            end
             _sf_assign!(obj, (sw..., r, t, c, cur), gv(cost, (r, t, c, cur)) * x)
         end
     end
