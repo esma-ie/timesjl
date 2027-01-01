@@ -1945,3 +1945,18 @@ redistribute = "public"
 kind = "run"
 run_file = "{crafted}/demo12_anncnt/demo12_anncnt.run"
 idirs = ["{times_demo}/model", "{crafted}/demo12_anncst", "{crafted}/demo12_anncnt"]
+
+# TIMES_Demo demo12 + demo12_rptdam/rptdam.dd (1 Jan 2027): M1.6 change 16, rpt_dam.mod: the parts of the damage
+# cost curve, a constant damage cost, DAM_STEP 'N', DAM_ELAST 'N' of 1 and -1, 'DAM' beside 'DAS', a second currency.
+[[model]]
+name = "TIMES_Demo-demo12_rptdam"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_rptdam/demo12_rptdam.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_rptdam"]
