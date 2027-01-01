@@ -1,4 +1,4 @@
-# M1.5 change 27 (1 Jan 2027): the run options only GAMS's reports read and TIMES.jl refuses: BENCOST YES and the
+# M1.5 change 27 (1 Jan 2027): the run options TIMES.jl refuses for what they do in GAMS's reports: BENCOST YES and the
 # legacy report (SOLVEDA YES without VDA; m16-q6), DUMPSOL YES and SOLANS YES (m16-g4) (`reports_unported`,
 # src/dd/controls.jl).
 # GAMS: rptmain.mod L14-15, L17-25, L47; rpt_objc.rpt L20-21, L90; rptmisc.rpt L195; maindrv.mod L33-35, L57,
@@ -141,6 +141,9 @@ end
         ks, msg = c27_refused(c27_run(; subst=[vda(v); C27_SOLVEDA_LINE => "\$SET SOLVEDA $s"]))
         @test ks == C27_NONE && occursin(C27_VDA, msg)
     end
+    # MACRO YES where rptmain.mod reads it: L20 jumps over L25 (the run is refused for its late MACRO and its VDA)
+    ks, msg = c27_refused(c27_run("\$SET MACRO YES"; subst=vda("NO")))
+    @test ks == C27_NONE && occursin(C27_VDA, msg) && occursin("MACRO", msg)
     # no VDA line: YES from initmty.vda L8
     @test c27_refused(c27_run(; subst=[C27_VDA_LINE => "* no VDA line"])) == (C27_NONE, "")
     # SOLVEDA 1 set by the run: not decided, goes on without a message (scripts/m15_controls.toml)

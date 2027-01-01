@@ -4,7 +4,7 @@ before: ## Flagged
 ---
 ## Change 27 as built (1 Jan 2027)
 
-Four run options that only GAMS's reports read went on in TIMES.jl with no
+Four run options that act in GAMS's reports went on in TIMES.jl with no
 message. They are refused now, where the run file includes maindrv.mod, so
 before anything is preprocessed or solved (`reports_unported`,
 `src/dd/controls.jl`; m16-q6, m16-g4; moved here from M1.6 change 18 by
@@ -15,7 +15,7 @@ audit-5).
 | DUMPSOL | rptmain.mod L15, `$IF %DUMPSOL%  == 'YES'` | `YES`, `"YES "` | `yes`, `NO`, not set; %STAGES% exactly YES (L14) |
 | SOLANS | rptmain.mod L47, `$IFI %SOLANS% == YES` | `YES`, `yes`, `"YES "` | `NO`, not set |
 | BENCOST | rpt_objc.rpt L21, L90, `$IFI '%BENCOST%'==YES` | `YES`, `yes` | `"YES "`, any other value, not set; %STAGES% exactly YES (L20 sets NO) |
-| SOLVEDA YES without VDA | rptmain.mod L25, `$IFI %SOLVEDA% == 'YES'` | `YES`, `yes`, `"YES "`, when VDA is not YES | with VDA YES (L17 makes it 1); under SENSIS, MACRO or %STAGES% exactly YES (L18, L20, L22) |
+| SOLVEDA YES without VDA | rptmain.mod L25, `$IFI %SOLVEDA% == 'YES'` | `YES`, `yes`, `"YES "`, when VDA is not YES (no such demo12 run that was tried gets to L25 in GAMS: below) | with VDA YES (L17 makes it 1); under SENSIS, MACRO or %STAGES% exactly YES (L18, L20, L22) |
 
 - **The quotes of L15.** `$IF YES == 'YES'` is true: GAMS takes one pair of
   quotes off each side (G119), so DUMPSOL YES does reach dumpsol.mod. A
@@ -32,7 +32,9 @@ audit-5).
 - **SOLVEDA YES without VDA** was stopped before, by the refusal of a VDA that is
   not YES (change 8): initmty.vda L8 sets VDA YES unless the run hides or
   replaces it. The new message stands beside that one, so this row stops no run
-  that went on before.
+  that went on before. As far as it was run, GAMS does not get to L25 in such a
+  run either: each of 11 forms of demo12 with a VDA that is not YES stopped
+  earlier, with error 140 (TIMES v4.9.8, GAMS 54.6.1, compile only).
 - **Not refused:** SOLVEDA 1 set by the run file (not decided). A BENCOST that is
   not NO also makes pp_clean.mod L24-26 rename a file timesrng.inc before the
   solve; only the refused lines of rpt_objc.rpt use that file.

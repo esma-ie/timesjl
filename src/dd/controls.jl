@@ -474,7 +474,8 @@ end
 """
     reports_unported(g) -> Vector{String}
 
-The four run options that only GAMS's reports read and that TIMES.jl refuses (M1.5 change 27; m16-q6, James, 27 Nov
+The four run options TIMES.jl refuses for what they do in GAMS's reports, the only place where GAMS reads the
+values refused here (SOLVEDA 1, not refused, is also read in the model: recurrin.stc L96, L163) (M1.5 change 27; m16-q6, James, 27 Nov
 2026; m16-g4, James, 2 Dec 2026; moved here from M1.6 change 18 by audit-5, James, 1 Jan 2027), before anything is
 solved. Each test is the GAMS line's own (`gif_equal`; the twelve values of test/unit/test_m15_report_options.jl
 were run on GAMS 54.6.1, compile only, 1 Jan 2027):
@@ -489,6 +490,8 @@ were run on GAMS 54.6.1, compile only, 1 Jan 2027):
   L17 makes SOLVEDA 1 for L25; nor under SENSIS (L18), MACRO (L20) or %STAGES% exactly YES (L22), which jump over
   L25. VDA is YES in every run that includes initmty.mod (initmty.vda L8) unless the run hides or replaces that
   global, and such a run is refused on its own (`controls_unported`): this message then stands beside that one.
+  As far as it was run, GAMS does not get to L25 either: each of the 11 forms of demo12 with a VDA that is not YES
+  stopped with error 140 before rptmain.mod (TIMES v4.9.8, GAMS 54.6.1, compile only, 1 Jan 2027).
 
 %STAGES% is the value of maindrv.mod L33-35 (`stages_at_init_ext`): exactly YES under STAGES or SPINES, `Yes` under
 SENSIS, whose reports (rptmain.mod L15 and L47; rpt_objc.rpt through solve.stc L56) read the options.
@@ -503,6 +506,7 @@ Nor what pp_clean.mod L24-26 does before the solve for any BENCOST that is not N
 the work folder, which no other line reads but the BENCOST part of rpt_objc.rpt (L95-98, timesrng.gms L15).
 
 # GAMS: rptmain.mod L14-15, L17-25, L47; rpt_objc.rpt L20-21, L90-126; rptmisc.rpt L195; pp_clean.mod L24-26;
+# recurrin.stc L96, L163;
 # maindrv.mod L33-35, L57, L105, L114, v4.9.8
 """
 function reports_unported(g)
@@ -518,14 +522,15 @@ function reports_unported(g)
         push!(out, "rptmain.mod L15 (DUMPSOL YES: dumpsol.mod, the text dump of levels and marginals after the solve; m16-g4. " *
                    "Set DUMPSOL NO, or leave it out)")
     yesi("SOLANS") &&
-        push!(out, "rptmain.mod L47 (SOLANS YES: solputta.ans, the ANSWER report, with RPT_OPT('FLO','5') of rptmisc.rpt L195; m16-g4. " *
+        push!(out, "rptmain.mod L47 (SOLANS YES: solputta.ans, the ANSWER report; for YES in capitals also RPT_OPT('FLO','5') of rptmisc.rpt L195; m16-g4. " *
                    "Set SOLANS NO, or leave it out)")
     !staged && gif_equal("'" * lit("BENCOST") * "'", "YES"; ci=true) &&
         push!(out, "rpt_objc.rpt L90-126 (BENCOST YES: the cost-benefit and ranging indicators of VAR_NCAP; m16-q6. " *
                    "Set BENCOST NO, or leave it out)")
     !staged && yesi("SOLVEDA") && !yesi("VDA") && !yesi("SENSIS") && !yesi("MACRO") &&
         push!(out, "rptmain.mod L25 (SOLVEDA YES without VDA YES: rptmain.rpt, the legacy report; m16-q6. " *
-                   "With VDA YES, L17 takes rptlite.rpt instead)")
+                   "Set VDA YES, or leave VDA out: L17 then takes rptlite.rpt. In TIMES v4.9.8 no demo12 run with VDA not YES that was " *
+                   "tried gets as far as L25: GAMS stops earlier, error 140)")
     return out
 end
 
@@ -616,7 +621,7 @@ function controls_unported(g, file, line)
                    "test reads as YES, this one too: write SOLMIP YES, or leave it out)")
     # m15-q1 (M1.5 change 24): a stochastic run that sets SOLVE_NOW NO where GAMS does not compile it
     append!(out, solve_now_unported(g))
-    # M1.5 change 27: DUMPSOL, SOLANS, BENCOST, and SOLVEDA YES without VDA, which only the reports read
+    # M1.5 change 27: DUMPSOL, SOLANS, BENCOST, and SOLVEDA YES without VDA, read by the reports
     append!(out, reports_unported(g))
     # d1. the user's hooks: www_in.cgi before the preprocessing, www_out.cgi after every SOLVE
     is("GAMS_CGI", "WWW") &&
