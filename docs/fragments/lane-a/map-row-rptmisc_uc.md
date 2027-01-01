@@ -1,0 +1,3 @@
+kind: map-row
+---
++ | `rptmisc.rpt` | L164-192, with `%1` and `%2` empty (the call of rptlite.rpt L156 for a deterministic run) or S and `'1',` (a run file with SOLVEDA 1): the levels and marginals of the user constraints, UCMAX, the filter of small levels | `src/report/rptmisc_uc.jl` (`rptmisc_uc!`, `RPTMISC_UC_STEP`) | M1.6 (13) | built, not yet in `RPT_STEPS`; a state with %STAGES% YES is refused | layer 4 at 1e-6 and exact on the 303 runs of demo12 and its crafted cases and on the 8 of OTCGEN, OTNYC, OTUS9r and TIMES-NZ (James's workstation, not CI); 240 random small states against GAMS's own lines; hand-made dumps (CI); L190 on these last two only (U49) |
