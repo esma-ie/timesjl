@@ -203,7 +203,7 @@ end
 end
 
 # L25-39 for a member without DAM_COST: (REG2,2010,C1) is in RXX by REG1's USD alone (G135), with emissions of -3.
-# GAMS does not evaluate the curve there, unless DAM_OBJ has an old record of the member or a parameter of the curve
+# GAMS does not evaluate the curve there (G136), unless DAM_OBJ has an old record of the member or a parameter of the curve
 # has an EPS or infinite entry anywhere.
 # Each state was run with rpt_dam.mod itself on GAMS 54.6.1 in this form or on a smaller state.
 @testset "rpt_dam.mod L25-39: negative emissions in a row with no cost in its region's currencies" begin

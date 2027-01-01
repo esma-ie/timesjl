@@ -39,14 +39,17 @@ rpt_dam.mod L10-54 (`src/report/rpt_dam.jl`, `rpt_dam!`, step
   L87); and a row with no DAM_COST in a currency of its own region, which has
   no equation (eqdamage.mod L79) and is in RXX through another region's
   currency (G135).
-- **Where GAMS evaluates the cost curve (L26-39).** The curve is multiplied by
+- **Where GAMS evaluates the cost curve (L26-39; G136).** The curve is multiplied by
   DAM_COST. GAMS evaluates it for a member (r,t,c,cur) where DAM_COST has a
   record (EPS too), where DAM_OBJ has an old record, and for every member when
   CST_DAM, DAM_TVOC, DAM_SIZE, DAM_ELAST or DAM_TQTY has an EPS or infinite
   entry anywhere. Elsewhere the member is 0 and a curve without a value is no
   error. This matters for the third kind of negative emissions alone. The code
-  does the same (`_dam_curve_everywhere`, `rpt_dam_cost!`), so there is no
-  known difference here. Found with rpt_dam.mod itself, included after random
+  does the same (`_dam_curve_everywhere`, `rpt_dam_cost!`). The rule covers
+  only which members are evaluated: GAMS's own errors on infinite values
+  (infinity times 0 or EPS, INF in a power) are not reproduced, and with INF in
+  DAM_TQTY, DAM_TVOC or DAM_ELAST, 7 of the second reader's 1,200 random states
+  ended with return code 3 in GAMS while `rpt_dam!` finished. The rule was found with rpt_dam.mod itself, included after random
   small states without TIMES data (GAMS 54.6.1, 1 Jan 2027), and compared with
   `rpt_dam!` on the same states: 2,700 states, 900 of them in the form with S
   and `'1',`. Both stop in the same 1,107; the other 1,593 finish in both, 564 of them with a

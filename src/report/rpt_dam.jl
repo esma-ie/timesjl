@@ -38,7 +38,8 @@
 # arithmetic), G8 (a subset as an index), G12 (EPS in a comparison is 0), G13 and G61 (`x**y`:
 # `gpow`; 0**0 is 1, a negative base is an execution error), G21 (MIN), G24 (an assignment of 0
 # removes the record), G48 and G123 (where a division is evaluated; a parameter divisor gives the
-# quotient), G135 (a bare tuple as an index is not restricted by the loop around it).
+# quotient), G135 (a bare tuple as an index is not restricted by the loop around it), G136 (where
+# GAMS evaluates the other factor of a product whose first factor is absent).
 
 """
     rpt_dam_on(st) -> Bool
@@ -60,8 +61,12 @@ DAM_TVOC, DAM_SIZE, DAM_ELAST, DAM_TQTY) holds an EPS or an infinite entry, what
 DAM_COST itself has no such effect, and an EPS that was there and is gone has none. A member with an old
 record of DAM_OBJ is evaluated in any case (`rpt_dam_cost!`).
 
-The source does not say this; it is what GAMS 54.6.1 does, run on 1 Jan 2027 with rpt_dam.mod itself on
-small states. An NA entry has the same effect in GAMS; `rpt_param` refuses it.
+The source does not say this; it is what GAMS 54.6.1 does (G136), run on 1 Jan 2027 with rpt_dam.mod itself
+on small states. An NA entry has the same effect in GAMS; `rpt_param` refuses it.
+
+The rule covers only which members are evaluated: GAMS's own errors on infinite values (infinity times 0 or
+EPS, INF in a power) are not reproduced, and with INF in DAM_TQTY, DAM_TVOC or DAM_ELAST, 7 of 1,200 random
+states ended with return code 3 in GAMS while `rpt_dam!` finished.
 
 # GAMS: rpt_dam.mod L25-39, v4.9.8
 """
@@ -110,8 +115,9 @@ L44  CST_DAM(RXX(R,T,C)) = SUM(RDCUR(R,CUR),DAM_OBJ(R,T,C,CUR));
 ```
 
 - L13 changes the marginal only: a record of VAR_OBJ keeps its other attributes, and no record is
-  made. Whether GAMS's `final/` drops a record whose attributes are then all at their defaults is
-  not confirmed; no reference has such a record.
+  made. The unload to `final/` drops a record whose attributes are then all at their defaults (small
+  runs on GAMS 54.6.1, 1 Jan 2027: 292 such keys in 777 states). The layer 4 comparison takes a
+  missing record as one at the defaults, so the result is the same.
 - L16 `RXX(RTC)\$DAM_COST(RTC,CUR)`: RTC stands bare, so the loop's R does not restrict it: a row of
   RTC is in RXX when its DAM_COST has a currency of RDCUR of ANY region (G135, run on GAMS
   54.6.1). It matters only for a region with a DAM_COST in a currency it does not discount in, and
@@ -124,7 +130,7 @@ L44  CST_DAM(RXX(R,T,C)) = SUM(RDCUR(R,CUR),DAM_OBJ(R,T,C,CUR));
   elasticity 'LO' up to the base quantity DAM_TQTY and with 'UP' beyond it. A commodity
   without a base quantity has DAM_TQTY 0 and no elasticity (eqdamage.mod L38-40, L46-47): every
   power is then 0**0 = 1 or x**1, and the cost is DAM_COST times the emissions.
-- **Which members are evaluated.** L26 multiplies the curve by DAM_COST(R,T,C,CUR). Where that has no
+- **Which members are evaluated** (G136). L26 multiplies the curve by DAM_COST(R,T,C,CUR). Where that has no
   record GAMS leaves the curve alone, with two exceptions: where DAM_OBJ holds an old record of that
   member, and, for every member, when CST_DAM, DAM_TVOC, DAM_SIZE, DAM_ELAST or DAM_TQTY holds an EPS
   or an infinite entry anywhere, also outside the statement's domain (`_dam_curve_everywhere`). The
