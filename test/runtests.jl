@@ -321,6 +321,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "Damage costs from a base run: wrtbprice.mod L21-25, readbprice.mod L37-45 on demo12_dambase and demo12_damed (M1.3 change 69b)" begin
         include("unit/test_elastic_dam.jl")
     end
+    @testset "Damage costs in a currency that only another region discounts in: eqdamage.mod L30 on demo12_dam and demo12_damcur (M1.3 change 83)" begin
+        include("unit/test_eqdamage_damcur.jl")
+    end
     @testset "demo12 variants: advanced features (docs/demo12-variants.md)" begin
         include("unit/test_variants.jl")
     end

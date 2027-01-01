@@ -156,6 +156,14 @@ The data statements of eqdamage.mod (eqmain.mod L262), in order:
 
 BD is LO, UP and FX (BND_TYPE), BDNEQ LO and UP. The bounds of VAR_DAM (L141-146) are `bnd_dam!`.
 
+L30 (M1.3 change 83): RTC is named as a whole tuple, so GAMS does not hold it to the R of the loop over
+RDCUR(R,CUR) (G135). Every RTC with a DAM_COST in a currency that any region discounts in enters RXX,
+also where its own region does not discount in that currency. Such a record runs through every statement
+on RXX and TRACKC below (L31-69, L140, L161), so its commodity gets its damage data and, by L34-35
+(without DAM_ELAST 'N'), a balance as an equality. It has no damage cost: EQ_DAMAGE (L79) and EQ_OBJDAM
+(L93-94) name R and ask for a currency of the region's own RDCUR (`eq_damage!`), so no VAR_DAM column
+exists for its bounds (L141-146).
+
 With %DAMAGE% NO (`damage_no`; M1.5 change 9): everything above runs but the DAM_NUM line (L140),
 which is behind the `\$GOTO FINISH` of L75, and before it
 
@@ -226,12 +234,13 @@ function dam_prep!(tm)
     tset, curs = Set(tlist), S("CUR").members
     filter!(((k, x),) -> !(x == 0 && k[1] in regs && k[2] in tset && (k[3],) in coms && (k[4],) in curs), cost)
     gput!(tm, "DAM_COST", cost)
-    # L30-31
+    # L30-31: RXX(RTC) names the tuple RTC, which the loop's R does not control: the currency counts when any
+    #         region discounts in it, not only the record's own (G135)
     rtc = S("RTC")
-    rdcur = S("RDCUR").members
+    discounted = Set(k[2] for k in S("RDCUR").keys)
     rxx = Set{NTuple{3,String}}()
     for (r, t, c, cur) in keys(cost)
-        ((r, cur) in rdcur && (r, t, c) in rtc) && push!(rxx, (r, t, c))
+        (cur in discounted && (r, t, c) in rtc) && push!(rxx, (r, t, c))
     end
     trackc = Set((k[1], k[3]) for k in rxx)
     voc = gparam(tm, "DAM_VOC")
@@ -470,6 +479,10 @@ S_DAM_COST (L107) and VAR_DAM.UP per SOW are change 74.
 With %DAMAGE% NO (`damage_no`; M1.5 change 9) there is no row: L75 jumps over both
 definitions and mod_equa.mod L209-210 keeps both equations out of the model. The columns of VAR_DAM
 are created by these rows alone, so there is none either.
+
+RTDAM can hold an (R,T,C) whose DAM_COST is only in currencies that other regions discount in (L30,
+G135). R is controlled by RTC(R,T,C) in L79 and by RDCUR(R,CUR) in L93, so it has no EQ_DAMAGE row and
+no term in EQ_OBJDAM.
 
 The first test, `damage_on`, reads DAM_COST as `dam_prep!` left it (after L28), so it is not "the
 file was included" here: it is false too when the file was included and L28 removed every record.
