@@ -31,7 +31,7 @@ v4.9.8. `fillwave!`, `src/coef/fillwave.jl`; L63 is in `prc_resid_vda!`.
   without OBLONG), coef_alt.lin L47 makes COEF_PVT again from the pulse years,
   but L8 still divides the discount factors of PERIODYR by it. So the weights of
   a period do not add up to 1, and a series that is constant in the data
-  changes. In TIMES.jl, demo12 with OBJ ALT has weights that add up to 1.07 in
+  changes (D80 in docs/discrepancies.md). In TIMES.jl, demo12 with OBJ ALT has weights that add up to 1.07 in
   2020 and 0.87 in 2050, and demo12 with WAVER YES is infeasible under OBJ ALT
   and LIN (under ALT the two rows in the way were traced: the existing nuclear
   capacity of 2020, 7 % larger, is above the limit of AU_NUC_MaxCAP in both
@@ -42,11 +42,18 @@ v4.9.8. `fillwave!`, `src/coef/fillwave.jl`; L63 is in `prc_resid_vda!`.
   coef_cpt.mod and before NCAP_PASTI and COEF_CPT are made from PRC_RESID
   (L21-27). Its set REG_PRC or REG_COM, DONE, FIL2 and MY_ARRAY are in the state
   at the coef checkpoint, so layer 1 compares them.
+- **What stays until pre-solve.** eqobjinv.mod L118-119 and eqobjfix.mod L66-67
+  assign FIL2 and MY_ARRAY over V (MODLYEAR) only, so the years fillwave.gms
+  filled outside it are still there at the pre-solve checkpoint. `eqobjinv_prep!`
+  and `eqobjfix_prep!` made both tables new; the first gate run found it, and
+  they now assign over V too. The model itself was the same.
 
 Proof: `test/unit/test_m15_waver.jl`, by hand from the statements; 56 changes of
 single statements, one at a time, each make it fail. The statements of
 fillwave.gms, coef_ext.vda L12-17 and prep_ext.vda L48-69, run by GAMS 54.6.1 on
 400 made-up states, give the same 117,449 records at 1e-12 as TIMES.jl; that
-program is not in the repository. The crafted case demo12_waver runs from its DD
-files to the optimum. Its GAMS reference, and layers 1 to 3 with it, are to be
-made.
+program is not in the repository. Against the GAMS reference of the crafted case
+demo12_waver (v4.9.8, made on Linux, 1 Jan 2027) layers 1 to 3 pass in both
+variants, from the dump and from the DD files. It reaches the weights
+OBJ_DISC/COEF_PVT only, under OBJ MOD; no GAMS reference has 1/D(T) (OBJ STD
+without OBLONG) or the weights of OBJ ALT and LIN.
