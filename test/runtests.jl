@@ -345,6 +345,12 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "M1.5 change 25: user constraints with VAR_UC not YES (eqmain.mod L197-232, equcwrap.mod L13)" begin
         include("unit/test_m15_var_uc.jl")
     end
+    @testset "M1.7 change 7: the ABS extension, the data (init_ext, prep_ext, coef_ext, mod_vars, equ_ext .abs)" begin
+        include("unit/test_abs_prep.jl")
+    end
+    @testset "M1.7 change 7: the ABS extension, the rows and the crafted cases (equ_ext.abs, uc_cap.mod, eqlducs.vda)" begin
+        include("unit/test_abs_rows.jl")
+    end
     @testset "M1.3 gate: the chain from the input dump through the coefficients" begin
         include("unit/test_m13_chain.jl")
     end

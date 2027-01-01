@@ -2140,3 +2140,48 @@ redistribute = "public"
 kind = "run"
 run_file = "{crafted}/demo12_ncapcst/demo12_ncapcst.run"
 idirs = ["{times_demo}/model", "{crafted}/demo12_bndcst", "{crafted}/demo12_ncapcst"]
+
+# TIMES_Demo demo12 + demo12_abs/abs.dd with $SET ABS YES (1 Jan 2027): the ABS extension, ancillary balancing
+# services (equ_ext.abs: EQ_BS00 to EQ_BS28; the reserve flows of uc_cap.mod L44-50 and eqlducs.vda L60-61),
+# M1.7 change 7. The head of abs.dd says what each process and reserve is for.
+[[model]]
+name = "TIMES_Demo-demo12_abs"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_abs/demo12_abs.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_abs"]
+
+# demo12_abs with dynamic timeslices (1 Jan 2027): $SET DYNTS YES, the trees of demo12_tsoff and demo12_tsoff2 and
+# demo12_abstso/abstso.dd, what abs.dd gives by timeslice for the second tree (RTS(S) in equ_ext.abs) (M1.7 change 7).
+[[model]]
+name = "TIMES_Demo-demo12_abstso"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_abstso/demo12_abstso.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_abs", "{crafted}/demo12_tsoff", "{crafted}/demo12_tsoff2", "{crafted}/demo12_abstso"]
+
+# demo12_abs as a stepped run, TIMESTEP 20 (1 Jan 2027): SUBT(T) in equ_ext.abs (M1.7 change 7).
+[[model]]
+name = "TIMES_Demo-demo12_absstp"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_absstp/demo12_absstp.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_abs", "{crafted}/demo12_absstp"]

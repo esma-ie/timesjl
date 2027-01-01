@@ -35,7 +35,7 @@ function prep_ext_unported(tm)
     yes(n) = uppercase(strip(gswitch(tm, n, ""), ['\'', '"'])) == "YES"
     # preppm.mod L216 (v4.9.8), STAGES YES: prep_ext.stc is translated (M1.3 change 71, src/ext/stc/prep_ext.jl);
     # a STAGES run is still refused at init_ext.vda L133 and in the model until change 74
-    for n in ("ECB", "ETL", "CLI", "ABS", "MCA")
+    for n in ("ECB", "ETL", "CLI", "MCA")
         yes(n) && push!(out, "main_ext.mod prep_ext ($n YES: the $n extension)")
     end
     gswitch(tm, "MACRO", "") == "" || push!(out, "prep_ext.tm/.mlf (MACRO set)")

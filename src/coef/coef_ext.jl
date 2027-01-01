@@ -52,7 +52,7 @@
 function coef_ext_unported(tm)
     out = String[]
     yes(n) = uppercase(gswitch(tm, n, "")) == "YES"
-    for n in ("ETL", "CLI", "ABS")
+    for n in ("ETL", "CLI")
         yes(n) && push!(out, "coef_ext.$(lowercase(n)) ($n YES)")
     end
     gswitch(tm, "MACRO", "") == "" || push!(out, "coef_ext.msa/mlf (MACRO set)")

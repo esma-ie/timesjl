@@ -30,3 +30,52 @@ VDA file of the same step (main_ext.mod). T is MILESTONYR, V MODLYEAR, LL ALLYEA
 | mod_ext.abs L9-28 | the equations put in the MODEL | | %OBMAC% (always YES) | maindrv.mod L84 | |
 | clearsol.stp L27 | VAR_BSPRS.L set to 0 | | stepped runs | between steps | solve.stp |
 | rptlite.rpt L172-173 | reserve provision in PAR_POUT | | RPT_OPT('RATE','1') | the reports | M1.6, not in this change |
+
+### What was built
+
+One file per GAMS file in `src/ext/abs/`, listed by the hub `abs.jl`: `init_ext.jl`,
+`prep_ext.jl`, `coef_ext.jl`, `mod_vars.jl`, `equ_ext.jl` (L11-31), `eq_bs.jl` (L35-208)
+and `uc_cap.jl` (uc_cap.mod L44-50 and the macro SPRSV). Every call from another file is
+behind `abs_on(tm)`, so a run without ABS YES does nothing new. The DD reader needed one
+change: a `$MACRO` continued with `\` over a `$IF` line (eqlducs.vda L60-61).
+
+### Runs where the lines act otherwise
+
+| Run | What happens |
+| --- | --- |
+| REDUCE NO | translated (EQ_BS24 L175-179, EQ_BS02, EQ_BS25); the variant reduce_off of demo12_abs |
+| TIMESTEP | translated (SUBT(T)); the data statements run once, before the steps; demo12_absstp |
+| timeslices turned off (TS_OFF) | translated (RTS(S)); demo12_abstso |
+| STAGES YES | refused as before, by its switch; the SOW tags of the rows are written but not tested |
+| DUC YES | refused as before, by its switch |
+| VDA not exactly YES | refused as before (eqmain.mod L23, uc_cap.mod L36) |
+| ABS as an argument of initmty.mod | refused as before |
+| BS_RVT in a GAMS dump, ABS not YES | refused as before |
+
+No stop is new and none is wider.
+
+### Checks
+
+- Data: every statement of the five data parts against values worked out by hand
+  (`test/unit/test_abs_prep.jl`).
+- Rows: one or more rows of each of the 19 equations, the bounds, the reserve term of
+  eq_sudload and of a user constraint, by hand (`test/unit/test_abs_rows.jl`).
+- demo12_uc with ABS YES and no reserve data has the same LP as without the switch.
+- The three crafted cases solve with HiGHS. Every equation binds in demo12_abs or in
+  demo12_abstso (EQ_BS07 only in the second).
+- The 67 order fingerprints are unchanged.
+- **Not done: no GAMS reference exists yet, so GAMS parity is not proven at any layer.**
+
+### Reached by no case
+
+- The early-retirement term %RCAPSBM% in the capacity of EQ_BS04, EQ_BS23, EQ_BS27 and
+  EQ_BS28.
+- The power 1$RPC_AFLO in EQ_BS24 (L179).
+- The branch of EQ_BS02 for exchanges whose flow is their activity (RPC_AIRE).
+- BS_MAINT on a storage with a capacity factor by output flow (RPS_CAFLAC).
+- STAGES YES, refused.
+
+### Left to others
+
+The report lines rptlite.rpt L172-173 are M1.6's. clearsol.stp L27 sets VAR_BSPRS.L to
+0 between steps; only the reports read it.
