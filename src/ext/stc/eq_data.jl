@@ -16,13 +16,15 @@
 # The test is `$IFI`, so in GAMS it also holds in a SENSIS run, where %STAGES% is `Yes`
 # (maindrv.mod L34) and the SOW tags are the deterministic ones (%SWT% and %SOW% are empty,
 # maindrv.mod L67). The row then has no SOW index and the name SOW inside the PROD is not
-# controlled by the row. NOT TRANSLATED HERE: under the deterministic tags `com_proj_stc` gives
-# no factor, and the builders keep the deterministic term, as before change 74b. The reason: the
-# factor then depends on what the set SOW holds when each model of the SENSIS loop is generated
-# (solve.stc L35-52), which is change 76. A trial reading (the product over every member of SOW
-# in GAMS's pre-solve dump) was compared with GAMS's matrix of demo12_sensis and was wrong: 6
-# EQG_COMBAL right-hand sides differ with it, 3 without any factor. So a SENSIS model is as far
-# from GAMS as it was (3 right-hand sides), and no further.
+# controlled by the row. NOT TRANSLATED HERE, and a SENSIS run is refused: by `init_ext!`
+# (`init_ext_vda_unported`) and by `generate!` (`untranslated_families`, as the STAGES variant).
+# Only the builders called one by one give rows for such a model: under the deterministic tags
+# `com_proj_stc` gives no factor, and they write the deterministic term, as before change 74b.
+# The reason: the factor then depends on what the set SOW holds when each model is generated, and
+# solve.stc changes SOW between its solves (L49 and L82 in its two loops, L99 for a single run in
+# phase 2), which is change 76. A trial reading (the product over every member of SOW in GAMS's
+# pre-solve dump) was compared with GAMS's matrix of demo12_sensis and was wrong: 6 EQG_COMBAL
+# right-hand sides differ with it, 3 without any factor. U34 has the other readings tried.
 
 """
     com_proj_stc(tm) -> Union{Nothing,Function}
@@ -40,7 +42,9 @@ product EPS. With no factor the product is 1.
 
 `nothing` otherwise, so that the builders keep their deterministic term untouched. That is
 GAMS when %STAGES% is not YES in any case. It is not GAMS in a SENSIS run, where the two lines
-hold too (`\$IFI`) under the deterministic tags: left to change 76 (see the file header).
+hold too (`\$IFI`) under the deterministic tags: left to change 76. Until then a SENSIS run is
+refused (`init_ext_vda_unported`, `untranslated_families`), and only the builders called one by
+one give the deterministic term (see the file header).
 
 GAMS: eqcombal.mod L109-110; eqpeak.mod L81-82; stages.stc L171 (SW_MAP), v4.9.8.
 """

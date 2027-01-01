@@ -16,7 +16,8 @@
 # COM_FR%MX% is COM_FR (see eqcapact.jl). Under %STAGES% YES in any case (`$IFI`, so a SENSIS
 # run too) L109 puts the product of the uncertain demand multipliers S_COM_PROJ in front of
 # COM_PROJ in L110 (`com_proj_stc`, src/ext/stc/eq_data.jl; M1.3 change 74b, v4.9.8). Translated
-# under the stochastic tags only; a SENSIS run keeps the deterministic term until change 76.
+# under the stochastic tags only. Until change 76 a SENSIS run is refused (`init_ext_vda_unported`,
+# `untranslated_families`); the builder called by itself gives the deterministic term there.
 #
 # Not translated yet; data that needs them raises UnportedError:
 # - capacity-related flows, cal_cap.mod (NCAP_COM, RPC_CAPFLO), which also
@@ -451,8 +452,9 @@ One include of eqcombal.mod: %2 = `eqtype`, %3 = `lim`, %4 = `kind`
 
 Under %STAGES% YES in any case, COM_PROJ(R,T,C) is multiplied by
 `PROD(SW_MAP(T,SOW,J,WW)\$S_COM_PROJ(R,T,C,J,WW),S_COM_PROJ(R,T,C,J,WW))`, the local %SWS%
-of L109 (`com_proj_stc`; L109-110, v4.9.8). Here only under the stochastic tags (a SENSIS run:
-change 76).
+of L109 (`com_proj_stc`; L109-110, v4.9.8). Here only under the stochastic tags. A SENSIS run is
+refused until change 76 (`init_ext_vda_unported`, `untranslated_families`); this builder called by
+itself gives the deterministic term there.
 
 GAMS: eqcombal.mod L19-113, v4.9.7.
 """

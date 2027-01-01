@@ -82,7 +82,8 @@ L78, L82, L85). The uncertain demand: under %STAGES% YES in any case (`\$IFI`)
 the local %SWS% of L81 multiplies COM_PROJ(R,T,C) in L82 by
 `PROD(SW_MAP(T,SOW,J,WW)\$S_COM_PROJ(R,T,C,J,WW),S_COM_PROJ(R,T,C,J,WW))`
 (`com_proj_stc`, src/ext/stc/eq_data.jl; L81-82, v4.9.8; M1.3 change 74b). Here only under the
-stochastic tags (a SENSIS run: change 76).
+stochastic tags. A SENSIS run is refused until change 76 (`init_ext_vda_unported`,
+`untranslated_families`); this builder called by itself gives the deterministic term there.
 COM_FR%MX% of L82 is a later part of change 74.
 
 GAMS: eqpeak.mod L15-87, v4.9.7.
