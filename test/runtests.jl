@@ -100,6 +100,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "M1.6 change 6: rpt_obj.rpt L1-127, the objective by component for investment and fixed costs" begin
         include("unit/test_rpt_obj.jl")
     end
+    @testset "M1.6 change 9: cost_ann.rpt L15-123, the annual investment, decommissioning and fixed costs" begin
+        include("unit/test_rpt_cost_ann.jl")
+    end
     @testset "M1.6 change 10: cost_ann.rpt L124-161, the marginal costs of trade (PAR_IPRIC, REG_IREC, CST_IREC)" begin
         include("unit/test_rpt_cost_ann_ire.jl")
     end
