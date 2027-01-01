@@ -6,8 +6,9 @@
 # and the MACRO ones) are refused when their switch is set.
 #
 # Paths:
-# - L12-13: VDA_DISC declared and cleared; L14-17 (WAVER YES, refused): the
-#   weighted centred averaging of PRC_RESID and COM_PROJ.
+# - L12-13: VDA_DISC declared and cleared; L14-17 (WAVER YES): the weighted
+#   centred averaging of PRC_RESID and COM_PROJ, `fillwave!`
+#   (src/coef/fillwave.jl, M1.5 change 13).
 # - L21-27: residual capacities. TRACKP marks the processes with a positive
 #   PRC_RESID in some period; for the PYR_S vintage, PRC_RCAP processes get
 #   RTFORC (forced retirements) and a flat PRC_RESID, NCAP_PASTI(R,PYR_S,P)
@@ -43,7 +44,7 @@
 # - L81-83: COEF_PVT defaults to FPD; VDA_DISC; COEF_ILED of processes with
 #   an NCAP_BND 'N'.
 #
-# Refused: WAVER YES (fillwave.gms); the ETL, CLI, ABS and MACRO extensions;
+# Refused: the ETL, CLI, ABS and MACRO extensions;
 # reduced flows (RPC_FFUNC or RPCG_PTRAN not empty: L62-69, which coef_ptr
 # also refuses through KEEP_FLOF).
 
@@ -51,7 +52,6 @@
 function coef_ext_unported(tm)
     out = String[]
     yes(n) = uppercase(gswitch(tm, n, "")) == "YES"
-    yes("WAVER") && push!(out, "coef_ext.vda L14-17 (WAVER YES: fillwave.gms)")
     for n in ("ETL", "CLI", "ABS")
         yes(n) && push!(out, "coef_ext.$(lowercase(n)) ($n YES)")
     end
@@ -91,6 +91,13 @@ function coef_ext!(tm)
 
     # L12-13: PARAMETER VDA_DISC(R,ALLYEAR); $CLEAR VDA_DISC
     vda_disc = Dict{NTuple{2,String},Float64}()
+    # L14-17: $IFI NOT %WAVER%==YES $GOTO RESID; $BATINCLUDE fillwave PRC_RESID PRC 0, fillwave COM_PROJ COM 1;
+    #   OPTION CLEAR=VDA_DISC   (src/coef/fillwave.jl; VDA_DISC lives from the first call to the second)
+    if waver_yes(tm)
+        fillwave!(tm, "PRC_RESID", "PRC", 0, vda_disc)
+        fillwave!(tm, "COM_PROJ", "COM", 1, vda_disc)
+        empty!(vda_disc)
+    end
 
     # L21: LOOP(T, TRACKP(R,P)$((PRC_RESID(R,T,P)>0)$PRC_RESID(R,T,P)) = YES)
     resid = gvalues(tm, "PRC_RESID", 3)

@@ -106,5 +106,5 @@ end
     gput!(tm, "ACT_CSTSD", Dict(("REG1", "2010", "ELCTNGAS01", "HOT", "UP", "MEURO05") => 0.02))
     @test isempty(coef_ext_unported(tm))                 # the start-up types (eqlducs.vda L12-41) are translated
     tm = TimesModel(PPM_DEMO12; switches=merge(COEF_EXT_CASE_SWITCHES, Dict("WAVER" => "YES")))
-    @test occursin("fillwave", only(coef_ext_unported(tm)))
+    @test isempty(coef_ext_unported(tm))                 # WAVER YES is translated (M1.5 change 13, test_m15_waver.jl)
 end

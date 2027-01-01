@@ -530,8 +530,9 @@ function eqobjinv_prep!(tm::TimesModel)
     gput!(tm, "UNCD7", uncd7)
     gput!(tm, "COR_SALVI", cor_salvi); gput!(tm, "OBJ_CRF", obj_crf); gput!(tm, "OBJ_PASTI", obj_pasti)
     gput!(tm, "OBJ_DIVI", obj_divi); gput!(tm, "OBJ_DIVIII", obj_diviii)
-    gput!(tm, "FIL2", Dict((v,) => x for (v, x) in fil2 if x != 0))            # L118-119, scratch
-    gput!(tm, "MY_ARRAY", Dict((v,) => x for (v, x) in my_array if x != 0))
+    # L118-119, scratch: assigned over V, so a year outside MODLYEAR keeps its value (fillwave.gms leaves some)
+    gput!(tm, "FIL2", foldl((d, (v, x)) -> gassign!(d, (v,), x), fil2; init=gvalues(tm, "FIL2", 1)))
+    gput!(tm, "MY_ARRAY", foldl((d, (v, x)) -> gassign!(d, (v,), x), my_array; init=gvalues(tm, "MY_ARRAY", 1)))
     foreach(((n, x),) -> gput_scalar!(tm, n, x isa GNum ? x : GNum(x)), scal)
     obj_divi_alt && gput!(tm, "OBJ_JD", obj_jd)
     return tm
