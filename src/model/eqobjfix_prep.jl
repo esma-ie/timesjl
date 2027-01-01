@@ -116,8 +116,9 @@ function eqobjfix_prep!(tm::TimesModel)
     fil2 = Dict(v => ((v,) in T ? gv(ipd, (v,)).v - 1 : 0.0) for (v,) in modlyear)
     my_array = Dict(v => gv(B, (v,)).v - yv(v) + ((v,) in T ? gv(P("M", 1), (v,)).v - gv(B, (v,)).v - fil2[v] : 0.0)
                     for (v,) in modlyear)
-    gput!(tm, "FIL2", Dict((v,) => x for (v, x) in fil2 if x != 0))            # L66-67: the scratch as GAMS leaves it
-    gput!(tm, "MY_ARRAY", Dict((v,) => x for (v, x) in my_array if x != 0))
+    # L66-67, the scratch as GAMS leaves it: assigned over V, so a year outside MODLYEAR keeps its value
+    gput!(tm, "FIL2", foldl((d, (v, x)) -> gassign!(d, (v,), x), fil2; init=gvalues(tm, "FIL2", 1)))
+    gput!(tm, "MY_ARRAY", foldl((d, (v, x)) -> gassign!(d, (v,), x), my_array; init=gvalues(tm, "MY_ARRAY", 1)))
     obj_sumiv = Set{NTuple{6,String}}()
     for k in obj_yes
         (k in obj_1a && haskey(my_array, k[2])) || continue

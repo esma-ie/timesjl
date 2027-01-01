@@ -5,10 +5,12 @@
 # Every expected value is worked out by hand from the GAMS statements.
 # 1. `fillwave!` on TIMES_Demo demo12's state (CC BY 4.0) with years, weights and data made for it.
 # 2. prep_ext.vda L63 in `prc_resid_vda!`, the same way.
-# 3. The switch, and the crafted case demo12_waver from its DD files.
+# 3. What the pre-solve step keeps of FIL2 and MY_ARRAY (src/model/eqobjinv_prep.jl, eqobjfix_prep.jl).
+# 4. The switch, and the crafted case demo12_waver from its DD files.
 using Test, TOML
 using TIMES: TIMES, TimesModel, InterpState, fillwave!, waver_yes, prc_resid_vda!, gput!, gset, gvalues, gmembers, coef_ext_unported,
-             prep_ext_unported, init_ext_vda!, compile_run, write_dump, maindrv_switches, times_demo_dir, PRESOLVE_STEPS
+             prep_ext_unported, init_ext_vda!, compile_run, write_dump, maindrv_switches, times_demo_dir, PRESOLVE_STEPS,
+             prepret_decl!, eqobjinv_prep!, eqobjfix_prep!
 
 const WV_FX = only(filter(f -> f["prefix"] == "demo12_off", TOML.parsefile(joinpath(@__DIR__, "..", "fixtures", "public_fixtures.toml"))["fixture"]))
 const WV_P = "ELCTNGAS01"
@@ -213,6 +215,31 @@ end
     on(v) = waver_yes(TimesModel(joinpath(@__DIR__, "..", "fixtures", "demo12_off_init"); switches=Dict("WAVER" => v)))
     @test on("YES") && on("yes") && on("YES ") && !on("NO") && !on("1") && !on("")
     @test !waver_yes(TimesModel(joinpath(@__DIR__, "..", "fixtures", "demo12_off_init"); switches=Dict{String,String}()))
+end
+
+@testset "what fillwave.gms leaves in FIL2 and MY_ARRAY, up to the pre-solve state" begin
+    # eqobjinv.mod L118-119 and eqobjfix.mod L66-67 assign both over V (MODLYEAR): FIL2(V) = (IPD(V)-1)$T(V) and
+    # MY_ARRAY(V) = B(V)-YEARVAL(V)+(M(V)-B(V)-FIL2(V))$T(V). Each is run on tables that hold 5 and 7 at a year that is
+    # no V, at a period and at a past year, where both expressions are 0
+    tm = TimesModel(joinpath(@__DIR__, "..", "fixtures", "demo12_off_coef"); switches=WV_FX["switches"])
+    prepret_decl!(tm)
+    V, T = gmembers(tm, "MODLYEAR", 1), gmembers(tm, "MILESTONYR", 1)
+    B, M, ipd = gvalues(tm, "B", 1), gvalues(tm, "M", 1), gvalues(tm, "IPD", 1)
+    @test ("2010",) in T && ("2051",) in gmembers(tm, "ALLYEAR", 1) && !(("2051",) in V)
+    past = first(v for v in V if !(v in T) && B[v] == parse(Float64, v[1]))
+    for prep! in (eqobjinv_prep!, eqobjfix_prep!)
+        for (n, x) in (("FIL2", 5.0), ("MY_ARRAY", 7.0))
+            gput!(tm, n, Dict(("2051",) => x, ("2010",) => x, past => x))
+        end
+        prep!(tm)
+        ipd = gvalues(tm, "IPD", 1)
+        fil2, arr = gvalues(tm, "FIL2", 1), gvalues(tm, "MY_ARRAY", 1)
+        @test get(fil2, ("2051",), 0.0) == 5 && get(arr, ("2051",), 0.0) == 7      # no V: kept
+        @test !haskey(fil2, past) && !haskey(arr, past)                         # a V of value 0: the record goes
+        x = ipd[("2010",)] - 1
+        @test get(fil2, ("2010",), 0.0) == x && get(arr, ("2010",), 0.0) == M[("2010",)] - 2010 - x
+        @test all(k -> k in V || k == ("2051",), union(keys(fil2), keys(arr)))
+    end
 end
 
 @testset "WAVER YES on the crafted case demo12_waver" begin
