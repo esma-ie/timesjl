@@ -28,10 +28,11 @@ rows, the same text as STAGES.
 | stages.stc L238-271: RTP_SAFS, S_COM_FR, RCS_SSFR | not declared | as `stages.jl` | the same | 72; the readers here |
 | eqmain.mod L64-65 (eqcapact.mod L36, L44), equ_ext.vda L88-89 (eqcaflac.vda L31-32), L90 (eqactups.vda L45): COEF_AF%MX% | COEF_AF | COEF_AF*(1+RTP_SAFS(R,T,P,S,SOW)) | COEF_AF*SUM(SOW,1+RTP_SAFS(..)) | here |
 | eqmain.mod L66 (EQG_CAPACT): no %MX% | COEF_AF | COEF_AF | COEF_AF | 73 |
-| eqcombal.mod L110, eqpeak.mod L82, eqobjels.mod L50, bnd_elas.mod L24: COM_FR%MX% | COM_FR | COM_FR*(1+S_COM_FR(..,'1',SOW)) | COM_FR*SUM(SOW,..) | here; eqpeak.mod L82 left (below) |
+| eqcombal.mod L110, eqpeak.mod L82, eqobjels.mod L50, bnd_elas.mod L24: COM_FR%MX% | COM_FR | COM_FR*(1+S_COM_FR(..,'1',SOW)) | COM_FR*SUM(SOW,..) | here |
 | ppmain.mod L742: RTCS_FR%MX% | RTCS_FR | RTCS_FRMX, when S_COM_FR is DEFINED | the same | 71 |
 | `RTCS_FR(..)` in every equation file (list below) | the parameter | with S_COM_FR: RTCS_FRMX+SUM(SW_T2W(SOW,T,W,T0),RCS_SSFR(..,W,T0)) | the same text | here |
-| `%SHFF%S`: cal_fflo.mod L17, cal_ire.mod L16 (L37), cal_nored.red L18, cal_red.red L21-22, eqptrans.mod L15, pp_actef.vda L52, eqobjvar.mod L83 (L85) | not compiled | 1+RTP_FFCS(.. and the SOW of the line) | 1+RTP_FFCS(..) | here |
+| `%SHFF%S`: cal_fflo.mod L17, cal_ire.mod L16 (L37), cal_red.red L21-22, eqptrans.mod L15, pp_actef.vda L52, eqobjvar.mod L83 (L85) | not compiled | 1+RTP_FFCS(.. and the SOW of the line) | 1+RTP_FFCS(..) | here |
+| `%SHFF%S` in cal_nored.red L18 | not compiled | the line is there, but %SHP3% is empty: no factor (below) | the same | here |
 | eqobjvar.mod L24-25, cal_caps.mod and the cost lines | plain | SUM(SW_TSW(SOW,T,WW), ..) | plain | 73, 74c |
 | bnd_elas.mod L21, L26 | no loop | LOOP(SW_T(T,SOW), ..): a bound for each SOW, now each with its COM_FRMX | no loop | 73; here |
 | eqdamage.mod L29: S_DAM_COST puts an EPS into DAM_COST | not compiled | yes | yes (`$IFI`) | here |
@@ -70,6 +71,17 @@ A run that starts from a GAMS dump is the same: RTCS_FRMX is there what GAMS
 wrote, the symbol table shows no RTCS_FR, and the macro is put together in
 TIMES.jl. That is how the whole-LP checks run.
 
+**cal_nored.red applies no shape factor.** L15 opens with `$SETLOCAL SHP3 ""`;
+L18 and L19 then give SHP3 its text with `$SET`. `%SHP3%` takes the local value
+first (G62), so it is empty in L27, and a run without REDUCE YES multiplies an emission
+flow by neither 1+RTP_FFCS nor 1+RTP_FFCX. cal_red.red (REDUCE YES) uses `$SET`
+throughout and has both. TIMES.jl had the RTP_FFCS factor in both; the matrix of
+demo12_stcdat with REDUCE off showed 99 coefficients too many (45 in
+ES_CUMFLO, 54 in ES_OBJVAR), and a small GAMS program of L15-19 confirmed the
+reason. `cal_nored!` now has no RTP_FFCS. Its RTP_FFCX factor, wrong by the
+same lines, is left: it concerns deterministic runs, and no TIMES_Demo
+reference with REDUCE off has such a factor on an emission flow (request-cal_nored).
+
 The SUM of the macro is added up before RTCS_FRMX. In a period without COM_FR
 in the timeslice RTCS_FRMX is -1; when a later period of stage 2 has one,
 RCS_SSFR holds the later change at year '0' and its negative at T (stages.stc
@@ -89,6 +101,18 @@ Checks:
   before it (no RTCS_FR in its dump) and is equal now: 17,307 rows and 66,535
   coefficients with REDUCE off, 6,485 and 39,899 with REDUCE. From its DD file, past
   the refusals, it gives GAMS's matrix too (with REDUCE).
+- demo12_stcdat, the new crafted case, against its GAMS 54 reference (v4.9.8,
+  made on Linux, 1 Jan 2027): the whole LP is equal too, 17,127 rows and 66,701
+  coefficients with REDUCE off, 6,557 and 40,569 with REDUCE. All data come from
+  GAMS's pre-solve dump, none from a stand-in, so this tests the equations
+  and the bounds. What eqdamage.mod's data statements leave (DAM_COST with the
+  EPS of L29, RTDAM and the DAM_ parameters) was compared apart, from GAMS's dump
+  before coefmain.mod: no difference. So were the steps from `init/` to
+  `prelv/` and from `ppm/` to `coef/`, all symbols. Not compared: `input/` to
+  `init/` (init_ext.vda L133) and `prelv/` to `ppm/` (ppm_ext.vda L76-83) stop.
+  GAMS records the bound 0 of VAS_DAM(..,'FX','2') also for TRACO2, which
+  has no DAM_COST and is in no row; TIMES.jl bounds only the columns it makes, and the
+  test takes these from `dam_ub`.
 - The statements against GAMS 54 on random data: recurrin.stc L46-49 through
   the file itself, `%SHFF%S` at the row's SOW and at the node's, and
   eqdamage.mod L28-31, L69 and the nodes of L95, copied word for word, on
@@ -107,25 +131,20 @@ the coefficients and right-hand sides that change were counted:
 - demo12_stcmx: RCS_SSFR (12 coefficients of ES_PTRANS with REDUCE off, 12 of
   ESG_COMBAL with REDUCE) and RTP_SAFS (one right-hand side of ESL_CAPACT).
   Not COM_FRMX (its demand is balanced at ANNUAL, where the factor is 1) nor
-  RTP_FFCS (its records are on a flow that takes no shape factor). So no GAMS matrix
-  holds these two, nor any damage cost, today.
-- demo12_stcdat, a new crafted case: RTP_FFCS in ESE_ACTEFF, ESE_COMBAL,
-  ES_CUMFLO and ES_OBJVAR (15, 63, 45 and 57), and 3 in ES_PTRANS or, with
-  REDUCE, ESG_COMBAL; RTP_SAFS in ES_CAPLOAD, ESL_CAFLAC and ESL_CAPACT (26, 6, 2);
+  RTP_FFCS (its records are on a flow that takes no shape factor), nor a damage cost.
+- demo12_stcdat: RTP_FFCS in ESE_ACTEFF and ESE_COMBAL (15 and 63); in
+  ES_CUMFLO and ES_OBJVAR 45 and 57 with REDUCE, none and 3 (the gas trade)
+  with REDUCE off; and 3 in ESG_COMBAL with REDUCE, in ES_PTRANS without. RTP_SAFS in ES_CAPLOAD, ESL_CAFLAC and ESL_CAPACT (26, 6, 2);
   RCS_SSFR in ESE_COMPRD, ESG_COMBAL, ES_PEAK and ES_PTRANS; COM_FRMX in the
-  right-hand sides of ESG_COMBAL and ES_PEAK (12 each, the second with the
-  line of eqpeak.mod L82 in place); S_DAM_COST in ES_OBJDAM (48). Its record of
-  stage 1 tells the node's SOW from the row's in RTP_FFCS: with the row's, 12
-  coefficients of ES_CUMFLO and 18 of ES_OBJVAR change. Generated from
-  its DD file past the refusals, both variants are feasible (HiGHS). Not yet
-  compared with GAMS: the managing session makes the reference.
+  right-hand sides of ESG_COMBAL and ES_PEAK (12 each); S_DAM_COST in ES_OBJDAM (237 coefficients without it).
+  With REDUCE its record of stage 1 tells the node's SOW from the row's in
+  RTP_FFCS: with the row's, 12 coefficients of ES_CUMFLO and 18 of ES_OBJVAR
+  change. With REDUCE off nothing does.
 - No case reaches: COM_FR%MX% of bnd_elas.mod L24 and eqobjels.mod L50 (they need
   an elastic demand beside S_COM_FR); DELTA-ATM (the climate module);
   EQE_CAPACT and EQE_CAFLAC with RTP_SAFS.
 
-Left: COM_FR%MX% of eqpeak.mod L82 (`eqpeak.jl`, one line, in another lane's
-file; a model with S_COM_FR on a peak demand has a wrong right-hand side in
-ES_PEAK until then). `damage_unported` stops a run with %DAMAGE% NLP when
+Left (the unconfirmed cases are in U57): `damage_unported` stops a run with %DAMAGE% NLP when
 DAM_COST has records before L28; with S_DAM_COST alone it would not stop, and
 the linear form would be built. Nothing wrong can run today, since a STAGES run is refused;
 it belongs with the refusals of 74g. ppm_ext.vda L76-83 (RP_FFSGG, 71b) still

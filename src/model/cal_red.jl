@@ -22,11 +22,17 @@ Add `coef` times the flow of commodity `c` in timeslice `ts` of process `p`
       )\$RPC_EMIS(R,%4,%1) )
 
 with %1 = c, %3 = ts, %4 = p, %5 = t and `mode` = %7:
-- `""` (general case): %VNT% = V (here `v`) and %SHP3% =
-  `*(1+RTP_FFCX(R,V,T,P,CG3,C)\$PRC_VINT(R,P))` [`*(1+RTP_FFCS(R,V,P,CG3,C))`];
+- `""` (general case): %VNT% = V (here `v`), and the factor
+  `*(1+RTP_FFCX(R,V,T,P,CG3,C)\$PRC_VINT(R,P))` of L19;
 - `"V"`: as above without `\$PRC_VINT(R,P)`;
-- `"T"`: %VNT% = %5 (pass `v = t`) and only the RTP_FFCS factor.
-The RTP_FFCS factor exists only when RTP_FFCS is DEFINED (L18).
+- `"T"`: %VNT% = %5 (pass `v = t`) and no factor.
+
+No factor 1+RTP_FFCS here, although L18 writes one when RTP_FFCS is DEFINED: %SHP3% is empty in this file. L15 opens
+with `\$SETLOCAL SHP3 ""`, L18 and L19 set SHP3 with `\$SET`, and `%SHP3%` takes the local value before the one of
+`\$SET` (G62). cal_red.red sets all its names with `\$SET` and has the factor (`cal_red!`). Found with the GAMS matrix
+of demo12_stcdat with REDUCE off and confirmed with a small program of L15-19 in GAMS 54 (M1.3 change 74e). By the
+same lines the RTP_FFCX factor of L19 is not applied in GAMS either; it still stands below: no TIMES_Demo reference with REDUCE
+off has such a factor on an emission flow, and it concerns deterministic runs, outside change 74e.
 %8/%9 (a SUM over vintages wrapped around the whole term, used only by
 cal_fflo.mod) are not supported here.
 
@@ -34,9 +40,9 @@ The SOW tags (sow_tags.jl): each variable is `%VAR%_FLO%6(... %SOW%)`
 (cal_nored.red L23, L27; cal_red.red L29-56), the row's own SOW. `at` is for
 the callers whose file sets %SOW% again around the include: eqcumflo.mod L16
 and L26 sum the term over SW_TSW(SOW,T,WW) with %SOW% as `,WW`, which is what
-`at = t` reads (`addterm!`). The shape factor %SHFF%S(.. %SOW%) has the same
-SOW as the variable beside it (`ffcs_at`), while the macro RTCS_FR always has
-the row's (`rtcs_fr_stc`; M1.3 change 74e).
+`at = t` reads (`addterm!`). The shape factor %SHFF%S(.. %SOW%) of cal_red.red
+has the same SOW as the variable beside it (`ffcs_at`), while the macro RTCS_FR
+always has the row's (`rtcs_fr_stc`; M1.3 change 74e).
 
 GAMS: cal_nored.red L15-30, v4.9.7 (macro defaults from setglobs.gms
 L348-353: %VAR% -> VAR, %SOW% -> '', %SHFF% -> 1+RTP_FFC).
@@ -62,18 +68,16 @@ function cal_nored!(expr::JuMP.AffExpr, tm::TimesModel, coef::GNum,
     coef_ptran = gparam(tm, "COEF_PTRAN")
     rtcs_fr = gparam(tm, "RTCS_FR")
     rtp_ffcx = gparam(tm, "RTP_FFCX")
-    rtp_ffcs = rtp_ffcs_stc(tm)
     prc_vint = gset(tm, "PRC_VINT")
     for (_, _, _, cg3, com2) in get(fs_emit_by_rpc, (r, p, c), NTuple{5,String}[])
         for (_, _, all_ts) in get(rs_fr_by_rs, (r, ts), NTuple{3,String}[])
             # $(RS_FR(R,%3,ALL_TS)*RTPCS_VARF(R,%5,%4,COM2,ALL_TS)): RS_FR present, VARF member.
             (r, t, p, com2, all_ts) in rtpcs_varf || continue
-            shp3 = GNum(1.0)
+            shp3 = GNum(1.0)            # no 1+RTP_FFCS: %SHP3% of L18 is hidden by the $SETLOCAL of L15 (docstring)
             if mode != "T"
                 ffcx = gv(rtp_ffcx, (r, v, t, p, cg3, c))
                 shp3 = 1 + (mode == "V" ? ffcx : gif(ffcx, (r, p) in prc_vint))
             end
-            shp3 = shp3 * (1 + ffcs_at(rtp_ffcs, (r, vnt, p, cg3, c), at))
             k = coef * (gv(coef_ptran, (r, vnt, p, cg3, com2, c, all_ts)) * shp3 *
                         gv(rs_fr, (r, ts, all_ts)) * (1 + gv(rtcs_fr, (r, t, com2, ts, all_ts))))
             addterm!(expr, k, tm, "VAR_FLO", r, vnt, t, p, com2, all_ts; at)

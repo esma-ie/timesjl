@@ -6,8 +6,9 @@
 # In CI: demo12_stcmx from its input fixture through TIMES.jl's own steps, without its S_FLO_FUNC (ppm_ext.vda
 # L76-83 stops on it until change 71b), then stages.stc and the SOW tags; RTP_FFCS, the elastic demand and the
 # damage costs by hand. The damage part is demo12_dam's pre-solve state with a tree by hand.
-# Against GAMS: the whole LP of demo12_stcmx and the four other cases in test_stc_bounds.jl
-# (TIMESJL_STC_REFERENCE, TIMESJL_STC_WHOLE_LP).
+# Against GAMS, with TIMESJL_STC_REFERENCE set (folders separated by `:`): the whole LP of demo12_stcdat, stcmx and
+# the four other cases in test_stc_bounds.jl (TIMESJL_STC_WHOLE_LP), which takes the data from GAMS's pre-solve dump;
+# and, last testset below, what eqdamage.mod leaves in that dump, from GAMS's coef dump, on demo12_stcdat.
 
 using TIMES: TimesModel, PRESOLVE_STEPS, stages_stc!, sow_tags, set_sow!, gvalues, gmembers, gput!, gset, gparam, gparam_opt, gv, GNum,
              GEPS, mod_vars_stc!, coef_afmx_stc, com_frmx_stc, rtp_ffcs_stc, ffcs_at, RtcsFrStc, dam_cost_stc!, rtdam_stc, dam_nodes_stc,
@@ -91,6 +92,27 @@ end
     @test ffcs_at(rtp_ffcs_stc(d), q, "2015").v == 0.3                              # five indexes: no SOW
 end
 
+@testset "RTP_FFCS on an emission flow: cal_red.red has it, cal_nored.red has not (L15-19: %SHP3% is empty)" begin
+    # an emission INDCO2 of a process with one source flow, both by hand, in a model of its own for each REDUCE
+    r, p, v, t = "REG1", "IDM1ETOT", "2020", "2020"
+    term(red, w, x) = begin
+        m = ext_tags!(TimesModel(deepcopy(tm.data); switches=copy(tm.switches), reduce=red))
+        for (n, e) in (("RPC_EMIS", (r, p, "INDCO2")), ("FS_EMIT", (r, p, "INDCO2", "INDCO2", "INDGAS")), ("RTPCS_VARF", (r, t, p, "INDGAS", "ANNUAL")))
+            gput!(m, n, Set([e]))
+        end
+        gput!(m, "RPC_ACT", Set{NTuple{3,String}}()); gput!(m, "RPC_FFUNC", Set{NTuple{3,String}}())
+        gput!(m, "RS_FR", Dict((r, "ANNUAL", "ANNUAL") => 1.0))
+        gput!(m, "COEF_PTRAN", Dict((r, v, p, "INDCO2", "INDGAS", "INDCO2", "ANNUAL") => 2.0))
+        gput!(m, "RTP_FFCS", Dict((r, v, p, "INDCO2", "INDCO2", "3") => x))
+        mod_vars_stc!(m); set_sow!(m, w)
+        e = JuMP.AffExpr(0.0)
+        TIMES.cal_nored!(e, m, GNum(1.0), r, v, t, p, "INDCO2", "ANNUAL")
+        only(values(e.terms))
+    end
+    @test term(true, "3", 0.25) == 2.5 && term(true, "2", 0.25) == 2.0             # cal_red.red L18-21, the row's SOW
+    @test term(false, "3", 0.25) == term(false, "2", 0.25) == 2.0                  # cal_nored.red
+end
+
 @testset "bnd_elas.mod L20-26: one bound of VAS_ELAST for each SOW, with its COM_FRMX" begin
     c = ("REG1", "2020", "DTCAR")
     gput!(tm, "RTCS_VARC", Set([(c..., "SD"), ("REG1", "2015", "DTCAR", "SD")]))
@@ -172,5 +194,31 @@ end
         dam_prep!(t)
         @test Set(k[1:3] for k in gset(t, "RTDAM").keys) == Set([("REG1", "2020", "TOTCO2"), ("REG1", "2015", "TOTCO2"), ("REG1", "2020", "TRACO2")])
         @test haskey(gvalues(t, "SUM_OBJ", 2), ("OBJDAM", "OBJDAM"))                   # L68 after L29
+    end
+end
+
+if haskey(ENV, "TIMESJL_STC_REFERENCE")
+    ext_roots = filter(r -> isdir(joinpath(r, "TIMES_Demo-demo12_stcdat")), split(ENV["TIMESJL_STC_REFERENCE"], ':'; keepempty=false))
+    @test !isempty(ext_roots)
+    @testset "the data statements of eqdamage.mod, GAMS's coef -> pre-solve dump, stcdat/$var" for root in ext_roots, var in ("reduce_off", "as_run")
+        dir = joinpath(root, "TIMES_Demo-demo12_stcdat", var)
+        ref = TIMES.DumpData(joinpath(dir, "presolve"))
+        tm = TimesModel(joinpath(dir, "coef"); switches=TIMES.run_switches(joinpath(dir, "raw", "tjl_convert.run")))
+        for (a, n, f) in PRESOLVE_STEPS
+            a == "coef" || continue
+            # eqobjinv_prep! stops on STAGES for eqobjinv.mod L296, a term of the equation (change 74g takes the stop out)
+            st = n == "eqobjinv_prep" ? pop!(tm.switches, "STAGES") : nothing
+            f(tm)
+            st === nothing || (tm.switches["STAGES"] = st)
+            n == "eqmain_prep" && break                                    # dam_prep! is its last part
+        end
+        names = ["DAM_COST", "S_DAM_COST", "RTDAM", "DAM_BQTY", "DAM_TQTY", "DAM_VOC", "DAM_TVOC", "DAM_ELAST", "DAM_STEP", "DAM_SIZE",
+                 "DAM_COEF", "DAM_NUM", "JSUBJ", "SUM_OBJ", "RHS_COMBAL", "RCS_COMBAL"]
+        r = TIMES.layer1(tm, ref, filter(n -> haskey(ref.dump.symbols, n), names))
+        foreach(d -> TIMES.Reference.ispass(d) || println("stcdat/", var, ": ", d, " ", d.examples), r)
+        @test length(r) == length(names) && all(TIMES.Reference.ispass, r)
+        # the costs without a DAM_COST of their own are there as EPS (L29)
+        @test get(gvalues(tm, "DAM_COST", 4), ("REG1", "2020", "TRACO2", "MEuro05"), nothing) === 0.0
+        @test length(Set(k[4] for k in gset(tm, "RTDAM").keys)) == 3
     end
 end

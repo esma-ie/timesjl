@@ -18,7 +18,7 @@
 # (setglobs.gms L348); %R_T% -> 'R,T' (maindrv.mod L39); RTS(SL) -> SL
 # (timslice.mod L39; NORTS refused, see eqptrans.jl); %RCAPSUB% is the -VAR_SCAP
 # term of early retirement (prepret.dsc L87, `rcapsub!`; M1.3 change 20b-2); COM_FR%MX% -> COM_FR (the $SET MX of
-# cal_ire.mod L16 is scoped to that include). Index sets: T = MILESTONYR
+# cal_ire.mod L16 is scoped to that include), and COM_FRMX in a stochastic run (`com_frmx_stc`, M1.3 change 74e). Index sets: T = MILESTONYR
 # (initmty.mod L94), V = MODLYEAR (setglobs.gms L147), SL = ALL_TS
 # (initmty.mod L89), CG2 = COM_GRP (initsys.mod L96).
 #
@@ -84,7 +84,7 @@ the local %SWS% of L81 multiplies COM_PROJ(R,T,C) in L82 by
 (`com_proj_stc`, src/ext/stc/eq_data.jl; L81-82, v4.9.8; M1.3 change 74b). Here only under the
 stochastic tags. A SENSIS run is refused until change 76 (`init_ext_vda_unported`,
 `untranslated_families`); this builder called by itself gives the deterministic term there.
-COM_FR%MX% of L82 is a later part of change 74.
+COM_FR%MX% of L82 is that of the row's SOW (`com_frmx_stc`, M1.3 change 74e).
 
 GAMS: eqpeak.mod L15-87, v4.9.7.
 """
@@ -115,7 +115,7 @@ function eq_peak!(tm::TimesModel)
     rpc_pkf = gparam(tm, "RPC_PKF")
     flo_pkcoi = gparam(tm, "FLO_PKCOI")
     com_proj = gparam(tm, "COM_PROJ")
-    com_fr = gparam(tm, "COM_FR")
+    com_fr = com_frmx_stc(tm)            # COM_FR%MX% (L82)
     rd_nlp = gparam(tm, "RD_NLP")
     rd_shar = gparam(tm, "RD_SHAR")
     sws = com_proj_stc(tm)   # L81 (v4.9.8): %SWS%, the product of S_COM_PROJ over SW_MAP(T,SOW,J,WW), under the stochastic tags; else nothing
