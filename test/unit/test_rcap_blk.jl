@@ -183,14 +183,17 @@ end
 end
 
 @testset "RCAP_BLK DEFINED without a record: SOLMIP YES (init_ext.dsc L19)" begin
-    # DEFINED after initmty.mod L455's $KILL, as GAMS 54.6.1 gives it (compile only, 1 Jan 2027). With a gas grid GAMS
+    # DEFINED after initmty.mod L455's $KILL, as GAMS 54.6.1 gives it (compile only, 1 Jan 2027; G141). With a gas grid GAMS
     # then has binary columns (gasgrids.vda L61-62, L106), which are refused; without one nothing is integer
     gg = "\n" * read(joinpath(@__DIR__, "..", "..", "reference", "dd", "demo12_gg", "gg.dd"), String)
     blocks(new) = s -> replace(s, r"PARAMETER\nRCAP_BLK ' '/\n.*?\n/\n"s => new)
     @test !occursin("RCAP_BLK ' '/", blocks("")(read(joinpath(RBLK_CASE, "rcapblk.dd"), String)))
     for (stmt, defined) in (("", false), ("PARAMETER RCAP_BLK(REG,ALLYEAR,PRC);\n", false), ("PARAMETER RCAP_BLK //;\n", true),
                             ("PARAMETER\nRCAP_BLK ' '/\n/\n", true), ("PARAMETER\nRCAP_BLK ' '/\nREG1.2005.ELCTECOA00 0\n/\n", true),
-                            ("\$OFFEPS\nPARAMETER RCAP_BLK / REG1.2005.ELCTECOA00 0 /;\n\$ONEPS\n", true))
+                            ("\$OFFEPS\nPARAMETER RCAP_BLK / REG1.2005.ELCTECOA00 0 /;\n\$ONEPS\n", true),
+                            # G141: no data statement, but a line that clears the symbol
+                            ("\$CLEAR RCAP_BLK\n", true), ("OPTION CLEAR=RCAP_BLK;\n", true), ("option Kill = rcap_blk;\n", true),
+                            ("\$KILL RCAP_BLK\n", false), ("\$CLEAR RCAP_BLK\n\$KILL RCAP_BLK\n", false))
         r = rblk_variant(data=s -> blocks(stmt)(s) * gg)
         @test solmip(r.model) == defined
         if defined

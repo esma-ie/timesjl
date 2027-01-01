@@ -319,7 +319,7 @@ end
 # blocks (J = '2', at most 10), or the whole rest of a past vintage ('1', which is allowed only
 # where that rest is not itself a number of blocks up to 10). A vintage of new capacity has
 # NCAP_PASTI 0: its '1' term has a zero coefficient and makes no column (G5), and its blocks are
-# bounded by 10 (VAR_SCAP.UP is +INF, and `MIN(10,FLOOR(INF/b+1E-8))` is 10: confirmed by the
+# bounded by 10 (VAR_SCAP.UP is +INF, and `MIN(10,FLOOR(INF/b+1E-8))` is 10: G140, by the
 # GAMS matrix of demo12_rcapblk, 1 Jan 2027).
 #
 # Both columns are INTEGER with the bounds set here, never BINARY. An INTEGER variable's own bounds

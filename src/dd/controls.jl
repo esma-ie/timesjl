@@ -761,7 +761,9 @@ What the reader keeps of the run's control variables (`g.snap`, made by `gsnap`)
   in the run file or a file it includes, each with the value it had just before (nothing: not set) and
   the file and line of that first change (`gcontrol_late!`);
 - `blk`: `\$IF DEFINED RCAP_BLK` at that line, which is what init_ext.dsc L19 sees: maindrv.mod reaches it at
-  L55 and no line between touches RCAP_BLK (`dsc_empty_blocks!`, src/ext/dsc/init_ext.jl). Kept here because
+  L55 and no line between changes its DEFINED (`dsc_empty_blocks!`, src/ext/dsc/init_ext.jl). With %DATAGDX% YES and
+  compile warnings, setglobs.gms L24 (maindrv.mod L23) runs gdxfilter.gms MAIN, which loads the data symbols that
+  have records again, RCAP_BLK among them; one without a record is not loaded and keeps its DEFINED. Kept here because
   fillparm.gms (prepret.dsc L25), compiled later, makes it DEFINED in every run with early retirement;
 - `only`: a compile made for the table alone (`run_switches`): it refuses nothing and ends at the include
   of maindrv.mod (`ControlsDone`).

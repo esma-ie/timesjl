@@ -27,9 +27,10 @@
 # statements. What they give after the $KILL (GAMS 54.6.1, compile only, 1 Jan
 # 2027): no statement, or a declaration alone: not DEFINED; a data statement
 # with no record, with zeros alone (stored as EPS under $ONEPS, else not at
-# all) or with other records: DEFINED. A run from DD files follows that, the
-# reader's own DEFINED test giving the cases without a record
-# (`dsc_empty_blocks!`). A model built from a dump cannot: there a statement
+# all) or with other records: DEFINED; `$CLEAR RCAP_BLK` or an OPTION with
+# CLEAR=RCAP_BLK or KILL=RCAP_BLK: DEFINED; a further $KILL: not DEFINED
+# (G141). A run from DD files follows that, the reader's own DEFINED test
+# giving the cases without a record (`dsc_empty_blocks!`). A model built from a dump cannot: there a statement
 # without records looks like none.
 
 const DSC_INIT_DATA = (("PRC_DSCNCAP", 2, :set), ("NCAP_DISC", 4, :param), ("NCAP_SEMI", 3, :param),
@@ -82,12 +83,12 @@ end
     dsc_empty_blocks!(tm, g) -> tm
 
 `\$ IF DEFINED RCAP_BLK \$SETGLOBAL SOLMIP YES` for a run compiled from its DD files (`g`) whose RCAP_BLK is
-DEFINED without a record, e.g. `PARAMETER RCAP_BLK //;` (`dsc_data_switches!` has the runs with records). GAMS
+DEFINED without a record, e.g. by `PARAMETER RCAP_BLK //;` or `\$CLEAR RCAP_BLK` (`dsc_data_switches!` has the runs with records). GAMS
 then solves as a MIP. Without other discrete forms no column is integer; with a gas grid the direction columns
 are binary, which `gasgrids_unported` refuses. L19 replaces a SOLMIP the run gave with `\$SETGLOBAL`; the run
 file's own `\$SET SOLMIP` hides L19's global (G62).
 
-GAMS: init_ext.dsc L19; initmty.mod L202, L455, v4.9.8.
+GAMS: init_ext.dsc L19; initmty.mod L202, L455, v4.9.8 (DEFINED: G40, G141).
 """
 function dsc_empty_blocks!(tm, g)
     s = gsnap(g)                                 # the reader's record at the include of maindrv.mod
