@@ -247,6 +247,18 @@ end
     end
 end
 
+@testset "eqcumflo.mod L16, L44: the variable leaves the row whose own uncertain upper limit is EPS" begin
+    cf = bst_state("stc")
+    k = ("REG1", "MINCOA1", "ACT", "2010", "2050")
+    gput!(cf, "RPC_CUMFLO", Set([k]))
+    bst_put!(cf, "FLO_CUM", (k..., "UP") => 0)              # an EPS of FLO_CUM itself is not read under STAGES
+    bst_put!(cf, "S_FLO_CUM", (k..., "UP", "1", "2") => 0, (k..., "UP", "1", "1") => 5, (k..., "UP", "2", "3") => 0)
+    @test TIMES.eq_cumflo!(cf) == 3
+    lp = TIMES.Reference.canonical_from_jump(cf.model)
+    has(w) = any(((r, c),) -> startswith(r, "ES_CUMFLO(") && endswith(r, ",$w)") && startswith(c, "VAS_CUMFLO("), keys(lp.coefs))
+    @test (has("1"), has("2"), has("3")) == (true, false, true)
+end
+
 @testset "refused, and nothing without the stochastic tags" begin
     @test_throws TIMES.UnportedError bndmain(tm)
     det = TimesModel(joinpath(FIXTURES, "demo12_stc_input"); switches=copy(BST_SWITCHES))

@@ -140,9 +140,13 @@ bounds leave them (`bnd_cum_flo`, `bnd_cum_com`, bndmain.jl); `bnd_cum!` then re
 from them as stored. bndmain.mod L64 includes the file once, before the first solve; in a stepped
 run solve.stp L227 includes it again in every step, on the step's MIYR_VL and FIL.
 
+In a stochastic run L12, L16, L30, L31 and L38 are on S_FLO_CUM and S_COM_CUM (`bnd_cum_data_stc!`,
+src/ext/stc/bounds.jl), before L31 takes ranges out of RC_CUMCOM.
+
 GAMS: bnd_cum.mod L12-20 and L27-38, v4.9.7.
 """
 function bnd_cum_data!(tm::TimesModel)
+    bnd_cum_data_stc!(tm)                                       # L9: nothing without the stochastic tags
     d = tm.data
     stored(tab) = (vals = Dict{keytype(tab),Float64}(); foreach(((k, x),) -> gassign!(vals, k, x), tab); vals)
     Reference.has_symbol(d.dump, "FLO_CUM") && gput!(tm, "FLO_CUM", stored(bnd_cum_flo(tm)))
@@ -183,6 +187,7 @@ function bnd_ucw_data!(tm::TimesModel)
     succ = gset_opt(d, "UC_T_SUCC", 3)
     each = gmembers(tm, "UC_T_EACH", 3)
     any(k -> k in succ, each) && gput!(tm, "UC_T_EACH", filter(k -> !(k in succ), each))
+    bnd_ucw_data_stc!(tm)                                       # bnd_ucv.mod L37-43, bnd_ucw.mod L23-25: nothing unless STAGES or SENSIS
     return tm
 end
 
