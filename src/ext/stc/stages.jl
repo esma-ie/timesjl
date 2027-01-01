@@ -50,11 +50,12 @@
 
 `\$IF %SENSIS%==YES` as stages.stc reads it (L16, L220): case-exact, and after maindrv.mod L36, which
 sets SENSIS to 'NO' when %STAGES% is exactly YES (a STAGES or SPINES run, `stages_stc`). So it holds
-only in a SENSIS run whose run file writes SENSIS as YES in upper case.
+only in a SENSIS run whose run file writes SENSIS as YES in upper case (`switch_text`: quotes that the
+value keeps do not matter, a blank inside them does).
 
 GAMS: maindrv.mod L33-36, stages.stc L16, L220, v4.9.8.
 """
-sensis_stc(tm) = stages_stc(tm) != "YES" && strip(gswitch(tm, "SENSIS", ""), ['\'', '"', ' ']) == "YES"
+sensis_stc(tm) = stages_stc(tm) != "YES" && switch_text(tm.switches, "SENSIS") == "YES"
 
 """
     stages_stc_writes() -> Vector{String}

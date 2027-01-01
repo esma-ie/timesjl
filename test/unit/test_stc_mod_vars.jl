@@ -169,11 +169,50 @@ mv_refusal(f, tm) = try (f(tm); "") catch e; e isa TIMES.UnportedError ? sprint(
             @test TIMES.init_ext_vda_unported(tm) ==
                   vcat(on(st) ? ["init_ext.vda L133 (STAGES YES)"] : String[],
                        ["maindrv.mod L33-36 ($n YES: the stochastic extension)" for (n, v) in (("SPINES", sp), ("SENSIS", se)) if on(v)])
-            # the other two copies of maindrv.mod L33-35: `stages_stc` on every value, `objann_on` (L36) on a value
-            # without quotes, which it does not drop
-            @test TIMES.stages_stc(tm) == TIMES.stages_switch(sw)
+            # the other readers of maindrv.mod L33-35: `stages_stc` on every value, `objann_on` (L36, a copy of the
+            # lines) on a value without quotes, which it does not drop
+            @test TIMES.stages_stc(tm) == Dict('S' => "YES", 'y' => "Yes", '-' => "")[g]
             tm.switches["OBJANN"] = "YES"
             "'YES'" in (st, sp, se) || @test TIMES.objann_on(tm) == (g != 'S')
+        end
+    end
+end
+
+# A value that keeps its quotes, or has blanks, as GAMS holds it after the `$SET`: does `$IFI %X% == YES` (maindrv.mod
+# L33-35) take it as YES, and does the case-exact `$IF %X% == YES`? From a compile-only GAMS 54.6.1 run of each, for
+# each of STAGES, SPINES and SENSIS. A value that starts with a quote without its partner (`'YES`) does not compile.
+const MV_QUOTED = [
+    "' YES'" => (false, false), "'YES '" => (false, false), "\" YES\"" => (false, false),      # a blank inside
+    "\"YES \"" => (false, false), "' YES '" => (false, false), " ' YES' " => (false, false),
+    "'\"YES\"'" => (false, false), "\"'YES'\"" => (false, false),                           # two pairs
+    "YES'" => (false, false), "YES\"" => (false, false),                                      # no partner
+    "''" => (false, false), " " => (false, false), "" => (false, false),
+    "'YES'" => (true, true), "\"YES\"" => (true, true), "'yes'" => (true, false),
+    " 'YES'" => (true, true), "'YES' " => (true, true), " \"YES\" " => (true, true),           # blanks outside
+    " YES" => (true, true), "YES " => (true, true), " yes " => (true, false),
+]
+
+@testset "one of STAGES, SPINES, SENSIS with its quotes kept" begin
+    data = TIMES.DumpData(joinpath(FIXTURES, "demo12_stc_input"))
+    for n in ("STAGES", "SPINES", "SENSIS"), (v, (ifi, exact)) in MV_QUOTED
+        @testset "$n = [$v]" begin
+            sw = Dict(n => v)
+            tm = TimesModel(data; switches=merge(MV_SWITCHES, sw))
+            stages = !ifi ? "" : n == "SENSIS" ? "Yes" : "YES"                                # L33-35
+            @test TIMES.switch_yes(sw, n) == ifi
+            @test TIMES.stages_switch(sw) == stages
+            @test TIMES.stages_stc(tm) == stages
+            @test TIMES.sensis_stc(tm) == (n == "SENSIS" && exact)                            # stages.stc L16, L220: $IF
+            @test TIMES.mxpar_stc(tm).prc_dynucmx == (n == "SPINES" && ifi)                   # recurrin.stc L21-25
+            @test tm.tags.stochastic == (stages == "YES")
+            @test haskey(tm.vars.families, "VAS_ACT") == (stages == "YES")
+            # the four refusals
+            fams = [x.family for x in TIMES.untranslated_families(tm) if startswith(x.family, "(variant S")]
+            @test fams == (!ifi ? String[] : n == "SPINES" ? ["(variant STAGES)", "(variant SPINES)"] : ["(variant STAGES)"])
+            @test occursin("stochastic objective (STAGES)", mv_refusal(TIMES.objective_unported, tm)) == ifi
+            @test occursin("stochastic bounds (STAGES)", mv_refusal(TIMES.bounds_unported, tm)) == ifi
+            @test TIMES.init_ext_vda_unported(tm) == (!ifi ? String[] : n == "STAGES" ? ["init_ext.vda L133 (STAGES YES)"] :
+                                                      ["maindrv.mod L33-36 ($n YES: the stochastic extension)"])
         end
     end
 end

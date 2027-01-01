@@ -49,6 +49,9 @@ end
                     ("SPINES" => "'YES'",) => "YES", ("STAGES" => "NO", "SPINES" => "YES") => "YES",
                     ("STAGES" => "FOO", "SPINES" => "YES") => "YES", ("STAGES" => "FOO",) => "",
                     ("STAGES" => "YES", "SENSIS" => "YES", "SPINES" => "YES") => "YES",
+                    # a blank inside the quotes that a value keeps: not YES; outside them: YES
+                    (("$n" => v,) => "" for n in ("STAGES", "SPINES", "SENSIS") for v in ("' YES'", "'YES '", "\" YES\""))...,
+                    ("STAGES" => " 'YES' ",) => "YES", ("STAGES" => "YES", "SENSIS" => "' YES'") => "YES",
                     ("STAGES" => "",) => "", ("STAGES" => "NO",) => "", () => "")
         @test TIMES.stages_switch(Dict{String,String}(sw)) == s
         @test TIMES.sow_tags(d, Dict{String,String}(sw)).stochastic == (s == "YES")

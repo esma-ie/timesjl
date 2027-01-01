@@ -81,19 +81,37 @@ SowTags(stochastic::Bool, sow::AbstractString, sw_t, sw_tsw) = SowTags(stochasti
 SowTags() = SowTags(false, "", Dict{String,Vector{String}}(), Dict{Tuple{String,String},Vector{String}}(), String[])
 
 """
+    switch_text(switches, name) -> SubString
+
+The text that `\$IF %name% == YES` and `\$IFI %name% == YES` compare with YES, from the value of the
+switch as GAMS holds it after the `\$SET` (which drops one pair of quotes itself): the blanks around
+the value off, then one matched pair of quotes, `'` or `"`, if it has one. Nothing more: a blank
+inside the quotes, a second pair of quotes and a quote without its partner stay, and the text is then
+not YES. (A value that starts with a quote without its partner has no result to agree with: GAMS
+stops at the line.) `""` for a switch that is not set.
+
+GAMS: maindrv.mod L33-36, v4.9.8; the reading of the quotes is from compile-only runs of these lines
+(GAMS 54.6.1).
+"""
+function switch_text(switches::AbstractDict, name::AbstractString)
+    v = strip(get(switches, name, ""), ' ')
+    quoted = length(v) > 1 && first(v) == last(v) && first(v) in ('\'', '"')
+    return quoted ? chop(v; head=1, tail=1) : v
+end
+
+"""
     switch_yes(switches, name) -> Bool
 
-`\$IFI %name% == YES` on a switch of the run file: YES in any case, with quotes and blanks around
-the value dropped. GAMS drops one pair of quotes at the `\$SET` itself, and a value that keeps its
-quotes (`\$SET STAGES "'YES'"`) still passes the test. `stages_switch` reads STAGES, SENSIS and
-SPINES through this function, and so do the refusals of a stochastic run (`stages_yes`,
-`untranslated_families`, `init_ext_vda_unported`), so that no value gives the stochastic tags
-without them.
+`\$IFI %name% == YES` on a switch of the run file: `switch_text` is YES in any case. So a value that
+keeps its quotes (`\$SET STAGES "'YES'"`) passes the test, also with blanks outside the quotes, and
+one with a blank inside the quotes it keeps (`\$SET STAGES "' YES'"`) does not. `stages_switch` reads
+STAGES, SENSIS and SPINES through this function, and so do the refusals of a stochastic run
+(`stages_yes`, `untranslated_families`, `init_ext_vda_unported`), so that no value gives the
+stochastic tags without them.
 
 GAMS: maindrv.mod L33-35; initmty.mod L435-437, v4.9.8.
 """
-switch_yes(switches::AbstractDict, name::AbstractString) =
-    uppercase(strip(get(switches, name, ""), ['\'', '"', ' '])) == "YES"
+switch_yes(switches::AbstractDict, name::AbstractString) = uppercase(switch_text(switches, name)) == "YES"
 
 """
     stages_switch(switches) -> String
@@ -101,8 +119,8 @@ switch_yes(switches::AbstractDict, name::AbstractString) =
 `%STAGES%` as maindrv.mod L66-67 read it, from the switches of the run file: L33 sets it YES when
 the run's STAGES is YES in any case (`\$IFI`), L34 `Yes` when SENSIS is, L35 YES when SPINES is,
 in that order; `""` when none of the three is. Each is read by `switch_yes`. `stages_stc`
-(src/ext/stc/recurrin.jl) is a second copy of the same lines, read from the model object, and
-test/unit/test_stc_mod_vars.jl holds the two equal. L36 changes SENSIS and OBJANN, not STAGES.
+(src/ext/stc/recurrin.jl) is this function on the switches of a model. L36 changes SENSIS and
+OBJANN, not STAGES.
 
 GAMS: maindrv.mod L33-36, v4.9.8.
 """
