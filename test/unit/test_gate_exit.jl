@@ -219,7 +219,13 @@ end
             write(joinpath(dir, "manifest.json"), JSON.json(Dict("runs" => runs)))
             snap = GateScript.TimesModel(fixture("equ"); switches=Dict{String,String}(vx["switches"]))
             t = GateScript.GateTally()
-            _, text = printed(() -> GateScript.stepped_check(snap, dir, "M", "reduce_off"; tally=t))
+            # HiGHS fixes its thread count at the first solve of a process, and the gate sets `threads`: start it
+            # anew for these solves, and again for the tests that come after
+            GateScript.HiGHS.Highs_resetGlobalScheduler(1)
+            _, text = withenv("TIMESJL_THREADS" => "2") do
+                printed(() -> GateScript.stepped_check(snap, dir, "M", "reduce_off"; tally=t))
+            end
+            GateScript.HiGHS.Highs_resetGlobalScheduler(1)
             return t, text
         end
     end
