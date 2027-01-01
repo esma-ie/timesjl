@@ -1,0 +1,3 @@
+kind: harness-note
+---
+- The type of a column at layer 2 (1 Jan 2027): `compare_lp` compares the type of every column (continuous, binary, integer, semi-continuous, semi-integer, SOS1, SOS2) and the members of the special ordered sets; before, only a yes/no flag, which the GAMS side never set. CONVERT's `DumpGDX` lists the discrete columns in `jb`, `ji`, `jsc`, `jsi` (one index, the column) and `js1`, `js2` (SOS set, column), with the SOS sets in `s`: the symbols' own descriptions, in every export. All are empty for an LP. Until an export with records has been seen (probe `convert_types`, `reference/probes/`), `canonical_from_dump` stops on one with a message.

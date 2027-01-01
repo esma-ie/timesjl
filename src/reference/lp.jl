@@ -14,19 +14,32 @@ end
 
 sense(r::RowData) = r.lo == r.hi ? :eq : isinf(r.hi) ? :ge : isinf(r.lo) ? :le : :range
 
+"The types of a column, as GAMS's variable types."
+const COL_TYPES = (:continuous, :binary, :integer, :semicont, :semiint, :sos1, :sos2)
+
 """
     ColData
 
-One column: bounds, objective coefficient and integrality.
+One column: bounds, objective coefficient and type, one of `COL_TYPES`. `c.integer` says whether the
+type is another one than `:continuous`. `ColData(lb, ub, obj, integer::Bool)` makes a continuous or an
+`:integer` column.
 """
 mutable struct ColData
     lb::Float64
     ub::Float64
     obj::Float64
-    integer::Bool
+    type::Symbol
+    function ColData(lb, ub, obj, type::Symbol)
+        type in COL_TYPES || throw(ArgumentError("unknown column type $type"))
+        return new(lb, ub, obj, type)
+    end
 end
 
-ColData() = ColData(-Inf, Inf, 0.0, false)
+ColData(lb, ub, obj, integer::Bool) = ColData(lb, ub, obj, integer ? :integer : :continuous)
+ColData() = ColData(-Inf, Inf, 0.0, :continuous)
+
+Base.getproperty(c::ColData, f::Symbol) =
+    f === :integer ? getfield(c, :type) !== :continuous : getfield(c, f)
 
 """
     CanonicalLP
@@ -35,6 +48,9 @@ A linear model keyed by canonical entity names `NAME(LABEL1,LABEL2,...)`,
 uppercased (GAMS names and labels are case-insensitive), so that a JuMP model
 and a GAMS CONVERT export can be compared entry by entry. Zero coefficients
 are dropped and repeated terms summed.
+
+`sos` holds the special ordered sets, each as its type (`:sos1`, `:sos2`) and the keys of its members
+([`sos_set`](@ref)); empty when the last argument is left out.
 """
 struct CanonicalLP
     rows::Dict{String,RowData}
@@ -42,6 +58,22 @@ struct CanonicalLP
     coefs::Dict{Tuple{String,String},Float64}
     objsense::Symbol          # :min, :max or :feasibility
     objconstant::Float64
+    sos::Set{Tuple{Symbol,Vector{String}}}
+end
+
+CanonicalLP(rows, cols, coefs, objsense, objconstant) =
+    CanonicalLP(rows, cols, coefs, objsense, objconstant, Set{Tuple{Symbol,Vector{String}}}())
+
+"""
+    sos_set(type, members) -> (type, members)
+
+One special ordered set in the form in which two are compared. The order of a SOS1 set says nothing, so
+its members are sorted; a SOS2 set (two neighbours may be above 0) is the same read backwards. The
+weights themselves are not kept: they give the order of a set and guide the branching.
+"""
+function sos_set(type::Symbol, members::AbstractVector{String})
+    type in (:sos1, :sos2) || throw(ArgumentError("unknown special ordered set $type"))
+    return (type, type === :sos1 ? sort(members) : min(members, reverse(members)))
 end
 
 Base.show(io::IO, lp::CanonicalLP) =
@@ -78,7 +110,14 @@ _interval(s::MOI.LessThan) = (-Inf, s.upper)
 _interval(s::MOI.Interval) = (s.lower, s.upper)
 _interval(s) = throw(ArgumentError("unsupported constraint set $(typeof(s))"))
 
-function _apply_bound!(c::ColData, s)
+"Give a column its type; a second, different one is an error, since a GAMS variable has one type."
+function _set_type!(c::ColData, type::Symbol, key)
+    c.type in (:continuous, type) || throw(ArgumentError("column $key is both $(c.type) and $type; a GAMS variable has one type"))
+    c.type = type
+    return c
+end
+
+function _apply_bound!(c::ColData, s, key)
     if s isa MOI.GreaterThan
         c.lb = s.lower
     elseif s isa MOI.LessThan
@@ -87,10 +126,13 @@ function _apply_bound!(c::ColData, s)
         c.lb = c.ub = s.value
     elseif s isa MOI.Interval
         c.lb, c.ub = s.lower, s.upper
+    elseif s isa MOI.Semicontinuous || s isa MOI.Semiinteger
+        _set_type!(c, s isa MOI.Semicontinuous ? :semicont : :semiint, key)
+        c.lb, c.ub = s.lower, s.upper          # 0, or between these two
     elseif s isa MOI.Integer
-        c.integer = true
+        _set_type!(c, :integer, key)
     elseif s isa MOI.ZeroOne
-        c.integer = true
+        _set_type!(c, :binary, key)
         c.lb = max(c.lb, 0.0)
         c.ub = min(c.ub, 1.0)
     else
@@ -103,7 +145,8 @@ end
     canonical_from_moi(model; keyfn=jump_name_key) -> CanonicalLP
 
 Build the canonical form of any MathOptInterface model with scalar affine
-constraints and an affine (or single-variable) objective. `keyfn` maps the
+constraints, an affine (or single-variable) objective, and discrete variables of every type of
+`COL_TYPES` (SOS1 and SOS2 as a `VectorOfVariables` in the set). `keyfn` maps the
 model's own row and column names to canonical keys.
 """
 function canonical_from_moi(src::MOI.ModelLike; keyfn=jump_name_key)
@@ -118,12 +161,13 @@ function canonical_from_moi(src::MOI.ModelLike; keyfn=jump_name_key)
     end
     rows = Dict{String,RowData}()
     coefs = Dict{Tuple{String,String},Float64}()
+    sos = Set{Tuple{Symbol,Vector{String}}}()
     for (F, S) in MOI.get(src, MOI.ListOfConstraintTypesPresent())
         for ci in MOI.get(src, MOI.ListOfConstraintIndices{F,S}())
             f = MOI.get(src, MOI.ConstraintFunction(), ci)
             s = MOI.get(src, MOI.ConstraintSet(), ci)
             if F == MOI.VariableIndex
-                _apply_bound!(cols[vkey[f]], s)
+                _apply_bound!(cols[vkey[f]], s, vkey[f])
             elseif F == MOI.ScalarAffineFunction{Float64}
                 k = keyfn(MOI.get(src, MOI.ConstraintName(), ci))
                 haskey(rows, k) && throw(ArgumentError("duplicate row key $k"))
@@ -134,6 +178,11 @@ function canonical_from_moi(src::MOI.ModelLike; keyfn=jump_name_key)
                     t.coefficient == 0 && continue
                     coefs[(k, vkey[t.variable])] = t.coefficient
                 end
+            elseif F == MOI.VectorOfVariables && (s isa MOI.SOS1 || s isa MOI.SOS2)
+                type = s isa MOI.SOS1 ? :sos1 : :sos2
+                members = [vkey[v] for v in f.variables[sortperm(s.weights)]]
+                foreach(k -> _set_type!(cols[k], type, k), members)
+                push!(sos, sos_set(type, members))
             else
                 throw(ArgumentError("unsupported constraint type $F-in-$S"))
             end
@@ -156,7 +205,7 @@ function canonical_from_moi(src::MOI.ModelLike; keyfn=jump_name_key)
             throw(ArgumentError("unsupported objective type $FT"))
         end
     end
-    return CanonicalLP(rows, cols, coefs, objsense, objconstant)
+    return CanonicalLP(rows, cols, coefs, objsense, objconstant, sos)
 end
 
 """
@@ -214,6 +263,25 @@ function convert_name_map(dictmap::ReferenceDump)
     return rows, cols
 end
 
+# The sets in which DumpGDX lists the discrete columns, by their own descriptions (every export has them):
+# binary, integer, semi-continuous, semi-integer variables; (sos set, column) for SOS1 and SOS2.
+const DISCRETE_SETS = ("jb", "ji", "jsc", "jsi", "js1", "js2")
+
+"""
+    check_continuous(m::ReferenceDump)
+
+Stop on a CONVERT export with discrete columns. No export with a record in `DISCRETE_SETS` has been seen
+yet, so how GAMS fills them (a column in one set or more, the bounds of a semi-continuous column, the labels
+of the SOS sets) is not confirmed, and reading such a dump as continuous would pass a missing type.
+"""
+function check_continuous(m::ReferenceDump)
+    found = [string(n, " (", m.symbols[uppercase(n)].description, "): ", m.symbols[uppercase(n)].records)
+             for n in DISCRETE_SETS if has_symbol(m, n) && m.symbols[uppercase(n)].records > 0]
+    isempty(found) && return nothing
+    throw(ArgumentError(string("the CONVERT export holds discrete columns, whose types are not read yet: ", join(found, ", "),
+                               ". Their layout has to be confirmed first (reference/probes, convert_types)")))
+end
+
 """
     canonical_from_dump(matrix_dir, dictmap_dir; objsense=:min) -> CanonicalLP
 
@@ -224,10 +292,12 @@ docs/discrepancies.md U1-U2. Row senses and right-hand sides come from the
 `e` bounds, column bounds from `x`, coefficients from `A`, and the objective
 from `objcoef`/`objconst` on the `jobj` column. The sense is not in the dump:
 TIMES always solves `MINIMIZING objZ` (solve.mod L37, v4.9.7; the MACRO case
-L34 maximizes and is out of Phase 1 scope), so `:min` is the default.
+L34 maximizes and is out of Phase 1 scope), so `:min` is the default. Every column
+is continuous: a dump with discrete ones is an error (`check_continuous`).
 """
 function canonical_from_dump(matrix_dir::AbstractString, dictmap_dir::AbstractString; objsense::Symbol=:min)
     m = load_dump(matrix_dir)
+    check_continuous(m)
     rowmap, colmap = convert_name_map(load_dump(dictmap_dir))
     rename(map, label) = get(map, lowercase(String(label))) do
         throw(ArgumentError("$(label) is not in the CONVERT dictionary"))
@@ -243,7 +313,7 @@ function canonical_from_dump(matrix_dir::AbstractString, dictmap_dir::AbstractSt
     x = read_symbol(m, "x")
     cols = Dict{String,ColData}()
     for (i, k) in enumerate(x.keys)
-        cols[rename(colmap, k[1])] = ColData(x.values["lower"][i], x.values["upper"][i], 0.0, false)
+        cols[rename(colmap, k[1])] = ColData(x.values["lower"][i], x.values["upper"][i], 0.0, :continuous)
     end
 
     A = read_symbol(m, "A")
@@ -292,8 +362,8 @@ end
     compare_lp(left, right; rtol=1e-9, atol=0.0, max_examples=20) -> LPComparison
 
 Entry-by-entry comparison of two canonical LPs: rows and columns present on
-one side only, coefficients, row bounds (right-hand sides), column bounds,
-objective coefficients and sense. This is the layer-2 check of the
+one side only, coefficients, row bounds (right-hand sides), column bounds and
+types (`:col_type`), special ordered sets, objective coefficients and sense. This is the layer-2 check of the
 translation guide (tolerance 1e-9).
 """
 function compare_lp(a::CanonicalLP, b::CanonicalLP; rtol::Real=1e-9, atol::Real=0.0, max_examples::Int=20)
@@ -325,10 +395,13 @@ function compare_lp(a::CanonicalLP, b::CanonicalLP; rtol::Real=1e-9, atol::Real=
         end
         (eq(c.lb, d.lb) && eq(c.ub, d.ub)) || note(:col_bounds, "$k [$(c.lb), $(c.ub)] vs [$(d.lb), $(d.ub)]")
         eq(c.obj, d.obj) || note(:obj_coef, "$k $(c.obj) vs $(d.obj)")
-        c.integer == d.integer || note(:integrality, k)
+        c.type === d.type || note(:col_type, "$k $(c.type) vs $(d.type)")
     end
     for k in keys(b.cols)
         haskey(a.cols, k) || note(:col_only_right, k)
+    end
+    for (kind, only) in ((:sos_only_left, setdiff(a.sos, b.sos)), (:sos_only_right, setdiff(b.sos, a.sos)))
+        foreach(s -> note(kind, "$(s[1]) $(join(s[2], ", "))"), only)
     end
     for (rc, v) in a.coefs
         w = get(b.coefs, rc, nothing)
