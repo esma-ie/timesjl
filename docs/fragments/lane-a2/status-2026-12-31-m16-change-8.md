@@ -16,5 +16,7 @@ kind: status
   L25-62. L30, L66-75 and the stops are checked on hand-made states only.
   The function divides by the rule seen on the lines themselves in GAMS
   54.6.1; at L35 GAMS also evaluates entries outside it, and its full
-  condition is not known; no value differs (docs/m16-plan.md, "Change 8 as built"; G110,
-  G128, U46).
+  condition is not known. For an entry outside the rule no value differs
+  where it has a divisor; with a zero or absent one GAMS's UNDF goes on into
+  PAR_OBJCAP, COEF_RTP and COEF_OBJINV, where the function has a number or
+  no record (docs/m16-plan.md, "Change 8 as built"; G110, G128, U46).

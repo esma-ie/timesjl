@@ -81,16 +81,20 @@ and L127-128, in `src/report/rpt_objc.jl` (listed in the hub
   error, stores UNDF and goes on; for an entry inside the rule the function
   stops with an error that names the entry. For an entry outside it nothing
   is divided and there is no record. The function stops nowhere else: L1-89
-  have no SMAX, SMIN, MAX or MIN. The values do not depend on any of this: it decides
-  only where a zero divisor stops the function. Two things GAMS was seen
-  to do are not followed (U46). A symbol that lost its EPS record when it was
+  have no SMAX, SMIN, MAX or MIN. With a divisor the values do not depend on
+  any of this; with a zero or absent one it decides where the function
+  stops. Two things GAMS was seen to do are not followed (U46). A symbol that lost its EPS record when it was
   assigned anew as a whole still counts as one with EPS. And at L35 GAMS can
   evaluate an entry whose `$OBJ_DCOST(R,T,P,CUR)` is false, with no EPS
   record in OB_DCC: in the programs tried, a later entry of the same R, P
   and CUR, both with a member of OBJ_SUMIII. The full condition is not
-  known. In both, with a zero or absent divisor, GAMS logs a division by
-  zero and stores UNDF where the function goes on without a record; with a
-  divisor both sides have no record.
+  known. In both, with a divisor, both sides have no record and no value
+  differs. With a zero or absent divisor GAMS logs a division by zero and
+  stores UNDF, which the later lines carry on: from L13 into COEF_OBJINV
+  (L18), from L26 and L35 into PAR_OBJCAP (L35 by way of L38) and COEF_RTP
+  (L89). The function goes on with no record of the divided statement, so
+  those three hold what their other terms give (COEF_OBJINV: the value of
+  MY_ARRAY from L17), a number or no record, where GAMS has UNDF.
 - **Two index forms.** `RTP(R,V(TT),P)` at L66 controls TT and V together:
   the year is a milestone year and a model year, the right-hand side reads
   it as V, and its T is free (G128). `Y_EOH(LL+(ORD(AGE)-1))`

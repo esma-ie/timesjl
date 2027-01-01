@@ -372,7 +372,8 @@ end
 
 @testset "rpt_objc.rpt: the divisions of the rule of G110 stop on a zero divisor; the others divide nothing" begin
     # each row is a state of rpt_objc.rpt L9-62 and L79-89 run on GAMS 54.6.1 with zero divisors (G110). What GAMS
-    # evaluates outside the rule (U46; at L35 a later period of the same process and currency) has no row
+    # evaluates outside the rule (U46; at L35 a later period of the same process and currency) has no row: with a zero
+    # or absent divisor GAMS then has UNDF in PAR_OBJCAP, COEF_RTP or COEF_OBJINV, the function a number or no record
     D4, D3 = ["R", "ALLYEAR", "P", "CUR"], ["R", "ALLYEAR", "P"]
     # L13 and L26: a member of OBJ_SUMII and no OBJ_DIVI: GAMS logs a division by zero; also for EPS, and with no COR_SALVI
     for divi in (OC.none(3), Dict(oc_p1 => 0.0))

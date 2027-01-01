@@ -115,9 +115,12 @@
 # GAMS. And at L35 GAMS can evaluate an entry for which the sum's `$OBJ_DCOST(R,T,P,CUR)` is false,
 # with no EPS record in OB_DCC: for example the entry of 2013 when 2010 and 2013 both have a member of
 # OBJ_SUMIII and the process has a cost in 2011 only. In the programs tried it was a later entry of
-# the same R, P and CUR; the full condition is not known. In both, with a zero or absent divisor,
-# GAMS logs a division by zero and stores UNDF where the function goes on without a record; with a
-# divisor both sides have no record.
+# the same R, P and CUR; the full condition is not known. In both, with a divisor, both sides have
+# no record and no value differs. With a zero or absent divisor GAMS logs a division by zero and stores
+# UNDF, which the later lines carry on: from L13 into COEF_OBJINV (L18), from L26 and L35 into
+# PAR_OBJCAP (L35 by way of L38) and COEF_RTP (L89). The function goes on with no record of the divided
+# statement, so those three hold what their other terms give (COEF_OBJINV: the value of MY_ARRAY from
+# L17), a number or no record, where GAMS has UNDF.
 
 "`RPT_OBJC_TPULSES`: the texts of %TPULSE% `rpt_objc!` knows (rpt_obj.rpt L121-125)."
 const RPT_OBJC_TPULSES = (:periodyr, :alt, :lin, :varcost_lin)
@@ -246,7 +249,9 @@ computed and then cleared at L128: only L90-126, which are not translated, read 
 It changes nothing.
 
 A division that the rule of G110 evaluates with a zero, absent or EPS divisor stops with an error
-that names the entry (the head of this file, "Divisions"; U46 has what GAMS does outside the rule).
+that names the entry (the head of this file, "Divisions"). For an entry GAMS
+evaluates outside the rule (U46) with a zero or absent divisor there is no stop: PAR_OBJCAP,
+COEF_RTP and COEF_OBJINV can then hold a number or no record where GAMS has UNDF.
 """
 function rpt_objc!(st::ReportState; capjd::Bool, capwd::Bool, tpulse::Symbol, stages::Bool,
                    sow::Union{Nothing,AbstractVector{<:AbstractString},AbstractSet{<:AbstractString},Tuple}=nothing,
