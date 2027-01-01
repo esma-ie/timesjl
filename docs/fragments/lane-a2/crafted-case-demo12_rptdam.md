@@ -1,0 +1,3 @@
+kind: crafted-case
+---
++ | `demo12_rptdam/` | TIMES_Demo demo12 (`etsap-TIMES/TIMES_Demo` @ `962db86`, CC BY 4.0) | `demo12_rptdam.run`: `demo12.run` with the include of `rptdam.dd`. `rptdam.dd`: small damage costs: REG1 TOTCO2 with a base quantity inside demo12's range and a cost in a second currency (MUSD, which only REG1 discounts in); REG1 GAS with DAM_ELAST 'N' 1 and COA with -1; REG2 TOTCO2 without a base quantity; REG2 COMCO2 with DAM_STEP 'N' | M1.6 change 16, 1 Jan 2027: rpt_dam.mod: each part of the cost curve (L28-38), 'DAM' beside 'DAS' (L48-52), a damage outside the model (L46, L54), two currencies (L25, L44) |
