@@ -244,7 +244,9 @@ The CONVERT dictionary as two maps from scalar labels to canonical keys:
 `rows["e6"] = "EQ_ACTFLO(REG1,2005,2005,DTPSCOA,ANNUAL)"` and the same for
 columns. A `DictMap` GDX (docs/discrepancies.md, U2) holds one set per TIMES
 family, `<equation>_EM` and `<variable>_VM`, whose records carry the scalar
-row/column label first and the family's own indices after it.
+row/column label first and the family's own indices after it. The label of a
+discrete column follows its type and may hold quotes and brackets (`b3`, `sc5`,
+`s1s1('7')`); it is the same text in both exports.
 """
 function convert_name_map(dictmap::ReferenceDump)
     rows = Dict{String,String}()
@@ -263,23 +265,38 @@ function convert_name_map(dictmap::ReferenceDump)
     return rows, cols
 end
 
-# The sets in which DumpGDX lists the discrete columns, by their own descriptions (every export has them):
-# binary, integer, semi-continuous, semi-integer variables; (sos set, column) for SOS1 and SOS2.
-const DISCRETE_SETS = ("jb", "ji", "jsc", "jsi", "js1", "js2")
+# The sets in which DumpGDX lists the discrete columns (every export has all six; all are empty for an LP),
+# confirmed with the probe convert_types (reference/probes, GAMS 54.6.1): one index, the column, for the first
+# four; (SOS set, column) for the last two. A column is in one of them; a binary is not in `ji` as well.
+const DISCRETE_SETS = ("jb" => :binary, "ji" => :integer, "jsc" => :semicont, "jsi" => :semiint,
+                       "js1" => :sos1, "js2" => :sos2)
 
 """
-    check_continuous(m::ReferenceDump)
+    _dump_types!(cols, m, column) -> Set of special ordered sets
 
-Stop on a CONVERT export with discrete columns. No export with a record in `DISCRETE_SETS` has been seen
-yet, so how GAMS fills them (a column in one set or more, the bounds of a semi-continuous column, the labels
-of the SOS sets) is not confirmed, and reading such a dump as continuous would pass a missing type.
+Give the columns of a CONVERT export their types from `DISCRETE_SETS`, and return its special ordered sets
+([`sos_set`](@ref)). `column` maps a scalar label to its key. The members of a set stand in the order of its
+records, the order of the columns. What the probe did not show is an error: an export without one of the six
+sets, a column in two of them or in two SOS sets, a type for a column that is not in `x`, a SOS set that is both
+SOS1 and SOS2.
 """
-function check_continuous(m::ReferenceDump)
-    found = [string(n, " (", m.symbols[uppercase(n)].description, "): ", m.symbols[uppercase(n)].records)
-             for n in DISCRETE_SETS if has_symbol(m, n) && m.symbols[uppercase(n)].records > 0]
-    isempty(found) && return nothing
-    throw(ArgumentError(string("the CONVERT export holds discrete columns, whose types are not read yet: ", join(found, ", "),
-                               ". Their layout has to be confirmed first (reference/probes, convert_types)")))
+function _dump_types!(cols::Dict{String,ColData}, m::ReferenceDump, column)
+    members = Dict{String,Tuple{Symbol,Vector{String}}}()
+    for (name, type) in DISCRETE_SETS
+        has_symbol(m, name) || throw(ArgumentError("the CONVERT export has no set $name, so the types of its columns are not known"))
+        for r in read_symbol(m, name).keys
+            key = column(last(r))
+            c = get(cols, key, nothing)
+            c === nothing && throw(ArgumentError("column $key is in $name but not in x"))
+            c.type === :continuous || throw(ArgumentError("column $key is in $name and already $(c.type); CONVERT gives a column one type"))
+            c.type = type
+            length(r) == 1 && continue
+            t, keys = get!(() -> (type, String[]), members, r[1])
+            t === type || throw(ArgumentError("the SOS set $(r[1]) is both $t and $type"))
+            push!(keys, key)
+        end
+    end
+    return Set{Tuple{Symbol,Vector{String}}}(sos_set(t, keys) for (t, keys) in values(members))
 end
 
 """
@@ -292,12 +309,15 @@ docs/discrepancies.md U1-U2. Row senses and right-hand sides come from the
 `e` bounds, column bounds from `x`, coefficients from `A`, and the objective
 from `objcoef`/`objconst` on the `jobj` column. The sense is not in the dump:
 TIMES always solves `MINIMIZING objZ` (solve.mod L37, v4.9.7; the MACRO case
-L34 maximizes and is out of Phase 1 scope), so `:min` is the default. Every column
-is continuous: a dump with discrete ones is an error (`check_continuous`).
+L34 maximizes and is out of Phase 1 scope), so `:min` is the default. The types of
+the columns and the special ordered sets come from `DISCRETE_SETS`.
+
+The `x` bounds of a semi-continuous or semi-integer column are its two limits (`x.lo = 3`, `x.up = 10` gives
+`[3, 10]`, though the column may be 0), the two numbers of `MOI.Semicontinuous(3, 10)`, so they compare as they
+are with the bounds [`canonical_from_moi`](@ref) keeps.
 """
 function canonical_from_dump(matrix_dir::AbstractString, dictmap_dir::AbstractString; objsense::Symbol=:min)
     m = load_dump(matrix_dir)
-    check_continuous(m)
     rowmap, colmap = convert_name_map(load_dump(dictmap_dir))
     rename(map, label) = get(map, lowercase(String(label))) do
         throw(ArgumentError("$(label) is not in the CONVERT dictionary"))
@@ -315,6 +335,7 @@ function canonical_from_dump(matrix_dir::AbstractString, dictmap_dir::AbstractSt
     for (i, k) in enumerate(x.keys)
         cols[rename(colmap, k[1])] = ColData(x.values["lower"][i], x.values["upper"][i], 0.0, :continuous)
     end
+    sos = _dump_types!(cols, m, label -> rename(colmap, label))
 
     A = read_symbol(m, "A")
     coefs = Dict{Tuple{String,String},Float64}()
@@ -330,7 +351,7 @@ function canonical_from_dump(matrix_dir::AbstractString, dictmap_dir::AbstractSt
     objconst = only(read_symbol(m, "objconst").values["value"])
     cols[rename(colmap, only(jobj)[1])].obj = objcoef
 
-    return CanonicalLP(rows, cols, coefs, objsense, objconst)
+    return CanonicalLP(rows, cols, coefs, objsense, objconst, sos)
 end
 
 family(key::AbstractString) = (i = findfirst('(', key); i === nothing ? key : key[1:prevind(key, i)])

@@ -1,7 +1,7 @@
 using TIMES.Reference
 import TIMES.Reference: canonical_key, jump_name_key, canonical_from_moi
 using JuMP
-import HiGHS
+import HiGHS, JSON
 
 @test canonical_key("eqe_combal", ("reg1", 2020, "elc")) == "EQE_COMBAL(REG1,2020,ELC)"
 @test jump_name_key("VAR_ACT[REG1,2020,2020,ELC01,ANNUAL]") == "VAR_ACT(REG1,2020,2020,ELC01,ANNUAL)"
@@ -130,21 +130,109 @@ end
     @test_throws ArgumentError typed([:binary; plain[2:end]]; sos1=[[1, 2]])
 end
 
+"Write a CONVERT export by hand: `symbols` holds (name, keys, value columns)."
+function write_export(dir, symbols)
+    mkpath(dir)
+    entries = Dict{String,Any}[]
+    for (name, keys, values) in symbols
+        kind = name == "x" ? "variable" : name == "e" ? "equation" : haskey(values, :value) ? "parameter" : "set"
+        dim = name in ("objcoef", "objconst") ? 0 : isempty(keys) ? 1 : length(first(keys))
+        n = isempty(values) ? length(keys) : length(first(values))
+        file = n == 0 ? nothing : "$name.arrow"
+        if n > 0
+            cols = Pair{Symbol,Any}[Symbol("d", i) => String[k[i] for k in keys] for i in 1:dim]
+            for (c, v) in pairs(values)
+                push!(cols, c => Float64.(v), Symbol(c, "__sv") => zeros(Int8, n))
+            end
+            kind == "set" && push!(cols, :element_text => fill("", n))
+            TIMES.Reference.Arrow.write(joinpath(dir, file), NamedTuple(cols))
+        end
+        push!(entries, Dict("name" => name, "kind" => kind, "dimension" => dim, "domain" => fill("*", dim),
+                            "description" => "", "records" => n, "file" => file))
+    end
+    write(joinpath(dir, "manifest.json"), JSON.json(Dict("format" => "timesjl-dump", "format_version" => 1,
+                                                         "source" => "by hand", "symbols" => entries)))
+    return dir
+end
+
+# the layout of the probe convert_types (reference/probes): its labels, sets and bounds
+const CONVERT_LABELS = ["x1", "x2", "b3", "i4", "sc5", "si6", "s1s1('7')", "s1s1('8')", "s1s2('9')", "s1s2('10')",
+                "s2s3('11')", "s2s3('12')", "s2s3('13')"]
+const CONVERT_SETS = ["jb" => [("b3",)], "ji" => [("i4",)], "jsc" => [("sc5",)], "jsi" => [("si6",)],
+                   "js1" => [("s1", "s1s1('7')"), ("s1", "s1s1('8')"), ("s2", "s1s2('9')"), ("s2", "s1s2('10')")],
+                   "js2" => [("s3", "s2s3('11')"), ("s3", "s2s3('12')"), ("s3", "s2s3('13')")]]
+
+function discrete_export(dir; sets=CONVERT_SETS)
+    n = length(CONVERT_LABELS)
+    lower = [-Inf, 0, 0, 1, 3, 2, zeros(7)...]
+    upper = [Inf, 4, 1, 7, 10, 6, fill(5, 4)..., fill(8, 3)...]
+    none = NamedTuple()
+    write_export(joinpath(dir, "matrix"), Any[
+        ("e", [("e1",), ("e2",)], (level=[0, 0], marginal=[0, 0], lower=[0, 2], upper=[0, Inf], scale=[1, 1])),
+        ("x", tuple.(CONVERT_LABELS), (level=zeros(n), marginal=zeros(n), lower=lower, upper=upper, scale=ones(n))),
+        ("A", [("e1", "x1"); [("e1", l) for l in CONVERT_LABELS[2:end]]; [("e2", l) for l in CONVERT_LABELS[2:end]]],
+         (value=[1; -(2:n); ones(n - 1)],)),
+        ("jobj", [("x1",)], none), ("objcoef", Tuple{}[], (value=[1],)), ("objconst", Tuple{}[], (value=[0],)),
+        ((name, keys, none) for (name, keys) in sets)...])
+    write_export(joinpath(dir, "dictmap"), Any[
+        ("obj_EM", [("e1",)], none), ("lim_EM", [("e2",)], none), ("z_VM", [("x1",)], none), ("co_VM", [("x2",)], none),
+        ("bi_VM", [("b3",)], none), ("in1_VM", [("i4",)], none), ("sc_VM", [("sc5",)], none), ("si_VM", [("si6",)], none),
+        ("so1_VM", [(CONVERT_LABELS[7], "p1", "i1"), (CONVERT_LABELS[8], "p1", "i2"), (CONVERT_LABELS[9], "p2", "i1"), (CONVERT_LABELS[10], "p2", "i2")], none),
+        ("so2_VM", [(CONVERT_LABELS[10+i], "i$i") for i in 1:3], none)])
+    return canonical_from_dump(joinpath(dir, "matrix"), joinpath(dir, "dictmap"))
+end
+
+"The same model in JuMP; `sc` is the set of the semi-continuous variable, `order` that of the SOS2 set."
+function discrete_model(; sc=MOI.Semicontinuous(3.0, 10.0), order=[1, 2, 3])
+    m = Model()
+    @variable(m, z)
+    @variable(m, 0 <= co <= 4)
+    @variable(m, bi, Bin)
+    @variable(m, 1 <= in1 <= 7, Int)
+    semi = @variable(m, base_name = "sc", set = sc)
+    @variable(m, si in MOI.Semiinteger(2.0, 6.0))
+    @variable(m, 0 <= so1[["p1", "p2"], ["i1", "i2"]] <= 5)
+    @variable(m, 0 <= so2[["i1", "i2", "i3"]] <= 8)
+    for p in ("p1", "p2")
+        @constraint(m, [so1[p, "i1"], so1[p, "i2"]] in SOS1([1.0, 2.0]))
+    end
+    @constraint(m, [so2["i$i"] for i in order] in SOS2([1.0, 2.0, 3.0]))
+    all = [co, bi, in1, semi, si, so1["p1", "i1"], so1["p1", "i2"], so1["p2", "i1"], so1["p2", "i2"], so2["i1"], so2["i2"], so2["i3"]]
+    @constraint(m, obj, z - sum((i + 1) * v for (i, v) in enumerate(all)) == 0)
+    @constraint(m, lim, sum(all) >= 2)
+    @objective(m, Min, z)
+    return canonical_from_jump(m)
+end
+
 @testset "a CONVERT export with discrete columns" begin
     fixture = joinpath(@__DIR__, "..", "fixtures", "demo12_off_matrix")
     lp = canonical_from_dump(joinpath(fixture, "matrix"), joinpath(fixture, "dictmap"))
     @test all(c -> c.type === :continuous, values(lp.cols)) && isempty(lp.sos)
-    for name in ("jb", "ji", "jsc", "jsi", "js1", "js2")
-        mktempdir() do dir
-            cp(joinpath(fixture, "matrix"), joinpath(dir, "matrix"))
-            f = joinpath(dir, "matrix", "manifest.json")
-            text = read(f, String)
-            one = replace(text, Regex("(\"name\": \"$name\".*?\"records\": )0", "s") => s"\g<1>1"; count=1)
-            @test one != text
-            chmod(f, 0o644); write(f, one)
-            err = try canonical_from_dump(joinpath(dir, "matrix"), joinpath(fixture, "dictmap")); nothing catch e; e end
-            @test err isa ArgumentError && occursin("discrete columns", err.msg) && occursin("$name (", err.msg)
-        end
+
+    lp = mktempdir(discrete_export)
+    @test Dict(k => c.type for (k, c) in lp.cols) == Dict(
+        "Z" => :continuous, "CO" => :continuous, "BI" => :binary, "IN1" => :integer, "SC" => :semicont, "SI" => :semiint,
+        ("SO1($p,$i)" => :sos1 for p in ("P1", "P2") for i in ("I1", "I2"))..., ("SO2(I$i)" => :sos2 for i in 1:3)...)
+    @test lp.sos == Set([(:sos1, ["SO1(P1,I1)", "SO1(P1,I2)"]), (:sos1, ["SO1(P2,I1)", "SO1(P2,I2)"]),
+                         (:sos2, ["SO2(I1)", "SO2(I2)", "SO2(I3)"])])
+    @test lp.coefs[("LIM", "SO1(P2,I1)")] == 1.0          # its label is s1s2('9')
+    @test (lp.cols["SC"].lb, lp.cols["SC"].ub) == (3.0, 10.0)
+
+    # the same model in JuMP has no difference; a changed limit, type or order of it has one
+    @test ispass(compare_lp(lp, discrete_model()))
+    @test compare_lp(lp, discrete_model(sc=MOI.Semicontinuous(0.0, 10.0))).counts == Dict(:col_bounds => 1)
+    @test compare_lp(lp, discrete_model(sc=MOI.Interval(3.0, 10.0))).counts == Dict(:col_type => 1)
+    @test compare_lp(lp, discrete_model(order=[1, 3, 2])).counts == Dict(:sos_only_left => 1, :sos_only_right => 1)
+
+    # what no export has shown stops
+    change(name, keys) = [n => (n == name ? keys : k) for (n, k) in CONVERT_SETS]
+    for (sets, text) in ((change("ji", [("b3",), ("i4",)]), "column BI is in ji and already binary"),
+                         (change("js1", [("s1", CONVERT_LABELS[7]), ("s2", CONVERT_LABELS[7])]), "already sos1"),
+                         (change("js2", [("s1", CONVERT_LABELS[11])]), "both sos1 and sos2"),
+                         (change("jb", [("b99",)]), "b99 is not in the CONVERT dictionary"),
+                         (CONVERT_SETS[2:end], "no set jb"))
+        err = try mktempdir(dir -> discrete_export(dir; sets)); nothing catch e; e end
+        @test err isa ArgumentError && occursin(text, err.msg)
     end
 end
 
