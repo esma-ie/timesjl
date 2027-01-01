@@ -17,7 +17,9 @@
 # DEFINED (G35): a data statement (an empty `//` list too), a `$MACRO` name, and an assignment compiled
 # before the `$IF` (gassigned!: preppm.mod L27-28, R_CUREX made DEFINED by an assignment that never
 # runs, `$NO`). The variants of issue #87 (an assignment in a branch not taken, to an attribute) are
-# still to be checked with GAMS.
+# still to be checked with GAMS. G141: `$CLEAR x`, and an OPTION statement with CLEAR=x or KILL=x compiled
+# before the `$IF` (gcleared!), give DEFINED; `$KILL x` takes it away, but gives it to a set that holds no
+# member (gkill!).
 #
 # GAMS rules followed (GAMS 54 manual: Dollar Control Options; Data Entry; Compile-Time Variables),
 # and the checks that confirm each against the input/ dumps are in docs/m14-plan.md. Behaviour not
@@ -33,7 +35,7 @@ mutable struct GSym
     alias::String                     # :alias: the set it names
     dim::Int                          # -1 until a domain or a record fixes it
     hasdata::Bool
-    assigned::Bool                    # an assignment to it has been compiled: DEFINED (G35)
+    assigned::Bool                    # DEFINED without a data statement: an assignment (G35), $CLEAR, OPTION CLEAR or KILL (G141) compiled
     members::Dict{Vector{String},String}                 # sets: member => element text
     vals::Dict{Vector{String},Tuple{Float64,Symbol}}     # parameters, scalars: value, special (:eps, ...)
 end
@@ -362,7 +364,11 @@ function gstatements!(g::GamsCompile, text::AbstractString, file, firstline; sou
             # executable statements before maindrv.mod run after compilation (INIT_EXEC); those after it
             # run after the input checkpoint, in TIMES.jl's own translation (M1.1-M1.3), so are skipped
             it.keyword == "EXEC" && !g.later && push!(g.exec, (basename(it.file), it.line, it.text))
-            # OPTION, MODEL, FILE statements do not change data
+            # OPTION CLEAR=x and KILL=x make x DEFINED from here on, also inside an IF or a LOOP (G141). What they
+            # do to the data, when the program runs, is not followed; other OPTION, MODEL, FILE statements do not
+            # change data
+            it.keyword == "EXEC" ? gcleared!(g, it.text) :
+                uppercase(it.keyword) in ("OPTION", "OPTIONS") && gcleared!(g, "OPTION\n" * it.text)
         else
             compile_error(it.file, it.line, "a dollar line inside a statement block")   # not reached
         end
@@ -605,10 +611,10 @@ function gdollar!(g::GamsCompile, s::AbstractString, file, line)
         for n in split(rest, r"[\s,]+"; keepempty=false)
             x = gsym(g, n)
             x === nothing && continue
+            # DEFINED afterwards (G141): `$CLEAR` always gives it; `$KILL` gives it to a set without a member and
+            # takes it from every other symbol (RCAP_BLK, initmty.mod L455), until a later statement gives it back
+            cmd == "KILL" ? gkill!(x) : (x.assigned = true)
             empty!(x.members); empty!(x.vals)
-            # after $KILL the symbol is not DEFINED until new data or a new assignment; after $CLEAR it stays so
-            # (GAMS 54.6.1, compile only, 1 Jan 2027; initmty.mod L455, RCAP_BLK)
-            cmd == "KILL" && (x.hasdata = x.assigned = false)
         end
     elseif cmd in ("ONMULTI", "OFFMULTI")
         g.onmulti = cmd == "ONMULTI"
@@ -1102,6 +1108,41 @@ end
 function gassigned!(g::GamsCompile, text::AbstractString)
     for n in gassignees(text)
         x = get(g.syms, uppercase(n), nothing)
+        x === nothing || (x.assigned = true)
+    end
+end
+
+"""
+    gkill!(x::GSym)
+
+DEFINED after `\$KILL x` (G141; GAMS 54.6.1, compile only): a set that holds no member, whether only declared,
+given an empty list or emptied before, becomes DEFINED; a set with members, and any parameter, scalar,
+variable or equation, is not DEFINED any more. Called before the records are removed.
+"""
+function gkill!(x::GSym)
+    x.assigned = x.kind === :set && isempty(x.members)
+    x.hasdata = false
+    return x
+end
+
+"""
+    gclearnames(text) -> Vector{String}
+
+The symbols that the OPTION statements in `text` name in a `CLEAR=` or `KILL=` item, in any letter case. The
+items of one OPTION are separated by commas, blanks or line ends; the OPTION may stand inside an IF or a LOOP.
+Comment lines and quoted strings do not count.
+"""
+function gclearnames(text::AbstractString)
+    occursin(r"option"i, text) || return String[]
+    t = replace(text, r"^\*.*$"m => "", r"'[^'\n]*'|\"[^\"\n]*\"" => "''")
+    return [String(i[1]) for o in eachmatch(r"\boptions?\b([^;)]*)"i, t)
+            for i in eachmatch(r"(?<![\w.])(?:clear|kill)\s*=\s*([a-z_]\w*)"i, o[1])]
+end
+
+"Mark the symbols an OPTION CLEAR or KILL names as DEFINED (G141)."
+function gcleared!(g::GamsCompile, text::AbstractString)
+    for n in gclearnames(text)
+        x = gsym(g, n)                 # through an alias: its set
         x === nothing || (x.assigned = true)
     end
 end
