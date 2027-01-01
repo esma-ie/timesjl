@@ -17,8 +17,9 @@ The rules (James, 2 Dec 2026, q1 to q8):
   the machine to itself (``exclusive``: the quiet window, q7). The queue's jobs are let to end first,
   but for the ``light`` ones (a solve on the GPU); runs outside the queue are waited for 2 hours.
   A solve whose time is compared with others' waits for all its threads (``full_grant``).
-* **A GAMS run outside the queue** holds 1 thread while GAMS generates and has its class earmarked
-  (runlimits.py): only a job of 1 thread that ends within 15 minutes may start on earmarked threads.
+* **A GAMS run outside the queue** holds 1 thread while GAMS generates and has its class, or 2 for a
+  GAMS/HiGHS solve (tq-q11), earmarked (runlimits.py): only a job of 1 thread that ends within 15
+  minutes may start on earmarked threads.
 * **What a finished job tells** is kept: its times per stage and commit, the ratio to GAMS per stage
   from a timing record (``record``; it sets ``gap`` for later jobs on the model), how much a timing
   varies (``spread``), and, for a slowdown, the job run again on the commits between

@@ -329,15 +329,20 @@ per run and at most 4 runs at a time" (29 Oct 2026):
   thread's work, with its class earmarked in the ledger (James, 2 Dec 2026;
   before, it reserved its class from its start). It takes the class when its
   GAMS log shows the solver starting ("--- Executing CPLEX"), without waiting:
-  GAMS has its threads from the command line. Every other run of the pool
-  counts earmarked threads as taken, so the solve starts on free threads (in
-  the job scheduler, only a job of 1 thread that ends within 15 minutes may
-  start on them). The pre-solve and CONVERT runs, which do not solve, reserve 1. While a run with
-  one SOLVE goes on, the harness reads its GAMS log: at CPLEX's "Barrier time"
-  it keeps 2 threads (crossover), and once GAMS reads the solution back, 1. A
-  stepped run, or a solver log it does not recognise, keeps its class from its
-  first solve to the end. The manifest records `pool_threads`,
-  `pool_phases` and the run's `peak_ram_gb`.
+  GAMS has its threads from the command line. A GAMS/HiGHS solve is charged 2
+  threads instead of its class (James, 31 Dec 2026; tq-q11; `solve_hold` in
+  `runlimits.py`); the thread count GAMS is given stays the class. It holds
+  the 2 from its first solve to the end of the run, since its log has no
+  "Barrier time" line. A timing run of the queue still waits for such a solve.
+  Every other run of the pool counts earmarked threads as taken, so the solve
+  starts on free threads (in the job scheduler, only a job of 1 thread that
+  ends within 15 minutes may start on them). The pre-solve and CONVERT runs,
+  which do not solve, reserve 1. While a run with one SOLVE goes on, the
+  harness reads its GAMS log: at CPLEX's "Barrier time" it keeps 2 threads
+  (crossover), and once GAMS reads the solution back, 1. A stepped run, or a
+  solver log it does not recognise, keeps what it took (its class; 2 with
+  GAMS/HiGHS) from its first solve to the end. The manifest records
+  `pool_threads`, `pool_phases` and the run's `peak_ram_gb`.
 - A run starts only when its threads are free (reserved threads within 48 less
   the 2 kept free; the measured load also leaving 2 CPUs idle) and its RAM is
   free (its last `peak_ram_gb` plus 10%, or 16 GB the first time). There is no
@@ -632,20 +637,37 @@ python reference/python/make_reference.py \
     --root times_nz_dd=../timesjl-sources/TIMES-NZ
 ```
 
-Each model/variant ends with `OK` or `CHECK`; `CHECK` means a GAMS run returned
-an error, an expected dump is missing, the steps of a stepped run have
-another size in the CONVERT run than in the solve run, or a solve run is not
-optimal (harness 0.3.11; q1 of 18 Dec 2026, answered no on 21 Dec 2026):
+Each model/variant ends with `OK` or `CHECK`; `CHECK` means a GAMS run
+returned an error, an expected dump is missing, the steps of a stepped run
+have another size in the CONVERT run than in the solve run, or a solve run is
+not optimal (harness 0.3.11; q1 of 18 Dec 2026, answered no on 21 Dec 2026):
 every `solve_<solver>` run, the second solver's too, must end with model
 status 1 and solve status 1 (`solveinfo`: `modelstat`, `solvestat`, from the
 run's last SOLVE), and so must every SOLVE of its listing (`solves`, or a
-stepped run's `steps`). A solve run with no codes recorded is CHECK as
-well. The line names the run and its raw codes, e.g. `CHECK (not optimal:
+stepped run's `steps`). A solve run with no codes recorded is CHECK as well.
+The line names the run and its raw codes, e.g. `CHECK (not optimal:
 solve_cplex: modelstat 7, solvestat 3)`; the codes of each such SOLVE are also
-printed under it. The pre-solve and CONVERT runs solve nothing and are not
-checked this way, and neither is a crafted case made to abort
-(`expect_abort`), whose abort check stands in for it. `raw/` holds the listings. A
-model whose `--root` is missing stops the run before any GAMS call.
+printed under it. A solve that returned no solution has no objective (GAMS
+writes NA; `objective` is null in the manifest) and is CHECK (harness 0.3.12).
+The pre-solve and CONVERT runs solve nothing and are not checked this way, and
+neither is a crafted case made to abort (`expect_abort`), whose abort check
+stands in for it. `raw/` holds the listings. A model whose `--root` is missing
+stops the run before any GAMS call.
+
+A mixed-integer solve (harness 0.3.12; James, 30 Dec 2026, plan-q38) is made
+with a zero relative gap: `equ_ext.tjlref` sets `OPTION OPTCR = 0` when TIMES
+will solve a MIP (solve.mod L24, L30-31); ETL keeps its own 1e-6 (initmty.etl
+L9). The run's `mixed_integer` in the manifest records the rule, the gap
+required, and for each SOLVE the solver GAMS ran and the gap in force, read
+from the solver's log. CHECK marks a run with another gap in force, relative
+or absolute; one whose log does not show the gap (the solver's own default,
+e.g. an absolute 1e-6); one whose listing shows another number of solves than
+its log has solver calls (`OPTION SOLPRINT=SILENT`); and a solve run without
+this record in a reference that has a mixed-integer run (kept by an `--only`
+pass from an earlier harness: rerun it in full). Under ETL an absolute gap is
+recorded and not judged. The hook also gives the MIP to the harness's solver
+(`OPTION MIP = %gams.lp%`; `LP=` alone does not), CONVERT included, and a
+solve that another solver made is CHECK.
 
 ## Without a licensed GAMS
 
