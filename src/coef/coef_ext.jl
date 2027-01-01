@@ -44,7 +44,7 @@
 # - L81-83: COEF_PVT defaults to FPD; VDA_DISC; COEF_ILED of processes with
 #   an NCAP_BND 'N'.
 #
-# Refused: the ETL, CLI, ABS and MACRO extensions;
+# ABS: src/ext/abs (M1.7 change 7). Refused: the ETL, CLI and MACRO extensions;
 # reduced flows (RPC_FFUNC or RPCG_PTRAN not empty: L62-69, which coef_ptr
 # also refuses through KEEP_FLOF).
 
@@ -429,5 +429,6 @@ function coef_ext!(tm)
         gassign!(coef_iled, (r, t, p), m + gif(GEPS, haskey(ncap_iled, (r, t, p))))
     end
     gput!(tm, "COEF_ILED", coef_iled)
+    abs_on(tm) && coef_ext_abs!(tm)                          # coef_ext.abs (src/ext/abs, M1.7 change 7)
     return tm
 end
