@@ -7,11 +7,19 @@ before: ## Flagged
 User constraints with %VAR_UC% not YES, in `src/model/equserco.jl`.
 
 - The value (`var_uc_value`, G132): the run's own, or YES where
-  initmty.mod L447 or eqmain.mod L197 sets it and no `$SET` of the run file
-  hides that. For L447 this is a line before `$BATINCLUDE initmty.mod`: in a
-  stepped run GAMS stops on a `$SETGLOBAL VAR_UC NO` after it, and TIMES.jl
-  takes YES, since `run_switches` keeps no position (change 18). `var_uc` compares it in capitals, `var_uc_anycase` without
-  regard to case, for pp_qack.mod L53 alone.
+  initmty.mod L447 (a stepped run), L448 (licence level 2) or eqmain.mod L197
+  sets it and no `$SET` of the run file hides that. For L447 and L448 this is
+  a line before `$BATINCLUDE initmty.mod`. After a `$SETGLOBAL VAR_UC NO`
+  that stands behind it, GAMS stops in a stepped run and has the typed rows
+  at level 2, while TIMES.jl takes YES, since `run_switches` keeps no
+  position (change 18). `var_uc` compares it in capitals, `var_uc_anycase`
+  without regard to case, for pp_qack.mod L53 alone.
+- The licence level (K3): `run_model` puts its `licence_level`, which is also
+  the `--licence-level` of `scripts/run_dd.jl`, in the switch table under
+  `SYSTEM.LICENSELEVEL` when it is not 0, so it goes along with the switches
+  from state to state. The gate and the probes give none: level 0. The other
+  test of the level in the source, initsys.mod L18 (the word `Runtime` in the
+  title, with RUNTIMES set), is not followed; it does not touch the model.
 - The maps (`uc_setup`, eqmain.mod L206-226): with VAR_UC not YES they carry
   the bound type as one more index.
 - The rows (`eq_uc!`): one pass per include of equcwrap.mod that acts
@@ -41,7 +49,7 @@ Every read of %VAR_UC% in the source (v4.9.8):
 
 | File | What it does | TIMES.jl |
 | --- | --- | --- |
-| initmty.mod L446-448 | sets YES in a stepped run, and at licence level 2 | `var_uc_value`; K3, unchanged |
+| initmty.mod L446-448 | sets YES in a stepped run, and at licence level 2 | `var_uc_value`; the level as `run_model` is given it (K3) |
 | eqmain.mod L197, L206 | sets YES with UC_TIME or UC_UCN data; the shape of the maps | translated |
 | equcwrap.mod L13, equserco.mod L112-114 | the rows | translated |
 | eqdeclr.mod L155, mod_equa.mod L167 | declares and lists the EQG_ and EQL_ rows | nothing to translate |
@@ -50,7 +58,8 @@ Every read of %VAR_UC% in the source (v4.9.8):
 | solve.stp L14 | abort in a stepped run | translated |
 | stages.stc L20-21 | sets YES, and aborts with a scoped value | translated |
 | spoint.mod L29 | restart points | M1.5, restart points |
-| rptmain.rpt L253, rptlite.rpt L161, rptmisc.rpt L166 | the marginals of the user constraints (par_uc.rpt) | M1.6, change 20 |
+| rptmisc.rpt L166 | skips the levels and marginals of the slack variables and UCMAX (PAR_UCSL, PAR_UCSM, PAR_UCMAX; L167-190) when not YES | M1.6, change 13 |
+| rptmain.rpt L253, rptlite.rpt L161 | the marginals of the typed rows (par_uc.rpt) when not YES | M1.6, change 20 |
 | rptmain.tm L73, rpt_ext.mlf L91 | the same in MACRO runs | after M1.7 |
 
 Checks: the three crafted cases, both variants, against their references
@@ -58,5 +67,6 @@ Checks: the three crafted cases, both variants, against their references
 3, 24 PASS lines per case and no FAIL. Layers 1 and 2 at 1e-9 (every symbol, row, column, coefficient, right-hand
 side and bound). Within each row family
 the order is GAMS's; the families follow the order of equcwrap.mod, as in the
-slack form, and not that of eqdeclr.mod. The 67 order fingerprints are
+slack form, and not GAMS's, which is that of the MODEL list (mod_equa.mod
+L155-191: UC, UCR, UCT, UCRS, UCTS, UCRT, UCRTS, UCSU, UCRSU, UCSUS, UCRSUS). The 67 order fingerprints are
 unchanged.

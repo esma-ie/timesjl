@@ -11,7 +11,8 @@ using TIMES: TimesModel, generate!, gput!, gset, gset_opt, gparam, var_uc, var_u
              var_uc_anycase, uc_includes, uc_setup, eq_uc!, VAR_UC_SCOPE, pp_qack_data!,
              note_uc_card!, var_uc_stages!, run_switches, qa_carry!, GamsSet, GEPS, PRESOLVE_STEPS, coef_cpt!, coef_nio!,
              coef_ptr!, coef_obj!, coef_alt!, coef_shp!, coef_ext!, prepret_decl!, eqobjinv_prep!, eqobjfix_prep!,
-             eqobsalv_prep!, eqmain_prep!, uc_row!, addterm!, GNum, register_uel!
+             eqobsalv_prep!, eqmain_prep!, uc_row!, addterm!, GNum, register_uel!, run_model, times_demo_dir, LICENCE_LEVEL,
+             BoundTable, bnd_ucw!, bnd_data!, dynslite_bounds_data!
 using TIMES.Reference: canonical_from_jump, family
 import TOML, JuMP
 isdefined(@__MODULE__, :check_family_parity) || include("parity_helpers.jl")
@@ -29,7 +30,7 @@ let fixtures = TOML.parsefile(joinpath(FIXTURES, "public_fixtures.toml"))["fixtu
         return TimesModel(joinpath(FIXTURES, prefix * "_presolve"); reduce=f["reduce"], switches=sw)
     end
 
-    @testset "the value of VAR_UC (eqmain.mod L197, initmty.mod L446-447; G132)" begin
+    @testset "the value of VAR_UC (eqmain.mod L197, initmty.mod L446-448; G132)" begin
         uctime!(tm) = (gput!(tm, "UC_TIME", Dict(("AU_NUC_MaxCAP", "REG1", "2015") => 1.0)); tm)
         # no UC_TIME, no UC_UCN: the run's own value; only YES, in capitals, is YES
         for (v, yes, any) in ((nothing, false, false), ("", false, false), ("YES", true, true), ("'YES'", true, true),
@@ -59,6 +60,20 @@ let fixtures = TOML.parsefile(joinpath(FIXTURES, "public_fixtures.toml"))["fixtu
         @test var_uc(mk("demo12_uc"; TIMESTEP="20"))
         @test var_uc(mk("demo12_uc"; var="NO", scope="SETGLOBAL", TIMESTEP="20"))
         @test_throws ArgumentError var_uc(mk("demo12_uc"; var="NO", scope="SET", TIMESTEP="20"))
+        # licence level 2 (initmty.mod L448); a table without the level, or with another, is a full licence (K3)
+        lv(level; kw...) = (tm = mk("demo12_uc"; kw...); tm.switches[LICENCE_LEVEL] = level; tm)
+        for (var, scope, slack) in ((nothing, nothing, true), ("NO", "SETGLOBAL", true), ("yes", "SETGLOBAL", true), ("YES", "SET", true),
+                                    ("NO", "SET", false), ("yes", "SET", false))
+            @test var_uc(lv("2"; var, scope)) == slack
+            @test var_uc(lv("1"; var, scope)) == var_uc(lv("0"; var, scope)) == var_uc(mk("demo12_uc"; var, scope)) == (var == "YES")
+            @test var_uc(uctime!(lv("2"; var, scope))) == slack
+        end
+        @test_throws ArgumentError var_uc(lv("2"; var="NO"))                            # no scope
+        @test_throws ArgumentError var_uc(lv("2"; var="NO", scope="SET", TIMESTEP="20"))  # solve.stp L14
+        @test var_uc(lv("2"; var="NO", scope="SETGLOBAL", TIMESTEP="20"))
+        # stages.stc L20-21 with a table made by hand without the scope: an error there too
+        @test_throws ArgumentError var_uc_stages!(mk("demo12_uc"; var="NO"))
+        @test var_uc(var_uc_stages!(mk("demo12_uc"))) && var_uc(var_uc_stages!(mk("demo12_uc"; var="'YES'")))
         @test uc_includes(mk("demo12_uc"; var="YES")) == (("E", nothing),)
         @test uc_includes(mk("demo12_uc")) == (("E", "FX"), ("G", "LO"), ("L", "UP"))
     end
@@ -113,6 +128,41 @@ let fixtures = TOML.parsefile(joinpath(FIXTURES, "public_fixtures.toml"))["fixtu
             @test_throws ArgumentError var_uc_stages!(plain)
         else
             @test var_uc(var_uc_stages!(plain))
+        end
+    end
+
+    # initmty.mod L448 through `run_model`: demo12_ucnoslk.run with each line in the place of its VAR_UC line, at
+    # licence level 0 and 2. The slack LP is the one of `$SET VAR_UC YES`, the typed LP the one of the file as it is.
+    @testset "the licence level of run_model (initmty.mod L448)" begin
+        crafted = joinpath(@__DIR__, "..", "..", "reference", "dd", "demo12_ucnoslk")
+        text = read(joinpath(crafted, "demo12_ucnoslk.run"), String)
+        mark = "* VAR_UC is not set: the user constraints have no slack variables\n"
+        @test occursin(mark, text)
+        function lp(line, level)
+            r = mktempdir() do dir
+                path = joinpath(dir, "case.run")
+                write(path, replace(text, mark => line * "\n"))
+                run_model(path; dd=[times_demo_dir(), crafted], out=joinpath(dir, "out"), solve=false, licence_level=level, verbose=false)
+            end
+            c = canonical_from_jump(r.model.model)
+            bounds(d, f) = Dict(k => f(x) for (k, x) in d)
+            return (; r.model, rows=bounds(c.rows, x -> (x.lo, x.hi)), cols=bounds(c.cols, x -> (x.lb, x.ub)), c.coefs)
+        end
+        same(a, b) = a.rows == b.rows && a.cols == b.cols && a.coefs == b.coefs
+        slack, typed = lp("\$SET VAR_UC YES", 0), lp("* nothing", 0)
+        slacks(x) = count(startswith("VAR_UC"), keys(x.cols))
+        differ = !same(slack, typed)
+        @test differ && slacks(slack) > 0 && slacks(typed) == 0
+        @test any(startswith("EQL_UC"), keys(typed.rows)) && !any(startswith("EQL_UC"), keys(slack.rows))
+        @test !haskey(typed.model.switches, LICENCE_LEVEL)
+        for (line, level, form) in (("* nothing", 2, slack), ("\$SET VAR_UC NO", 0, typed), ("\$SET VAR_UC NO", 2, typed),
+                                    ("\$SETGLOBAL VAR_UC NO", 0, typed), ("\$SETGLOBAL VAR_UC NO", 2, slack))
+            x = lp(line, level)
+            equal = same(x, form)                                     # named, so that a failure does not print the models
+            @test equal
+            @test var_uc(x.model) == (form === slack)
+            # the level goes along when the state is carried into another TimesModel, as along the gate's chain
+            @test var_uc(TimesModel(x.model.data; switches=x.model.switches)) == (form === slack)
         end
     end
 
@@ -221,6 +271,42 @@ let fixtures = TOML.parsefile(joinpath(FIXTURES, "public_fixtures.toml"))["fixtu
                    ("REG2", "2015", n, "DAYNITE", "WD", "LO")])
     end
 
+    # eqmain.mod L216-225, one record per condition: without the condition its record would be in the map
+    @testset "the conditions of the typed maps: REG, T, BD, UC_T_EACH, UC_T_SUCC (eqmain.mod L216-224)" begin
+        tm = mk("demo12_uc")
+        n, m, r, x = "AU_NUC_MaxCAP", "UC_RNW-PP_LOW", "REG1", "IMPEXP"      # IMPEXP is in ALL_REG and not in REG, 2012 no T
+        gput!(tm, "UC_TS_SUM", Set([(r, n, "ANNUAL"), (x, n, "ANNUAL")]))
+        gput!(tm, "UC_R_EACH", Set([(r, m), (x, m)]))
+        gput!(tm, "UC_TS_EACH", Set([(r, m, "WD"), (x, m, "WD")]))
+        gput!(tm, "UC_DS", Set([(r, m, "DAYNITE"), (x, m, "DAYNITE")]))
+        gput!(tm, "TS_GROUP", Set([(r, "DAYNITE", "WD"), (x, "DAYNITE", "WD")]))
+        gput!(tm, "UC_T_EACH", Set((q, k, t) for k in (n, m) for (q, t) in ((r, "2015"), (x, "2015"), (r, "2012"))))
+        gput!(tm, "UC_T_SUCC", Set((q, k, t) for k in (n, m) for (q, t) in ((r, "2030"), (x, "2015"), (r, "2012"))))
+        recs = ((r, "2015"), (r, "2030"), (r, "2020"), (x, "2015"), (r, "2012"))   # 2020: in neither UC_T set
+        gput!(tm, "UC_RHSRT", merge(Dict((q, n, t, "UP") => 9.0 for (q, t) in recs), Dict((r, n, "2015", "N") => 9.0)))
+        gput!(tm, "UC_RHSRTS", merge(Dict((q, m, t, "WD", "LO") => 9.0 for (q, t) in recs), Dict((r, m, "2015", "WD", "N") => 9.0)))
+        @test Set(uc_setup(tm).rhsmap.keys) ==
+              Set([(r, "2015", n, "SEVERAL", "ANNUAL", "UP"), (r, "2030", n, "DYNAMIC", "ANNUAL", "UP"),
+                   (r, "2015", m, "EACH", "WD", "LO"), (r, "2015", m, "DAYNITE", "WD", "LO"), (r, "2030", m, "SUCC", "WD", "LO")])
+    end
+
+    # bndmain.mod L69 and dynslite.vda L126: nothing of the slack variables' bounds without VAR_UC YES
+    @testset "the bounds of the slack variables only with VAR_UC YES, here $var" for (var, slack) in (("YES", true), (nothing, false))
+        tm = mk("demo12_uc"; var)
+        @test isempty(bnd_ucw!(BoundTable(), tm).recs) == !slack
+        # bnd_ucv.mod L35: an INF beside an 'N' with no 'UP'
+        gput!(tm, "UC_RHSRT", Dict(("REG1", "AU_NUC_MaxCAP", "2015", "N") => 1.0))
+        bnd_data!(tm)
+        @test haskey(gparam(tm, "UC_RHSRT").values, ("REG1", "AU_NUC_MaxCAP", "2015", "UP")) == slack
+        # dynslite.vda L126: the rows of a timeslice that is off in a period; UC_RHSMAP has one index more in the typed form
+        tm = mk("demo12_tsoff"; var)
+        (r, t, s) = first(sort!(collect(keys(gparam(tm, "NORTS").values))))
+        k = (r, t, "AU_NUC_MaxCAP", "EACH", s)
+        gput!(tm, "UC_RHSMAP", slack ? Set([k]) : Set([(k..., "UP")]))
+        dynslite_bounds_data!(tm)
+        @test isempty(gset(tm, "UC_RHSMAP").keys) == slack
+    end
+
     # eqmain.mod L207, L209 with L206's UCBD ',BD' and TMP ',LIM': one index more than with VAR_UC YES
     @testset "the dimensions of UC_RHSTMP and RUCTS, VAR_UC $var" for (var, ntmp, nructs) in (("YES", 5, 4), (nothing, 6, 5))
         f = fx("demo12_uc")
@@ -280,6 +366,85 @@ let fixtures = TOML.parsefile(joinpath(FIXTURES, "public_fixtures.toml"))["fixtu
             "EQL_UCTS(NS_UCTS,2010,WD)" => (-Inf, 5000.0, act("2010", 1.0, ("WD",))))
         mine = Dict(k => (r.lo, r.hi, Dict(j => v for ((i, j), v) in c.coefs if i == k)) for (k, r) in c.rows if occursin(r"^EQ[EGL]_UC(T|TS)?\(", k))
         @test mine == expected
+    end
+
+    # The UC_TIME term of every typed family, equserco.mod L117-118 (v4.9.8):
+    #
+    #   $IF NOT %8==1 +SUM((%7V(T))$UC_TIME(UC_N,R,T), %5 UC_TIME(UC_N,R,T)*FPD(T)))
+    #   $IF %8==1     +SUM((%7V(T))$UC_TIME(UC_N,R,T), UC_TIME(UC_N,R,T)*(LEAD(T)$UC_DYNDIR(R,UC_N,'RHS')+LAGT(T)$(NOT UC_DYNDIR(R,UC_N,'RHS'))))
+    #
+    # Made by hand, no GAMS run behind it. In 2020 FPD is 8, LEAD 5 and LAGT 10, and FPD is 5 in 2010. UC_TIME in 2020 is
+    # 2 in REG1 and 3 in REG2; the two families of several periods (2010 and 2020) have 1 in 2010 and, outside their
+    # periods, 1000 in 2015, all in REG1. Each row has LO 50 and UP 100: `time` is what the term adds to both.
+    @testset "the UC_TIME term of the typed families" begin
+        cases = (   # constraint, tail of the row's name, time
+            ("TM_UC", "UC(TM_UC)", 45.0),                                # 1*5 + 2*8 + 3*8
+            ("TM_UCR", "UCR(REG1,TM_UCR)", 21.0),                        # 1*5 + 2*8
+            ("TM_UCT", "UCT(TM_UCT,2020)", 40.0),                        # 2*8 + 3*8
+            ("TM_UCRT", "UCRT(REG1,2020,TM_UCRT)", 16.0),                # 2*8
+            ("TM_UCTS", "UCTS(TM_UCTS,2020,SD)", 40.0),
+            ("TM_UCRTS", "UCRTS(REG1,2020,TM_UCRTS,SD)", 16.0),
+            ("TM_UCRS", "UCRS(REG1,2020,TM_UCRS,DAYNITE,SD)", 16.0),     # UC_TSL with LHS: %5 has UC_SIGN 1
+            ("TM_UCRSR", "UCRS(REG1,2020,TM_UCRSR,DAYNITE,SD)", -16.0),  # UC_TSL with RHS: UC_SIGN -1
+            ("TM_UCSU", "UCSU(TM_UCSU,2020)", 50.0),                     # LAGT: 2*10 + 3*10
+            ("TM_UCSUM", "UCSU(TM_UCSUM,2020)", 40.0),                   # UC_DYNDIR RHS in REG1 alone: 2*5 + 3*10
+            ("TM_UCRSU", "UCRSU(REG1,2020,TM_UCRSU)", 20.0),             # 2*10
+            ("TM_UCRSUR", "UCRSU(REG1,2020,TM_UCRSUR)", 10.0),           # UC_DYNDIR RHS: 2*5
+            ("TM_UCRSUS", "UCRSUS(REG1,2020,TM_UCRSUS,SD)", 20.0),
+            ("TM_UCRSUSR", "UCRSUS(REG1,2020,TM_UCRSUSR,SD)", 10.0),
+            ("TM_UCSUS", "UCSUS(TM_UCSUS,2020,SD)", 50.0),
+            ("TM_UCSUSR", "UCSUS(TM_UCSUSR,2020,SD)", 25.0))             # UC_DYNDIR RHS in both: 2*5 + 3*5
+        fam(tail) = tail[1:findfirst('(', tail)-1]
+        function rows(names)
+            tm = mk("demo12_ucrt"; var="NO", scope="SET")
+            @test [gparam(tm, p).values[("2020",)] for p in ("FPD", "LEAD", "LAGT")] == [8.0, 5.0, 10.0]
+            p, regs, slices = "ELCTEGAS00", ("REG1", "REG2"), ("SD", "SN", "WD", "WN")      # VAR_ACT of an old plant, by timeslice
+            foreach(n -> register_uel!(tm.data, n), names)
+            tails = Dict(c[1] => c[2] for c in cases)
+            f = Dict(n => fam(tails[n]) for n in names)
+            of(fs...) = [n for n in names if f[n] in fs]
+            summed = ("UC", "UCT", "UCTS", "UCSU", "UCSUS")                                 # over the regions
+            add(name, keys) = gput!(tm, name, union(Set(gset_opt(tm.data, name, length(first(keys))).keys), Set(keys)))
+            isempty_or_add(name, keys) = isempty(keys) || add(name, keys)
+            add("UC_N", [(n,) for n in names])
+            add("UC_ON", [(r, n) for r in regs for n in names])
+            add("UC_GMAP_P", [(r, n, "ACT", p) for r in regs for n in names])
+            isempty_or_add("UC_R_SUM", [(r, n) for r in regs for n in of(summed...)])
+            isempty_or_add("UC_R_EACH", [("REG1", n) for n in names if !(f[n] in summed)])
+            isempty_or_add("UC_TS_SUM", [(r, n, "ANNUAL") for r in regs for n in of("UC", "UCR", "UCT", "UCRT", "UCSU", "UCRSU")])
+            isempty_or_add("UC_TS_EACH", [(r, n, "SD") for r in regs for n in of("UCTS", "UCRTS", "UCSUS", "UCRSUS")])
+            isempty_or_add("UC_T_SUM", [(r, n, t) for r in regs for n in of("UC", "UCR") for t in ("2010", "2020")])
+            isempty_or_add("UC_T_EACH", [(r, n, "2020") for r in regs for n in of("UCT", "UCRT", "UCTS", "UCRTS", "UCRS")])
+            isempty_or_add("UC_T_SUCC", [(r, n, "2020") for r in regs for n in of("UCSU", "UCRSU", "UCSUS", "UCRSUS")])
+            isempty_or_add("UC_DS", [("REG1", n, "DAYNITE") for n in of("UCRS")])
+            isempty_or_add("UC_TSL", [("REG1", n, n == "TM_UCRSR" ? "RHS" : "LHS", "DAYNITE") for n in of("UCRS")])
+            add("G_UDS", [("SD", "RHS", "SN")])
+            isempty_or_add("UC_DYNDIR", [(r, n, "RHS") for n in names for r in regs
+                                         if n in ("TM_UCRSUR", "TM_UCRSUSR", "TM_UCSUSR") || (n == "TM_UCSUM" && r == "REG1")])
+            gput!(tm, "UC_ACT", Dict((n, side, r, t, p, s) => 1.0 for n in names for side in ("LHS", "RHS") for r in regs
+                                     for t in ("2010", "2020") for s in ("ANNUAL", slices...)))
+            time = Dict((n, r, "2020") => v for n in names for (r, v) in (("REG1", 2.0), ("REG2", 3.0)))
+            for n in of("UC", "UCR")
+                time[(n, "REG1", "2010")], time[(n, "REG1", "2015")] = 1.0, 1000.0
+            end
+            gput!(tm, "UC_TIME", time)
+            rhs(fs, key, N) = Dict{NTuple{N,String},Float64}((key(n)..., bd) => v for n in of(fs...) for (bd, v) in (("LO", 50.0), ("UP", 100.0)))
+            gput!(tm, "UC_RHS", rhs(("UC",), n -> (n,), 2))
+            gput!(tm, "UC_RHSR", rhs(("UCR",), n -> ("REG1", n), 3))
+            gput!(tm, "UC_RHST", rhs(("UCT", "UCSU"), n -> (n, "2020"), 3))
+            gput!(tm, "UC_RHSRT", rhs(("UCRT", "UCRSU"), n -> ("REG1", n, "2020"), 4))
+            gput!(tm, "UC_RHSTS", rhs(("UCTS", "UCSUS"), n -> (n, "2020", "SD"), 4))
+            gput!(tm, "UC_RHSRTS", rhs(("UCRTS", "UCRS", "UCRSUS"), n -> ("REG1", n, "2020", "SD"), 5))
+            eq_uc!(tm)
+            return Dict(k => (r.lo, r.hi) for (k, r) in canonical_from_jump(tm.model).rows)
+        end
+        expected(cs) = merge((Dict("EQG_$tail" => (50.0 + time, Inf), "EQL_$tail" => (-Inf, 100.0 + time)) for (_, tail, time) in cs)...)
+        @test Set(fam(c[2]) for c in cases) ==
+              Set(["UC", "UCR", "UCT", "UCRT", "UCTS", "UCRTS", "UCRS", "UCSU", "UCRSU", "UCRSUS", "UCSUS"])    # equcwrap.mod L22-42
+        @test rows([c[1] for c in cases]) == expected(cases)
+        # a model whose only right-hand sides are UC_RHS, or UC_RHSR, still has its rows
+        @test rows(["TM_UC"]) == expected(cases[1:1])
+        @test rows(["TM_UCR"]) == expected(cases[2:2])
     end
 
     @testset "an infinite right-hand side (G133)" begin
