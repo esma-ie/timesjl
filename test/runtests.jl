@@ -317,6 +317,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "demo12 variants: advanced features (docs/demo12-variants.md)" begin
         include("unit/test_variants.jl")
     end
+    @testset "M1.5 change 25: user constraints with VAR_UC not YES (eqmain.mod L197-232, equcwrap.mod L13)" begin
+        include("unit/test_m15_var_uc.jl")
+    end
     @testset "M1.3 gate: the chain from the input dump through the coefficients" begin
         include("unit/test_m13_chain.jl")
     end

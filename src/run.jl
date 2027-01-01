@@ -81,8 +81,17 @@ function run_switches(path::AbstractString)
     sw = Dict{String,String}()
     for ln in eachline(path)
         startswith(lstrip(ln), "*") && continue
-        m = match(r"^\s*\$\s*set(?:global|local)?\s+(\w+)\s+'?([^'\s]*)'?"i, ln)
-        m === nothing || (sw[uppercase(m[1])] = m[2])
+        m = match(r"^\s*\$\s*set(global|local)?\s+(\w+)\s+'?([^'\s]*)'?"i, ln)
+        m === nothing && continue
+        k = uppercase(m[2])
+        if k == "VAR_UC"       # the form is kept: $SET hides the source's $SETGLOBAL, $SETGLOBAL does not (`var_uc_value`)
+            form = m[1] === nothing ? "" : lowercase(m[1])
+            form == "local" && continue                          # not seen by the files it includes (G132)
+            isglobal = form == "global"
+            isglobal && get(sw, VAR_UC_SCOPE, "") == "SET" && continue
+            sw[VAR_UC_SCOPE] = isglobal ? "SETGLOBAL" : "SET"
+        end
+        sw[k] = m[3]
     end
     return sw
 end
@@ -212,7 +221,8 @@ it, goes to `out/steps/<k>/solution/` (`write_step_solution`), and there is no `
   `*` comments) with HiGHS's own option names. A line HiGHS does not take is left out with a note,
   and `threads` stays the limit (`highs_options`). Another solver's file in the run folder, such as
   VEDA's `cplex.opt`, is not read: the run says so.
-- `licence_level`: GAMS's `%SYSTEM.LICENSELEVEL%`, 0 as a full licence (`docs/known-differences.md` K3).
+- `licence_level`: GAMS's `%SYSTEM.LICENSELEVEL%`, 0 as a full licence (`docs/known-differences.md` K3). 2, a
+  demo licence, sets VAR_UC YES (initmty.mod L448) unless the run file's own `\$SET` says otherwise.
 - `verbose`: print one line per stage, starting `==` (as `scripts/run_dd.jl` does).
 - `pool_markers`: tell the workstation's run pool when the solve is over (`pool_phase`), so that the
   run keeps one thread from there. Only for a process whose last solve this is (`scripts/run_dd.jl`),
@@ -311,6 +321,7 @@ function run_model(runfile::AbstractString; dd=String[], out=nothing, solve::Boo
     say("== $name: compiled in $(round(t; digits=1)) s ($(g.warnings) compile warnings), input written to $out in ",
         round(tw; digits=1), " s")
     sw = run_switches(run)
+    g.licencelevel == 0 || (sw[LICENCE_LEVEL] = string(g.licencelevel))   # initmty.mod L448 (`var_uc_value`; K3)
     tm = TimesModel(out; switches=sw, reduce=uppercase(get(sw, "REDUCE", "NO")) == "YES")
     qa_warnings!(tm, g.warnings)                  # $IF WARNINGS (ppmain.mod L35)
 

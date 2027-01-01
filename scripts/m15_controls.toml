@@ -130,8 +130,8 @@ note = "as DSCAUTO: init_ext.dsc L11-23 for a model without discrete capacity da
 pending = "gap (M1.5 change 18): a run file's own $SET DSC YES on a model without discrete data. init_ext.dsc L15 and L23 make the global DSC NO, which TIMES.jl follows (init_ext_dsc!, src/ext/dsc/init_ext.jl L55); the run's scoped value hides that global (G62), so the files after it read YES: prep_ext.dsc L12, ppm_ext.dsc L12, equ_ext.dsc L11 and mod_ext.dsc L9 go past their $EXIT, prepret.dsc L39 ($IFI) sets the global SOLMIP to %RETIRE% (YES in every suite run) where retirement data reach it, and solve.mod L31 then makes the method a MIP, with prepret.dsc L45 (%MIP%) declaring integer variables; also powerflo.vda L165, L229. The value must be exactly YES: initmty.dsc L8-9 set the global YES and abort when %DSC% is not exactly YES there, so a run file's own $SET DSC Yes stops GAMS at compile time, while TIMES.jl (dsc_loaded, any case) runs. The same holds for any DSC YES that reaches those files without init_ext.dsc's global NO: a $SETGLOBAL DSC YES after $BATINCLUDE initmty.mod on a run that did not load the DSC extension there (initmty.mod L467), so that init_ext.dsc never runs. Neither refused today. Read from the source and G62, not run"
 [VAR_UC]
 class = "translated"
-note = "YES (every crafted run file; set by a stepped run, initmty.mod L447): translated"
-pending = "not YES is refused: eqmain.mod L204-207, L229-232; equcwrap.mod L13 (v4.9.7); in the M1.5 gate"
+note = "YES, the slack form, and not YES, the typed rows EQE_, EQG_ and EQL_ (eqmain.mod L205-232, equcwrap.mod L13, equserco.mod L112-114; M1.5 change 25). Unset or a global value becomes YES in a stepped run (initmty.mod L447), at licence level 2 (L448; the licence_level of run_model) and with UC_TIME or UC_UCN data (eqmain.mod L197); the run file's own $SET hides that (var_uc_value, src/model/equserco.jl; the form is kept by run_switches, src/run.jl), and a scoped value other than YES stops a stepped (solve.stp L14) and a stochastic run (stages.stc L21). Exact case, but for pp_qack.mod L53 ($IFI)"
+pending = "report side: the slack levels and marginals, skipped when not YES, rptmisc.rpt L166 (M1.6 change 13); par_uc.rpt, rptmain.rpt L253 and rptlite.rpt L161 (M1.6 change 20)"
 [REDUCE]
 class = "translated"
 note = "pp_reduce.red, M1.3; every model is checked with REDUCE off and as run. With ETL YES refused (pp_reduce.red L43), as ETL is"
@@ -742,7 +742,7 @@ class = "internal"
 note = "maindrv.mod L39 sets it T, L40 SUBT(T) in a stepped run; read in eqire.mod L14, eqirebnd.mod L18 and eqxbnd.mod L17 (eq_periods in src/model/eqire.jl L71, eqirebnd.jl L97, eqxbnd.jl L79)"
 [UCBD]
 class = "internal"
-note = "eqmain.mod L205 ($SETLOCAL, empty; ',BD' when VAR_UC is not YES, L206), read at L207-208 and L217-224; src/model/eqmain_prep.jl follows the empty form and refuses the other with VAR_UC (L31)"
+note = "eqmain.mod L205 ($SETLOCAL, empty; ',BD' when VAR_UC is not YES, L206), read at L207-208 and L217-224; both forms in uc_setup, src/model/equserco.jl (M1.5 change 25)"
 [UCLIM]
 class = "internal"
 note = "eqmain.mod L205-206 set it ($SETLOCAL) and no file of the source reads %UCLIM%: it changes nothing"
