@@ -16,6 +16,7 @@ import time
 import unittest
 import _thread
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -287,6 +288,22 @@ class InProcessTests(LauncherCase):
                              ram_poll_s=30.0, out=io.BytesIO(), quiet=True, record=rec)
         self.assertEqual(rc, 0)
         self.assertGreater(json.loads(rec.read_text())["peak_ram_gb"], 0.064)
+
+    def test_an_unmeasured_peak_is_null_in_the_record(self):
+        rec = self.tmp / "none.json"
+        with mock.patch("runlimits.tree_memory", lambda _: (None, None)):
+            self.assertEqual(self.launch("say:x", record=rec)[0], 0)
+        r = json.loads(rec.read_text())
+        self.assertIn("peak_ram_gb", r)
+        self.assertIsNone(r["peak_ram_gb"])
+
+    def test_an_interrupt_before_the_first_sample(self):
+        rec = self.tmp / "early.json"
+        with mock.patch.object(pool_run, "PeakRam", side_effect=KeyboardInterrupt):
+            rc, _ = self.launch(self.w("never"), grace_s=0.2, record=rec)
+        r = json.loads(rec.read_text())
+        self.assertNotEqual(rc, 0)
+        self.assertEqual((r["returncode"], r["peak_ram_gb"], self.entries()), (rc, None, []))
 
     def test_a_ledger_entry_in_use_is_written_again(self):
         # Windows: the entry cannot be replaced while a program that reads the ledger has it open

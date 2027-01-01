@@ -82,10 +82,10 @@ sys.path.insert(0, str(HERE))
 
 from runfile import build_dd_run, patch_run  # noqa: E402
 from runlimits import (DEFAULT_RAM_GB, GamsWatch, PoolRun, default_max_parallel, default_pool,  # noqa: E402
-                       default_slot_dir, first_ram_gb, limit_threads, model_threads, ram_need, runfile_solves_once, solve_hold, threads_override)
+                       default_slot_dir, first_ram_gb, limit_threads, model_threads, ram_known, ram_need, runfile_solves_once, solve_hold, threads_override)
 from gdx2arrow import convert_gdx, gams_system_directory  # noqa: E402
 
-HARNESS_VERSION = "0.3.14"  # 0.3.14 (1 Jan 2027): peak_ram_gb of a run is measured from its first tenths of a second, to the MB, null when it was not measured (never 0.0), and wall_s of every run ends when GAMS ends, not at the next look 2 s later; 0.3.13 (1 Jan 2027): MIP= and RMIP= on the command line beside LP=, what was asked (solvers_asked) and the solver GAMS ran for every SOLVE (solvers_ran) recorded, another one than asked for is CHECK, in an LP run too, and the indicator constraints of a discrete unit commitment run (indicators); 0.3.12 (1 Jan 2027): a solve without an objective (GAMS writes NA) is recorded with none and is CHECK; a mixed-integer solve is made with a zero relative gap (equ_ext.tjlref; ETL keeps 1e-6), by the solver asked for, and the gap in force and the solver are recorded (mixed_integer) and checked; a GAMS/HiGHS solve holds 2 threads of the run pool (solve_hold); 0.3.11 (21 Dec 2026): solver_opt_override_dir, the reference override option file, and solver_options_source in each solve run; 0.3.10 (27 Nov 2026): M1.6, postsolve/ (the solution before the reports, www_out.cgi) and vd/ (gdx2veda's files); 0.3.9 (26 Nov 2026): the run pool (runlimits.py: thread classes, phases, peak RAM); 0.3.8 (26 Nov 2026): TIMES v4.9.8; a --only pass refuses a reference made with another TIMES commit; 0.3.7 (20 Nov 2026): $ONIMPLICITASSIGN in the pre-solve run of a SENSIS run (runfile.py); 0.3.6 (19 Nov 2026): work_files, files copied into the work folder (the base prices of elastic demand); 0.3.5 (15 Nov 2026): parse_solves reads MODEL STATISTICS with "N projected"; 0.3.4 (14 Nov 2026): steps/<k>/ of stepped runs (www_in.cgi, www_out.cgi); 0.3.3 (14 Nov 2026): equ/, the checkpoint of stepped runs (equ_ext.tjlref); 0.3.2 (9 Nov 2026): raw/tjl_presolve_qa_check.log; 0.3.1 (5 Nov 2026): --only convert; 0.3.0 (31 Oct 2026): M1.3 checkpoints, --only presolve; 0.2.4 (29 Oct 2026): run limits (threads, parallel runs); 0.2.3: model overrides; 0.2.2: raw/tjl_<run>.run; 0.2.1: extra_dd_dirs; 0.2.0: pre-solve run
+HARNESS_VERSION = "0.3.14"  # 0.3.14 (1 Jan 2027): peak_ram_gb of a run is measured from its first tenths of a second, to the MB, null when it was not measured (never 0.0), what is known of each run's RAM is carried from manifest to manifest (ram_known), and wall_s of every run ends when GAMS ends, not at the next look 2 s later; 0.3.13 (1 Jan 2027): MIP= and RMIP= on the command line beside LP=, what was asked (solvers_asked) and the solver GAMS ran for every SOLVE (solvers_ran) recorded, another one than asked for is CHECK, in an LP run too, and the indicator constraints of a discrete unit commitment run (indicators); 0.3.12 (1 Jan 2027): a solve without an objective (GAMS writes NA) is recorded with none and is CHECK; a mixed-integer solve is made with a zero relative gap (equ_ext.tjlref; ETL keeps 1e-6), by the solver asked for, and the gap in force and the solver are recorded (mixed_integer) and checked; a GAMS/HiGHS solve holds 2 threads of the run pool (solve_hold); 0.3.11 (21 Dec 2026): solver_opt_override_dir, the reference override option file, and solver_options_source in each solve run; 0.3.10 (27 Nov 2026): M1.6, postsolve/ (the solution before the reports, www_out.cgi) and vd/ (gdx2veda's files); 0.3.9 (26 Nov 2026): the run pool (runlimits.py: thread classes, phases, peak RAM); 0.3.8 (26 Nov 2026): TIMES v4.9.8; a --only pass refuses a reference made with another TIMES commit; 0.3.7 (20 Nov 2026): $ONIMPLICITASSIGN in the pre-solve run of a SENSIS run (runfile.py); 0.3.6 (19 Nov 2026): work_files, files copied into the work folder (the base prices of elastic demand); 0.3.5 (15 Nov 2026): parse_solves reads MODEL STATISTICS with "N projected"; 0.3.4 (14 Nov 2026): steps/<k>/ of stepped runs (www_in.cgi, www_out.cgi); 0.3.3 (14 Nov 2026): equ/, the checkpoint of stepped runs (equ_ext.tjlref); 0.3.2 (9 Nov 2026): raw/tjl_presolve_qa_check.log; 0.3.1 (5 Nov 2026): --only convert; 0.3.0 (31 Oct 2026): M1.3 checkpoints, --only presolve; 0.2.4 (29 Oct 2026): run limits (threads, parallel runs); 0.2.3: model overrides; 0.2.2: raw/tjl_<run>.run; 0.2.1: extra_dd_dirs; 0.2.0: pre-solve run
 EXPECTED_TIMES_VERSION = "4.9.8"  # v4.9.7 @ d9a6a25 until 26 Nov 2026 (CLAUDE.md, Baseline)
 EXPECTED_TIMES_COMMIT = "7064680"
 VARIANTS = {"reduce_off": {"REDUCE": "NO"}, "as_run": {}}
@@ -484,7 +484,7 @@ def run_gams(gams: str, workdir: Path, runfile: str, idirs: list[str], solver: s
     return {"command": cmd, "solvers_asked": {"run": solver, "command_line": command_line_solvers(cmd)},
             "solvers_ran": ran_record(workdir / f"tjl_{tag}.lst", workdir / f"tjl_{tag}.log"),
             "returncode": proc.returncode, "wall_s": round(wall, 3), "slot_wait_s": round(run.waited_s, 1), "pool_threads": hold, "pool_phases": watch.phases,
-            "peak_ram_gb": watch.peak_ram_gb,          # null: not measured (ram_need)
+            "peak_ram_gb": watch.peak_ram_gb,          # null: not measured (ram_known)
             "stdout_tail": tail(out_f), "stderr_tail": tail(err_f)}
 
 
@@ -572,6 +572,25 @@ def read_solveinfo(gdx: Path, sysdir: str | None) -> dict:
     return {str(r.iloc[0]): finite(r["value"]) for _, r in df.iterrows()}
 
 
+RAM_KNOWN_FILE = "ram_known.json"      # in the work folder, while a reference is made again and has no manifest
+
+
+def known_ram(out: Path, work_root: Path) -> dict[str, dict]:
+    """What is known of the RAM of each run of a reference (``ram_known``, by run name), before it is made again:
+    what its manifest carried from the runs before (``ram_known``; none from harness 0.3.13 and earlier), and the
+    manifest's own runs, each judged by runs_ok. Without a manifest, because the last pass was interrupted: what
+    that pass had carried (RAM_KNOWN_FILE)."""
+    mf, kept = out / "manifest.json", work_root / RAM_KNOWN_FILE
+    if not mf.exists():
+        return json.loads(kept.read_text()) if kept.exists() else {}
+    manifest = json.loads(mf.read_text())
+    known = dict(manifest.get("ram_known") or {})
+    ok = runs_ok(out, manifest)
+    for tag, r in (manifest.get("runs") or {}).items():
+        known[tag] = ram_known(known.get(tag, {}), r, ok[tag])
+    return {t: k for t, k in known.items() if k}
+
+
 def make_one(args, suite, model_name: str, variant: str, source_info: dict):
     model = suite["fill"](suite["models"][model_name])
     # Switch overrides: the variant's, then the model's own (suite `overrides`,
@@ -586,20 +605,25 @@ def make_one(args, suite, model_name: str, variant: str, source_info: dict):
     old_manifest = None
     check_same_times(out, source_info, f"{model_name}/{variant}")
     # The run pool (runlimits.py): this model's thread class (suite `threads`, 6 or 12; TIMESJL_THREADS or
-    # --threads sets one count for every model) and the RAM each of its runs needs, from its peak last time.
-    # A run without one reserves the model's (suite `ram_gb`, else by tier: first_ram_gb).
+    # --threads sets one count for every model) and the RAM each of its runs needs, from its peak the last
+    # time it was OK, or more if it took more since (ram_known, read before the old reference is removed). A
+    # run without one reserves the model's (suite `ram_gb`, else by tier: first_ram_gb).
     limits = dict(args.limits)
     limits["threads"] = args.limits["threads"] or model_threads(model)
-    prior = json.loads((out / "manifest.json").read_text()) if (out / "manifest.json").exists() else {}
+    work_root = args.work / model_name / variant
+    known = known_ram(out, work_root)
     limits["first_ram_gb"] = first = first_ram_gb(model)
-    limits["ram_needs"] = {t: ram_need(r, first) for t, r in prior.get("runs", {}).items()}
+    limits["ram_needs"] = {t: ram_need(k, first) for t, k in known.items()}
     args = argparse.Namespace(**{**vars(args), "limits": limits})
     if only and (out / "manifest.json").exists():
         old_manifest = json.loads((out / "manifest.json").read_text())
     elif out.exists():
+        # no manifest until this reference is finished: kept here for the next one if this is interrupted
+        work_root.mkdir(parents=True, exist_ok=True)
+        (work_root / f"{RAM_KNOWN_FILE}.new").write_text(json.dumps(known))
+        (work_root / f"{RAM_KNOWN_FILE}.new").replace(work_root / RAM_KNOWN_FILE)
         shutil.rmtree(out)
     (out / "raw").mkdir(parents=True, exist_ok=True)
-    work_root = args.work / model_name / variant
 
     if model["kind"] == "dd":
         # extra_dd_dirs: crafted DD files kept in this repo (reference/dd/), searched
@@ -621,6 +645,7 @@ def make_one(args, suite, model_name: str, variant: str, source_info: dict):
         "inputs": {str(p): sha256(p) for p in inputs if p.exists()},
         "limits": {"threads": args.limits["threads"], "pool": args.limits["pool"],
                    "max_parallel": args.limits["max_parallel"]},
+        "ram_known": known,      # from the runs before this pass; its own are in `runs` (known_ram adds them)
     }
 
     if old_manifest is not None:
@@ -696,10 +721,11 @@ def make_one(args, suite, model_name: str, variant: str, source_info: dict):
     if not only or "presolve" in only:
         presolve_run(args, model, overrides, idirs, extra, out, work_root, manifest, model_name, variant,
                      ppm_coef_here=bool(only) and not ((out / "ppm").is_dir() and (out / "coef").is_dir()))
-    if only and "convert" not in only:
-        return finish(out, manifest, model_name, variant)
-    convert_run(args, model, overrides, idirs, extra, out, work_root, manifest, model_name, variant)
-    return finish(out, manifest, model_name, variant)
+    if not only or "convert" in only:
+        convert_run(args, model, overrides, idirs, extra, out, work_root, manifest, model_name, variant)
+    status = finish(out, manifest, model_name, variant)
+    (work_root / RAM_KNOWN_FILE).unlink(missing_ok=True)          # the manifest holds it now
+    return status
 
 
 def keep_steps(work: Path, out: Path, manifest: dict, tag: str, sysdir: str | None) -> int:
@@ -936,45 +962,79 @@ def abort_check(out: Path, manifest: dict, expect: dict) -> dict:
             "as_expected": bool(runs) and all(x["matched"] for x in runs.values())}
 
 
+def missing_outputs(manifest: dict) -> list[str]:
+    """The dumps and Veda files that the runs of a reference should have given and did not."""
+    # gdx2veda (harness 0.3.10): each solve run it was called for must have given a .vd file
+    return [k for k, v in (manifest.get("dumps") or {}).items() if v is None] + [
+        k for k, v in manifest.get("vd", {}).items()
+        if v.get("returncode") != 0 or not any(f.lower().endswith(".vd") for f in v.get("files", {}))]
+
+
+def solve_problems(runs: dict) -> dict[str, list[str]]:
+    """What is wrong with the solves of a reference, by kind; each text starts with the name of its run."""
+    return {"not optimal": solve_status_problems(runs), "not the required gap": gap_problems(runs),
+            "not the solver asked for": solver_problems(runs),
+            "solved without its indicator constraints": indicator_problems(runs)}
+
+
+def writers(output: str, tags: list[str]) -> list[str]:
+    """The runs, of ``tags``, that a missing output (missing_outputs) is held against. Where the name does not
+    tell which solve run should have written it, all of them."""
+    solves = [t for t in tags if t.startswith("solve_")]
+    if output.rsplit("/", 1)[-1] in ("matrix", "matrix_dictmap"):
+        return ["convert"]
+    if output in ("presolve", *CHECKPOINTS, STEPPED_CHECKPOINT):
+        return ["presolve"]
+    if output in ("ppm", "coef"):                     # the first solve run, or the pre-solve run of a --only pass
+        return [*solves, "presolve"]
+    if output.startswith(("final_", "vd_")):
+        return [f"solve_{output.split('_', 1)[1]}"]
+    return solves
+
+
+def runs_ok(out: Path, manifest: dict) -> dict[str, bool]:
+    """Whether each run of a reference was OK, by the rules ``finish`` gives the whole reference its status with,
+    applied to the run alone (ram_known): its return code, its solves, its outputs; for a case made to abort, the
+    abort it should end with. Judged from the records, not from a stored ``status``: harness 0.3.10 and earlier
+    called a reference OK whose solve was not optimal."""
+    runs = manifest.get("runs") or {}
+    expect = expected_abort(manifest)
+    if expect is None:
+        found = [p for ps in solve_problems(runs).values() for p in ps]
+        ok = {t: r.get("returncode") == 0 and not any(p.startswith((f"{t}:", f"{t} ")) for p in found)
+              for t, r in runs.items()}
+    else:
+        ok = {t: x["matched"] for t, x in abort_check(out, manifest, expect)["runs"].items()}
+    bad = {t for o in missing_outputs(manifest) for t in writers(o, list(runs))}
+    return {t: ok[t] and t not in bad and r.get("steps_match_solve", True) for t, r in runs.items()}
+
+
 def finish(out: Path, manifest: dict, model_name: str, variant: str) -> str:
     # written first, so that nothing below can lose the record of the GAMS runs; again with the status
     (out / "manifest.json").write_text(json.dumps(manifest, indent=1, default=str))
-    missing = [k for k, v in manifest["dumps"].items() if v is None]
+    missing = missing_outputs(manifest)
     runs = manifest["runs"].values()
-    # gdx2veda (harness 0.3.10): each solve run it was called for must have given a .vd file
-    missing += [k for k, v in manifest.get("vd", {}).items()
-                if v.get("returncode") != 0 or not any(f.lower().endswith(".vd") for f in v.get("files", {}))]
     # A crafted case made to stop (expect_abort, reference/crafted.toml; e.g. a FATAL QA error): its runs
     # must abort as stated. An abort that matches counts as a clean end; another abort, or no abort, is CHECK.
     expect = expected_abort(manifest)
     # A reference solve must be optimal (harness 0.3.11; q1 of 18 Dec 2026, answered no by James on
     # 21 Dec 2026): a solve run not 1/1 is CHECK. A case made to abort has no solve to judge: its abort
     # check stands in for the return codes and for this rule alike.
-    not_optimal, wrong_gap, wrong_solver, no_indicators = [], [], [], []
+    problems = {}
     if expect is None:
         ended = all(r["returncode"] == 0 for r in runs)
-        not_optimal = solve_status_problems(manifest["runs"])
-        wrong_gap = gap_problems(manifest["runs"])
-        wrong_solver = solver_problems(manifest["runs"])
-        no_indicators = indicator_problems(manifest["runs"])
+        problems = solve_problems(manifest["runs"])
     else:
         manifest["abort_check"] = abort_check(out, manifest, expect)
         ended = manifest["abort_check"]["as_expected"]
-    status = "OK" if (not missing and ended and not not_optimal and not wrong_gap and not wrong_solver and not no_indicators
+    status = "OK" if (not missing and ended and not any(problems.values())
                       and all(r.get("steps_match_solve", True) for r in runs)) else "CHECK"
     manifest["status"] = status
     (out / "manifest.json").write_text(json.dumps(manifest, indent=1, default=str))
     note = []
     if missing:
         note.append(f"missing: {', '.join(missing)}")
-    if not_optimal:
-        note.append(f"not optimal: {'; '.join(not_optimal)}")
-    if wrong_gap:
-        note.append(f"not the required gap: {'; '.join(wrong_gap)}")
-    if wrong_solver:
-        note.append(f"not the solver asked for: {'; '.join(wrong_solver)}")
-    if no_indicators:
-        note.append(f"solved without its indicator constraints: {'; '.join(no_indicators)}")
+    note += [f"{what}: {'; '.join(found)}" for what, found in problems.items() if found]
     if expect is not None:
         ac = manifest["abort_check"]
         note.append("aborted as expected" if ac["as_expected"] else

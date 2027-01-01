@@ -183,14 +183,15 @@ def launch(cmd: list[str], threads: int, label: str, ram_gb: float = DEFAULT_RAM
             _kill_tree(proc)
         run.__exit__(None, None, None)
     wall = time.monotonic() - t0
+    peak_gb = peak.gb if peak else None                    # None: not measured
     steps = "".join(f", then {p} {n} at {t:.1f} s" for t, p, n in phases)
-    say(f"exit code {rc} after {wall:.1f} s; held {hold} threads{steps}; peak RAM {f'{peak.gb:.2f} GB' if peak.gb else 'not measured'}")
+    say(f"exit code {rc} after {wall:.1f} s; held {hold} threads{steps}; peak RAM {f'{peak_gb:.2f} GB' if peak_gb else 'not measured'}")
     if record is not None:
         Path(record).parent.mkdir(parents=True, exist_ok=True)
         Path(record).write_text(json.dumps({
             "label": label, "command": cmd, "returncode": rc, "wall_s": round(wall, 3),
             "slot_wait_s": round(run.waited_s, 1), "pool_threads": hold, "pool_phases": phases,
-            "peak_ram_gb": peak.gb}, indent=1))
+            "peak_ram_gb": peak_gb}, indent=1))
     return rc
 
 

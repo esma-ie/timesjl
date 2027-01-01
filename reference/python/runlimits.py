@@ -23,7 +23,7 @@ at most 4 CPU-heavy runs at a time" (James, 29 Oct 2026):
   recognised; nothing is ever re-acquired.
 * A new run starts only when its class is free: the reserved threads plus its
   own within the pool less ``keep_free`` (48 - 2), the measured load leaving
-  ``keep_free`` CPUs idle, and the RAM it needs (its last peak; ``ram_need``) free, both as
+  ``keep_free`` CPUs idle, and the RAM it needs (``ram_need``) free, both as
   reserved and as measured. There is no limit on the number of runs.
 * Timing runs follow the same rule.
 
@@ -66,6 +66,8 @@ DEFAULT_RAM_GB = 16.0         # RAM reserved by a run that has no measured peak 
 RAM_GB_BY_TIER = {"crafted": 4.0}    # ... by a model of this tier: the crafted cases are demo12 with a few records
                               # more, and their reference jobs, the harness included, held 0.45 GB at most
 MIN_RAM_GB = 0.5              # the least a run reserves, however small its last peak was
+UNMEASURED_GB = 0.01          # a recorded peak up to this is none: harness 0.3.13 and earlier wrote 0.0 or 0.01 for
+                              # a run of under 2 s; GAMS alone takes more, so the rule needs no harness version
 FIRST_SAMPLES_S, FIRST_SAMPLES_FOR_S = 0.1, 10.0     # RAM samples: this far apart, for this long (PeakRam)
 PROC = Path("/proc")          # the tests put a made-up process tree here
 LEGACY_SLOT_THREADS = 12      # a slot<k>.lock of the earlier rule
@@ -291,16 +293,25 @@ def first_ram_gb(model: dict) -> float:
     return float(g)
 
 
-def ram_need(run: dict, first: float) -> float:
-    """The RAM to reserve for a run, in GB, from its record in the last manifest: the peak it had and a tenth,
-    ``MIN_RAM_GB`` at least. A record without a peak, or with 0.0 (harness 0.3.13 and earlier), was not
-    measured: ``first`` (``first_ram_gb``). A run that did not end with return code 0 may have stopped before
-    its peak: it can raise the need above ``first``, not lower it."""
+def ram_known(before: dict, run: dict, ok: bool) -> dict:
+    """What is known of a run's RAM once it has ended, from what was known before (``before``, {} for nothing)
+    and its record: ``ok_gb``, the peak of its last run that was OK (the harness's own judgement, not GAMS's
+    return code alone: make_reference.runs_ok), and ``failed_gb``, the largest peak of the runs since then that
+    were not. A run that is not OK may have stopped before its peak, so it never replaces ``ok_gb``. A run
+    without a measured peak (``UNMEASURED_GB``) changes nothing."""
     peak = run.get("peak_ram_gb")
-    if not peak:
-        return first
-    need = max(MIN_RAM_GB, round(1.1 * peak, 1))
-    return need if run.get("returncode") == 0 else max(first, need)
+    if not peak or peak <= UNMEASURED_GB:
+        return before
+    return {"ok_gb": peak} if ok else {**before, "failed_gb": max(peak, before.get("failed_gb", 0.0))}
+
+
+def ram_need(known: dict, first: float) -> float:
+    """The RAM to reserve for a run, in GB, from what is known of it (``ram_known``): the peak of its last OK run
+    and a tenth, ``MIN_RAM_GB`` at least, or ``first`` (``first_ram_gb``) when it has none. The runs since then
+    that were not OK can raise it, never lower it."""
+    need = lambda peak: max(MIN_RAM_GB, round(1.1 * peak, 1))  # noqa: E731
+    return max(need(known["ok_gb"]) if "ok_gb" in known else first,
+               need(known["failed_gb"]) if "failed_gb" in known else 0.0)
 
 
 def _win_tree_ram(root_pid: int) -> float | None:
@@ -435,7 +446,7 @@ class PoolRun:
     """Hold threads (and RAM) of the machine-wide pool while a run lasts.
 
     ``threads`` is the run's class (``model_threads``), or 1 for a run that does not solve.
-    ``ram_gb`` is the RAM it needs: ``ram_need`` of its last run, or ``first_ram_gb``.
+    ``ram_gb`` is the RAM it needs: ``ram_need`` of its earlier runs, or ``first_ram_gb``.
     ``set(threads, phase)`` lowers what the run holds (after barrier, for reporting).
     ``earmark`` (more than ``threads``) is what the run will take when its solve starts
     (``raise_to``): other runs count it as taken from the run's start.
