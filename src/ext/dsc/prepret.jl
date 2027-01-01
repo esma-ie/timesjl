@@ -135,7 +135,7 @@ end
 # `$CLEAR %VAR%_SCAP`, L15, leaves execution-time bounds alone: the CONVERT
 # export keeps them).
 #
-# GAMS: prepret.dsc L66-80, v4.9.7:
+# GAMS: prepret.dsc L68-82, v4.9.8 (the line numbers in brackets are those of v4.9.7, two less):
 #   RCAP_BND(R,T,P,BDNEQ) $= RCAP_BND(R,T,P,'FX');                                         (L66)
 #   PASTSUM(RVP(R,V,P))$RCAP_BND(RVP,'N') = -(B(V)+NCAP_ILED(RVP)+ABS(RCAP_BND(RVP,'N')));  (L67)
 #   PASTSUM(RVP)$((RCAP_BND(RVP,'N')<0)+MAPVAL(RCAP_BLK(RVP))) = MAX(1,ABS(PASTSUM(RVP)));  (L68)
@@ -160,12 +160,14 @@ end
 # dumps), so RVP is rebuilt as L61 makes it, the members of RVPRL as L60
 # computes it, `MAX(0,SMAX(VNRET(V,T,P),YEARVAL(T))-YEARVAL(V))` > 0 (the
 # dump's RVPRL has L79's '0' records and lost L129's PYR_S ones). RCAP_BND
-# is read after L66 and NCAP_ILED after L62 (+EPS), as the dump has them; RCAP_BLK
-# is refused (init_ext.jl), so MAPVAL(RCAP_BLK) is 0. PRC_YMAX is rebuilt
-# (L78; it is scratch later). The LOOP of L69 closes after L72: TT is the
+# is read after L66 and NCAP_ILED after L62 (+EPS), as the dump has them.
+# MAPVAL(RCAP_BLK) is not 0 for an EPS block (a 0 in a DD file under $ONEPS);
+# an infinite one is refused. The EPS blocks are gone from RCAP_BLK when the
+# bounds are made here (v4.9.8 L122, or L120), so `_prepret_decl!` keeps them
+# (`blk_mapval`). PRC_YMAX is rebuilt (L78; it is scratch later). The LOOP of L69 closes after L72: TT is the
 # previous milestone, circularly, and Z = 0 in the first period. In L80 the
-# domain RTP_TT(R,T(TT++1),T,P) puts T at both year positions. VAR_DRCAP
-# (L46, %MIP%) is refused with RCAP_BLK.
+# domain RTP_TT(R,T(TT++1),T,P) puts T at both year positions. The bounds of
+# VAR_DRCAP (v4.9.8 L122-128, label EQOBJ) follow: `drcap_bounds!`.
 
 """
     ret_bounds!(bt, tm) -> bt
@@ -178,7 +180,10 @@ The SOW tags (sow_tags.jl): every statement is `%VAR%_RCAP.x(.. %SOW%)` or
 `sw = :sow`); L77 takes the minimum of the two upper bounds SOW by SOW
 (`sw_bnd`).
 
-GAMS: prepret.dsc L66-80, v4.9.7.
+With retirement blocks the bounds of VAR_DRCAP (`drcap_bounds!`) come last: GAMS sets them in the
+label EQOBJ (eqobj.mod L39), after this label and before bndmain.mod.
+
+GAMS: prepret.dsc L68-82, L122-128, v4.9.8.
 """
 function ret_bounds!(bt::BoundTable, tm::TimesModel)
     rcap_ctx(tm).on || return bt
@@ -209,12 +214,14 @@ function ret_bounds!(bt::BoundTable, tm::TimesModel)
         get(smax, (r, v, p), -Inf) - gv(yearval, (v,)).v > 0 && push!(rvp, (r, v, p))
     end
     # L67-68: PASTSUM.
+    mapval = blk_mapval(tm)                                             # MAPVAL(RCAP_BLK(RVP)): the EPS blocks
     pastsum = Dict{NTuple{3,String},GNum}()
     for (r, v, p) in rvp
-        haskey(rcap_bnd.values, (r, v, p, "N")) || continue
+        has_n = haskey(rcap_bnd.values, (r, v, p, "N"))
+        (has_n || (r, v, p) in mapval) || continue
         n = gv(rcap_bnd, (r, v, p, "N"))
-        x = -(gv(pB, (v,)) + gv(ncap_iled, (r, v, p)) + abs(n))
-        n.v < 0 && (x = gmax(GNum(1.0), abs(x)))
+        x = has_n ? -(gv(pB, (v,)) + gv(ncap_iled, (r, v, p)) + abs(n)) : GZERO
+        (n.v < 0 || (r, v, p) in mapval) && (x = gmax(GNum(1.0), abs(x)))
         iszero(x) || (pastsum[(r, v, p)] = x)
     end
     # L69-72: the VAR_RCAP bounds, T by T.
@@ -223,7 +230,8 @@ function ret_bounds!(bt::BoundTable, tm::TimesModel)
         z = t_pos[t] > 1                                                # Z = ORD(T)-1
         d = rf(r, v, t, p) - (z ? rf(r, v, tt, p) : GZERO)
         if (r, v, p) in rvp
-            setbound!(bt, tm, "VAR_RCAP", (r, v, t, p), :lo, gv(rcap_bnd, (r, t, p, "LO")) + gmin(GZERO, d); sw=:sow)
+            lo = (r, v, p) in mapval ? GZERO : gv(rcap_bnd, (r, t, p, "LO"))   # $(NOT MAPVAL(RCAP_BLK(R,V,P)))
+            setbound!(bt, tm, "VAR_RCAP", (r, v, t, p), :lo, lo + gmin(GZERO, d); sw=:sow)
         end
         if haskey(rcap_bnd.values, (r, t, p, "UP"))
             cap = (v,) in pastmile ? gv(ncap_pasti, (r, v, p)) : GNum(Inf)  # SMIN(PASTMILE(V),...)
@@ -284,7 +292,120 @@ function ret_bounds!(bt::BoundTable, tm::TimesModel)
         end
         setbound!(bt, tm, "VAR_RCAP", (r, t, t, p), :up, gmax(GZERO, x); sw=:sow)
     end
+    return drcap_bounds!(bt, tm)
+end
+
+# M1.7 (2): early retirement in blocks (RCAP_BLK), a mixed-integer model.
+#
+# GAMS: prepret.dsc, v4.9.8:
+#   $ IF %MIP% INTEGER                                                                      (L45)
+#     VARIABLE %VAR%_DRCAP(R,ALLYEAR,LL,P%SWD%,J);                                          (L46)
+#     EQUATION %EQ%_DSCRET(R,ALLYEAR,ALLYEAR,P%SWTD%);                                      (L47)
+#   * Allow retirements in integer multiples of a user-defined block-size or the full residual capacity
+#     %EQ%_DSCRET(RTP_CPTYR(%R_V_T%,P)%SWT%)$(VNTRT(V,T)$RCAP_BLK(R,V,P))..                 (L92)
+#      %VAR%_SCAP(R,V,T,P%SOW%) - RTFORC(R,V,T,P)  =E=                                      (L94)
+#      RCAP_BLK(R,V,P) * %VAR%_DRCAP(R,V,T,P%SOW%,'2') +
+#      (NCAP_PASTI(R,V,P)-RTFORC(R,V,T,P)) * %VAR%_DRCAP(R,V,T,P%SOW%,'1');                 (L95)
+#   $IF NOT %MIP% OPTION CLEAR=RCAP_BLK;                                                    (L120)
+#     IF(CARD(RCAP_BLK), RCAP_BLK(RTP)$(RCAP_BLK(RTP) LE 0) = 0;                            (L122)
+#      COEF_CAP(RTP_CPTYR(R,V,T,P))$RCAP_BLK(R,V,P) = (NCAP_PASTI(R,V,P)-RTFORC(R,V,T,P))/RCAP_BLK(R,V,P);  (L124)
+#      %VAR%_DRCAP.UP(RTP_CPTYR(R,V,T,P)%SOW%,'1')$PRC_RCAP(R,P) =
+#        1$(ABS(COEF_CAP(R,V,T,P)-MIN(10,ROUND(COEF_CAP(R,V,T,P)))) >1E-9);                 (L125)
+#      %VAR%_DRCAP.UP(RTP_CPTYR(R,V,T,P)%SOW%,'2')$RCAP_BLK(R,V,P) =
+#        MIN(10,FLOOR(%VAR%_SCAP.UP(R,V,T,P%SOW%)/RCAP_BLK(R,V,P)+1E-8));                   (L127)
+#     );                                                                                    (L128)
+#
+# So the cumulative retirement of a vintage, beyond the forced one (RTFORC), is a whole number of
+# blocks (J = '2', at most 10), or the whole rest of a past vintage ('1', which is allowed only
+# where that rest is not itself a number of blocks up to 10). A vintage of new capacity has
+# NCAP_PASTI 0: its '1' term has a zero coefficient and makes no column (G5), and its blocks are
+# bounded by 10 (VAR_SCAP.UP is +INF; `MIN(10,FLOOR(INF/b+1E-8))` is read as 10).
+#
+# Both columns are INTEGER with the bounds set here, never BINARY. An INTEGER variable's own bounds
+# are 0 and +INF (GAMS 54 User's Guide, "Variables", Table 1; IntVarUp 0): '1' of a process with a
+# block and without PRC_RCAP keeps them, since L125 does not reach it.
+#
+# In the pre-solve state RCAP_BLK holds the positive blocks of a mixed-integer run and nothing
+# otherwise, so the equation and the bounds need no switch. COEF_CAP is empty before L124 (its
+# users in coef_shp.mod and coef_csv.mod clear it), so it is 0 for a process without a block.
+
+"The retirement blocks a model is generated with: RCAP_BLK after prepret.dsc L120-122 (the positive ones)."
+ret_blocks(tm::TimesModel) =
+    Dict{NTuple{3,String},GNum}(k => gv(p, k) for p in (gparam_opt(tm.data, "RCAP_BLK", 3),) for k in p.keys if p.values[k] > 0)
+
+"""
+    blk_mapval(tm) -> Set
+
+The (r,v,p) whose RCAP_BLK is EPS where prepret.dsc DECL reads `MAPVAL(RCAP_BLK(R,V,P))` (L70, L72, v4.9.8),
+as `_prepret_decl!` found them. A model built from a pre-solve dump has none: GAMS has removed them there
+(L120, L122), and its bounds are then those without them.
+"""
+blk_mapval(tm::TimesModel) = get(() -> Set{NTuple{3,String}}(), tm.cache, "RCAP_BLK_MAPVAL")::Set{NTuple{3,String}}
+
+"Declare VAR_DRCAP (prepret.dsc L45-46, v4.9.8), in a model with blocks only: elsewhere it has no column."
+function drcap_var!(tm::TimesModel)
+    tm.tags.stochastic && throw(UnportedError("prepret.dsc L46, L92-95 (retirement blocks, RCAP_BLK, in a stochastic run)"))
+    haskey(tm.vars.families, "VAR_DRCAP") && return tm
+    tm.vars.families["VAR_DRCAP"] =
+        VarFamily(VariableSpec("VAR_DRCAP", ["R", "ALLYEAR", "LL", "P", "J"], true, "Retirement in blocks (prepret.dsc L45-46)", 94, :integer))
+    push!(tm.vars.order, "VAR_DRCAP")
+    return tm
+end
+
+"""
+    drcap_bounds!(bt, tm) -> bt
+
+The upper bounds of VAR_DRCAP, from the bounds of VAR_SCAP as the label DECL leaves them (nothing without
+retirement blocks).
+
+GAMS: prepret.dsc L122-128, v4.9.8.
+"""
+function drcap_bounds!(bt::BoundTable, tm::TimesModel)
+    blk = ret_blocks(tm)
+    isempty(blk) && return bt
+    drcap_var!(tm)
+    prc_rcap = gset(tm, "PRC_RCAP")
+    pasti, rtforc = gparam(tm, "NCAP_PASTI"), gparam(tm, "RTFORC")
+    for (r, v, t, p) in gset(tm, "RTP_CPTYR")
+        b = get(blk, (r, v, p), GZERO)
+        if (r, p) in prc_rcap                                            # L124-125
+            c = iszero(b) ? 0.0 : ((gv(pasti, (r, v, p)) - gv(rtforc, (r, v, t, p))) / b).v
+            one = abs(c - min(10.0, round(c, RoundNearestTiesAway))) > 1e-9
+            setbound!(bt, tm, "VAR_DRCAP", (r, v, t, p, "1"), :up, one ? GNum(1.0) : GZERO)
+        end
+        iszero(b) && continue                                            # L127
+        up = bounds(bt, tm, "VAR_SCAP", (r, v, t, p))[2]
+        setbound!(bt, tm, "VAR_DRCAP", (r, v, t, p, "2"), :up, GNum(min(10.0, floor(up / b.v + 1e-8))))
+    end
     return bt
+end
+
+"""
+    eq_dscret!(tm) -> Int
+
+Generate every EQ_DSCRET row: the retired capacity of a vintage with a block is a whole number of blocks or
+all of it. `%R_V_T%` is `R,V,T`, `R,V,SUBT(T)` in a stepped run (`eq_periods`). Returns the number of rows.
+
+GAMS: prepret.dsc L92-95, v4.9.8 (%R_V_T%: maindrv.mod L39-40).
+"""
+function eq_dscret!(tm::TimesModel)
+    blk = ret_blocks(tm)
+    isempty(blk) && return 0
+    drcap_var!(tm)
+    vntrt, modlyear, tx = gset(tm, "VNTRT"), gset(tm, "MODLYEAR"), eq_periods(tm)
+    pasti, rtforc = gparam(tm, "NCAP_PASTI"), gparam(tm, "RTFORC")
+    n = 0
+    for (r, v, t, p) in gset(tm, "RTP_CPTYR")
+        ((t,) in tx && (v,) in modlyear && (v, t) in vntrt && haskey(blk, (r, v, p))) || continue
+        forc = gv(rtforc, (r, v, t, p))
+        lhs, rhs = JuMP.AffExpr(0.0), JuMP.AffExpr(0.0)
+        addterm!(lhs, GNum(1.0), tm, "VAR_SCAP", r, v, t, p)
+        addconst!(lhs, -forc)
+        addterm!(rhs, blk[(r, v, p)], tm, "VAR_DRCAP", r, v, t, p, "2")
+        addterm!(rhs, gv(pasti, (r, v, p)) - forc, tm, "VAR_DRCAP", r, v, t, p, "1")
+        gconstraint!(tm, "EQ_DSCRET", (r, v, t, p), "E", lhs, rhs) === nothing || (n += 1)
+    end
+    return n
 end
 
 # M1.3 (20b-4): the objective terms of early retirement, included at
@@ -510,14 +631,13 @@ end
 # VAR_ACT(R,V,TT,P,S) is referenced for every RTP_CPTYR(R,V,TT,P) and
 # PRC_TS(R,P,S), and its column is created there if no other row has made it.
 #
-# Not translated yet; data that reaches it raises UnportedError:
-# - EQ_DSCRET (L92-95), rows only with RCAP_BLK, which L122 clears unless
-#   %MIP% (RCAP_BLK is refused: init_ext.jl).
+# EQ_DSCRET (L92-95, M1.7 change 2) is `eq_dscret!`, above, generated first
+# (mod_equa.mod L212 names it first).
 
 """
     eq_ret!(tm::TimesModel) -> Int
 
-Generate every EQ_CUMRET, EQL_SCAP and EQL_REFIT row (mod_equa.mod L212)
+Generate every EQ_DSCRET, EQ_CUMRET, EQL_SCAP and EQL_REFIT row (mod_equa.mod L212)
 from `tm.data`: nothing unless early retirement is on (RP_RTF declared, the
 test `untranslated_families` uses for `\$IF DEFINED VNRET`). Returns the
 number of rows generated.
@@ -532,7 +652,7 @@ of the period before (L100-101, `at = y`). `%EQ%L_SCAP(RTP(R,V,P),IPS%SOW%)`
 `%EQ%L_REFIT(RTP_TT(R,TT,T,PRC),LNX(L)%SWT%)` (L113) reads
 `%VARV%_NCAP(R,V,P%SWS%)` with V(TT), %RCAPSUB%,
 `%VARTT%_RCAP(R,V,TT,PRC%SWS%)` and `%VAR%_RCAP(.. %SOW%)` (L114-117).
-`%EQ%_DSCRET` (L92, block retirements) is refused: there
+`%EQ%_DSCRET` (L92, `eq_dscret!`) is refused under the stochastic tags: there
 `%VAR%_DRCAP(R,V,T,P%SOW%,J)` carries the SOW before its last index.
 
 GAMS: prepret.dsc L89-117, v4.9.8 (L107: the divisor MAX(1,NCAP_OLIFE); v4.9.7 divided by NCAP_OLIFE).
@@ -540,8 +660,8 @@ GAMS: prepret.dsc L89-117, v4.9.8 (L107: the divisor MAX(1,NCAP_OLIFE); v4.9.7 d
 function eq_ret!(tm::TimesModel)
     d = tm.data
     Reference.has_symbol(d.dump, "RP_RTF") || return 0
-    isempty(gparam_opt(d, "RCAP_BLK", 3).keys) ||
-        throw(UnportedError("EQ_DSCRET: retirements in blocks (RCAP_BLK, prepret.dsc L92-95)"))
+    u = rcap_blk_unported(tm)
+    isempty(u) || throw(UnportedError(join(u, "; ")))
     prc_rcap, rp_rtf = gset(tm, "PRC_RCAP"), gparam(tm, "RP_RTF")
     one = GNum(1.0)
     t_set = gset(tm, "MILESTONYR")
@@ -551,7 +671,7 @@ function eq_ret!(tm::TimesModel)
     ord = Dict(y => i for (i, y) in enumerate(allyear))
     rtp_cptyr, vntrt, vnt = gset(tm, "RTP_CPTYR"), gset(tm, "VNTRT"), gset(tm, "VNT")
     modlyear = gset(tm, "MODLYEAR")
-    n = 0
+    n = eq_dscret!(tm)                                                  # EQ_DSCRET (L92-95)
 
     # EQ_CUMRET (L98-102)
     for (r, v, t, p) in rtp_cptyr
@@ -755,6 +875,8 @@ function _prepret_decl!(tm::TimesModel)
         end
     end
     gput!(tm, "RTP_TT", rtp_tt)
+    blk = gparam_opt(d, "RCAP_BLK", 3)                                              # MAPVAL(RCAP_BLK) of L70 and L72 (`ret_bounds!`)
+    tm.cache["RCAP_BLK_MAPVAL"] = Set{NTuple{3,String}}(k for k in blk.keys if gv(blk, k).eps)
     vntrt = gmembers(tm, "VNTRT", 2)                                               # L59
     foreach(k -> k[1] != k[2] && push!(vntrt, k), gset(tm, "VNT"))
     gput!(tm, "VNTRT", vntrt)
@@ -830,20 +952,24 @@ prepret_eqobj_symbols(tm) = Reference.has_symbol(tm.data.dump, "RP_RTF") ?
 The data statements of prepret.dsc EQOBJ (eqobj.mod L39, before
 eqobjinv.mod), when early retirement is on:
 
-    OPTION CLEAR=RCAP_BLK;                                    (L120, %MIP% not set)
+    OPTION CLEAR=RCAP_BLK;                                    (L120, unless %MIP%: `solmip`)
+    RCAP_BLK(RTP)\$(RCAP_BLK(RTP) LE 0) = 0;                  (L122)
     RVPRL(R,PYR_S,P)\$PRC_RESID(R,'0',P)=NO; NCAP_OLIFE(R,T,P)\$(NOT PRC_VINT(R,P))=NO;   (L129)
     RCAP_OCAP(RTP,C)\$(NOT RVPRL(RTP)) = 0;                   (L130)
     OPTION CLEAR=COEF_CAP;                                    (L131)
 
-The integer-retirement block (L122-128) needs RCAP_BLK, which L120 has just
-cleared (RCAP_BLK data is refused, init_ext.jl).
+The rest of the integer-retirement block (L124-127) fills COEF_CAP, cleared again at L131, and sets
+the bounds of VAR_DRCAP (`drcap_bounds!`).
 
-GAMS: prepret.dsc L119-131, v4.9.7.
+GAMS: prepret.dsc L119-131, v4.9.8.
 """
 function prepret_eqobj!(tm::TimesModel)
     Reference.has_symbol(tm.data.dump, "RP_RTF") || return tm
     d = tm.data
-    gput!(tm, "RCAP_BLK", Dict{NTuple{3,String},Float64}())
+    rtp = gset(tm, "RTP")
+    blk = solmip(tm) ? gvalues(tm, "RCAP_BLK", 3) : Dict{NTuple{3,String},Float64}()   # L120
+    filter!(((k, x),) -> !(k in rtp && GNum(x).v <= 0), blk)                               # L122
+    gput!(tm, "RCAP_BLK", blk)
     pyr_s, resid = gset(tm, "PYR_S"), gparam_opt(d, "PRC_RESID", 3)
     rvprl = gvalues(tm, "RVPRL", 3)
     filter!(((k, _),) -> !((k[2],) in pyr_s && haskey(resid, (k[1], "0", k[3]))), rvprl)
@@ -852,7 +978,6 @@ function prepret_eqobj!(tm::TimesModel)
     olife = gvalues(tm, "NCAP_OLIFE", 3)
     filter!(((k, _),) -> !((k[2],) in T && !((k[1], k[3]) in vint)), olife)
     gput!(tm, "NCAP_OLIFE", olife)
-    rtp = gset(tm, "RTP")
     ocap = gvalues(tm, "RCAP_OCAP", 4)
     filter!(((k, _),) -> !((k[1], k[2], k[3]) in rtp && !haskey(rvprl, (k[1], k[2], k[3]))), ocap)
     gput!(tm, "RCAP_OCAP", ocap)

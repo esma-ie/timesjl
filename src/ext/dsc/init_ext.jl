@@ -1,6 +1,6 @@
-# M1.3 (1): the discrete-capacity extension's initial preprocessing.
+# M1.3 (1), M1.7 (2): the discrete-capacity extension's initial preprocessing.
 #
-# GAMS: init_ext.dsc L11-23, v4.9.7, run at maindrv.mod L55 (main_ext.mod
+# GAMS: init_ext.dsc L11-23, v4.9.8, run at maindrv.mod L55 (main_ext.mod
 # init_ext, before init_ext.vda: DSC precedes VDA in %EXTEND%, initmty.mod
 # L467-468). The extension is loaded when %DSC% is YES, which %DSCAUTO% YES
 # sets (initmty.mod L453).
@@ -14,15 +14,19 @@
 # statement without records would be DEFINED in GAMS but cannot be told
 # apart here.
 #
-# Translated for models without such data, the case of every core model:
-# then no statement changes anything and %DSC% becomes NO. Models with the
-# data raise UnportedError until crafted cases check these statements
-# against GAMS (the DSC extension comes after core and VDA:
-# translation-guide.md, Decisions). %SOLMIP% (L19-20) is left as the run set
-# it: it turns YES only through RCAP_BLK or %DSC% YES, both refused here.
+# Translated for models without investment data of that kind (PRC_DSCNCAP,
+# NCAP_DISC, NCAP_SEMI, PRC_SEMI): then no statement changes anything and
+# %DSC% becomes NO. Models with the data raise UnportedError until the lumpy
+# investments are translated.
+#
+# RCAP_BLK (M1.7 change 2: early retirement in blocks, prepret.dsc) is only
+# read here by `$IF DEFINED RCAP_BLK $SETGLOBAL SOLMIP YES` (L19), which
+# `dsc_data_switches!` applies. initmty.mod L202 gives RCAP_BLK an empty data
+# statement, which would make it DEFINED in every run (G40); L455 ($KILL,
+# under %DSC% YES) takes that away, so at L19 it is DEFINED by the run's data.
 
 const DSC_INIT_DATA = (("PRC_DSCNCAP", 2, :set), ("NCAP_DISC", 4, :param), ("NCAP_SEMI", 3, :param),
-                       ("PRC_SEMI", 2, :param), ("RCAP_BLK", 3, :param))
+                       ("PRC_SEMI", 2, :param))
 
 "The init_ext.dsc paths this model would take that are not translated; empty when init_ext_dsc! can run."
 function init_ext_dsc_unported(tm)
@@ -31,6 +35,59 @@ function init_ext_dsc_unported(tm)
         n = kind == :set ? length(gset_opt(tm.data, name, N)) : length(gparam_opt(tm.data, name, N))
         n > 0 && push!(out, "init_ext.dsc L12-20 ($name has data: discrete/semi-continuous capacity, DSC extension)")
     end
+    return append!(out, rcap_blk_unported(tm))
+end
+
+"""
+    solmip(tm) -> Bool
+
+%SOLMIP% is YES: the run is solved as a mixed-integer model (solve.mod L31) and prepret.dsc sets %MIP%
+(L10, `\$SET MIP %SOLMIP%==YES`, case-exact) for its L45 and L120.
+
+GAMS: prepret.dsc L10; solve.mod L31, v4.9.8.
+"""
+solmip(tm) = gswitch(tm, "SOLMIP", "") == "YES"
+
+"""
+    dsc_data_switches!(tm) -> tm
+
+`\$ IF DEFINED RCAP_BLK \$SETGLOBAL SOLMIP YES`, on a run that loads the DSC extension. Like POWERFLO
+(`data_switches!`) it is set from the data at whatever checkpoint the model is built from, since a dump does
+not hold the switch. In a pre-solve dump RCAP_BLK has the positive blocks of a mixed-integer run alone
+(prepret.dsc L120, L122), so the switch is right there too, but for a run whose blocks are all EPS: no
+equation of it has an integer column.
+
+A SOLMIP the run sets is left alone. It hides the global of L19 when it is a `\$SET` of the run file (G62)
+and is replaced by it when it is a `\$SETGLOBAL`; the table of controls does not tell the two apart, so with
+RCAP_BLK data any value but YES is refused (`rcap_blk_unported`).
+
+GAMS: init_ext.dsc L19, v4.9.8.
+"""
+function dsc_data_switches!(tm)
+    haskey(tm.switches, "SOLMIP") || !dsc_loaded(tm) || isempty(gparam_opt(tm.data, "RCAP_BLK", 3).keys) ||
+        (tm.switches["SOLMIP"] = "YES")
+    return tm
+end
+
+"""
+    rcap_blk_unported(tm) -> Vector{String}
+
+The runs with retirement blocks (RCAP_BLK) that are still refused:
+- %SOLMIP% is not YES, because the DSC extension is not loaded (so init_ext.dsc L19 is not run) or the run
+  sets SOLMIP itself. GAMS then clears RCAP_BLK (prepret.dsc L120) and solves an LP without blocks;
+- a stepped run (TIMESTEP): one mixed-integer solve per step, not checked against GAMS;
+- an infinite block: the coefficient of VAR_DRCAP in EQ_DSCRET (L95) would be infinite.
+
+GAMS: init_ext.dsc L19; prepret.dsc L10, L95, L120, v4.9.8.
+"""
+function rcap_blk_unported(tm)
+    out = String[]
+    blk = gparam_opt(tm.data, "RCAP_BLK", 3)
+    isempty(blk.keys) && return out
+    solmip(tm) || push!(out, "init_ext.dsc L19, prepret.dsc L120 (RCAP_BLK has data and SOLMIP is not YES: the DSC extension is " *
+                             "not loaded, DSCAUTO or DSC not YES, or the run sets SOLMIP itself)")
+    stepped(tm) && push!(out, "prepret.dsc L92-95 (RCAP_BLK data in a stepped run, TIMESTEP: early retirement in blocks)")
+    any(isinf, values(blk.values)) && push!(out, "prepret.dsc L95 (an infinite retirement block, RCAP_BLK = INF)")
     return out
 end
 
@@ -38,19 +95,21 @@ end
     init_ext_dsc!(tm) -> tm
 
 init_ext.dsc on the GAMS state in `tm`, for a model without discrete or
-semi-continuous capacity data: L13 leaves PRC_SEMI empty, no other statement
-applies, and %DSC% becomes NO (L15, L23), as `\$SETGLOBAL` makes it for the
-code compiled after it.
+semi-continuous investment data: L13 leaves PRC_SEMI empty, no other statement
+of the data applies, L19 is `dsc_data_switches!`, and %DSC% becomes NO (L15,
+L23), as `\$SETGLOBAL` makes it for the code compiled after it.
 
-GAMS: init_ext.dsc L11-23, v4.9.7.
+GAMS: init_ext.dsc L11-23, v4.9.8.
 """
 function init_ext_dsc!(tm)
+    dsc_data_switches!(tm)                       # L19, before L23
     u = init_ext_dsc_unported(tm)
     isempty(u) || throw(UnportedError(join(u, "; ")))
     # L12: $IF DEFINED PRC_DSCNCAP ...                       (not DEFINED)
     # L13: OPTION PRC_SEMI<NCAP_SEMI; NCAP_SEMI(R,'0',P)$(...$PRC_SEMI(R,P)) = 10   (both empty)
     # L14: $IFE CARD(NCAP_SEMI) ...                           (CARD 0)
     # L15-18: $SET DSC NO; $IFI %DSCAUTO%==YES $IF DEFINED NCAP_DISC OPTION PRC_DSCNCAP < NCAP_DISC   (not DEFINED)
+    # L20: $IF %DSC%==YES $SETGLOBAL SOLMIP YES               (DSC NO)
     # L23: $SETGLOBAL DSC %DSC%
     tm.switches["DSC"] = "NO"
     return tm
