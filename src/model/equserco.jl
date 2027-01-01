@@ -101,12 +101,14 @@ table made by hand without it is an error in such a run, since either reading co
 The CARD of L197 is taken when GAMS compiles the line, so it counts the records of the data (EPS
 included, zeros not). `note_uc_card!` keeps it before the interpolation, which can empty UC_UCN:
 fillparm.gms L54 resets an interpolation option at year 0 to MIN(0,option), so a UC_UCN that holds
-nothing but positive options there (other than 2, 12, ..., which fill in EPS) has no record afterwards. UC_TIME
-always keeps one: filparam.gms resets no option, and coef_ext.vda L57 zeroes milestone years only, for
-constraints whose record at year 0 is -13. A state that starts from a GAMS dump made after the
-interpolation has no such note, and the state itself is read (U50).
+nothing but positive options there (other than 2, 12, ..., which fill in EPS) has no record afterwards. filparam.gms
+empties no UC_TIME, but coef_ext.vda L57 can: it zeroes the milestone years of every constraint and region
+(of REG) in UC_TIME that is not in UC_ON (one with no right-hand side and no UC_DYNBND record, ppmain.mod
+L1122-1131 and L1209, or one L56 switched off for a -13 at year 0),
+so a UC_TIME with no other record than those is empty at the coef checkpoint. A state that starts from a
+GAMS dump made after the interpolation has no such note, and the state itself is read (U50).
 
-GAMS: initmty.mod L446-448, preppm.mod L174-175, fillparm.gms L54, eqmain.mod L197, solve.stp L14, v4.9.8.
+GAMS: initmty.mod L446-448, preppm.mod L174-175, fillparm.gms L54, coef_ext.vda L55-57, eqmain.mod L197, solve.stp L14, v4.9.8.
 """
 function var_uc_value(tm::TimesModel)
     v = _unquoted(gswitch(tm, "VAR_UC", ""))

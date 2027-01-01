@@ -441,9 +441,10 @@ let fixtures = TOML.parsefile(joinpath(FIXTURES, "public_fixtures.toml"))["fixtu
         @test Set(fam(c[2]) for c in cases) ==
               Set(["UC", "UCR", "UCT", "UCRT", "UCTS", "UCRTS", "UCRS", "UCSU", "UCRSU", "UCRSUS", "UCSUS"])    # equcwrap.mod L22-42
         @test rows([c[1] for c in cases]) == expected(cases)
-        # a model whose only right-hand sides are UC_RHS, or UC_RHSR, still has its rows
+        # a model whose only right-hand sides are UC_RHS, UC_RHSR or UC_RHSTS (the map UC_UTS alone) still has its rows
         @test rows(["TM_UC"]) == expected(cases[1:1])
         @test rows(["TM_UCR"]) == expected(cases[2:2])
+        @test rows(["TM_UCTS"]) == expected(cases[5:5])
     end
 
     @testset "an infinite right-hand side (G133)" begin

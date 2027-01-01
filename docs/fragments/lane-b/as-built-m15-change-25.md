@@ -10,9 +10,10 @@ User constraints with %VAR_UC% not YES, in `src/model/equserco.jl`.
   initmty.mod L447 (a stepped run), L448 (licence level 2) or eqmain.mod L197
   sets it and no `$SET` of the run file hides that. For L447 and L448 this is
   a line before `$BATINCLUDE initmty.mod`. After a `$SETGLOBAL VAR_UC NO`
-  that stands behind it, GAMS stops in a stepped run and has the typed rows
-  at level 2, while TIMES.jl takes YES, since `run_switches` keeps no
-  position (change 18). `var_uc` compares it in capitals, `var_uc_anycase`
+  that stands behind it, without UC_TIME or UC_UCN data, GAMS stops in a
+  stepped run and has the typed rows at level 2, while TIMES.jl takes YES,
+  since `run_switches` keeps no position (change 18). With such data L197
+  sets YES again, and both have the slack form. `var_uc` compares it in capitals, `var_uc_anycase`
   without regard to case, for pp_qack.mod L53 alone.
 - The licence level (K3): `run_model` puts its `licence_level`, which is also
   the `--licence-level` of `scripts/run_dd.jl`, in the switch table under
@@ -41,9 +42,11 @@ User constraints with %VAR_UC% not YES, in `src/model/equserco.jl`.
   GAMS compiles. The note is kept with the switches, so the gate's chain from
   the input dump carries it from checkpoint to checkpoint. A chain that starts
   from a GAMS dump made after the interpolation has no note and reads the
-  state: the two differ only where UC_TIME has no data and UC_UCN held nothing
-  but positive interpolation options at year 0 (not 2, 12, ...), which fillparm.gms L54
-  resets (U50).
+  state. The two differ where the data had records and none is left: a UC_UCN
+  with nothing but positive interpolation options at year 0 (not 2, 12, ...),
+  which fillparm.gms L54 resets, and a UC_TIME with milestone years alone,
+  all of constraints that are not in UC_ON (one with no right-hand side
+  and no UC_DYNBND record, for example), which coef_ext.vda L57 zeroes (U50).
 
 Every read of %VAR_UC% in the source (v4.9.8):
 

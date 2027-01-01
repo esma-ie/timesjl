@@ -16,10 +16,11 @@ in `g.licencelevel` and must write the same key, or `run_model` must keep its
 line. The test set "the licence level of run_model" in the same file fails
 when the merge loses it.
 
-Two more points for change 18 (plan-q41 b), both from `run_switches` and not
-coded in change 25:
-- The place of the line. In a stepped run a `$SETGLOBAL VAR_UC NO` after
-  `$BATINCLUDE initmty.mod` replaces the YES of initmty.mod L447, and GAMS
+Four more points for change 18 (plan-q41 b), all from `run_switches` and not
+coded in change 25. The last two were found by reading the source; no GAMS run
+is behind them:
+- The place of the line. In a stepped run without UC_TIME or UC_UCN data a
+  `$SETGLOBAL VAR_UC NO` after `$BATINCLUDE initmty.mod` replaces the YES of initmty.mod L447, and GAMS
   stops at solve.stp L14 (G132); TIMES.jl reads every line as if it stood
   before the include, takes YES and runs. At licence level 2, without TIMESTEP
   and without UC_TIME or UC_UCN data, the same line replaces the YES of L448
@@ -30,3 +31,17 @@ coded in change 25:
   read: GAMS has the slack form, TIMES.jl the typed form, until change 18.
   Before change 25 such a run with user constraints was refused; now it runs,
   with the typed rows and no message.
+- Lines `run_switches` misreads (read, not run). It reads the run file alone
+  and skips only lines that start with `*`. So a `$SETGLOBAL VAR_UC` in a file
+  the run file includes is not seen: with YES there GAMS has the slack form,
+  and TIMES.jl, which reads VAR_UC as not set, the typed rows. And a line
+  inside an `$ONTEXT` ... `$OFFTEXT` block, which GAMS skips as a comment, is
+  taken as a setting: a `$SET VAR_UC NO` there gives the typed rows where GAMS
+  has YES from UC_TIME or UC_UCN data, or from a `$SETGLOBAL VAR_UC YES` of
+  the run file. Before change 25 a run with user constraints was refused when
+  the value read was not YES; now it takes the typed rows with no message.
+- The place of the TIMESTEP line (read, not run). Set after
+  `$BATINCLUDE initmty.mod`, it comes too late for initmty.mod L446-447, and
+  maindrv.mod L38 sets STEPPED without VAR_UC. Unless the run file, licence
+  level 2 or UC_TIME or UC_UCN data give YES, GAMS stops at solve.stp L14;
+  TIMES.jl takes YES and runs.
