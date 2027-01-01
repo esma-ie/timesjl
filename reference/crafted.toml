@@ -1945,3 +1945,65 @@ redistribute = "public"
 kind = "run"
 run_file = "{crafted}/demo12_anncnt/demo12_anncnt.run"
 idirs = ["{times_demo}/model", "{crafted}/demo12_anncst", "{crafted}/demo12_anncnt"]
+
+# TIMES_Demo demo12 with $SETGLOBAL TIMESED YES before maindrv.mod (31 Dec 2026): setglobs.gms L339 sets the global
+# to 0 again (maindrv.mod L23), so GAMS builds no elastic demand: the model of demo12. M1.5 change 18 (G94).
+[[model]]
+name = "TIMES_Demo-demo12_edglob"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_edglob/demo12_edglob.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_edglob"]
+
+# TIMES_Demo demo12 (OBJ MOD) with $SETGLOBAL OBLONG NO before initmty.mod (31 Dec 2026): initmty.mod L427 sets the
+# global YES again: the model of demo12. M1.5 change 18 (G93).
+[[model]]
+name = "TIMES_Demo-demo12_oblglob"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_oblglob/demo12_oblglob.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_oblglob"]
+
+# demo12_qa without the $SET VDA YES line of its run file (31 Dec 2026): VDA is YES from initmty.vda L8, so the
+# extended QA checks run (pp_qack.mod L212-213): the model and the QA log of demo12_qa. M1.5 change 18, which took
+# out the refusal of this run file (#223 d1).
+[[model]]
+name = "TIMES_Demo-demo12_qavda"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_qavda/demo12_qavda.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_qa", "{crafted}/demo12_qavda"]
+
+# demo12_dam with $SETLOCAL DAMAGE NO before maindrv.mod (31 Dec 2026): the files maindrv.mod includes do not see
+# the run file's $SETLOCAL (G62), so DAMAGE is not NO: the model of demo12_dam. M1.5 change 18; to run once
+# M1.5 change 9 (DAMAGE NO) is merged.
+[[model]]
+name = "TIMES_Demo-demo12_damloc"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_damloc/demo12_damloc.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_dam", "{crafted}/demo12_damloc"]

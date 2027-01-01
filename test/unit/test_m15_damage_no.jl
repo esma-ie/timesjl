@@ -66,29 +66,28 @@ end
         @test !damage_no(dno_model(Dict("DAMAGE" => v)))
     end
     # a value in quotes: the DD reader takes either kind off a $SET value (gsetvalue, src/dd/compile.jl) and off both
-    # sides of $IF a==b; run_switches takes off single quotes only, so damage_no takes off both
+    # sides of $IF a==b; run_switches does the same since M1.5 change 18; a stored value may still carry them
     @test damage_no(dno_model(Dict("DAMAGE" => "\"NO\""))) && damage_no(dno_model(Dict("DAMAGE" => "'NO'")))
     @test !damage_no(dno_model(Dict("DAMAGE" => "\"No\""))) && !damage_no(dno_model(Dict("DAMAGE" => "'no'")))
-    # only a matched pair is taken off: mismatched or single quotes leave a value that is not NO. This is what
-    # TIMES.jl does with a stored value, not what GAMS does with a run file (GAMS 54.6.1, G112): 'NO", "NO and ''NO''
-    # are compile errors there; $SET DAMAGE NO' keeps NO' (not NO) but run_switches gives NO; and
-    # $SET DAMAGE "'NO'" is NO in GAMS, where run_switches gives `"` and the stored value "'NO'" is not NO below:
-    # the opposite of GAMS, left for M1.5 change 18 (run switches read as GAMS compiles them)
+    # only a matched pair is taken off: mismatched quotes leave a stored value that is not NO. In a run file an
+    # unclosed quote ('NO", "NO, 'NO) is compile error 191 in GAMS 54.6.1, as ''NO'' is a compile error (G112); NO'
+    # keeps its quote and is not NO, for GAMS and for run_switches (M1.5 change 18). $SET DAMAGE "'NO'" is NO in GAMS:
+    # run_switches stores 'NO' with its own quotes, which damage_no takes off
     for v in ("'NO\"", "\"NO'", "\"NO", "NO\"", "'NO", "NO'", "\"'NO'\"", "''NO''")
         @test !damage_no(dno_model(Dict("DAMAGE" => v)))
     end
     for (line, isno) in (("\$SET DAMAGE \"NO\"", true), ("\$SET DAMAGE 'NO'", true), ("\$   SET DAMAGE NO", true), ("\$SETGLOBAL DAMAGE NO", true),
                          ("\$SET DAMAGE \"no\"", false), ("\$SET DAMAGE NLP", false), ("* \$SET DAMAGE NO", false),
-                         ("\$SET DAMAGE 'NO\"", false), ("\$SET DAMAGE \"NO'", false), ("\$SET DAMAGE \"NO", false))
+                         ("\$SET DAMAGE 'NO\"", false), ("\$SET DAMAGE \"NO'", false), ("\$SET DAMAGE NO'", false), ("\$SET DAMAGE \"'NO'\"", true))
         f = joinpath(mktempdir(), "x.run")
         write(f, line * "\n")
         @test damage_no(dno_model(run_switches(f))) == isno
     end
-    # known gap, M1.5 change 18 (run switches read as GAMS compiles them): run_switches also reads a run file's own
-    # $SETLOCAL, which the files maindrv.mod includes do not see (G62), so GAMS builds the linear form there
+    # a run file's own $SETLOCAL is not seen by the files maindrv.mod includes (G62): GAMS builds the damage form there,
+    # and run_switches leaves the control out (M1.5 change 18)
     f = joinpath(mktempdir(), "x.run")
     write(f, "\$SETLOCAL DAMAGE NO\n")
-    @test damage_no(dno_model(run_switches(f)))            # what TIMES.jl does today, not what GAMS does
+    @test !damage_no(dno_model(run_switches(f)))
     # DAM_COST DEFINED is another test (eqmain.mod L262): NO does not change it
     @test damage_on(dno_model(Dict("DAMAGE" => "NO")))
     # the crafted case's run file sets it on a plain $SET line, which run_switches reads
