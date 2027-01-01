@@ -1797,8 +1797,8 @@ Still open:
   same status line has the GAMS runs).
 - A value with a blank that nothing stops (`$SET DSC "YES "`, `$SET DAMAGE
   "NO "`; the same status line).
-- VARCOST and VAR_UC set by the run file's own `$SET` are not followed
-  through every read (`scripts/m15_controls.toml`, BOTIME).
+- VARCOST set by the run file's own `$SET` is not followed
+  through every read (VAR_UC is, since change 25) (`scripts/m15_controls.toml`, BOTIME).
 
 Check: unit tests (`test/unit/test_m15_switches.jl`,
 `test_m15_controls.jl`, `test_m15_damage_no.jl`). The table equals GAMS 54.6.1's
@@ -1815,21 +1815,24 @@ from the input dump, nor again after the merge with the work of 1 Jan 2027.
 
 User constraints with %VAR_UC% not YES, in `src/model/equserco.jl`.
 
-- The value (`var_uc_value`, G132): the run's own, or YES where
-  initmty.mod L447 (a stepped run), L448 (licence level 2) or eqmain.mod L197
-  sets it and no `$SET` of the run file hides that. For L447 and L448 this is
-  a line before `$BATINCLUDE initmty.mod`. After a `$SETGLOBAL VAR_UC NO`
-  that stands behind it, without UC_TIME or UC_UCN data, GAMS stops in a
-  stepped run and has the typed rows at level 2, while TIMES.jl takes YES,
-  since `run_switches` keeps no position (change 18). With such data L197
-  sets YES again, and both have the slack form. `var_uc` compares it in capitals, `var_uc_anycase`
+- The value (`var_uc_value`, G132). The table of the run's controls
+  (`maindrv_switches`, change 18) holds VAR_UC as GAMS has it where the run
+  reaches maindrv.mod, so initmty.mod L447 (a stepped run) and L448 (licence
+  level 2) have acted in it, each in its place among the run's own lines: a
+  `$SETGLOBAL VAR_UC NO` before `$BATINCLUDE initmty.mod` is YES there, one
+  after it is NO. Only eqmain.mod L197 is left to apply: with UC_TIME or
+  UC_UCN data a global, or no value, becomes YES, and a `$SET` of the run
+  file stays. `var_uc` compares the result in capitals, `var_uc_anycase`
   without regard to case, for pp_qack.mod L53 alone.
-- The licence level (K3): `run_model` puts its `licence_level`, which is also
-  the `--licence-level` of `scripts/run_dd.jl`, in the switch table under
-  `SYSTEM.LICENSELEVEL` when it is not 0, so it goes along with the switches
-  from state to state. The gate and the probes give none: level 0. The other
-  test of the level in the source, initsys.mod L18 (the word `Runtime` in the
-  title, with RUNTIMES set), is not followed; it does not touch the model.
+- The licence level (K3): `maindrv_switches` puts the `licence_level` of
+  `run_model` and `run_switches`, which is also the `--licence-level` of
+  `scripts/run_dd.jl`, in the switch table under `SYSTEM.LICENSELEVEL` when it
+  is not 0, so it goes along with the switches from state to state. The gate
+  and the probes give none: level 0. The value of VAR_UC in a table made from
+  a run file has L448 in it already; the key is read for a table made by hand.
+  The other test of the level in the source, initsys.mod L18 (the word
+  `Runtime` in the title, with RUNTIMES set), is not followed; it does not
+  touch the model.
 - The maps (`uc_setup`, eqmain.mod L206-226): with VAR_UC not YES they carry
   the bound type as one more index.
 - The rows (`eq_uc!`): one pass per include of equcwrap.mod that acts
@@ -1840,12 +1843,18 @@ User constraints with %VAR_UC% not YES, in `src/model/equserco.jl`.
   (`uc_row!`, G133): with no variable in the row, -INF is never a stop;
   an infinite UC_TIME of the opposite sign gives 0 (`uc_time_const!`).
 - No longer refused: `uc_unported` and `eqmain_prep_unported` are gone.
-- `run_switches` (`src/run.jl`) keeps whether the run file wrote `$SET` or
-  `$SETGLOBAL` (`VAR_UC_SCOPE`): with UC_TIME or UC_UCN data GAMS gives two
-  different models. A table made by hand that leaves it out is an error in
-  such a run.
-- A scoped value other than YES stops a stepped run and a stochastic run, as
-  solve.stp L14 and stages.stc L21 do (`var_uc_stages!`).
+- The table says what its VAR_UC is, under `VAR_UC_SCOPE`: SET (a `$SET` of the
+  run file), SETGLOBAL (a global, the run's or the source's), or UNSET (no
+  value, in a run with TIMESTEP or at licence level 2: a TIMESTEP or a
+  `$DROPGLOBAL VAR_UC` after initmty.mod). A table made by hand without it, for
+  a state that starts from a GAMS dump, has no place for its lines: no VAR_UC is
+  read as YES in a stepped run, at level 2 or with the data, and another value
+  than YES is an error in such a run.
+- A stepped run whose value is not YES stops, whatever set it (solve.stp L14),
+  and so does a stochastic run with a scoped value other than YES (stages.stc
+  L21, `var_uc_stages!`). In `run_model` the DD reader meets both lines first
+  and stops there; `var_uc_value` and `var_uc_stages!` stop a state built from a
+  table.
 - The records of UC_TIME and UC_UCN are counted before the interpolation
   (`note_uc_card!`, called by `preppm!`), as `$IFE CARD` counts them when
   GAMS compiles. The note is kept with the switches, so the gate's chain from
@@ -1861,7 +1870,7 @@ Every read of %VAR_UC% in the source (v4.9.8):
 
 | File | What it does | TIMES.jl |
 | --- | --- | --- |
-| initmty.mod L446-448 | sets YES in a stepped run, and at licence level 2 | `var_uc_value`; the level as `run_model` is given it (K3) |
+| initmty.mod L445-448 | sets YES in a stepped run, and at licence level 2 | compiled by the DD reader (`maindrv_switches`); `var_uc_value` for a table made by hand; the level as `run_model` is given it (K3) |
 | eqmain.mod L197, L206 | sets YES with UC_TIME or UC_UCN data; the shape of the maps | translated |
 | equcwrap.mod L13, equserco.mod L112-114 | the rows | translated |
 | eqdeclr.mod L155, mod_equa.mod L167 | declares and lists the EQG_ and EQL_ rows | nothing to translate |

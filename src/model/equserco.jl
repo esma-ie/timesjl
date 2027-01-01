@@ -72,31 +72,40 @@
     var_uc_value(tm) -> Union{String,Nothing}
 
 The text %VAR_UC% holds in the files that read it from eqmain.mod L197 on (`nothing` when it is not
-set), which every test of it compares with YES:
+set), which every test of it compares with YES. Three lines of the source set it before that:
 
-- YES in a stepped run (initmty.mod L446-447), at GAMS licence level 2 (L448, `licence_level2`) and where
-  UC_TIME or UC_UCN came with data:
+    \$IF SET STEPPED \$SETGLOBAL VAR_UC YES                                 (initmty.mod L447; a stepped run, L445-446)
+    \$IF %SYSTEM.LICENSELEVEL%==2 \$SETGLOBAL VAR_UC YES                    (initmty.mod L448; `licence_level2`)
+    \$IFE CARD(UC_TIME)+CARD(UC_UCN)>0 \$SETGLOBAL VAR_UC YES               (eqmain.mod L197)
 
-      \$IF SET STEPPED \$SETGLOBAL VAR_UC YES                                 (initmty.mod L447)
-      \$IF %SYSTEM.LICENSELEVEL%==2 \$SETGLOBAL VAR_UC YES                    (initmty.mod L448)
-      \$IFE CARD(UC_TIME)+CARD(UC_UCN)>0 \$SETGLOBAL VAR_UC YES               (eqmain.mod L197)
+A table made from a run file (`maindrv_switches`: `run_model`, `run_switches`) holds VAR_UC as GAMS has it where
+the run reaches maindrv.mod, so L447 and L448 have acted in it already, each in its place among the run's own lines:
+a `\$SETGLOBAL VAR_UC NO` before `\$BATINCLUDE initmty.mod` is replaced by their YES, one after it replaces that
+YES. The table's `VAR_UC_SCOPE` says what the value is, and only L197 is left to apply:
 
-- but a `\$SET` of the run file (scoped) hides every global the source sets (G62): a run with
-  `\$SET VAR_UC NO` keeps NO although UC_TIME has data or the level is 2, and a stepped run with it stops
-  (solve.stp L14);
-- a `\$SETGLOBAL VAR_UC NO` of the run is replaced by the YES of those three lines. For L447 and L448 that
-  holds for a line before the run file's `\$BATINCLUDE initmty.mod`; one after it replaces their YES in its
-  turn: a stepped run then stops at solve.stp L14, and a run at level 2 keeps NO, the typed rows (G132).
-  `run_switches` keeps no position and reads every line as if it stood before: recorded against M1.5
-  change 18 (plan-q41 b). GAMS compiles L197 after all of them, so with UC_TIME or UC_UCN data the position
-  does not matter;
-- else the run's own value. One pair of quotes is taken off, as `\$SET` and `\$IF` do.
-  An empty value (`\$SET VAR_UC` with nothing after it, or `\$SET VAR_UC ''`) is read as not set; GAMS does not
-  compile such a run file (equserco.mod L114, errors 597 and 119), and TIMES.jl gives no message.
+- "SET", a `\$SET` of the run file (scoped): it hides every global the source sets (G62), so the value stays;
+- "SETGLOBAL", a global of the run or of the source: YES with UC_TIME or UC_UCN data (L197), else the value;
+- "UNSET", no value there, in a run with TIMESTEP or at level 2 (a TIMESTEP set after initmty.mod, which L446
+  does not see; a `\$DROPGLOBAL VAR_UC` after initmty.mod): YES with the data, else not set.
 
-`\$SET` and `\$SETGLOBAL` thus differ where the value is not YES and one of the three lines acts.
-`run_switches` (src/run.jl) keeps the form of the run file under `VAR_UC_SCOPE` ("SET" or "SETGLOBAL"); a
-table made by hand without it is an error in such a run, since either reading could be wrong.
+In a stochastic run a fourth line comes between maindrv.mod and L197: stages.stc L20, `\$SETGLOBAL VAR_UC YES`.
+`var_uc_stages!` applies it to the table, so this function then finds YES, or the run has stopped there (L21).
+
+A stepped run where the result is not YES stops, as GAMS does (solve.stp L14; in `run_model` the DD reader meets that
+line first and stops there). Checked against GAMS 54.6.1 on 990
+small programs (G132; the lines named here in their places).
+
+A table without `VAR_UC_SCOPE` is made by hand (a state that starts from a GAMS dump) or comes from an ordinary run
+below level 2 that leaves VAR_UC unset. It says nothing of the place of a line:
+- no VAR_UC: YES in a stepped run, at level 2 or with the data, else not set;
+- VAR_UC YES: YES; another value: kept where none of the three lines acts, and an error where one does, since
+  GAMS keeps it or takes YES by its scope and place, and either reading could be wrong.
+A table made by hand that gives the scope is read as one made from a run file: its VAR_UC is the value GAMS has at
+maindrv.mod, after L447 and L448.
+
+One pair of quotes is taken off, as `\$SET` and `\$IF` do. An empty value (`\$SET VAR_UC` with nothing after it, or
+`\$SET VAR_UC ''`) is read as not set; GAMS does not compile such a run file (equserco.mod L114, errors 597 and
+119), and TIMES.jl gives no message, but for the stop of a stepped run.
 
 The CARD of L197 is taken when GAMS compiles the line, so it counts the records of the data (EPS
 included, zeros not). `note_uc_card!` keeps it before the interpolation, which can empty UC_UCN:
@@ -108,27 +117,34 @@ L1122-1131 and L1209, or one L56 switched off for a -13 at year 0),
 so a UC_TIME with no other record than those is empty at the coef checkpoint. A state that starts from a
 GAMS dump made after the interpolation has no such note, and the state itself is read (U50).
 
-GAMS: initmty.mod L446-448, preppm.mod L174-175, fillparm.gms L54, coef_ext.vda L55-57, eqmain.mod L197, solve.stp L14, v4.9.8.
+GAMS: initmty.mod L445-448, preppm.mod L174-175, fillparm.gms L54, coef_ext.vda L55-57, eqmain.mod L197, solve.stp L14, stages.stc L20-21, v4.9.8.
 """
 function var_uc_value(tm::TimesModel)
     v = _unquoted(gswitch(tm, "VAR_UC", ""))
-    set_yes = stepped(tm) || licence_level2(tm) || haskey(tm.switches, UC_CARD) || uc_card(tm)
-    isempty(v) && return set_yes ? "YES" : nothing
-    (v == "YES" || !set_yes) && return v
+    v == "YES" && return v
     scope = get(tm.switches, VAR_UC_SCOPE, "")
-    scope == "SETGLOBAL" && return "YES"
-    scope == "SET" ||
-        throw(ArgumentError("VAR_UC is $v where the source sets it YES (initmty.mod L447-448 or eqmain.mod L197): GAMS keeps $v after a \$SET " *
-                            "of the run file and takes YES after a \$SETGLOBAL; the switch table needs $VAR_UC_SCOPE = SET or SETGLOBAL"))
-    stepped(tm) &&
-        throw(ArgumentError("VAR_UC is $v, set by the run file's own \$SET, in a stepped run: GAMS stops (solve.stp L14: Invalid VAR_UC setting for stepped mode)"))
-    return v
+    data = haskey(tm.switches, UC_CARD) || uc_card(tm)
+    if scope in ("SET", "SETGLOBAL", "UNSET")                      # the value at maindrv.mod, after initmty.mod L447-448
+        data && (scope != "SET" || isempty(v)) && return "YES"                                        # eqmain.mod L197
+    elseif stepped(tm) || licence_level2(tm) || data               # made by hand: no scope and no place
+        isempty(v) && return "YES"
+        throw(ArgumentError("VAR_UC is $v where the source sets it YES (initmty.mod L447-448 or eqmain.mod L197): GAMS keeps $v or takes " *
+                            "YES by the scope and the place of the run file's line; the switch table needs $VAR_UC_SCOPE = SET (a \$SET of the " *
+                            "run file) or SETGLOBAL (a global), with VAR_UC as GAMS has it where the run reaches maindrv.mod"))
+    end
+    if stepped(tm)
+        what = isempty(v) ? "not set or empty where the run reaches maindrv.mod" :
+               scope == "SET" ? "$v, set by the run file's own \$SET" : "$v, a global that initmty.mod L447 did not replace"
+        throw(ArgumentError("VAR_UC is $what, in a stepped run: GAMS stops (solve.stp L14: Invalid VAR_UC setting for stepped mode)"))
+    end
+    return isempty(v) ? nothing : v
 end
 
 """
-The key of `tm.switches` that holds GAMS's `%SYSTEM.LICENSELEVEL%`, written by `run_model` when its
-`licence_level` is not 0. A table without it is level 0 (K3). No line of a run file gives this key: `run_switches`
-takes names without a dot only.
+The key of `tm.switches` that holds GAMS's `%SYSTEM.LICENSELEVEL%`, written by `maindrv_switches` (so by
+`run_model` and `run_switches`) when their `licence_level` is not 0. A table without it is level 0 (K3). No line
+of a run file gives this key: a control's name has no dot. `var_uc_value` reads it only in a table without
+`VAR_UC_SCOPE`.
 """
 const LICENCE_LEVEL = "SYSTEM.LICENSELEVEL"
 
@@ -157,7 +173,11 @@ function note_uc_card!(tm::TimesModel)
     return tm
 end
 
-"The key of `tm.switches` that tells how the run file set VAR_UC: \"SET\" or \"SETGLOBAL\" (`var_uc_value`)."
+"""
+The key of `tm.switches` that says what VAR_UC is where the run reaches maindrv.mod (`var_uc_value`): "SET" (a
+`\$SET` of the run file), "SETGLOBAL" (a global, the run's or the source's) or "UNSET" (no value, written only in a
+run with TIMESTEP or at licence level 2). Written by `switch_table` and `maindrv_switches`.
+"""
 const VAR_UC_SCOPE = "VAR_UC_SCOPE"
 
 """
@@ -169,15 +189,18 @@ stages.stc L20-21 (v4.9.8):
     \$IF NOT %VAR_UC%==YES \$ABORT Invalid VAR_UC setting in stochastic mode - abort.
 
 VAR_UC is YES from there on, unless a `\$SET` of the run file hides that with another value: GAMS stops
-(G132), and so does TIMES.jl. A switch table made by hand with such a value and no `VAR_UC_SCOPE` is read here as a
-`\$SETGLOBAL`: YES, without a message, where `var_uc_value` stops on the same table in a stepped run, at licence
-level 2 or with UC_TIME or UC_UCN data. No run file gives such a table: `run_switches` always writes the scope.
+(G132), and so does TIMES.jl. L20 comes after every line of the run file, so a global is replaced wherever it stands,
+and a VAR_UC that is not set gets a value. A switch table made by hand with such a value and no `VAR_UC_SCOPE` is read
+here as a `\$SETGLOBAL`: YES, without a message, where `var_uc_value` stops on the same table in a stepped run, at
+licence level 2 or with UC_TIME or UC_UCN data. No run file gives such a table: `switch_table` writes the scope
+with every VAR_UC.
 """
 function var_uc_stages!(tm::TimesModel)
     v = _unquoted(gswitch(tm, "VAR_UC", ""))
     get(tm.switches, VAR_UC_SCOPE, "") == "SET" && v != "YES" &&
         throw(ArgumentError("VAR_UC is $v, set by the run file's own \$SET, in a stochastic run: GAMS stops (stages.stc L21: Invalid VAR_UC setting in stochastic mode)"))
     tm.switches["VAR_UC"] = "YES"
+    get(tm.switches, VAR_UC_SCOPE, "") == "UNSET" && (tm.switches[VAR_UC_SCOPE] = "SETGLOBAL")     # L20 has set it
     return tm
 end
 

@@ -879,6 +879,10 @@ maindrv.mod includes (L23), sets the global again, so a global TIMESED of the ru
 that reads it: the value is the run file's own `\$SET`, else 0 (G94). A name given to the compile from
 outside (`compile_run`'s `globals`: `run_model` gives RUN_NAME) is left out, as before this change (U27).
 
+Two entries are no control of the run, for `var_uc_value` alone (M1.5 change 25): `VAR_UC_SCOPE`, what VAR_UC is at
+this line (`switch_table`; "UNSET" when it has no value in a run with TIMESTEP or at licence level 2), and
+`LICENCE_LEVEL`, GAMS's licence level when it is not 0.
+
 The lines of maindrv.mod after L23 are not applied here: the translated steps apply L25-26, L33-36 and
 L71 where they read the names, and make the source's later settings themselves (init_ext.dsc L23,
 init_ext.vda L134-135, stages.stc L20). `maindrv_controls` applies L25-26 and L33-36 for the report code.
@@ -891,6 +895,9 @@ function maindrv_switches(g)
     s.at === nothing && throw(ArgumentError("maindrv_switches: the compile did not reach \$BATINCLUDE maindrv.mod"))
     sw = switch_table(s.at, s.runset)
     g.licencelevel == 0 || (sw[LICENCE_LEVEL] = string(g.licencelevel))             # initmty.mod L448 (`var_uc_value`; K3)
+    # initmty.mod L447-448 leave VAR_UC without a value only when TIMESTEP or a $DROPGLOBAL came after them, or when
+    # the run file never includes initmty.mod (`run_switches` takes such a file): say so
+    !haskey(sw, "VAR_UC") && (haskey(sw, "TIMESTEP") || g.licencelevel == 2) && (sw[VAR_UC_SCOPE] = "UNSET")
     return sw
 end
 
@@ -899,8 +906,9 @@ end
 
 The table of `maindrv_switches` from the names visible at a line (`at`, as `gvisible_all` gives them) and
 the globals the run set (`runset`, `ControlSnap.runset`): a name the run set, one of `SOURCE_GLOBALS`, or a
-global the run set and the source set again; TIMESED from a global is 0 (setglobs.gms L339). Also used by
-`controls_unported` on the names visible where the run reaches maindrv.mod.
+global the run set and the source set again; TIMESED from a global is 0 (setglobs.gms L339). With VAR_UC goes
+`VAR_UC_SCOPE`, "SET" for a `\$SET` and "SETGLOBAL" for a global. Also used by `controls_unported` on the names
+visible where the run reaches maindrv.mod.
 
 # GAMS: initmty.mod L427, L431, L447-448, L453, L489, initmty.dsc L8, initmty.vda L8, setglobs.gms L339, v4.9.8
 """
@@ -909,9 +917,10 @@ function switch_table(at, runset)
     for (k, (v, origin, scoped)) in at
         (origin === :run || (origin === :times && (haskey(SOURCE_GLOBALS, k) || k in runset))) || continue
         k == "TIMESED" && !scoped && (v = "0")                                     # setglobs.gms L339
-        k == "VAR_UC" && (sw[VAR_UC_SCOPE] = scoped ? "SET" : "SETGLOBAL")          # a $SET hides the global (`var_uc_value`; G132)
         sw[k] = v
     end
+    # whether VAR_UC is a $SET, which hides eqmain.mod L197's global (`var_uc_value`; G132). The key is the table's own
+    haskey(sw, "VAR_UC") ? (sw[VAR_UC_SCOPE] = at["VAR_UC"][3] ? "SET" : "SETGLOBAL") : delete!(sw, VAR_UC_SCOPE)
     return sw
 end
 

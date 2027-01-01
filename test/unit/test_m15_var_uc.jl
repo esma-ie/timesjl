@@ -56,23 +56,31 @@ let fixtures = TOML.parsefile(joinpath(FIXTURES, "public_fixtures.toml"))["fixtu
         # the CARD is the data's (the test set below has the case where the interpolation empties UC_UCN); a
         # state without the note (from a later GAMS dump) is read as it is, and no data leaves no note
         @test !var_uc(note_uc_card!(mk("demo12_uc")))
-        # a stepped run: YES, or GAMS's abort with a scoped value (solve.stp L14)
+        # a stepped run: YES, or GAMS's abort (solve.stp L14). A table with the scope holds the value GAMS has at
+        # maindrv.mod, after initmty.mod L447: a global that is not YES there was set after it, and only L197 replaces it
         @test var_uc(mk("demo12_uc"; TIMESTEP="20"))
-        @test var_uc(mk("demo12_uc"; var="NO", scope="SETGLOBAL", TIMESTEP="20"))
-        @test_throws ArgumentError var_uc(mk("demo12_uc"; var="NO", scope="SET", TIMESTEP="20"))
+        for (var, scope, what) in (("NO", "SET", "VAR_UC is NO, set by the run file's own \$SET"), ("NO", "SETGLOBAL", "VAR_UC is NO, a global"),
+                                   (nothing, "UNSET", "VAR_UC is not set"))
+            @test_throws what var_uc(mk("demo12_uc"; var, scope, TIMESTEP="20"))
+            @test_throws "solve.stp L14" var_uc(mk("demo12_uc"; var, scope, TIMESTEP="20"))
+            scope == "SET" || @test var_uc(uctime!(mk("demo12_uc"; var, scope, TIMESTEP="20")))
+        end
+        @test_throws "solve.stp L14" var_uc(uctime!(mk("demo12_uc"; var="NO", scope="SET", TIMESTEP="20")))
+        @test_throws "needs VAR_UC_SCOPE" var_uc(mk("demo12_uc"; var="NO", TIMESTEP="20"))      # by hand, no scope
         # licence level 2 (initmty.mod L448); a table without the level, or with another, is a full licence (K3)
         lv(level; kw...) = (tm = mk("demo12_uc"; kw...); tm.switches[LICENCE_LEVEL] = level; tm)
-        for (var, scope, slack) in ((nothing, nothing, true), ("NO", "SETGLOBAL", true), ("yes", "SETGLOBAL", true), ("YES", "SET", true),
-                                    ("NO", "SET", false), ("yes", "SET", false))
+        for (var, scope, slack) in ((nothing, nothing, true), ("NO", "SETGLOBAL", false), ("yes", "SETGLOBAL", false), ("YES", "SETGLOBAL", true),
+                                    (nothing, "UNSET", false), ("YES", "SET", true), ("NO", "SET", false), ("yes", "SET", false))
             @test var_uc(lv("2"; var, scope)) == slack
             @test var_uc(lv("1"; var, scope)) == var_uc(lv("0"; var, scope)) == var_uc(mk("demo12_uc"; var, scope)) == (var == "YES")
-            @test var_uc(uctime!(lv("2"; var, scope))) == slack
+            @test var_uc(uctime!(lv("2"; var, scope))) == (slack || scope != "SET")          # L197
         end
         @test_throws ArgumentError var_uc(lv("2"; var="NO"))                            # no scope
         @test_throws ArgumentError var_uc(lv("2"; var="NO", scope="SET", TIMESTEP="20"))  # solve.stp L14
-        @test var_uc(lv("2"; var="NO", scope="SETGLOBAL", TIMESTEP="20"))
+        @test_throws ArgumentError var_uc(lv("2"; var="NO", scope="SETGLOBAL", TIMESTEP="20"))
         # stages.stc L20 with a table made by hand without the scope: read as a $SETGLOBAL
         @test var_uc(var_uc_stages!(mk("demo12_uc"; var="NO")))
+        @test var_uc_stages!(mk("demo12_uc"; scope="UNSET")).switches[VAR_UC_SCOPE] == "SETGLOBAL"     # L20 has set it
         @test uc_includes(mk("demo12_uc"; var="YES")) == (("E", nothing),)
         @test uc_includes(mk("demo12_uc")) == (("E", "FX"), ("G", "LO"), ("L", "UP"))
     end
@@ -104,7 +112,7 @@ let fixtures = TOML.parsefile(joinpath(FIXTURES, "public_fixtures.toml"))["fixtu
         @test var_uc(tm)
     end
 
-    # M1.5 change 18 replaces run_switches by a table of the compiled controls: this must hold there too
+    # a run file of these lines alone, without initmty.mod (the test set after this one has the places)
     @testset "the form of the run file's line: $line" for (line, slack, slack_data, any) in
             (("* nothing", false, true, false), ("\$SET VAR_UC YES", true, true, true), ("\$SETGLOBAL VAR_UC YES", true, true, true),
              ("\$SET VAR_UC NO", false, false, false), ("\$SETGLOBAL VAR_UC NO", false, true, false),
@@ -130,6 +138,72 @@ let fixtures = TOML.parsefile(joinpath(FIXTURES, "public_fixtures.toml"))["fixtu
         end
     end
 
+    # The place of the line: before or after the run file's `$BATINCLUDE initmty.mod`, whose L447 and L448 set the global
+    # YES in a stepped run and at licence level 2. `want` is GAMS 54.6.1's result on small programs with initmty.mod L445-448,
+    # maindrv.mod L33-38, stages.stc L20-21, eqmain.mod L197, L206 and solve.stp L9-16 in their places: for each run in
+    # the order of `kinds`, without and with UC_TIME data: S the slack form, n a NO, y a yes, - not set, X GAMS stops.
+    @testset "the place of the line (initmty.mod L447-448; G132)" begin
+        demo = times_demo_dir()
+        text = replace(read(joinpath(demo, "demo12.run"), String), "\r\n" => "\n")
+        own = only(eachmatch(r"^\$ +SET VAR_UC .*\n"m, text)).match
+        init = "\$BATINCLUDE initmty.mod\n"
+        incs = ("i_set.inc" => "\$SET VAR_UC NO\n", "i_global.inc" => "\$SETGLOBAL VAR_UC NO\n", "i_drop.inc" => "\$DROP VAR_UC\n")
+        # lines before and after initmty.mod, the licence level; a stochastic run
+        step = "\$SET TIMESTEP 20\n"
+        kinds = (("", "", 0, false), ("", "", 2, false), (step, "", 0, false), ("", step, 0, false), ("\$SET STAGES YES\n", "", 0, true))
+        plain, data = mk("demo12_uc"), mk("demo12_uc")
+        gput!(data, "UC_TIME", Dict(("AU_NUC_MaxCAP", "REG1", "2015") => 1.0))
+        function form(tm, sw, stochastic)
+            empty!(tm.switches)
+            merge!(tm.switches, sw)
+            try
+                stochastic && var_uc_stages!(tm)
+                v = var_uc_value(tm)
+                # the table carried into another state gives the same again
+                again = var_uc_value(TimesModel(tm.data; switches=tm.switches))
+                v == again || return "?"
+                return v === nothing ? "-" : Dict("YES" => "S", "yes" => "y", "NO" => "n")[v]
+            catch e
+                e isa ArgumentError && occursin(stochastic ? "stages.stc L21" : "solve.stp L14", e.msg) || rethrow()
+                return "X"
+            end
+        end
+        for (before, after, want) in
+                (("", "", "-S SS SS XS SS"),
+                 ("\$SET VAR_UC NO", "", "nn nn XX XX XX"), ("", "\$SET VAR_UC NO", "nn nn XX XX XX"),
+                 ("\$SETGLOBAL VAR_UC NO", "", "nS SS SS XS SS"), ("", "\$SETGLOBAL VAR_UC NO", "nS nS XS XS SS"),
+                 ("\$SETLOCAL VAR_UC NO", "", "-S SS SS XS SS"), ("", "\$SETLOCAL VAR_UC NO", "-S SS SS XS SS"),
+                 ("", "\$SET VAR_UC yes", "yy yy XX XX XX"), ("", "\$SETGLOBAL VAR_UC yes", "yS yS XS XS SS"),
+                 ("\$SETGLOBAL VAR_UC yes", "", "yS SS SS XS SS"),
+                 ("\$SET VAR_UC YES", "", "SS SS SS SS SS"), ("", "\$SETGLOBAL VAR_UC YES", "SS SS SS SS SS"),
+                 ("\$IF NOT SET VAR_UC \$SET VAR_UC NO", "", "nn nn XX XX XX"), ("", "\$IF NOT SET VAR_UC \$SET VAR_UC NO", "nn SS SS XX XX"),
+                 ("", "\$IF NOT SET VAR_UC \$SETGLOBAL VAR_UC NO", "nS SS SS XS SS"),
+                 ("\$INCLUDE i_set.inc", "", "-S SS SS XS SS"), ("", "\$INCLUDE i_global.inc", "nS nS XS XS SS"),
+                 ("\$INCLUDE i_global.inc", "", "nS SS SS XS SS"), ("\$SET VAR_UC NO", "\$INCLUDE i_drop.inc", "nn nn XX XX XX"),
+                 ("\$SET VAR_UC NO", "\$DROP VAR_UC", "-S SS SS XS SS"), ("\$SET VAR_UC NO", "\$DROPGLOBAL VAR_UC", "nn nn XX XX XX"),
+                 ("", "\$DROPGLOBAL VAR_UC", "-S -S XS XS SS"), ("\$SETGLOBAL VAR_UC NO", "\$DROPGLOBAL VAR_UC", "-S -S XS XS SS"),
+                 ("", "\$SETGLOBAL VAR_UC NO\n\$DROPGLOBAL VAR_UC", "-S -S XS XS SS"),
+                 ("\$SETGLOBAL VAR_UC NO", "\$SET VAR_UC YES", "SS SS SS SS SS"))
+            got = map(kinds) do (b, a, level, stochastic)
+                sw = mktempdir() do dir
+                    foreach(((n, s),) -> write(joinpath(dir, n), s), incs)
+                    path = joinpath(dir, "case.run")
+                    write(path, replace(text, own => "$b$before\n", init => "$init$a$after\n"))
+                    run_switches(path; dirs=[demo], licence_level=level)
+                end
+                form(plain, sw, stochastic) * form(data, sw, stochastic)
+            end
+            @test (before, after, join(got, " ")) == (before, after, want)
+        end
+        # a control of the run that has the name of the table's own entry changes nothing
+        sw = mktempdir() do dir
+            path = joinpath(dir, "case.run")
+            write(path, replace(text, own => "\$SET VAR_UC_SCOPE SET\n\$SETGLOBAL VAR_UC NO\n"))
+            run_switches(path; dirs=[demo])
+        end
+        @test sw["VAR_UC"] == "NO" && sw[VAR_UC_SCOPE] == "SETGLOBAL"
+    end
+
     # initmty.mod L448 through `run_model`: demo12_ucnoslk.run with each line in the place of its VAR_UC line, at
     # licence level 0 and 2. The slack LP is the one of `$SET VAR_UC YES`, the typed LP the one of the file as it is.
     @testset "the licence level of run_model (initmty.mod L448)" begin
@@ -137,12 +211,15 @@ let fixtures = TOML.parsefile(joinpath(FIXTURES, "public_fixtures.toml"))["fixtu
         text = read(joinpath(crafted, "demo12_ucnoslk.run"), String)
         mark = "* VAR_UC is not set: the user constraints have no slack variables\n"
         @test occursin(mark, text)
-        function lp(line, level)
-            r = mktempdir() do dir
-                path = joinpath(dir, "case.run")
-                write(path, replace(text, mark => line * "\n"))
-                run_model(path; dd=[times_demo_dir(), crafted], out=joinpath(dir, "out"), solve=false, licence_level=level, verbose=false)
-            end
+        init = "\$BATINCLUDE initmty.mod\n"
+        @test count(init, text) == 1
+        run(line, level, late="") = mktempdir() do dir
+            path = joinpath(dir, "case.run")
+            write(path, replace(text, mark => line * "\n", init => init * late * "\n"))
+            run_model(path; dd=[times_demo_dir(), crafted], out=joinpath(dir, "out"), solve=false, licence_level=level, verbose=false)
+        end
+        function lp(line, level, late="")
+            r = run(line, level, late)
             c = canonical_from_jump(r.model.model)
             bounds(d, f) = Dict(k => f(x) for (k, x) in d)
             return (; r.model, rows=bounds(c.rows, x -> (x.lo, x.hi)), cols=bounds(c.cols, x -> (x.lb, x.ub)), c.coefs)
@@ -154,14 +231,33 @@ let fixtures = TOML.parsefile(joinpath(FIXTURES, "public_fixtures.toml"))["fixtu
         @test differ && slacks(slack) > 0 && slacks(typed) == 0
         @test any(startswith("EQL_UC"), keys(typed.rows)) && !any(startswith("EQL_UC"), keys(slack.rows))
         @test !haskey(typed.model.switches, LICENCE_LEVEL)
-        for (line, level, form) in (("* nothing", 2, slack), ("\$SET VAR_UC NO", 0, typed), ("\$SET VAR_UC NO", 2, typed),
-                                    ("\$SETGLOBAL VAR_UC NO", 0, typed), ("\$SETGLOBAL VAR_UC NO", 2, slack))
-            x = lp(line, level)
+        for (line, late, level, form) in (("* nothing", "", 2, slack), ("\$SET VAR_UC NO", "", 0, typed), ("\$SET VAR_UC NO", "", 2, typed),
+                                          ("\$SETGLOBAL VAR_UC NO", "", 0, typed), ("\$SETGLOBAL VAR_UC NO", "", 2, slack),
+                                          ("* nothing", "\$SETGLOBAL VAR_UC NO", 2, typed),
+                                          ("* nothing", "\$SETGLOBAL VAR_UC NO\n\$DROPGLOBAL VAR_UC", 2, typed))
+            x = lp(line, level, late)
             equal = same(x, form)                                     # named, so that a failure does not print the models
             @test equal
             @test var_uc(x.model) == (form === slack)
             # the level goes along when the state is carried into another TimesModel, as along the gate's chain
             @test var_uc(TimesModel(x.model.data; switches=x.model.switches)) == (form === slack)
+        end
+        # a stepped run (initmty.mod L447): a global before initmty.mod becomes YES; one after it, and a $SET, stop. The DD
+        # reader compiles solve.stp L14 as GAMS does and stops there; `var_uc_value` stops a table of `run_switches` (above)
+        step = "\$SET TIMESTEP 20"
+        r = run("$step\n\$SETGLOBAL VAR_UC NO", 0)
+        @test r.status === :stepped && var_uc(r.model)
+        for (line, late) in ((step, "\$SETGLOBAL VAR_UC NO"), ("$step\n\$SET VAR_UC NO", ""), (step, "\$SETGLOBAL VAR_UC NO\n\$DROPGLOBAL VAR_UC"))
+            @test_throws "solve.stp:14: \$ABORT Invalid VAR_UC setting" run(line, 0, late)
+        end
+        # a TIMESTEP or a $DROPGLOBAL of the source's YES that comes too late for initmty.mod is refused before that (change 18)
+        for (line, late) in (("* nothing", step), (step, "\$DROPGLOBAL VAR_UC"))
+            r = try
+                run(line, 0, late)
+            catch e
+                e
+            end
+            @test r isa TIMES.UnportedError
         end
     end
 

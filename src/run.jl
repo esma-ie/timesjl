@@ -83,6 +83,11 @@ G93, G119, G120). The run file given here is the run's own whatever its name (`t
 Until M1.5 change 18 this was a pattern over the run file's lines that kept the last `\$SET`,
 `\$SETGLOBAL` or `\$SETLOCAL` of a name.
 
+The place of a line counts, as in GAMS: a `\$SETGLOBAL VAR_UC NO` before `\$BATINCLUDE initmty.mod` is replaced by
+the YES of initmty.mod L447 (a stepped run) or L448 (`licence_level=2`), and one after it replaces that YES. Two
+entries of the table are not controls of the run but tell `var_uc_value` how to read VAR_UC: `VAR_UC_SCOPE` (a
+`\$SET`, a global, or no value) and, when `licence_level` is not 0, `SYSTEM.LICENSELEVEL`.
+
 The compile is made for the table alone: it refuses nothing and ends at the include of maindrv.mod.
 `dirs` are the folders of the DD files, searched after the run file's own folder. When a DD file
 (`.dd`, `.dds`) is found in none of them, the run file is compiled alone, with every DD file read as
@@ -292,7 +297,8 @@ it, goes to `out/steps/<k>/solution/` (`write_step_solution`), and there is no `
   and `threads` stays the limit (`highs_options`). Another solver's file in the run folder, such as
   VEDA's `cplex.opt`, is not read: the run says so.
 - `licence_level`: GAMS's `%SYSTEM.LICENSELEVEL%`, 0 as a full licence (`docs/known-differences.md` K3). 2, a
-  demo licence, sets VAR_UC YES (initmty.mod L448) unless the run file's own `\$SET` says otherwise.
+  demo licence, sets VAR_UC YES (initmty.mod L448) unless the run file's own `\$SET`, or its `\$SETGLOBAL` after
+  `\$BATINCLUDE initmty.mod`, says otherwise.
 - `verbose`: print one line per stage, starting `==` (as `scripts/run_dd.jl` does).
 - `pool_markers`: tell the workstation's run pool when the solve is over (`pool_phase`), so that the
   run keeps one thread from there. Only for a process whose last solve this is (`scripts/run_dd.jl`),
