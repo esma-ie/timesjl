@@ -90,11 +90,11 @@ every_stage = [
 #     its reports names all the stages it runs through (`--stages dd,prep,coef,model,solve,report`),
 #     and a change in any of them re-runs it.
 # src/model/solution.jl writes TIMES.jl's solution in the form the reports start from, so it counts
-# for `report` too (as for `model` and `solve`).
+# for `report` too (as for `model` and `solve`). src/model/eqobjinv_prep.jl counts for `report` too: rpt_obj.jl (M1.6 change 6) uses its `discshift`.
 [stage]
 dd     = ["src/dd/"]                      # the DD reader (M1.4)
 prep   = ["src/prep/"]                    # preprocessing (M1.3)
 coef   = ["src/coef/"]                    # coefficients (M1.2)
 model  = ["src/model/"]                   # equations, bounds, model generation (M1.1)
 solve  = ["src/solver_options.jl", "src/model/solve_stp.jl", "src/model/solution.jl"]
-report = ["src/report/", "src/model/solution.jl"]      # the reports and the Veda files (M1.6)
+report = ["src/report/", "src/model/solution.jl", "src/model/eqobjinv_prep.jl"]      # the reports and the Veda files (M1.6)

@@ -94,6 +94,24 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "M1.6 change 4: rptlite.rpt L10-134, the declarations and what is held for all reports" begin
         include("unit/test_rpt_rptlite.jl")
     end
+    @testset "M1.6 change 6: rpt_obj.rpt L1-127, the objective by component for investment and fixed costs" begin
+        include("unit/test_rpt_obj.jl")
+    end
+    @testset "M1.6 change 10: cost_ann.rpt L124-161, the marginal costs of trade (PAR_IPRIC, REG_IREC, CST_IREC)" begin
+        include("unit/test_rpt_cost_ann_ire.jl")
+    end
+    @testset "M1.6 change 5: sol_flo.red and sol_ire.rpt (rptlite.rpt L141-144), flow and trade levels and marginals" begin
+        include("unit/test_rpt_solflo.jl")
+    end
+    @testset "M1.6 change 12, part 1: rptmisc.rpt L11-108, activities, capacities, commodities, process flows" begin
+        include("unit/test_rpt_rptmisc.jl")
+    end
+    @testset "M1.6 change 12, part 2: rptmisc.rpt L109-153 and L159-162, flows by timeslice, commodity totals, cumulative flows" begin
+        include("unit/test_rpt_rptmisc2.jl")
+    end
+    @testset "M1.6 change 7: eqobjvar.rpt and rpt_obj.rpt L128-147, the objective's variable costs and elastic demand costs" begin
+        include("unit/test_rpt_eqobjvar.jl")
+    end
     @testset "#221 d4: the equation store after holdfixed! (dynslite.vda L114) lists the rows of the model" begin
         include("unit/test_holdfixed_store.jl")
     end
@@ -111,6 +129,12 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     end
     @testset "Coefficients: coef_ext.vda (M1.2)" begin
         include("unit/test_coef_ext.jl")
+    end
+    @testset "Coefficients: coef_ext.vda L75, %SENSIS% after maindrv.mod L33-36 (M1.3 change 79)" begin
+        include("unit/test_m13_coef_ext_sensis.jl")
+    end
+    @testset "Stochastic: prep_ext.stc L26-27, BOH/EOH records on one target, GAMS order (M1.3 change 80)" begin
+        include("unit/test_m13_prep_ext_cum_order.jl")
     end
     @testset "Preprocessing: checkpoint fixtures (M1.3)" begin
         include("unit/test_m13_checkpoints.jl")
@@ -172,6 +196,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     end
     @testset "Preprocessing: ppmain.mod L1003-1056, cumulative bounds and RHS (M1.3)" begin
         include("unit/test_m13_ppmain_cum.jl")
+    end
+    @testset "Preprocessing: ppmain.mod BOH/EOH records on one target, GAMS order (M1.3 change 78)" begin
+        include("unit/test_m13_ppmain_cum_order.jl")
     end
     @testset "Preprocessing: ppmain.mod L1058-1099, storage (M1.3)" begin
         include("unit/test_m13_ppmain_stg.jl")

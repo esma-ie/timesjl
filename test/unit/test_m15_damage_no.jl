@@ -15,7 +15,7 @@
 # SUM_OBJ (sum_obj). So a state with NO is made here as the preprocessing makes it: dam_prep!, then generate!.
 using Test
 import JuMP, TOML
-using TIMES: TimesModel, generate!, gparam, gset, gput!, gmembers, gvalues, damage_on, damage_no, dam_prep!, run_model,
+using TIMES: TimesModel, generate!, gparam, gset, gput!, gmembers, gvalues, damage_on, damage_no, dam_included, dam_prep!, run_model,
              run_switches, times_demo_dir, stp_unported
 
 const DNO_FIXTURES = joinpath(@__DIR__, "..", "fixtures")
@@ -282,4 +282,74 @@ end
         models[case] = (r, c)
     end
     @test models["demo12_dameps"] == models["demo12_damepsno"]                # NO changes nothing once L68 has run
+end
+
+@testset "A DAM_COST that is DEFINED with no record (M1.5 change 23; eqmain.mod L262, eqdamage.mod L68, L72): dam_prep! runs whole" begin
+    # the fixture's state with DAM_COST emptied: OBV holds OBJDAM (L72), so the file was included and L68 applies
+    objdam(n) = startswith(n, "VAR_OBJ(") && occursin("OBJDAM", n)
+    so0 = gvalues(dno_model(), "SUM_OBJ", 2)
+    @test get(so0, ("OBJDAM", "OBJDAM"), 0.0) == 1.0
+    for sw in (Dict{String,String}(), Dict("DAMAGE" => "NO"))
+        tm = dno_state(sw)
+        gput!(tm, "DAM_COST", Dict{NTuple{4,String},Float64}())
+        @test !damage_on(tm) && dam_included(tm)
+        dam_prep!(tm)
+        sb = gvalues(tm, "SUM_OBJ", 2)
+        @test sb == filter(((k, _),) -> k[1] != "OBJDAM", so0)           # L68 (and L73 with NO)
+        @test ("OBJDAM",) in gset(tm, "OBV")
+        @test isempty(gset(tm, "RTDAM").keys) && isempty(gmembers(tm, "DAM_NUM", 4))
+        e = dno_eps_state(sw)                                            # the same state as from EPS records after L28
+        dam_prep!(e)
+        for (n, N) in (("DAM_TQTY", 3), ("DAM_STEP", 3), ("DAM_VOC", 4), ("DAM_SIZE", 4), ("DAM_COST", 4), ("SUM_OBJ", 2))
+            @test gvalues(tm, n, N) == gvalues(e, n, N)
+        end
+        for (n, N) in (("JSUBJ", 2), ("RTDAM", 3), ("DAM_NUM", 4))
+            @test gmembers(tm, n, N) == gmembers(e, n, N)
+        end
+        generate!(tm); generate!(e)
+        @test !any(objdam, keys(dno_cols(tm)))
+        @test dno_rows(tm) == dno_rows(e) && dno_cols(tm) == dno_cols(e)
+    end
+    # under STAGES YES the entry stays damage_on alone (prep_ext.stc L39; U11, change 74): nothing is written
+    tm = dno_state(Dict("STAGES" => "YES"))
+    gput!(tm, "DAM_COST", Dict{NTuple{4,String},Float64}())
+    @test dam_included(tm)
+    gput!(tm, "JSUBJ", Set{NTuple{2,String}}())                                  # so that L65 would show
+    dam_prep!(tm)
+    @test gvalues(tm, "SUM_OBJ", 2) == so0
+    @test isempty(gmembers(tm, "JSUBJ", 2)) && isempty(gmembers(tm, "DAM_NUM", 4))  # L65 did not run: not entered
+    # a run that did not include the file: OBV has no OBJDAM, dam_prep! returns at once
+    px = only(v for v in TOML.parsefile(joinpath(DNO_FIXTURES, "public_fixtures.toml"))["fixture"] if v["prefix"] == "demo12_ashar")
+    plain = TimesModel(joinpath(DNO_FIXTURES, "demo12_ashar_presolve"); reduce=px["reduce"], switches=px["switches"])
+    @test !dam_included(plain) && !damage_on(plain)
+    sp = gvalues(plain, "SUM_OBJ", 2)
+    @test isempty(gmembers(plain, "JSUBJ", 2)) && isempty(gvalues(plain, "DAM_TQTY", 3))
+    dam_prep!(plain)
+    @test gvalues(plain, "SUM_OBJ", 2) == sp
+    @test isempty(gmembers(plain, "JSUBJ", 2)) && isempty(gvalues(plain, "DAM_TQTY", 3))   # L65 and L21-22 did not run
+    @test isempty(gmembers(plain, "RTDAM", 3)) && isempty(gmembers(plain, "DAM_NUM", 4))
+end
+
+@testset "demo12_damempty from its DD files, TIMES.jl alone (no solve): the model and the damage data of demo12_dameps" begin
+    # damempty.dd is dameps.dd with a DAM_COST data statement that holds no record: DEFINED (G125), so eqdamage.mod
+    # is compiled (eqmain.mod L262), and every statement runs as for the EPS records after L28. What GAMS's matrix
+    # shows is the gate's, on the case's reference.
+    demo = times_demo_dir()
+    run(case) = run_model(joinpath(DNO_CRAFTED, case, case * ".run"); dd=[demo, joinpath(DNO_CRAFTED, case)], out=mktempdir(),
+                          solve=false, verbose=false).model
+    tm, e = run("demo12_damempty"), run("demo12_dameps")
+    @test dam_included(tm) && !damage_on(tm) && !damage_no(tm)
+    @test isempty(gvalues(tm, "DAM_COST", 4))
+    @test !any(k -> k[1] == "OBJDAM", keys(gvalues(tm, "SUM_OBJ", 2)))        # L68
+    @test !any(k -> k[2] == "OBJDAM", tm.vars.families["VAR_OBJ"].keys)
+    @test !haskey(tm.eqs.families, "EQ_DAMAGE") && !haskey(tm.eqs.families, "EQ_OBJDAM")
+    @test !isempty(gvalues(tm, "DAM_TQTY", 3)) && !isempty(gmembers(tm, "JSUBJ", 2))   # L21-22, L65 ran
+    for (n, N) in (("DAM_TQTY", 3), ("DAM_STEP", 3), ("DAM_VOC", 4), ("DAM_SIZE", 4), ("DAM_ELAST", 3), ("DAM_BQTY", 2), ("SUM_OBJ", 2))
+        @test gvalues(tm, n, N) == gvalues(e, n, N)
+    end
+    for (n, N) in (("JSUBJ", 2), ("RTDAM", 3), ("DAM_NUM", 4), ("OBV", 1))
+        @test gmembers(tm, n, N) == gmembers(e, n, N)
+    end
+    @test dno_rows(tm) == dno_rows(e) && dno_cols(tm) == dno_cols(e)
+    @test [JuMP.name(v) for v in JuMP.all_variables(tm.model)] == [JuMP.name(v) for v in JuMP.all_variables(e.model)]   # the order too
 end

@@ -1055,6 +1055,23 @@ kind = "run"
 run_file = "{crafted}/demo12_damepsno/demo12_damepsno.run"
 idirs = ["{times_demo}/model", "{crafted}/demo12_damepsno", "{crafted}/demo12_dameps"]
 
+# TIMES_Demo demo12 + demo12_damempty/damempty.dd (31 Dec 2026): demo12_dam's damage data with a DAM_COST data
+# statement that holds no record. DAM_COST is DEFINED all the same (an empty data statement, G125), so eqmain.mod
+# L262 includes eqdamage.mod, and L68 takes OBJDAM out of SUM_OBJ with CARD(DAM_COST) 0 from the start.
+# M1.5 change 23.
+[[model]]
+name = "TIMES_Demo-demo12_damempty"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_damempty/demo12_damempty.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_damempty"]
+
 # TIMES_Demo demo12 + demo12_dam/dam.dd + demo12_dambase/dambase.dd with %TIMESED% NO (18 Dec 2026): the base run
 # of damage costs as elastic supply curves. After the solve wrtbprice.mod (maindrv.mod L121-122) writes the base
 # prices and, for REG1's COA and GAS and REG2's ELC (DAM_ELAST 'N', no DAM_BQTY, no DAM_COST), DAM_COEF and
@@ -1695,6 +1712,44 @@ kind = "run"
 run_file = "{crafted}/demo12_objannsal/demo12_objannsal.run"
 idirs = ["{times_demo}/model", "{crafted}/demo12_scapin", "{crafted}/demo12_objannsal"]
 
+# demo12_edagg's run file with the control switch OBJANN YES (31 Dec 2026; M1.5 change 22 b): elastic
+# demand with a demand aggregate under the annualised objective (eqobjcst.tm L57-61: the MI_DMAS term
+# of EQ_ANNVAR, with MI_AGC of bnd_elas.mod L30-34). The base prices of demo12_edbase, as for
+# demo12_edagg. Translated by `annvar_dmas!` (src/model/eqobjann.jl). No DD file of its own.
+[[model]]
+name = "TIMES_Demo-demo12_objannagg"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_objannagg/demo12_objannagg.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_edagg", "{crafted}/demo12_ed", "{crafted}/demo12_objannagg"]
+work_files = ["{crafted}/demo12_ed/com_bprice.gdx"]
+
+# demo12_objann's run file with the control switch TIMESTEP 20 (31 Dec 2026; M1.5 change 22 c): the
+# annualised objective in a stepped (myopic) run. eqobjann.tm L37-100 computes COEF_OBINV and
+# COEF_OBFIX once, before solve.stp's loop and after eqobsalv.mod L23-25 has skipped the salvage
+# preparation, so without salvage shares and decommissioning costs (G126); EQ_ANNINV, EQ_ANNFIX and
+# EQ_ANNVAR are over R,T, not %R_T%, and their contents follow the step's V, Y_EOH and fixes. TIMES.jl
+# translates it (refused only with early retirements: `objann_unported`, src/model/eqobjann.jl). No DD
+# file of its own.
+[[model]]
+name = "TIMES_Demo-demo12_objannstp"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_objannstp/demo12_objannstp.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_objinv", "{crafted}/demo12_objannstp"]
+
 # TIMES_Demo demo12 with RPT_FLOTS COM + rptflots.dd (30 Dec 2026): M1.6 change 4, rptlite.rpt
 # L17 (RPT_FLOTS COM sets RPT_OPT FLO.1 to 1) and L18 (the EPS entries of RPT_OPT, entered as 0
 # under $ONEPS, are removed).
@@ -1760,3 +1815,86 @@ redistribute = "public"
 kind = "run"
 run_file = "{crafted}/demo12_oblno/demo12_oblno.run"
 idirs = ["{times_demo}/model", "{crafted}/demo12_oblno"]
+
+# TIMES_Demo demo12 + demo12_rptobj/rptobj.dd (31 Dec 2026): the report options and data that
+# rpt_obj.rpt L1-127 reads and no other reference sets: RPT_OPT('OBJ','1') (the hurdle-rate
+# split of the lump-sum investments, INV+ and INVX+, CST_PVP by process) and RPT_OPT('NCAP','7')
+# (read; demo12 has no past investment inside a period), with small hurdle rates, an investment
+# tax and an investment subsidy on two processes demo12 builds: M1.6 change 6. The step is not
+# registered yet: `rpt_obj!` is applied by hand (test/unit/test_rpt_obj.jl with
+# TIMESJL_LAYER4_REFERENCE) and CAP_NEW, OBJVAL_1 and OBJVAL_2 are compared with `final/`.
+[[model]]
+name = "TIMES_Demo-demo12_rptobj"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_rptobj/demo12_rptobj.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_rptobj"]
+
+# TIMES_Demo demo12 + rptmisc.dd (31 Dec 2026): M1.6 change 12, rptmisc.rpt L20-21 (ACT.2), L90-100
+# (the filter of small values), L103-132 (power levels, the flows at the commodity timeslices),
+# L269-279 (the fall-back to ANNUAL, change 14).
+# rptmisc.dd also sets a lower activity bound of 0.02 (COTNGAS1, REG1, 2010), so that the filter
+# has values below 0.1 to remove.
+[[model]]
+name = "TIMES_Demo-demo12_rptmisc"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_rptmisc/demo12_rptmisc.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_rptmisc"]
+
+# TIMES_Demo demo12 + demo12_refit/refit.dd + rptret.dd (31 Dec 2026): M1.6 change 12, rptmisc.rpt
+# L37 (CAP.5: PAR_CUMRET), L92-94 (CAP.9 on a case with early retirements) and L95 (NCAP.9).
+[[model]]
+name = "TIMES_Demo-demo12_rptret"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_rptret/demo12_rptret.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_refit", "{crafted}/demo12_rptret"]
+
+# TIMES_Demo demo12 with $SET RPT_FLOTS ANNUAL (31 Dec 2026): M1.6 change 12, rptmisc.rpt L113-127
+# (every process flow reported at ANNUAL). No DD file of its own.
+[[model]]
+name = "TIMES_Demo-demo12_rptannual"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_rptannual/demo12_rptannual.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_rptannual"]
+
+# TIMES_Demo demo12 + demo12_ips/ips.dd + demo12_flomrk/flomrk.dd + rptmrk.dd (31 Dec 2026): M1.6
+# change 12, rptmisc.rpt L159-162 (COMPRD.4: PAR_UCMRK).
+[[model]]
+name = "TIMES_Demo-demo12_rptmrk"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_rptmrk/demo12_rptmrk.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_ips", "{crafted}/demo12_flomrk", "{crafted}/demo12_rptmrk"]

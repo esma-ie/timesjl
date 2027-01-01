@@ -58,3 +58,10 @@ include("rpt_state.jl")   # M1.6 change 2: ReportState, the state the reports re
 include("layer4.jl")      # M1.6 change 2: layer 4, the state after the reports against GAMS's final/
 include("vdfiles.jl")     # M1.6 change 2: the .vd, .vde, .vds files parsed and compared
 include("rptlite.jl")     # M1.6 change 4: rptlite.rpt L10-134, what is held for all reports (rptlite!, RPTLITE_STEP)
+include("rpt_obj.jl")     # M1.6 change 6: the objective by component, investment and fixed costs, lump-sum investments (rpt_obj.rpt L1-127)
+include("cost_ann_ire.jl") # M1.6 change 10: cost_ann.rpt L124-161, the marginal costs of trade: PAR_IPRIC, REG_IREC, CST_IREC (cost_ann_ire!)
+include("sol_flo.jl")     # M1.6 change 5: sol_flo.red, the flow levels and marginals, substituted flows put back (sol_flo!)
+include("sol_ire.jl")     # M1.6 change 5: sol_ire.rpt, the trade flows and their auxiliary flows (sol_ire!)
+include("rptmisc.jl")     # M1.6 change 12: rptmisc.rpt L11-108 (rptmisc_part1!, RPTMISC_STEP_1) and L109-153, L159-162 (rptmisc_part2!, RPTMISC_STEP_2); L155-158 are not translated
+include("eqobjvar_rpt.jl") # M1.6 change 7: eqobjvar.rpt, the variable costs of the solution by process and commodity (eqobjvar_rpt!)
+include("rpt_obj_var.jl") # M1.6 change 7: rpt_obj.rpt L128-147, variable and elastic demand costs of the objective by component (rpt_obj_var!)

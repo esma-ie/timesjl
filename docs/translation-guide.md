@@ -1404,3 +1404,157 @@ those checks, their figures and their crafted cases are not published
   from the DD files passed layers 1 to 3 on both; from the input dump
   reduce_off passes and as_run waits for the gate script's fix (M1.5
   change 9).
+- 31 Dec 2026: M1.3 change 78. The BOH and EOH statements of ppmain.mod
+  (v4.9.8 L1009-1025) now write records that land on one target in GAMS's
+  order (G92), not in the order of a Dict (`shift!`,
+  `src/prep/ppmain_cum.jl`). No reference has such a pair, so no result of
+  record changes. U41.
+- 31 Dec 2026: M1.3 change 79. coef_ext.vda L75 (v4.9.8) reads %SENSIS%
+  as maindrv.mod L33-36 leave it: RPCG_PTRAN is kept only when SENSIS is
+  YES and SPINES is not (`coef_ext!`, `src/coef/coef_ext.jl`). The readings
+  differed for a run file with SENSIS YES and SPINES YES; no reference has
+  one, and RPCG_PTRAN is empty in every stochastic reference. U42.
+- 31 Dec 2026: M1.3 change 80. prep_ext.stc L26-27 (v4.9.8) now write the
+  records of S_COM_CUMNET and S_COM_CUMPRD that land on one S_COM_CUM
+  record in GAMS's order (G118), not in the order of a Dict (`cum_stc!`,
+  `src/ext/stc/prep_ext.jl`). Checked against a GAMS run of the two lines.
+  No reference has such a pair. U43 (closed).
+- 31 Dec 2026: M1.5 change 22, first part: three crafted cases for the
+  OBJANN YES combinations that change 11 refuses (demo12_objanndam,
+  demo12_objannagg, demo12_objannstp), each an existing case plus one
+  switch. With DAM_COST data GAMS stops at compile time (eqobjcst.tm L56
+  reaches eqdamage.mod L96-104 before its declarations; read first, then
+  run on demo12_objanndam: G107, U35), so D58's double count never
+  arises and the refusal stays; that run file is kept outside the crafted
+  list.
+- 31 Dec 2026: M1.5 change 22 b: the term of the demand aggregates in
+  EQ_ANNVAR (eqobjcst.tm L57-61, OBJANN YES with TIMESED YES) is
+  translated (`annvar_dmas!`), and the refusal of OBJANN YES with MI_DMAS
+  is narrowed to an aggregate with no MI_ESUB record (EPS is a record),
+  which GAMS would generate with an empty term: refused by choice, for
+  want of a reference. CI checks the term on demo12_edagg's fixture; the reference of
+  demo12_objannagg and layers 1 to 3 are to come. The term seems to count
+  a cost that EQ_OBJELS already holds (D73, a candidate).
+- 31 Dec 2026: M1.5 change 23: a DAM_COST that is DEFINED with no record
+  (eqmain.mod L262; eqdamage.mod L68, L72). `dam_prep!` now runs whenever
+  eqdamage.mod was included, read from OBJDAM in OBV, so L68 takes OBJDAM
+  out of SUM_OBJ and the two unused VAR_OBJ(R,'OBJDAM',CUR) columns are
+  gone. Crafted case demo12_damempty; unit tests against demo12_dameps.
+  GAMS's reference of the case equals demo12_dameps's but for DAM_COST;
+  the gate on it is to come.
+- 31 Dec 2026: M1.6 change 6: the objective by component for investment
+  and fixed costs, and the lump-sum investments with DISCSHIFT (rpt_obj.rpt
+  L1-127; `src/report/rpt_obj.jl`, `rpt_obj!`). Translated and checked, not
+  yet a step of the reports: it waits for four lines of change 4
+  (rptlite.rpt L18, L124, L128, L132). Checked on every open reference run with
+  `postsolve/` and `final/`, the step applied by hand: CAP_NEW equal to
+  `final/` (the same records in the same order, exact), OBJVAL_1, OBJVAL_2
+  and the INVX and FIXX rows of REG_WOBJ at 1e-6, and the two pairs GAMS
+  displays against its listing. 180 of 180 runs pass: 86 demo12 cases
+  and OTCGEN, OTNYC, OTUS9r and TIMES-NZ, two variants each (Linux).
+  The values use GAMS's EPS
+  arithmetic (EPS records of CAP_NEW in OTCGEN, OTNYC, OTUS9r and TIMES-NZ).
+  RPT_OPT('OBJ','1') is checked on the crafted case demo12_rptobj (CAP_NEW
+  exact, both variants); RPT_OPT('NCAP','7') and ('NCAP','9'), STAGES, ETL
+  and every call with the prefix S on hand-made states only
+  (docs/m16-plan.md, "Change 6 as built").
+- 31 Dec 2026: M1.6 change 10: the marginal costs of trade, PAR_IPRIC,
+  REG_IREC and CST_IREC (cost_ann.rpt L124-161;
+  `src/report/cost_ann_ire.jl`, `cost_ann_ire!`). Translated and checked,
+  not yet a step of the reports: it reads PAR_IRE of change 5 and clears
+  what changes 6 and 9 use, so it is listed after them. Checked on every
+  open reference run with `postsolve/` and `final/`, the step applied by
+  hand with PAR_IRE as `final/` has it: PAR_IPRIC, REG_IREC and CST_IREC
+  equal `final/` (the same records in the same order, EPS in the same
+  places, the values exact). 188 of 188 runs pass: 90 demo12 cases and
+  OTCGEN, OTNYC, OTUS9r and TIMES-NZ, two variants each (Linux). The market
+  lines (L128-133) are reached by demo12_mkt only; the prefix S with its
+  first index is checked on hand-made states only (docs/m16-plan.md,
+  "Change 10 as built"; G124, U37).
+- 31 Dec 2026: M1.5 change 22 c: OBJANN YES in a stepped run is
+  translated. No stepped code was needed. COEF_OBINV, COEF_OBFIX and
+  VAR_ANNCST are set up once, before the loop (eqobj.mod L70); the rows,
+  over all periods in every step, change with what solve.stp changes and
+  the generation reads (V, Y_EOH, the fixes of earlier and pending
+  periods, OBJ_PVT under LINFLO), which TIMES.jl's steps already had. In
+  such a run GAMS leaves decommissioning costs out of COEF_OBINV (G126).
+  The refusal is narrowed to a stepped run with early retirements,
+  refused by choice for want of a reference. Crafted case
+  demo12_objannstp: the gates, from the DD files and from the dump, with
+  solve, both variants, passed at 9c1dd9d.
+- 31 Dec 2026: M1.6 change 5, third round: the divisions by PRC_ACTFLO of
+  sol_flo.red L22, L25 and L26 follow the known difference K5 James approved
+  (plan-q45): `sol_flo!` stops, naming the line and the entry, whenever
+  PRC_ACTFLO is absent or EPS for a member of the statement's domain. What
+  GAMS does there was run with sol_flo.red itself on a small model (G113).
+  No stop on the lane's 174 run folders of demo12 and the crafted cases (156
+  Windows-made, 18 Linux-made), and their layer 4 table is unchanged, line
+  for line; none in the second reader's runs either (149 folders that load of
+  180, demo12 and the Linux-made crafted set; 156 of 156, demo12 and the
+  Windows-made set). The third reading found nothing on meaning; the
+  tests it asked for at the edges of the domains of sol_ire.rpt L15 and
+  sol_flo.red L26 are added. The core tier is still to run on this commit;
+  the step is not yet in `RPT_STEPS`.
+- 31 Dec 2026: M1.6 change 5: rptlite.rpt L141-144 with sol_flo.red and
+  sol_ire.rpt (`src/report/sol_flo.jl`, `src/report/sol_ire.jl`): PAR_FLO,
+  PAR_FLOM, PAR_IRE, PAR_IREM, F_INOUTS, and VAR_ACT of the processes
+  without an activity variable. Layer 4 at 1e-6 and exact on 174 run
+  folders of demo12 and the crafted cases, both variants (156 Windows-made,
+  18 Linux-made; the lane's count): PAR_FLOM, PAR_IRE, PAR_IREM
+  and VAR_ACT pass everywhere; PAR_FLO passes on 162 runs and on all 174
+  once rptmisc.rpt L84 (storage output) is applied; F_INOUTS cannot be
+  seen in `final/` (cleared by rptmisc.rpt L108) and is confirmed through
+  F_IN on demo12_mrkx. The step is not yet in
+  `RPT_STEPS`; the core tier is still to run; U29 lists the lines no run
+  exercises.
+- 31 Dec 2026: M1.6 change 7: eqobjvar.rpt L13-107 and rpt_obj.rpt
+  L128-147 (`src/report/eqobjvar_rpt.jl`, `src/report/rpt_obj_var.jl`): the
+  objective's variable costs by process and commodity (PAR_ACTC, PAR_COMC,
+  PAR_FLOC; CST_PVP and CST_PVC with RPT_OPT('OBJ','1')) and REG_WOBJ's
+  VARX, INV, FIX, VAR and ELS. Exact on 174 runs of demo12 and the crafted
+  cases, both variants: REG_WOBJ's five items (with powerflo.vda L438
+  applied on the 4 runs with costs of commodity balances, and with
+  change 6's 'INVX' and 'FIXX' taken from `final/`), and the
+  statements of eqobjvar.rpt through CST_ACTC, CST_FLOC, CST_FLOX, CST_COMC
+  and CST_COMX (G109); CST_PVP of `ACT` and `FLO` exact on the 2 runs of
+  demo12_rptobj. The step is not yet in `RPT_STEPS` and needs the
+  step of change 6 before it; the core tier is still to run; U36 lists the
+  lines no run exercises.
+- 31 Dec 2026: M1.6 change 12, part 2: rptmisc.rpt L109-153 and L159-162
+  (`src/report/rptmisc.jl`, `rptmisc_part2!`): the unused commodity
+  variables, the flows at the requested timeslices, P_OUT, VAL_FLO,
+  PAR_COMPRDL and PAR_COMNETL finished, VAR_COMNET, the cumulative flows
+  and costs, PAR_UCMRK. L155-158 (PAR_UCRTP, the marginal of EQN_UCRTP)
+  are not translated: they wait for plan-q45. Layer 4 at 1e-6 and exact
+  on 182 runs of demo12 and the crafted cases, both variants, after part
+  1 and with the symbols of rpt_obj.rpt, rpt_objc.rpt and cost_ann.rpt
+  supplied: every symbol passes but RTTC on 172 runs (solsetv.v3 L203
+  clears it after the reports: change 15), RXX on the 8 runs with damage
+  costs (rpt_dam.mod L16 writes it again) and the two untranslated
+  symbols on the 2 runs of `demo12_ucrt`. The step is not yet in
+  `RPT_STEPS`. The four new crafted references (`demo12_rptmisc`,
+  `demo12_rptret`, `demo12_rptannual`, `demo12_rptmrk`) are among the
+  182 and pass in the same way: L114 and L130-132 (980 P_OUT records)
+  are exercised now. On `demo12_rptmrk` PAR_UCMRK stays empty, so the
+  division of L162 is still not made on a record.
+- 31 Dec 2026: M1.6 change 12, part 1, round 2 after its first reading:
+  L18 with no timeslice below a storage timeslice is translated as GAMS
+  does it (+INF where NCAP_YES holds, nothing elsewhere: G121) and no
+  longer stops; an EPS COEF_PVT gives an EPS R_DF (G122). G123 records
+  where GAMS evaluates a division: L17, L18 and L44 are divided exactly
+  where GAMS divides. G114 and G115 are now run in GAMS. The crafted case
+  `demo12_rptmisc` has its activity bound at 0.02 (was 0.05), so that the
+  capacity falls below the filter's threshold too.
+- 31 Dec 2026: M1.6 change 12, part 1: rptmisc.rpt L11-108
+  (`src/report/rptmisc.jl`): R_DF, activity and capacity levels and
+  marginals, commodity levels and marginals, the process flows (PAR_FLO
+  finished at L84, F_IN, F_OUT, F_INOUTS cleared at L108), the filter of
+  small values. Layer 4 at 1e-6 and exact on 174 runs of demo12 and the
+  crafted cases, both variants, with the symbols of rpt_obj.rpt,
+  rpt_objc.rpt and cost_ann.rpt supplied (changes 6 to 11 are not built):
+  every symbol passes but those part 2 finishes, PAR_COMNETL
+  on 170 runs and F_IN and F_OUT on the 4 runs with a timeslice option.
+  PAR_FLO and F_INOUTS pass on all 174. The step is not yet in
+  `RPT_STEPS`. Four crafted cases written, references to make:
+  `demo12_rptmisc`, `demo12_rptret`, `demo12_rptannual`, `demo12_rptmrk`.
+  U40 lists the lines no run exercises.

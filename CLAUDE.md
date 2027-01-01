@@ -257,6 +257,13 @@ Claude session that runs the lanes; it is also called the integrator.
   (citations, wording) is fixed by the lane and checked by the managing
   session, without a new reading. A change is parked only after two
   failures on meaning.
+  A third round without asking (James, 31 Dec 2026; plan-q47): after a
+  second failure on meaning, the lane goes on to a third round, with a
+  reading of it, without James's decision, when the reader says the fault
+  is confined to named lines and the fix needs no new refusal and no known
+  difference; otherwise the change is parked and goes on James's list, as
+  before. A third failure on meaning always parks the change. Every change
+  still passes a reading before it is combined.
 - Morning triage (James, 14 Dec 2026): one agent after each night,
   read-only. It sorts the night's failures into harness fault, reference
   fault or real mismatch, for the managing session. It changes nothing.
