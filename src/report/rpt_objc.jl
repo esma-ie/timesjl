@@ -4,7 +4,7 @@
 #
 # GAMS: rpt_objc.rpt L1-89 and L127-128, v4.9.8. L90 is
 # `$IFI NOT '%BENCOST%'==YES $GOTO FINISH`; the label FINISH is L127 and L128
-# (`OPTION CLEAR=RVP,CLEAR=PASTSUM`) runs on every path, so it is translated here. L91-125 (the
+# (`OPTION CLEAR=RVP,CLEAR=PASTSUM`) runs on every path, so it is translated here. L90-126 (the
 # cost-benefit indicators, BENCOST YES) are not translated: TIMES.jl refuses BENCOST (m16-q6), and
 # for the same reason L20-21 (`$IF %STAGES%==YES $SET BENCOST NO`, `$IFI '%BENCOST%'==YES CNT = 1`)
 # compile to nothing here.
@@ -74,14 +74,16 @@
 # `$`-conditions hold for it.
 #
 # Divisions (docs/discrepancies.md G110, U46). None of the divisions of L1-89 has a `$` of its
-# own. Which of them GAMS 54.6.1 evaluates was settled by running the lines themselves, copied by
-# line number, on random small states with zero and absent divisors. Every left-hand side is
-# cleared just before its statement (L12, L24, L34, L79); the rules hold for that case.
+# own. Which of them GAMS 54.6.1 evaluates was looked at by running the lines themselves, copied by
+# line number, on random small states with zero and absent divisors. The rules below describe what
+# was seen; GAMS's own condition is not known in full, and at L35 it also evaluates entries that they
+# leave out (U46, at the end of this part). Every left-hand side is cleared just before its
+# statement (L12, L24, L34, L79); the rules hold for that case.
 # - `SUM(...)/B` (L17, and L46 and L56 inside the outer sum) is always evaluated: for every T (L17)
 #   and for every member of OBJ_SUMIV with its year in K_EOH (L46, L56), also when the sum on top
 #   is empty.
 # - The quotients of L13, L26, L35 and L82 are evaluated for the entries of the left-hand side for
-#   which GAMS evaluates the right-hand side at all. It decides that from the records alone, one
+#   which GAMS evaluates the right-hand side at all. The rule for that reads the records alone, one
 #   index of the left-hand side after the other, in the order R, T, P, CUR. At each index:
 #     a symbol holds when it has a record that agrees with the entry up to that index (an index the
 #       symbol does not have, or has only behind an index that the left-hand side does not control,
@@ -97,7 +99,7 @@
 #   OBJ_DIVIII (L35) every entry is evaluated; at L82 every entry with an EPS in RVPRL, and every entry
 #   whose (R,CUR) has an OBJ_DCEOH with an EPS in that symbol. An EPS in the value behind a `$` does
 #   not count so: SALV_INV at L15, RTP_CAPVL and the levels of VAR_SCAP at L82.
-# Written out, without EPS: L13 needs OBJ_SUMII for (R,T,P), OBJ_DISC for R and, with %CAPJD%,
+# The rule written out, without EPS: L13 needs OBJ_SUMII for (R,T,P), OBJ_DISC for R and, with %CAPJD%,
 # OBJ_JD for (R,CUR); L26 needs the same and OBJ_ICOST, OBJ_ITAX or OBJ_ISUB for (R,P,CUR); L35
 # needs OBJ_SUMIII for (R,T,P), OBJ_DCOST for (R,T,P,CUR) and OBJ_DISC for R. At L82 the quotient is
 # evaluated also for an entry outside OBJ_SUMS, when the other terms hold; RVPRL and NCAP_YES must
@@ -105,13 +107,17 @@
 # Where a quotient is evaluated, a zero, absent or EPS divisor is an execution error, also when
 # the numerator is 0 and when the sum beside it is 0. GAMS logs it, stores UNDF and goes on
 # (return code 3). TIMES.jl does not go on: the function stops with an error that names the
-# entry. Where GAMS evaluates nothing it leaves no record, and the function neither divides nor
-# stops. So the rule is asked only for an entry with a zero divisor (`_oc_div_if`): with a divisor,
-# what GAMS does not evaluate has the value 0 and no record. Two states of GAMS are not followed
-# (U46): a symbol that had an EPS record and lost it when the whole symbol was assigned anew from
-# another parameter still counts as one with EPS in GAMS; and at L35, with an EPS in OB_DCC, GAMS
-# can evaluate an entry for which the sum's `$` is false when it comes right after another entry of
-# the same R, P and CUR.
+# entry. Where the rule leaves an entry out, the function neither divides nor stops, and there is no
+# record. So the rule is asked only for an entry with a zero divisor (`_oc_div_if`): with a divisor,
+# an entry that the rule leaves out has the value 0 and no record.
+# Two things GAMS was seen to do are not followed (U46). A symbol that had an EPS record and lost it
+# when the whole symbol was assigned anew from another parameter still counts as one with EPS in
+# GAMS. And at L35 GAMS can evaluate an entry for which the sum's `$OBJ_DCOST(R,T,P,CUR)` is false,
+# with no EPS record in OB_DCC: for example the entry of 2013 when 2010 and 2013 both have a member of
+# OBJ_SUMIII and the process has a cost in 2011 only. In the programs tried it was a later entry of
+# the same R, P and CUR; the full condition is not known. In both, with a zero or absent divisor,
+# GAMS logs a division by zero and stores UNDF where the function goes on without a record; with a
+# divisor both sides have no record.
 
 "`RPT_OBJC_TPULSES`: the texts of %TPULSE% `rpt_objc!` knows (rpt_obj.rpt L121-125)."
 const RPT_OBJC_TPULSES = (:periodyr, :alt, :lin, :varcost_lin)
@@ -139,7 +145,7 @@ function _oc_div(a::GNum, b::GNum, what::Function)
     return a / b
 end
 
-# Which entries of a left-hand side (R,T,P,CUR) GAMS evaluates (the head of this file,
+# Which entries of a left-hand side (R,T,P,CUR) are evaluated by the rule (the head of this file,
 # "Divisions"): whether a part of the right-hand side holds at each of the four indices, and
 # whether a symbol in it has an EPS record.
 struct _OcPart
@@ -233,14 +239,14 @@ What it writes:
 
 What it clears: PAR_OBJCAP (L12, L24), PAR_OBJSAL (L34, L41, L65, L79), COEF_RTP (L79), RVP and
 PASTSUM (L128). PASTSUM, the cost of the flows tied to capacity (L66-75, with CNT not zero), is
-computed and then cleared at L128: only L91-125, which are not translated, read it.
+computed and then cleared at L128: only L90-126, which are not translated, read it.
 
 `trace`, when given a dictionary, gets copies of what a later line clears or writes over:
 "PAR_OBJCAP@L13" (L13-15, read by L18), "PAR_OBJSAL@L35", "PAR_OBJSAL@L43" and "PASTSUM@L66".
 It changes nothing.
 
-A division GAMS evaluates with a zero, absent or EPS divisor stops with an error that names the
-entry (the head of this file, "Divisions"; G110, U46).
+A division that the rule of G110 evaluates with a zero, absent or EPS divisor stops with an error
+that names the entry (the head of this file, "Divisions"; U46 has what GAMS does outside the rule).
 """
 function rpt_objc!(st::ReportState; capjd::Bool, capwd::Bool, tpulse::Symbol, stages::Bool,
                    sow::Union{Nothing,AbstractVector{<:AbstractString},AbstractSet{<:AbstractString},Tuple}=nothing,
@@ -290,7 +296,7 @@ function rpt_objc!(st::ReportState; capjd::Bool, capwd::Bool, tpulse::Symbol, st
     #        SUM(OBJ_SUMII(R,T,P,LIFE,K_EOH,JOT), %CAPJD%
     #          SUM(INVSPRED(K_EOH,JOT,Y,K), (1-SALV_INV(R,T,P,Y)$OBJ_SUMS(R,T,P)) * OBJ_DISC(R,K,CUR)));
     sumii_of = _oc_group((k for k in S("OBJ_SUMII").keys if (k[5],) in K_EOH), (1, 2, 3), (4, 5, 6))   # (r,t,p) => (life, k_eoh, jot)
-    # which entries GAMS evaluates (the head of this file, "Divisions"; G110)
+    # which entries the rule evaluates (the head of this file, "Divisions"; G110)
     p_disc = _oc_lazy(() -> _oc_part(obj_disc, (1,)))
     p_sumii = _oc_lazy(() -> _oc_part(S("OBJ_SUMII").keys, (1, 2, 3)))
     p_jd = capjd ? _oc_lazy(() -> _oc_part(obj_jd, (1, 4))) : (_ -> nothing)
@@ -314,7 +320,7 @@ function rpt_objc!(st::ReportState; capjd::Bool, capwd::Bool, tpulse::Symbol, st
         end
         q = _oc_div_if(() -> evaluated13(k), _oc_g(cor_salvi, k), _oc_g(obj_divi, (r, t, p)),
                        () -> "COR_SALVI$(k)/OBJ_DIVI$((r, t, p)) (rpt_objc.rpt L13)")
-        q === nothing && continue                                # GAMS evaluates nothing here: no record
+        q === nothing && continue                                # left out by the rule: no record
         _oc_assign!(par_objcap, k, q * s)
     end
     trace === nothing || (trace["PAR_OBJCAP@L13"] = copy(par_objcap))
@@ -368,7 +374,7 @@ function rpt_objc!(st::ReportState; capjd::Bool, capwd::Bool, tpulse::Symbol, st
         sows = stages ? Set{String}(String(s) for s in sow) : Set{String}()
         tsw_of = stages ? _oc_group((k for k in S("SW_TSW").keys if k[1] in sows && inT(k[2])), (2,), (3,)) :
                  Dict{NTuple{1,String},Vector{NTuple{1,String}}}()                                      # t => ww, once per member of SOW
-        # which entries GAMS evaluates: as L13, and the costs in the product with OBJ_DISC
+        # which entries the rule evaluates: as L13, and the costs in the product with OBJ_DISC
         p_icost, p_itax, p_isub = (let d = d; _oc_lazy(() -> _oc_part(d, (1, 3, 4))); end for d in (ob_icost, ob_itax, ob_isub))
         p_sic = _oc_lazy(() -> _oc_part(obj_sic, (1, 2, 3)))
         function evaluated26(e)
@@ -406,7 +412,8 @@ function rpt_objc!(st::ReportState; capjd::Bool, capwd::Bool, tpulse::Symbol, st
         #        SUM(OBJ_SUMIII(R,T,P,LL,K,Y)$OBJ_DCOST(R,T,P,CUR), OBJ_DISC(R,Y,CUR) * OBJ_DCOST(R,K,P,CUR));
         cor_salvd, obj_diviii = D("COR_SALVD"), D("OBJ_DIVIII")
         sumiii_of = _oc_group((k for k in S("OBJ_SUMIII").keys if inK(k[5]) && inY(k[6])), (1, 2, 3), (5, 6)) # (r,t,p) => (k, y)
-        # which entries GAMS evaluates; the sum's `$` is at the period, OBJ_DCOST(R,T,P,CUR)
+        # which entries the rule evaluates; the sum's `$` is at the period, OBJ_DCOST(R,T,P,CUR). GAMS can also
+        # evaluate an entry for which that `$` is false (U46 (b); the full condition is not known): not followed here
         quot_iii = _oc_lazy(() -> (q = _oc_always(_oc_has_eps(cor_salvd) || _oc_has_eps(obj_diviii)); _ -> q))
         p_sumiii = _oc_lazy(() -> _oc_part(S("OBJ_SUMIII").keys, (1, 2, 3)))
         p_dcost = _oc_lazy(() -> _oc_part(ob_dcc, (1, 3, 4)))
@@ -618,7 +625,7 @@ function rpt_objc!(st::ReportState; capjd::Bool, capwd::Bool, tpulse::Symbol, st
     rtp_capvl = isempty(rvprl) ? nothing : D("RTP_CAPVL")
     scap_l = isempty(rvprl) ? nothing : rpt_attr(st, "VAR_SCAP", "level").values
     zero_ = lab("0")
-    # which entries GAMS evaluates: the three terms of the right-hand side, as one (the head of this file)
+    # which entries the rule evaluates: the three terms of the right-hand side, as one (the head of this file)
     p_s = _oc_lazy(() -> _oc_part(OBJ_SUMS.keys, (1, 2, 3)))
     p_s3 = _oc_lazy(() -> _oc_part(OBJ_SUMS3.keys, (1, 2, 3)))
     p_ivs = _oc_lazy(() -> _oc_part(S("OBJ_SUMIVS").keys, (1, 2, 3)))
@@ -647,7 +654,7 @@ function rpt_objc!(st::ReportState; capjd::Bool, capwd::Bool, tpulse::Symbol, st
                 if rtp in NCAP_YES
                     q = _oc_div_if(() -> evaluated82((r, t, p, cur)), _oc_g(scap_l, (r, t, zero_, p)), _oc_g(rtp_capvl, rtp),
                                    () -> "VAR_SCAP.L/RTP_CAPVL$(rtp) (rpt_objc.rpt L82)")
-                    q === nothing && continue                    # GAMS evaluates nothing here: no record
+                    q === nothing && continue                    # left out by the rule: no record
                     e += q - 1
                 end
                 f = 1 + e

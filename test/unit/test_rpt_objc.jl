@@ -7,7 +7,8 @@
 # are written out from the GAMS lines. With TIMESJL_LAYER4_REFERENCE (reference run folders, `;`
 # between them, as test_rpt_layer4.jl reads it) also against GAMS: COEF_OBJINV, MY_ARRAY and
 # VAR_NCAP.M equal `final/`, and PAR_OBJSAL gives the CST_SALV of `final/` through cost_ann.rpt
-# L205 and L208. No open reference sets RPT_OPT('NCAP','1'), so L25-75 are tested here only.
+# L205 and L208. Of the open references only the crafted case demo12_ncapcst sets RPT_OPT('NCAP','1'):
+# there COEF_RTP (L89) is compared with its records. L30 and L66-75 are tested on hand-made states only.
 
 using Test
 using TIMES
@@ -305,7 +306,7 @@ end
     stc = ["SW_TSW" => (["ALLSOW", "ALLYEAR", "ALLSOW"], [("1", "2010", "1"), ("2", "2010", "2"), ("3", "2010", "2"), ("2", "2012", "2")]),
            "OBJ_SIC" => (["R", "ALLYEAR", "P", "ALLSOW"], Dict(("R1", "2010", "P1", "1") => 0.5, ("R1", "2010", "P1", "2") => 2.0))]
     # P1 without stages: 1.5 * (1*11 + 0.5*16) = 28.5. The term of L30 for (y,k) = (2010,2010): sic*10*(1-0);
-    # for (2011,2011): sic*20*(1-0.25), SALV_INV without the `$OBJ_SUMS` of L15
+    # for (2011,2011): sic*20*(1-0.25)
     l30(sic) = 1.5 * (1.0 * (11.0 + sic * 10.0) + 0.5 * (16.0 + sic * 20.0 * 0.75))
     cap(st) = oc_vals(st, "PAR_OBJCAP")[(oc_p1..., OCE)] - 0.375 - 2.25 - 0.125
     for (sow, sic) in ((["1"], 0.5), (["2"], 2.0), (["1", "2"], 2.5), (["2", "3"], 4.0), (String[], 0.0))
@@ -313,6 +314,13 @@ end
         rpt_objc!(st; oc_std(stages=true, sow=sow)...)
         @test cap(st) ≈ l30(sic) rtol = 1e-14
     end
+    # SALV_INV has no `$OBJ_SUMS` here, as it has at L15: P2 is not in OBJ_SUMS and its SALV_INV of 2011, 0.9, counts:
+    # 1 * (1*(2 + 0.5*2) + 0.5*(4 + 0.5*4*(1-0.9))) = 5.1, and the fixed cost 2 of L48-56
+    st = OC.base(["SW_TSW" => (["ALLSOW", "ALLYEAR", "ALLSOW"], [("1", "2010", "1")]),
+                  "OBJ_SIC" => (["R", "ALLYEAR", "P", "ALLSOW"], Dict(("R1", "2010", "P2", "1") => 0.5)),
+                  "OB_ICOST" => (["R", "P", "CUR", "ALLYEAR"], Dict(("R1", "P2", OCE, "2010") => 2.0, ("R1", "P2", OCE, "2011") => 4.0))])
+    rpt_objc!(st; oc_std(stages=true, sow=["1"])...)
+    @test oc_vals(st, "PAR_OBJCAP")[(oc_p2..., OCE)] ≈ 5.1 + 2.0 rtol = 1e-14
     # not compiled without stages, whatever the state holds
     st = OC.base(stc)
     rpt_objc!(st; oc_std()...)
@@ -344,6 +352,11 @@ end
     lint = ["OBJ_LINT" => (["R", "ALLYEAR", "ALLYEAR", "CUR"], Dict(("R1", "2010", "2011", OCE) => 0.5, ("R1", "2012", "2012", OCE) => 2.0,
                                                                    ("R1", "2012", "2016", OCE) => 9.0))]
     @test pastsum(lint, :varcost_lin) == Dict(oc_p1 => (2.0 * 0.5 + 1.0 * 6.0) + 0.8 * 0.5 * 1.25 * 0.5)
+    # the Y_EOH of L124 and L125: 2016 is not in it, and here has a discount factor and a flow cost: the same sums
+    cost16 = ["OBJ_DISC" => (["R", "ALLYEAR", "CUR"], merge(oc_vals(OC.base(), "OBJ_DISC"), Dict(("R1", "2016", OCE) => 0.5))),
+              "OB_FCOS" => (["R", "P", "C", "ALL_TS", "CUR", "ALLYEAR"], merge(oc_vals(OC.base(), "OB_FCOS"), Dict(("R1", "P1", "C1", OC.A, OCE, "2016") => 1.0)))]
+    @test pastsum(vcat(lin, cost16), :lin) == Dict(oc_p1 => (2.0 * 6.0 + 1.0 * 0.25) + 0.8 * 0.5 * 1.25 * 6.0)
+    @test pastsum(vcat(lint, cost16), :varcost_lin) == Dict(oc_p1 => (2.0 * 0.5 + 1.0 * 6.0) + 0.8 * 0.5 * 1.25 * 0.5)
     # CNT zero: `$CNT`, nothing is assigned and an old entry stays until L128
     st = OC.base(["PASTSUM" => (["R", "ALLYEAR", "P"], Dict(oc_p1 => 5.0))]; cnt=0.0)
     tr = Dict{String,Any}()
@@ -357,8 +370,9 @@ end
     @test Set(keys(tr["PASTSUM@L66"])) == Set([oc_p1, ("R1", "2009", "P1")])
 end
 
-@testset "rpt_objc.rpt: the divisions GAMS evaluates stop on a zero divisor; the others divide nothing (G110)" begin
-    # each row is a state of rpt_objc.rpt L9-62 and L79-89 run on GAMS 54.6.1 with zero divisors (G110)
+@testset "rpt_objc.rpt: the divisions of the rule of G110 stop on a zero divisor; the others divide nothing" begin
+    # each row is a state of rpt_objc.rpt L9-62 and L79-89 run on GAMS 54.6.1 with zero divisors (G110). What GAMS
+    # evaluates outside the rule (U46; at L35 a later period of the same process and currency) has no row
     D4, D3 = ["R", "ALLYEAR", "P", "CUR"], ["R", "ALLYEAR", "P"]
     # L13 and L26: a member of OBJ_SUMII and no OBJ_DIVI: GAMS logs a division by zero; also for EPS, and with no COR_SALVI
     for divi in (OC.none(3), Dict(oc_p1 => 0.0))
@@ -457,7 +471,8 @@ end
     @test_throws ArgumentError rpt_objc!(OC.base(["OBJ_DIVIII" => (D3, OC.none(3))]); oc_std()...)
     rpt_objc!(OC.base(["OBJ_DIVIII" => (D3, OC.none(3))]; cnt=0.0); oc_std()...)
     # L35: a record of OBJ_SUMIII whose K is not in EACHYEAR, or whose Y is not in Y, adds nothing, but GAMS evaluates
-    # the quotient for it; the `$` is at the period and in the currency (P2 has a cost in 2012 only: nothing is divided)
+    # the quotient for it; the `$` is at the period and in the currency (P2, with a member at one period only, has a cost
+    # in 2012 only: nothing is divided, in GAMS either)
     S3 = ["R", "ALLYEAR", "P", "ALLYEAR", "ALLYEAR", "ALLYEAR"]
     for (kk, y, each, ys) in (("2016", "2013", OC.YEARS[1:7], OC.YEARS), ("2012", "2016", OC.YEARS, OC.YEARS[1:7]))
         over = ["OBJ_SUMIII" => (S3, [("R1", "2010", "P1", "2010", kk, y)]), "EACHYEAR" => (["ALLYEAR"], [(x,) for x in each]),
@@ -580,6 +595,12 @@ end
     @test tr["PAR_OBJCAP@L13"][k1] == 1.5 * 1.0
     st, tr = run(["EACHYEAR" => (["ALLYEAR"], [("2011",), ("2012",), ("2013",)])]; cnt=0.0)
     @test tr["PAR_OBJCAP@L13"][k1] == 1.5 * (0.75 * 0.5)
+    # L14 and L27: the K_EOH of OBJ_SUMII(R,T,P,LIFE,K_EOH,JOT): a member of 2016, which is not in K_EOH, and an INVSPRED
+    # with 2016 as its first year and a discount factor and a cost at its K: the same values as without them
+    st, tr = run(["OBJ_SUMII" => (["R", "ALLYEAR", "P", "AGE", "ALLYEAR", "AGE"], [("R1", "2010", "P1", "2", "2010", "1"), ("R1", "2010", "P1", "2", "2016", "1")]),
+                  "INVSPRED" => (["ALLYEAR", "AGE", "ALLYEAR", "ALLYEAR"], [("2010", "1", "2010", "2010"), ("2010", "1", "2011", "2011"), ("2016", "1", "2010", "2010")])])
+    @test tr["PAR_OBJCAP@L13"] == Dict(k1 => 1.5 * 1.375)
+    @test oc_vals(st, "PAR_OBJCAP")[k1] == 28.5 + 0.375 + 2.25 + 0.125
     # L17: the Y filter of PERDINV(T,Y)
     st, _ = run(["Y" => (["ALLYEAR"], [("2010",), ("2011",), ("2012",)])]; cnt=0.0)
     @test oc_vals(st, "MY_ARRAY")[("2012",)] == 0.125
@@ -625,6 +646,12 @@ end
     _, tr = run(fx)
     # (ll,k) = (2010,2010): fom 4, ftx 1 shaped like fom, fsb 0; (2011,2011): fom 4, fsb 2 unshaped (1)
     @test tr["PAR_OBJSAL@L43"][k2] == ((1.0 * (4.0 * 1.0 + 1.0 * 1.0) + 0.5 * (4.0 * 3.0 + 1.0 * 3.0)) + (0.5 * (4.0 * 1.5 - 2.0) + 0.25 * (4.0 * 1.0 - 2.0))) / 7
+    # L53: the tax has the shape of class '2', here not that of class '1' (SHAPE 1 and 2 at ages 1 and 2): SHAPE 3 and 5, so at
+    # (ll,k) = (2010,2010) the tax 1 is times 3*1 and 5*1.5; the fixed cost 4 is shaped as in the base case, 14 in all
+    _, tr = run(["OB_FTX" => (["R", "P", "CUR", "ALLYEAR"], Dict(("R1", "P2", OCE, "2010") => 1.0)),
+                 "RTP_SHAPE" => (["R", "ALLYEAR", "P", "J", "J", "J"], [("R1", "2010", "P2", "1", "2", "3"), ("R1", "2010", "P2", "2", "1", "3")]),
+                 "SHAPE" => (["J", "AGE"], Dict(("2", "1") => 1.0, ("2", "2") => 2.0, ("1", "1") => 3.0, ("1", "2") => 5.0))])
+    @test tr["PAR_OBJSAL@L43"][k2] == (14.0 + 1.0 * 3.0 + 0.5 * 7.5) / 7
     # L61-62: `$OBJ_DLAGC(R,T,P,CUR)` at the period; the K and Y filters of OBJ_SUMIVS; RTP
     st, _ = run(["OB_DLC" => (["R", "P", "CUR", "ALLYEAR"], Dict(("R1", "P1", OCE, "2013") => 2.0))])
     @test oc_vals(st, "PAR_OBJCAP")[k1] == 28.5 + 0.375 + 2.25
@@ -762,7 +789,11 @@ let refs = filter(!isempty, split(get(ENV, "TIMESJL_LAYER4_REFERENCE", ""), ';')
                 TIMES.rpt_put_attr!(st, "VAR_SCAP", "level", TIMES.GamsParam{4}("VAR_SCAP", collect(keys(d)), d))
             end
             rpt_objc!(st; capjd=ctst, capwd=ctst, tpulse=tp, stages=false)
-            for name in ("COEF_OBJINV", "MY_ARRAY", "COEF_RTP", "PAR_OBJCAP", "PASTSUM")
+            # PAR_OBJCAP is cleared before final/ (cost_ann.rpt L153): with RPT_OPT('NCAP','1') not zero its records here
+            # have nothing to be compared with, and are seen through COEF_RTP (L89)
+            cnt = haskey(ro, ("NCAP", "1"))
+            @test cnt == !isempty(rpt_records(st, "COEF_RTP").keys)
+            for name in ("COEF_OBJINV", "MY_ARRAY", "COEF_RTP", "PASTSUM", (cnt ? () : ("PAR_OBJCAP",))...)
                 a, b = rpt_records(st, name), TIMES.Reference.read_symbol(fd, name)
                 @test a.keys == b.keys
                 @test a.special["value"] == b.special["value"]
