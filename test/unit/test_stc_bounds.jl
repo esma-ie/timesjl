@@ -285,7 +285,8 @@ if haskey(ENV, "TIMESJL_STC_REFERENCE")
     roots = split(ENV["TIMESJL_STC_REFERENCE"], ':'; keepempty=false)
     for (i, root) in enumerate(roots), c in ("stc", "stc3", "stcext", "stclam", "stcmx", "spines", "tradeoff"), var in ("reduce_off", "as_run")
         dir = joinpath(root, "TIMES_Demo-demo12_" * c, var)
-        if !(isdir(joinpath(dir, "presolve")) && isdir(joinpath(dir, "matrix")))
+        matrix = isdir(joinpath(dir, "matrix"))             # a root may hold dumps without the CONVERT export
+        if !isdir(joinpath(dir, "presolve"))
             println("   NOT CHECKED, no reference: root ", i, ", ", c, "/", var)
             @test i > 1                                     # the first root has every case
             continue
@@ -331,7 +332,8 @@ if haskey(ENV, "TIMESJL_STC_REFERENCE")
             @test nrec > 1500 && bad == 0
             # every family of the table is a variable of the dump
             @test all(f -> TIMES.Reference.has_symbol(ref.dump, f), keys(bt.recs))
-            if c in ("stc", "stc3", "stcext", "stclam")
+            i == 1 && @test matrix
+            if matrix && c in ("stc", "stc3", "stcext", "stclam")
                 # (3) the columns of GAMS's matrix; a column without a record has its family's declared bounds
                 lp = TIMES.Reference.canonical_from_dump(joinpath(dir, "matrix"), joinpath(dir, "matrix_dictmap"))
                 tab = Dict(TIMES.Reference.canonical_key(f, k) => v for (f, m) in bt.recs for (k, v) in m)
@@ -365,7 +367,7 @@ if haskey(ENV, "TIMESJL_STC_REFERENCE")
                     end
                 end
             else
-                println("   root ", i, " ", c, "/", var, ": ", nrec, " variable records")
+                println("   root ", i, " ", c, "/", var, ": ", nrec, " variable records", matrix ? "" : "; no matrix in this root")
             end
         end
     end

@@ -44,6 +44,12 @@ Check (v4.9.8 references made under Windows), at 1e-9:
 - S_FLO_CUM, S_COM_CUM, FLO_CUM, COM_CUM, RC_CUMCOM, SW_PHASE and SW_PARM
   from GAMS's coef dump to its pre-solve dump on the seven cases.
 
+The whole LP, with TIMESJL_STC_WHOLE_LP=1: run once with the first commit
+of change 74c laid over this one, it is GAMS's on the same four cases, both
+variants: rows, columns, coefficients, right-hand sides, bounds and
+objective, by name, at 1e-9. Without 74c the differences are in the
+objective's rows and columns alone.
+
 A deterministic model: all 67 order fingerprints are the same, bounds
 included.
 
