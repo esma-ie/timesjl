@@ -34,11 +34,16 @@ the symbols its file declares or at initmty.tm. Loading vda again changes
 nothing, and DSC was in the table.
 
 The table of a SENSIS or SPINES run now holds STAGES YES, GAMS's value where
-maindrv.mod is included; L33-36 come after it. `sow_tags`
-(`src/model/sow_tags.jl`) reads STAGES from the table as written and would
-give a SENSIS run the tags of a STAGES run, where GAMS has `Yes` (L34). No row
-is built from them today, since generation is refused for both; to put right
-with change 76 of M1.3.
+maindrv.mod is included; L33-36 come after it. `run_model` refused both
+before and does now; its message also names init_ext.vda L133, which GAMS does
+not take in a SENSIS run (`$IF`, case-exact, and STAGES is `Yes` there, L34).
+For a SENSIS state built from a GAMS dump with `run_switches`, model generation
+did not stop before this change and built the deterministic rows, where GAMS
+has the stochastic objective (eqobj.mod L75-76, `$IFI`); it now stops on STAGES.
+`sow_tags` (`src/model/sow_tags.jl`) reads STAGES from the table as written and
+gives a SENSIS run the tags of a STAGES run, where GAMS has those of a
+deterministic one (maindrv.mod L66-67, case-exact); generation stops before
+they are used.
 
 Still open, not stopped and not the same as GAMS:
 - `$SET ECB YES` in a file of the run that includes initmty.mod and ends:

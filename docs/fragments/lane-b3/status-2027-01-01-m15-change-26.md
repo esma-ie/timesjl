@@ -6,4 +6,5 @@ kind: status
   maindrv.mod is included (dropped after initmty.mod, or initmty.stc loaded by
   hand) is refused, where it went on as a deterministic run. No refusal is
   added. Unit tests; the values equal GAMS 54.6.1's on 62 forms of demo12,
-  compile only; no table of an ordinary run file changes.
+  compile only; of the run files of the open models only the SENSIS and the SPINES case get
+  another table (STAGES YES, as GAMS has it).
