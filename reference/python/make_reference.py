@@ -82,10 +82,10 @@ sys.path.insert(0, str(HERE))
 
 from runfile import build_dd_run, patch_run  # noqa: E402
 from runlimits import (DEFAULT_RAM_GB, GamsWatch, PoolRun, default_max_parallel, default_pool,  # noqa: E402
-                       default_slot_dir, limit_threads, model_threads, runfile_solves_once, threads_override)
+                       default_slot_dir, limit_threads, model_threads, runfile_solves_once, solve_hold, threads_override)
 from gdx2arrow import convert_gdx, gams_system_directory  # noqa: E402
 
-HARNESS_VERSION = "0.3.12"  # 0.3.12 (1 Jan 2027): a solve without an objective (GAMS writes NA) is recorded with none and is CHECK; a mixed-integer solve is made with a zero relative gap (equ_ext.tjlref; ETL keeps 1e-6), and the gap in force is recorded (mixed_integer) and checked; 0.3.11 (21 Dec 2026): solver_opt_override_dir, the reference override option file, and solver_options_source in each solve run; 0.3.10 (27 Nov 2026): M1.6, postsolve/ (the solution before the reports, www_out.cgi) and vd/ (gdx2veda's files); 0.3.9 (26 Nov 2026): the run pool (runlimits.py: thread classes, phases, peak RAM); 0.3.8 (26 Nov 2026): TIMES v4.9.8; a --only pass refuses a reference made with another TIMES commit; 0.3.7 (20 Nov 2026): $ONIMPLICITASSIGN in the pre-solve run of a SENSIS run (runfile.py); 0.3.6 (19 Nov 2026): work_files, files copied into the work folder (the base prices of elastic demand); 0.3.5 (15 Nov 2026): parse_solves reads MODEL STATISTICS with "N projected"; 0.3.4 (14 Nov 2026): steps/<k>/ of stepped runs (www_in.cgi, www_out.cgi); 0.3.3 (14 Nov 2026): equ/, the checkpoint of stepped runs (equ_ext.tjlref); 0.3.2 (9 Nov 2026): raw/tjl_presolve_qa_check.log; 0.3.1 (5 Nov 2026): --only convert; 0.3.0 (31 Oct 2026): M1.3 checkpoints, --only presolve; 0.2.4 (29 Oct 2026): run limits (threads, parallel runs); 0.2.3: model overrides; 0.2.2: raw/tjl_<run>.run; 0.2.1: extra_dd_dirs; 0.2.0: pre-solve run
+HARNESS_VERSION = "0.3.12"  # 0.3.12 (1 Jan 2027): a solve without an objective (GAMS writes NA) is recorded with none and is CHECK; a mixed-integer solve is made with a zero relative gap (equ_ext.tjlref; ETL keeps 1e-6), and the gap in force is recorded (mixed_integer) and checked; a GAMS/HiGHS solve holds 2 threads of the run pool (solve_hold); 0.3.11 (21 Dec 2026): solver_opt_override_dir, the reference override option file, and solver_options_source in each solve run; 0.3.10 (27 Nov 2026): M1.6, postsolve/ (the solution before the reports, www_out.cgi) and vd/ (gdx2veda's files); 0.3.9 (26 Nov 2026): the run pool (runlimits.py: thread classes, phases, peak RAM); 0.3.8 (26 Nov 2026): TIMES v4.9.8; a --only pass refuses a reference made with another TIMES commit; 0.3.7 (20 Nov 2026): $ONIMPLICITASSIGN in the pre-solve run of a SENSIS run (runfile.py); 0.3.6 (19 Nov 2026): work_files, files copied into the work folder (the base prices of elastic demand); 0.3.5 (15 Nov 2026): parse_solves reads MODEL STATISTICS with "N projected"; 0.3.4 (14 Nov 2026): steps/<k>/ of stepped runs (www_in.cgi, www_out.cgi); 0.3.3 (14 Nov 2026): equ/, the checkpoint of stepped runs (equ_ext.tjlref); 0.3.2 (9 Nov 2026): raw/tjl_presolve_qa_check.log; 0.3.1 (5 Nov 2026): --only convert; 0.3.0 (31 Oct 2026): M1.3 checkpoints, --only presolve; 0.2.4 (29 Oct 2026): run limits (threads, parallel runs); 0.2.3: model overrides; 0.2.2: raw/tjl_<run>.run; 0.2.1: extra_dd_dirs; 0.2.0: pre-solve run
 EXPECTED_TIMES_VERSION = "4.9.8"  # v4.9.7 @ d9a6a25 until 26 Nov 2026 (CLAUDE.md, Baseline)
 EXPECTED_TIMES_COMMIT = "7064680"
 VARIANTS = {"reduce_off": {"REDUCE": "NO"}, "as_run": {}}
@@ -339,12 +339,13 @@ def run_gams(gams: str, workdir: Path, runfile: str, idirs: list[str], solver: s
     cmd += extra
     # The machine-wide run pool (runlimits.py, James, 26 Nov 2026): a run that solves reserves its
     # model's thread class, any other (pre-solve, CONVERT) 1 thread, and the RAM of its last peak.
+    # A GAMS/HiGHS solve reserves 2 (solve_hold; tq-q11): GAMS still gets the class, threads= above.
     # From 2 Dec 2026 (James; the job scheduler) a run that solves holds 1 thread while GAMS compiles
     # and generates, with its class earmarked, and takes the class when the solver starts.
     # GamsWatch raises the hold then, lowers it after barrier and records this run's peak RAM. The
     # wait to start is not part of wall_s.
     solves = solver.upper() != "CONVERT" and tag != "presolve"
-    hold = limits.get("threads", 0) if solves and limits.get("threads", 0) > 0 else 1
+    hold = solve_hold(solver, limits["threads"]) if solves and limits.get("threads", 0) > 0 else 1
     ram_need = (limits.get("peaks") or {}).get(tag) or DEFAULT_RAM_GB
     single = runfile_solves_once((workdir / runfile).read_text(errors="replace"))
     with PoolRun(f"{workdir.parent.parent.name}/{workdir.parent.name} {tag}", 1, ram_need,

@@ -13,6 +13,9 @@ at most 4 CPU-heavy runs at a time" (James, 29 Oct 2026):
   GAMS was given its threads on the command line. Every other run of the pool counts earmarked
   threads as taken, so the solve starts on threads that are free. (The job scheduler lets a job of
   1 thread that ends within 15 minutes start on them: sched.py.)
+* A GAMS/HiGHS solve is charged ``HIGHS_SOLVE_THREADS`` (2) instead of its class (tq-q11, James,
+  31 Dec 2026: it was measured to use about 1 CPU for the whole solve). GAMS is still given the
+  class as its thread count; a CPLEX solve keeps its class (``solve_hold``).
 * When its barrier ends the run keeps fewer: ``AFTER_BARRIER_THREADS`` while
   crossover runs, then 1 for reporting. A run with several solves (myopic)
   keeps its class until it ends, and so does a run whose solver log is not
@@ -53,6 +56,7 @@ DEFAULT_THREADS = 12          # the large-model class, and the class of a model 
 SMALL_THREADS = 6             # the small-model class (James, 26 Nov 2026)
 AFTER_BARRIER_THREADS = 2     # kept from barrier's end to the solve's end (crossover); the busy threads were
                               # measured locally (James, 27 Nov 2026, #207 d6b)
+HIGHS_SOLVE_THREADS = 2       # charged for a GAMS/HiGHS solve, whatever its class (tq-q11, James, 31 Dec 2026)
 DEFAULT_POOL = 48             # logical CPUs of James's workstation
 DEFAULT_KEEP_FREE = 2         # CPUs kept free (James, 26 Nov 2026)
 DEFAULT_MAX_PARALLEL = 0      # no limit on the number of runs (James, 26 Nov 2026); > 0 adds one
@@ -100,6 +104,12 @@ def model_threads(model: dict) -> int:
         raise ValueError(f"{model.get('name', '?')}: threads = {t}; the classes are "
                          f"{SMALL_THREADS} and {DEFAULT_THREADS}")
     return t
+
+
+def solve_hold(solver: str, threads: int) -> int:
+    """Threads the pool charges a GAMS solve run of class ``threads``: the class, but at most
+    ``HIGHS_SOLVE_THREADS`` with HiGHS (tq-q11). What GAMS is told (``threads=``) does not change."""
+    return min(threads, HIGHS_SOLVE_THREADS) if solver.upper() == "HIGHS" else threads
 
 
 def limit_threads(text: str, threads: int) -> tuple[str, list[str]]:

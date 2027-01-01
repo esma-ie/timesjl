@@ -8,13 +8,14 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from runlimits import (AFTER_BARRIER_THREADS, GamsWatch, PoolRun, _Lock, ledger, limit_threads,  # noqa: E402
-                       model_threads, pid_alive, runfile_solves_once)
+from runlimits import (AFTER_BARRIER_THREADS, HIGHS_SOLVE_THREADS, GamsWatch, PoolRun, _Lock, ledger, limit_threads,  # noqa: E402
+                       model_threads, pid_alive, runfile_solves_once, solve_hold)
 
 NL = chr(10)
 
@@ -248,6 +249,50 @@ class GamsWatchTests(unittest.TestCase):
             self.log.write_text(NL.join(["Barrier time = 1 sec.", "--- Reading solution for model TIMES", ""]))
             w.poll()
             self.assertEqual(run.threads, 12)
+
+    def test_a_highs_solve_is_charged_two_threads(self):
+        # tq-q11 (James, 31 Dec 2026); CPLEX keeps its class, and a class below 2 is not raised
+        self.assertEqual([solve_hold("HIGHS", 12), solve_hold("highs", 6), solve_hold("HIGHS", 1)],
+                         [HIGHS_SOLVE_THREADS, 2, 1])
+        self.assertEqual([solve_hold("CPLEX", 12), solve_hold("CPLEX", 6)], [12, 6])
+
+    def test_run_gams_charges_highs_two_and_tells_gams_its_class(self):
+        # run_gams with a stand-in for GAMS that writes the solver's start to the log and waits
+        import make_reference
+        seen = {}
+        for solver in ("HIGHS", "CPLEX"):
+            work = self.dir / "M" / "reduce_off" / f"solve_{solver.lower()}"
+            work.mkdir(parents=True)
+            (work / "t.run").write_text("* nothing" + NL)
+            ledger_dir = self.dir / f"ledger_{solver}"
+            entries = []
+
+            class Watch(GamsWatch):
+                def poll(self):
+                    entries.append(json.loads(self.run.path.read_text()))
+                    super().poll()
+                    entries.append(json.loads(self.run.path.read_text()))
+
+            class Proc:
+                def __init__(self, cmd, cwd, **kw):
+                    self.cmd, self.pid, self.returncode, self.n = cmd, os.getpid(), 0, 0
+                    (Path(cwd) / f"tjl_solve_{solver.lower()}.log").write_text(f"--- Executing {solver} (Solvelink=2): elapsed{NL}")
+
+                def poll(self):
+                    self.n += 1
+                    return None if self.n == 1 else 0
+
+            limits = {"threads": 12, "pool": 48, "slot_dir": ledger_dir, "peaks": {f"solve_{solver.lower()}": 0.1}}
+            with mock.patch.object(make_reference, "GamsWatch", Watch), \
+                    mock.patch.object(make_reference.subprocess, "Popen", Proc), \
+                    mock.patch.object(make_reference.time, "sleep", lambda s: None), \
+                    mock.patch.object(make_reference.PoolRun, "_fits", lambda self, runs: ""):
+                res = make_reference.run_gams("gams", work, "t.run", [], solver, [], f"solve_{solver.lower()}",
+                                              False, limits=limits)
+            self.assertIn("threads=12", res["command"])
+            self.assertEqual((entries[0]["threads"], entries[0]["earmark"]), (1, res["pool_threads"]))
+            seen[solver] = (res["pool_threads"], entries[1]["threads"])
+        self.assertEqual(seen, {"HIGHS": (2, 2), "CPLEX": (12, 12)})
 
     def test_unrecognised_solver_log_keeps_its_class(self):
         with pool("a", 6, self.dir) as run:
