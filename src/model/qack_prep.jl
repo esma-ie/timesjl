@@ -143,7 +143,7 @@ run solve.stp L227 includes it again in every step, on the step's MIYR_VL and FI
 In a stochastic run L12, L16, L30, L31 and L38 are on S_FLO_CUM and S_COM_CUM (`bnd_cum_data_stc!`,
 src/ext/stc/bounds.jl), before L31 takes ranges out of RC_CUMCOM.
 
-GAMS: bnd_cum.mod L12-20 and L27-38, v4.9.7.
+GAMS: bnd_cum.mod L9, L12-20 and L27-38, v4.9.8.
 """
 function bnd_cum_data!(tm::TimesModel)
     bnd_cum_data_stc!(tm)                                       # L9: nothing without the stochastic tags
@@ -171,7 +171,12 @@ L13 and L21 together take every member of UC_T_SUCC out of UC_T_EACH. Before the
 two are disjoint (ppmain.mod L1175); inside a step of a stepped run (solve.stp L193) solve.stp
 L147 and L151 have changed UC_T_SUCC.
 
-GAMS: bnd_ucw.mod L13-21, bnd_ucv.mod L35, v4.9.7.
+In a STAGES or SENSIS run the includes also count the deviation bounds into CNT (bnd_ucv.mod
+L37-43), and bnd_ucw.mod L23-25 then sets SW_PHASE and SW_PARM from the count: `bnd_ucw_data_stc!`
+(src/ext/stc/bounds.jl). The count reads the 'N' records, which L35 does not change, so it is made
+after the six includes here.
+
+GAMS: bnd_ucw.mod L13-25, bnd_ucv.mod L35-43, v4.9.8.
 """
 function bnd_ucw_data!(tm::TimesModel)
     d = tm.data

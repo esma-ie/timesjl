@@ -17,9 +17,14 @@
 # - bnd_ucv.mod L37-43 and bnd_ucw.mod L23-25, the count of the deviation bounds of a tradeoff run
 #   (CNT, SW_PHASE, SW_PARM), in a SENSIS run too (`$IFI`): `bnd_ucw_data_stc!`.
 #
-# Not here: bnd_ucv.mod L56-75 (included from solve.stc L77 with %10 = I) and L77-96 (from solve.stc
-# L43 with %10 = M), the deviation bounds set between the solves of a tradeoff run, and the bounds
-# solve.stc writes itself (L45-46, L97-98): the solve loops, change 76.
+# Not here:
+# - bnd_ucv.mod L56-75 (included from solve.stc L77 and sensis.stc L20 with %10 = I) and L77-96 (from
+#   solve.stc L43 with %10 = M), the deviation bounds set between the solves of a tradeoff run, and the
+#   bounds solve.stc writes itself (L45-46, L97-98): the solve loops, change 76;
+# - sensis.stc L20-27, the uncertain bounds of a SENSIS run, set for each SOW before its solve (the user
+#   constraints L20, S_CAP_BND L21, S_FLO_CUM and S_COM_CUM L23-27);
+# - solve.stp L69 and L186-191, which change S_CAP_BND, S_FLO_CUM and S_COM_CUM in the steps of a
+#   stepped run with STAGES YES (L36: %SW1% is `S_`).
 #
 # The data statements are called from the steps that run bndmain.mod's data statements
 # (`bnd_cum_data!`, `bnd_ucw_data!`, src/model/qack_prep.jl). GAMS's pre-solve dump already holds
@@ -155,7 +160,9 @@ end
 
 The data statements of bnd_cum.mod on the uncertain cumulative limits (`bnd_cum_flo_stc`,
 `bnd_cum_com_stc`). To be called before `bnd_cum_data!` stores RC_CUMCOM: L31 reads it before it
-changes it. Nothing without the stochastic tags; a second call changes nothing.
+changes it. Nothing without the stochastic tags. A second call changes nothing while RC_CUMCOM is the
+same. Once `bnd_cum_data!` has stored RC_CUMCOM without the ranges that start after the horizon, a
+second pass finds their EPS under FX and clears it (L30), as GAMS would if it included the file again.
 
 GAMS: bnd_cum.mod L9-38, v4.9.8.
 """

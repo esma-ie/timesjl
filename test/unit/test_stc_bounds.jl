@@ -8,7 +8,7 @@
 # With TIMESJL_STC_REFERENCE set (one or more folders, separated by `:`, that hold the v4.9.8 references
 # TIMES_Demo-demo12_stc*): (1) the data statements from GAMS's coef dump against its pre-solve dump; (2) the whole
 # bound table against the variable records of the pre-solve dump, both ways; (3) the bounds of every VAS_ column of
-# GAMS's matrix (CONVERT export). With TIMESJL_STC_WHOLE_LP=1 as well: the whole LP (`compare_lp`), for when the
+# GAMS's matrix (CONVERT export), and every term of its ES_CUMFLO rows (eqcumflo.mod L44). With TIMESJL_STC_WHOLE_LP=1 as well: the whole LP (`compare_lp`), for when the
 # stochastic objective (change 74c) is in.
 
 using TIMES: TimesModel, DumpData, PRESOLVE_STEPS, stages_stc!, sow_tags, mod_vars_stc!, gvalues, gmembers, gput!, gput_scalar!,
@@ -131,7 +131,7 @@ end
     s = bnd_cum_com_stc(tm)
     @test s[c("NET", "2010", "2050", "LO", "1", "2")] == 4e6 == s[c("NET", "2010", "2050", "UP", "1", "2")]     # L30
     @test !haskey(s, c("NET", "2010", "2050", "FX", "1", "2"))
-    # L31: EPS for the three bound types and the three SOWs of a range that starts after the last milestone (2050)
+    # L31: EPS for the three bound types and the three SOWs of a range that starts after the horizon (MIYR_VL, 2052)
     @test all(s[c("NET", "2060", "2070", b, "1", w)] == 0.0 for b in ("LO", "UP", "FX"), w in ("1", "2", "3"))
     # L38: -INF for the SOWs without a LO, for NET and not for PRD
     @test s[c("NET", "2010", "2050", "LO", "1", "1")] == -Inf == s[c("NET", "2010", "2050", "LO", "1", "3")]
@@ -150,10 +150,22 @@ end
                     v("NET", "2010", "2050", "3") => (-Inf, Inf), v("PRD", "2010", "2050", "3") => (0.0, 6000.0),
                     (v("NET", "2060", "2070", w) => (0.0, 0.0) for w in ("1", "2", "3"))...)
     foreach(((n, x),) -> gput!(tm, n, x), old); gput!(tm, "RC_CUMCOM", orc)
-    # both tables through the one call, twice: the second changes nothing
+    # both tables through the one call, twice: the second changes nothing while RC_CUMCOM is unchanged
     bnd_cum_data_stc!(tm); a = gvalues(tm, "S_FLO_CUM", 8), gvalues(tm, "S_COM_CUM", 8)
     bnd_cum_data_stc!(tm)
     @test a == (gvalues(tm, "S_FLO_CUM", 8), gvalues(tm, "S_COM_CUM", 8))
+    # L31 is `YEARVAL(LL)>MIYR_VL`: a range that starts in the year MIYR_VL itself stays, the next year's does not
+    @test TIMES.gscalar(tm, "MIYR_VL") == 2052
+    gput!(tm, "RC_CUMCOM", Set([rc("PRD", "2052", "2070"), rc("PRD", "2053", "2070")]))
+    bst_put!(tm, "S_COM_CUM", c("PRD", "2052", "2070", "UP", "1", "1") => 3e6, c("PRD", "2053", "2070", "UP", "1", "1") => 4e6)
+    gone = Dict(c("PRD", "2053", "2070", b, "1", w) => 0.0 for b in ("LO", "UP", "FX"), w in ("1", "2", "3"))
+    @test bnd_cum_com_stc(tm) == merge(gone, Dict(c("PRD", "2052", "2070", "UP", "1", "1") => 3e6))
+    @test bnd_cum_com(tm)[2] == Set([rc("PRD", "2052", "2070")])
+    # once L31 has taken the range out of RC_CUMCOM, a second pass finds its EPS under FX and clears it (L30)
+    bnd_cum_data_stc!(tm); gput!(tm, "RC_CUMCOM", bnd_cum_com(tm)[2]); bnd_cum_data_stc!(tm)
+    @test !any(k -> k[6] == "FX", keys(gvalues(tm, "S_COM_CUM", 8)))
+    @test all(gvalues(tm, "S_COM_CUM", 8)[c("PRD", "2053", "2070", b, "1", w)] == 0.0 for b in ("LO", "UP"), w in ("1", "2", "3"))
+    foreach(((n, x),) -> gput!(tm, n, x), old); gput!(tm, "RC_CUMCOM", orc)
 end
 
 @testset "bnd_ucw.mod L12, bnd_ucv.mod L29-31 and L48-54: the slacks of the user constraints" begin
@@ -214,6 +226,21 @@ end
     @test b("VAS_UCTS") == Dict((N, "2020", "ANNUAL", "1") => (2.0, 2.0), (N, "2020", "ANNUAL", "2") => (3.0, 3.0), (N, "2020", "ANNUAL", "3") => (2.0, 2.0))
     @test b("VAS_UCRTS") == Dict((N, "REG2", "2020", "ANNUAL", "1") => (1.0, Inf), (N, "REG2", "2020", "ANNUAL", "2") => (1.0, Inf),
                                  (N, "REG2", "2020", "ANNUAL", "3") => (1.0, 9.0))
+    # the order of the statements: LO, UP, FX of UC_RHS* (bnd_ucv.mod L29-31), then LO, UP, FX of S_UC_RHS* (L50-52). So FX
+    # wins over LO and UP of its own table, and an uncertain LO or UP comes after a deterministic FX; for each of the six
+    for (par, var, x, y) in (("UC_RHS", "VAS_UC", (N,), (N,)), ("UC_RHSR", "VAS_UCR", ("REG1", N), (N, "REG1")),
+                             ("UC_RHST", "VAS_UCT", (N, "2020"), (N, "2020")), ("UC_RHSRT", "VAS_UCRT", ("REG1", N, "2020"), (N, "REG1", "2020")),
+                             ("UC_RHSTS", "VAS_UCTS", (N, "2020", "ANNUAL"), (N, "2020", "ANNUAL")),
+                             ("UC_RHSRTS", "VAS_UCRTS", ("REG1", N, "2020", "ANNUAL"), (N, "REG1", "2020", "ANNUAL")))
+        clear!()
+        bst_put!(tm, par, (x..., "LO") => 1, (x..., "UP") => 9, (x..., "FX") => 5)
+        bst_put!(tm, "S_" * par, (x..., "LO", "1", "2") => 2, (x..., "UP", "1", "2") => 8, (x..., "FX", "1", "2") => 6,
+                 (x..., "UP", "1", "3") => 7)
+        @test b(var) == Dict((y..., "1") => (5.0, 5.0), (y..., "2") => (6.0, 6.0), (y..., "3") => (5.0, 7.0))
+    end
+    clear!()
+    bst_put!(tm, "UC_RHSTS", (N, "2020", "ANNUAL", "FX") => 2)
+    bst_put!(tm, "S_UC_RHSTS", (N, "2020", "ANNUAL", "FX", "1", "2") => 3)
     # L48: no uncertain value in phase -2
     gput_scalar!(tm, "SW_PHASE", -2.0)
     @test b("VAS_UCTS")[(N, "2020", "ANNUAL", "2")] == (2.0, 2.0)
@@ -237,6 +264,22 @@ end
         @test phase(3.0; rhs=(D("2020", 0.1),)) == (0.0, -1.0, -2.0)                          # L24: CNT is EPS, SW_PARM -2
         @test phase(3.0) == (nothing, -1.0, nothing)
         @test phase(3.0; phase0=0.0, rhs=(D("2020", 0.1),)) == (nothing, nothing, 3.0)        # only in phase -9
+        # L41 and L42 for each of the six families alone, then all together
+        fams = (("UC_RHS", (N, "N")), ("UC_RHSR", ("REG1", N, "N")), ("UC_RHST", (N, "2020", "N")), ("UC_RHSRT", ("REG1", N, "2020", "N")),
+                ("UC_RHSTS", (N, "2020", "ANNUAL", "N")), ("UC_RHSRTS", ("REG1", N, "2020", "ANNUAL", "N")))
+        function counted(det, unc)
+            clear!()
+            foreach(((n, k),) -> bst_put!(tm, n, k => 0.1), det)
+            foreach(((n, k),) -> bst_put!(tm, "S_" * n, (k..., "1", "2") => 0.1, (k..., "1", "3") => 0), unc)
+            foreach(((n, x),) -> gput_scalar!(tm, n, x), (("SW_PARM", 0.0), ("SW_PHASE", -9.0), ("CNT", 0.0)))
+            bnd_ucw_data_stc!(tm)
+            return sc("CNT"), sc("SW_PARM")
+        end
+        for f in fams
+            @test counted((f,), ()) == (1.0, 2.0)                                             # L41
+            @test counted((), (f,)) == (2.0, 2.0)                                             # L42: two SOWs, one of them EPS
+        end
+        @test counted(fams, fams) == (18.0, 2.0)
         # a SENSIS run: the same, without L24 (case-exact)
         tm.switches["STAGES"] = "NO"; tm.switches["SENSIS"] = "YES"; tm.tags.stochastic = false
         @test phase(3.0; rhs=(D("2020", 0.1),)) == (1.0, -1.0, 2.0)
@@ -247,16 +290,20 @@ end
     end
 end
 
-@testset "eqcumflo.mod L16, L44: the variable leaves the row whose own uncertain upper limit is EPS" begin
+@testset "eqcumflo.mod L15-16, L44: every SOW's row has the variable unless FLO_CUM UP itself is EPS" begin
+    # L15 `$SETLOCAL SW1 '' SETLOCAL SW2 ""` hides the `$SET SW1 'S_'` of L16 from the file's own L44 (G62), so L44 tests
+    # FLO_CUM under STAGES too, while %SOW% and %SWT% do change: one row and one VAS_CUMFLO per SOW
     cf = bst_state("stc")
-    k = ("REG1", "MINCOA1", "ACT", "2010", "2050")
-    gput!(cf, "RPC_CUMFLO", Set([k]))
-    bst_put!(cf, "FLO_CUM", (k..., "UP") => 0)              # an EPS of FLO_CUM itself is not read under STAGES
-    bst_put!(cf, "S_FLO_CUM", (k..., "UP", "1", "2") => 0, (k..., "UP", "1", "1") => 5, (k..., "UP", "2", "3") => 0)
-    @test TIMES.eq_cumflo!(cf) == 3
+    k, q = ("REG1", "MINCOA1", "ACT", "2010", "2050"), ("REG1", "MINCOA1", "ACT", "2020", "2050")
+    gput!(cf, "RPC_CUMFLO", Set([k, q]))
+    bst_put!(cf, "FLO_CUM", (k..., "UP") => 5, (q..., "UP") => 0)
+    bst_put!(cf, "S_FLO_CUM", (k..., "UP", "1", "2") => 0, ((q..., "UP", "1", w) => 5 for w in ("1", "2", "3"))...)
+    @test TIMES.eq_cumflo!(cf) == 6
     lp = TIMES.Reference.canonical_from_jump(cf.model)
-    has(w) = any(((r, c),) -> startswith(r, "ES_CUMFLO(") && endswith(r, ",$w)") && startswith(c, "VAS_CUMFLO("), keys(lp.coefs))
-    @test (has("1"), has("2"), has("3")) == (true, false, true)
+    key(f, x, w) = TIMES.Reference.canonical_key(f, (x..., w))
+    @test all(haskey(lp.rows, key("ES_CUMFLO", x, w)) for x in (k, q), w in ("1", "2", "3"))
+    cum = Set(rc for rc in keys(lp.coefs) if startswith(rc[2], "VAS_CUMFLO("))
+    @test cum == Set((key("ES_CUMFLO", k, w), key("VAS_CUMFLO", k, w)) for w in ("1", "2", "3"))
 end
 
 @testset "refused, and nothing without the stochastic tags" begin
@@ -361,6 +408,10 @@ if haskey(ENV, "TIMESJL_STC_REFERENCE")
                 TIMES.apply_bounds!(tm)
                 mine = TIMES.Reference.canonical_from_jump(tm.model)
                 @test all(((n, x),) -> haskey(lp.cols, n) && bst_eq2((x.lb, x.ub), (lp.cols[n].lb, lp.cols[n].ub)), mine.cols)
+                # the cumulative rows, all terms (eqcumflo.mod L14-44): with VAS_CUMFLO in the rows GAMS has it in
+                cumrows(l) = Dict(rc => x for (rc, x) in l.coefs if startswith(rc[1], "ES_CUMFLO("))
+                g, m = cumrows(lp), cumrows(mine)
+                @test !isempty(g) && keys(g) == keys(m) && all(rc -> bst_eq(m[rc], g[rc]), keys(g))
                 println("   root ", i, " ", c, "/", var, ": ", nrec, " variable records; ", ncol, " columns (", sum(values(set)), " with a bound set: ",
                         join((string(f, " ", n) for (f, n) in sort!(collect(set))), ", "), "; ",
                         length(mine.cols), " made by TIMES.jl); families ", join(sort!(collect(fams)), " "))

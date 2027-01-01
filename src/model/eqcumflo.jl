@@ -1,11 +1,11 @@
 # EQ_CUMFLO: cumulative flow or activity of a process over a year range,
 # defining VAR_CUMFLO (bounded elsewhere by FLO_CUM).
 #
-# GAMS: eqcumflo.mod L14-45, v4.9.7, included from eqmain.mod L92 as
+# GAMS: eqcumflo.mod L14-45, v4.9.8, included from eqmain.mod L92 as
 # `$BATINCLUDE eqcumflo.mod E`. Macro expansions:
 # - %EQ% -> EQ, %VAR%/%VARTT% -> VAR, %SOW%/%SWT%/%SWS% -> '' (setglobs.gms
-#   L348); %STAGES% is not YES, so the L16, L26 and L31 lines drop out and
-#   %SW1%/%SW2% are '' (L15).
+#   L348); %STAGES% is not YES, so the L16, L26 and L31 lines drop out. Under
+#   STAGES see the docstring. %SW1%/%SW2% are '' (L15) in every mode (G62).
 # - %PGPRIM% -> 'ACT' (initmty.mod L138, unless the run sets it).
 # - %CUFSCAL% -> 10 (eqmain.mod L16, unless the run sets it).
 # - %OBJ%: the run's objective switch. `$IFI %OBJ%==LIN` (case-insensitive)
@@ -46,12 +46,21 @@ The SOW tags (sow_tags.jl): the row is `%EQ%_CUMFLO(... %SOW%)` (L14), one per
 SOW. With STAGES and no %SCUM%, L16 sets %SOW% to `,WW` and %SWT% to `,SOW`:
 the flow terms are summed over SW_TSW(SOW,T,WW) (%SWSW%, L26-31) and the
 activity is `%VARTT%_ACT(... %SWS%)` with TT(T) (L36), both `at = t`; the
-right-hand side `%VAR%_CUMFLO(... %SWT%)` is the row's own SOW (L44). The
-%SCUM% form (SPINES, recurrin.stc L111) is change 75. L16 also turns the L44 test
-to S_FLO_CUM(...,'UP','1',SOW), the limit of the row's own SOW: under STAGES
-bnd_cum.mod changes S_FLO_CUM and leaves FLO_CUM as it is (M1.3 change 74d).
+right-hand side `%VAR%_CUMFLO(... %SWT%)` is the row's own SOW (L44). %SCUM%
+is empty (setglobs.gms L356) unless recurrin.stc L111 sets it to 1: in the
+SPINES section of that file (eqmain.mod L30), and only when %SOLVEDA% is 1
+(L96). So L16 holds in a SPINES run with another SOLVEDA too; the form with
+%SCUM% 1 is change 75.
 
-GAMS: eqcumflo.mod L14-45, v4.9.7. The LIN branch is checked on the crafted
+The L44 test is on FLO_CUM in every mode. L16 also has `SET SW1 'S_' SET SW2
+",'1',SOW"`, which would make it S_FLO_CUM(...,'UP','1',SOW), but L15 is
+`\$SETLOCAL SW1 '' SETLOCAL SW2 ""`, and a file's local value hides a scoped
+`\$SET` of the same name (G62): %SW1% and %SW2% stay empty at L44. %SOW% and
+%SWT% have no local value here, so they do change. In bnd_cum.mod both lines
+(L8-9) are `\$SETLOCAL`, and S_FLO_CUM is read there (`bnd_cum_stc!`,
+src/ext/stc/bounds.jl).
+
+GAMS: eqcumflo.mod L14-45, v4.9.8. The LIN branch is checked on the crafted
 case demo12_cumlin (layer 2; test/unit/test_cum_lin.jl).
 """
 function eq_cumflo!(tm::TimesModel)
@@ -74,8 +83,6 @@ function eq_cumflo!(tm::TimesModel)
     rpc_aire = gset(tm, "RPC_AIRE")
     prc_actflo = gparam(tm, "PRC_ACTFLO")
     flo_cum = gparam(tm, "FLO_CUM")
-    # L16, L44: %SW1%, %SW2% (STAGES without SPINES)
-    s_flo_cum = tm.tags.stochastic && uppercase(strip(gswitch(tm, "SPINES", ""))) != "YES" ? gparam_opt(tm.data, "S_FLO_CUM", 8) : nothing
     yearval = gparam(tm, "YEARVAL")
     pB, pE, pM = gparam(tm, "B"), gparam(tm, "E"), gparam(tm, "M")
     lagt, lead = gparam(tm, "LAGT"), gparam(tm, "LEAD")
@@ -145,7 +152,7 @@ function eq_cumflo!(tm::TimesModel)
             end
 
             rhs = JuMP.AffExpr(0.0)
-            if s_flo_cum === nothing ? !iseps(flo_cum, (r, p, c, y1, y2, "UP")) : !iseps(s_flo_cum, (r, p, c, y1, y2, "UP", "1", sow))
+            if !iseps(flo_cum, (r, p, c, y1, y2, "UP"))       # FLO_CUM under STAGES too: %SW1% is '' (L15, G62)
                 addterm!(rhs, GNum(1.0), tm, "VAR_CUMFLO", r, p, c, y1, y2)   # %VAR%_CUMFLO(... %SWT%), %SWT% set to ,SOW (L16, L44)
             end
             gconstraint!(tm, eqtag(tm, "EQ_CUMFLO"), sowkey(tm, (r, p, c, y1, y2)), "E", lhs, rhs) === nothing || (n += 1)
