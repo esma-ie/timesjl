@@ -97,6 +97,13 @@ def kill_tree(pid: int) -> None:
 
 # ---------------------------------------------------------------- the scheduler (tq serve)
 
+def disturbs(entry: dict) -> bool:
+    """Whether a run outside the queue (its entry in the run pool's ledger) is one a timing run waits for:
+    it holds more than 2 threads, or it is a GAMS run in its solve (phase ``solve``, set by GamsWatch).
+    A GAMS/HiGHS solve is charged 2 threads (tq-q11), so its threads alone do not tell."""
+    return int(entry.get("threads", 0)) > 2 or entry.get("phase") == "solve"
+
+
 class Daemon:
     """One look at the queue per ``tick``: close what ended, measure, serve the solve gates, start what fits."""
 
@@ -153,7 +160,7 @@ class Daemon:
         return Machine(cap=cfg.pool - cfg.keep_free, used=used, promised=promised,
                        free_measured=(ncpu - cfg.keep_free - busy) if self.measure else 1e6,
                        ram_total=total, ram_reserved=sum(sched.job_ram(j, hist) for j in own) + sum(float(r.get("ram_gb", 0)) for r in others),
-                       ram_avail=avail - still, others=sum(1 for r in others if int(r.get("threads", 0)) > 2), busy=busy,
+                       ram_avail=avail - still, others=sum(1 for r in others if disturbs(r)), busy=busy,
                        exclusive_running=any(j.get("exclusive") for j in running), running=len(running),
                        heavy=sum(1 for j in running if not j.get("light")),
                        earmarked=sum(max(0, int(r.get("earmark", 0)) - int(r.get("threads", 0))) for r in others))
