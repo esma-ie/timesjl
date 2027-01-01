@@ -17,6 +17,6 @@ kind: status
   The function divides by the rule seen on the lines themselves in GAMS
   54.6.1; at L35 GAMS also evaluates entries outside it, and its full
   condition is not known. For an entry outside the rule no value differs
-  where it has a divisor; with a zero or absent one GAMS's UNDF goes on into
-  PAR_OBJCAP, COEF_RTP and COEF_OBJINV, where the function has a number or
+  where it has a divisor; with a zero or absent one (L13, L26, L35) GAMS's
+  UNDF goes on into PAR_OBJCAP, COEF_RTP and COEF_OBJINV, where the function has a number or
   no record (docs/m16-plan.md, "Change 8 as built"; G110, G128, U46).

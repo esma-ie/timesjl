@@ -94,7 +94,10 @@ and L127-128, in `src/report/rpt_objc.jl` (listed in the hub
   (L18), from L26 and L35 into PAR_OBJCAP (L35 by way of L38) and COEF_RTP
   (L89). The function goes on with no record of the divided statement, so
   those three hold what their other terms give (COEF_OBJINV: the value of
-  MY_ARRAY from L17), a number or no record, where GAMS has UNDF.
+  MY_ARRAY from L17), a number or no record, where GAMS has UNDF. At L82
+  the UNDF would stay in PAR_OBJSAL and go on into COEF_RTP, but no run has
+  a zero divisor there: rpt_obj.rpt L12-14 give NCAP_YES only where
+  RTP_CAPVL is above 0.
 - **Two index forms.** `RTP(R,V(TT),P)` at L66 controls TT and V together:
   the year is a milestone year and a model year, the right-hand side reads
   it as V, and its T is free (G128). `Y_EOH(LL+(ORD(AGE)-1))`

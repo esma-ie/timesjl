@@ -120,7 +120,9 @@
 # UNDF, which the later lines carry on: from L13 into COEF_OBJINV (L18), from L26 and L35 into
 # PAR_OBJCAP (L35 by way of L38) and COEF_RTP (L89). The function goes on with no record of the divided
 # statement, so those three hold what their other terms give (COEF_OBJINV: the value of MY_ARRAY from
-# L17), a number or no record, where GAMS has UNDF.
+# L17), a number or no record, where GAMS has UNDF. At L82 the UNDF would stay in PAR_OBJSAL and go on
+# into COEF_RTP, but no run has a zero divisor there: rpt_obj.rpt L12-14 give NCAP_YES only where
+# RTP_CAPVL is above 0.
 
 "`RPT_OBJC_TPULSES`: the texts of %TPULSE% `rpt_objc!` knows (rpt_obj.rpt L121-125)."
 const RPT_OBJC_TPULSES = (:periodyr, :alt, :lin, :varcost_lin)
@@ -250,7 +252,7 @@ It changes nothing.
 
 A division that the rule of G110 evaluates with a zero, absent or EPS divisor stops with an error
 that names the entry (the head of this file, "Divisions"). For an entry GAMS
-evaluates outside the rule (U46) with a zero or absent divisor there is no stop: PAR_OBJCAP,
+evaluates outside the rule (U46) with a zero or absent divisor (L13, L26, L35) there is no stop: PAR_OBJCAP,
 COEF_RTP and COEF_OBJINV can then hold a number or no record where GAMS has UNDF.
 """
 function rpt_objc!(st::ReportState; capjd::Bool, capwd::Bool, tpulse::Symbol, stages::Bool,
