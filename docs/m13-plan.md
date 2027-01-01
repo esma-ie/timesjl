@@ -3059,6 +3059,160 @@ lower limits left by L26-27 (2010.2200 = 7 with 2010.EOH = EPS; a target 9
 with BOH.EOH = EPS), which L29 removes. GAMS's 36 records are the expected
 values, and `cum_stc!` gives exactly those.
 
+### Change 74a as built (31 Dec 2026)
+
+Change 74 is built in parts, by GAMS file or equation family. 74a is the
+variables: mod_vars.mod L15-87 of v4.9.8 as maindrv.mod L77 includes it in
+a stochastic run, after L66 (`$IF %STAGES%==YES $%SW_TAGS%`).
+
+- SW_TAGS (stages.stc L12) has `SET VAR 'VAS'` and `SET SWD ',WW'`; WW is
+  the alias of ALLSOW (initmty.stc L22). So every `%VAR%_X(... %SWD%)` line
+  (L19-23, L28-31, L36-38, L43-44, L49-56, L65-66, L82-87) declares
+  VAS_X(..., WW), the SOW last, and no VAR_X. `VAS_UPDEV(ALLSOW)` (L67),
+  `OBJz` (L76) and `VAS_EXPOBJ` (L77) carry no tag.
+- `mod_vars_stc()` (`src/ext/stc/mod_vars.jl`) is that list, built from
+  `MOD_VARS`. `mod_vars_stc!(tm)` puts each VAS_ family in the place of its
+  VAR_ family in the model's variable store, when the SOW tags are the
+  stochastic ones (`tm.tags.stochastic`). A literal VAR_X of these
+  families is then not declared, as in GAMS while the equations and the
+  bounds are compiled (maindrv.mod L79, L92): a builder that names one stops
+  with a KeyError. (GAMS declares the VAR_ families again before the solve,
+  maindrv.mod L104 with spoint.mod L22 and clearsol.stc L9-12, and for the
+  report, rptmain.stc L13. The start point and the reports of a stochastic
+  run are not translated.)
+- Round 2 (31 Dec 2026, after the second reading): the tags follow %STAGES%
+  as maindrv.mod L33-35 leave it, not as the run file wrote it
+  (`stages_switch` in `src/model/sow_tags.jl`, the lines of `stages_stc`).
+  L33 writes YES for STAGES YES in any case, L34 `Yes` for SENSIS YES, L35
+  YES for SPINES YES, in that order, and L66 is case-exact. So `$SET STAGES
+  yes` and SPINES YES with no STAGES line give the stochastic tags and the
+  VAS_ families, and SENSIS YES gives the deterministic ones, also beside
+  STAGES YES. Before, the three cases were read the other way. Written
+  without quotes, STAGES and SPINES were still refused; a value that keeps
+  its quotes ('YES') was not. It built the deterministic model of 8,695 rows
+  before round 2 and a part-stochastic one of 17,297 rows after it, where
+  GAMS has 17,307 (demo12_stc, reduce_off).
+- Round 3 (31 Dec 2026, after the second reading's finding on that): the
+  refusals of a stochastic run read the switches through the function the
+  tags use. `switch_yes` (`src/model/sow_tags.jl`) is the test of one switch;
+  `stages_yes` is `$IFI %STAGES%==YES` after maindrv.mod L33-35. STAGES in
+  `untranslated_families`, `objective_unported` and `bounds_unported` reads
+  `stages_yes`; SPINES in `untranslated_families` and STAGES, SPINES and
+  SENSIS in `init_ext_vda_unported` read `switch_yes`. So a model with the
+  stochastic tags is refused by every one of the four. No message is new or
+  reworded. `stages_yes` also holds under SPINES alone and SENSIS alone, as
+  the GAMS lines do (eqobj.mod L75-76, L103; mod_equa.mod L23; bnd_ucv.mod
+  L37, all `$IFI`). So `generate!` now refuses a SENSIS run started from a
+  dump, which it used to build with 8,695 rows against GAMS's 8,699
+  (demo12_sensis, reduce_off); `init_ext!` refused it already.
+  Check: 125 combinations of STAGES, SPINES and SENSIS (unset, YES, yes, YES
+  with its quotes kept, NO), %STAGES% and %VAR% from a compile-only GAMS
+  54.6.1 run of each, against the tags and the four refusals
+  (`test/unit/test_stc_mod_vars.jl`).
+- Last round (1 Jan 2027): a switch value with a blank inside the quotes it
+  keeps (`' YES'`) is not YES, as in GAMS. Before, quotes and blanks were
+  taken off together, so it was read as YES and a deterministic run was
+  tagged and refused. Now one function takes them off, `switch_text`
+  (`src/model/sow_tags.jl`): the blanks around the value, then one matched
+  pair of quotes. `switch_yes`, `sensis_stc` and `mxpar_stc` read it, and
+  `stages_stc` is now `stages_switch` on the model's switches. No refusal is
+  new or reworded. Check: compile-only GAMS 54.6.1 runs, by the lane (546
+  cases that compile, by `$SET`) and by the second reader (1,708 compiled
+  cases, no difference); 22 values for each of the three switches are in
+  `test/unit/test_stc_mod_vars.jl`.
+- The call is one line in the `TimesModel` constructor
+  (`src/model/equations.jl`; claim granted by the managing session,
+  31 Dec 2026), right after the tags are made. A run without the
+  stochastic tags is not touched: the unit suite and the 67 order
+  fingerprints are the same with the line.
+- Not in 74a: the variables the extensions declare with the same tags
+  (prepret.dsc L46 `%VAR%_DRCAP(R,ALLYEAR,LL,P%SWD%,J)` and mod_vars.dsc
+  L14-15 `%VAR%_DNCAP(R,ALLYEAR,P%SWD%,UNIT)`, where the SOW is not the
+  last index; `%VAR%_SNCAP`; powerflo.vda L209-211).
+
+Check (v4.9.8 references made under Windows). The model
+is generated from GAMS's pre-solve dump by every builder of `generate!` but
+the objective and the bounds, and compared with GAMS's matrix family by
+family at 1e-9, by name: the same rows, right-hand sides and coefficients,
+and the same column names. demo12_stc, stc3 and stclam: 17 to 19 families
+(ES_ACTFLO, ESL_ACTBND, ESL_CAPACT, ESE_CPT, ES_CUMFLO, ES_CUMNET,
+ESE/ESG_COMBAL, ESE_COMPRD, ESE/ESG_INSHR, ESE/ESG_OUTSHR, ES_IRE, ES_PEAK,
+ES_PTRANS, ESE_UCRT, ESE_UCRTS, ESE_ACTEFF). demo12_stcext adds the storage,
+dispatching and unit commitment families (ES_STGTSS, ESG_STGOUT,
+EQL_STGCCL, ESE/ESL_ACTUPS, ESL_ACTUPC, ES_ACTPL, ES_ACTRAMP, ES_ACTRMPC,
+ES_CAPLOAD, ESE_UCRS): 28 or 29. One exception, kept in the test as a known
+gap: the right-hand side of 9 ESG_COMBAL rows (14 on stc3), where the
+uncertain demand S_COM_PROJ enters (eqcombal.mod L109). Not compared: the
+objective families, the bounds of the columns, and the order of rows and
+columns. The other four cases wait for other parts: demo12_stcmx (the MX
+macros), demo12_spines (change 75; since round 2 the builders make ES_ rows
+and VAS_ columns there as GAMS does: 17 or 18 row families, all with GAMS's
+names. A scratch comparison shows what still differs: 20 more ESE_CPT rows
+than GAMS, VAS_CAP 38 columns against 18 and VAS_NCAP about twice GAMS's
+number, coefficients in ESL_CAPACT, ES_PEAK, ESE_CPT and ESE_UCRT, and 9
+ESG_COMBAL right-hand sides. The cause was not looked into), demo12_tradeoff and demo12_sensis
+(change 76: solve.stc L35-52 solves in a loop there, and GAMS's matrix of
+demo12_tradeoff has the rows of one SOW, 8,700 in reduce_off; which solve
+of the loop the export holds was not looked into).
+
+### Change 74b as built (31 Dec 2026)
+
+The uncertain demand in the commodity balance and the peak equation:
+eqcombal.mod L109-110 and eqpeak.mod L81-82 of v4.9.8.
+
+- Both files set, before the demand term,
+  `$IFI %STAGES% == YES $SETLOCAL SWS 'PROD(SW_MAP(T,SOW,J,WW)$S_COM_PROJ(R,T,C,J,WW),S_COM_PROJ(R,T,C,J,WW))*'`
+  and write `(%SWS% COM_PROJ(R,T,C)$(NOT RD_NLP(R,C)) + ...) * COM_FR%MX%(R,T,C,S)`.
+  So only COM_PROJ is multiplied, by the product of the multipliers
+  S_COM_PROJ over the stages J and SOWs WW that SW_MAP(T,SOW,J,WW)
+  (stages.stc L171) gives the row's SOW in period T. A product over nothing
+  is 1; a record with EPS makes it EPS.
+- `com_proj_stc(tm)` (`src/ext/stc/eq_data.jl`, a new file for the
+  uncertain data the equation files read) gives that factor for a model
+  with the stochastic SOW tags, and `nothing` otherwise. `eq_combal!`
+  (`src/model/eqcombal.jl`) and `eq_peak!` (`src/model/eqpeak.jl`) multiply
+  COM_PROJ by it. A model without the stochastic tags is untouched: the 67
+  order fingerprints are the same.
+- Not translated: the same line in a SENSIS run. The test is `$IFI`, so
+  GAMS has the factor there too, under the deterministic tags, where the
+  row has no SOW and the PROD controls SOW itself. What SOW holds then is
+  set by solve.stc before each solve (L49, L82, L99: change 76). A trial
+  reading, the product over every member of SOW in GAMS's pre-solve dump,
+  was wrong against GAMS's matrix of demo12_sensis: 6 EQG_COMBAL
+  right-hand sides differ with it, 3 with no factor (U34 has the others
+  tried). A SENSIS run is refused, by `init_ext!` (`init_ext_vda_unported`)
+  and by `generate!` (`untranslated_families`); only the two builders called
+  one by one give the deterministic term there, as before this change.
+
+Check (v4.9.8 references made under Windows): the check of
+74a, by family at 1e-9, now with no exception. The 9 ESG_COMBAL right-hand
+sides (14 on demo12_stc3) match GAMS's matrix on demo12_stc, stc3, stclam
+and stcext, both variants.
+
+In CI (`test/unit/test_stc_eq_data.jl`): the factor itself, and its use in
+both builders. The test builds the ES_COMBAL and ES_PEAK rows of DTCAR in
+REG1 on demo12_stc, for every period and SOW, and checks each right-hand
+side against COM_PROJ times the multiplier of `stc.dd`, and that the
+RD_SHAR term beside COM_PROJ is not multiplied. DTCAR is made a peak
+commodity by hand there. With the factor dropped in `eq_combal!` the 6
+ES_COMBAL right-hand sides with a multiplier other than 1 fail, and with it
+dropped in `eq_peak!` the 6 of ES_PEAK. The factor of eqpeak.mod L81 has not
+been compared with GAMS: no case has an uncertain demand on a peak
+commodity, and their ES_PEAK right-hand sides matched already without it
+(U34).
+
+### Left open by changes 74a and 74b (1 Jan 2027)
+
+Found by lane C and its second readers. None lets a stochastic model through: the run is refused elsewhere.
+
+| For | What | Where |
+| --- | --- | --- |
+| 74f | `powerflo_vars!` declares VAR_GRIDIO, VAR_XCAP and VAR_COMAUX whatever the tags; `bnd_powerflo!` returns without a bound when VAS_COMAUX is not declared; `gg_ire!` names VAR_ACT and VAR_IRE with `tagged=false` | `src/ext/vda/powerflo.jl`, `src/ext/vda/gasgrids.jl` |
+| 74g, before the refusal of STAGES goes | The tags are built once, when the model object is made, from SW_T, SW_TSW and SOW as the data then holds them. From the DD files or an early checkpoint these are empty until `stages_stc!` has built them (maindrv.mod L65, the tags at L66), so the tags need filling again after it, before the model is generated | `src/model/sow_tags.jl` |
+| 74g | Six places read STAGES, SPINES or SENSIS in their own way and could read `switch_yes`, `stages_switch` or `stages_yes`: `stp_unported` (solve_stp.jl) and `eqobjinv_prep_unported` (eqobjinv_prep.jl) do not list quoted values, the second nor SPINES or SENSIS alone; `objann_on` and `objann_unported` (eqobjann.jl); coef_ext.vda L75 (coef_ext.jl); `stages_at_init_ext` (`src/dd/controls.jl`). Two of them change data on the way to the refusal: `eqobjann_prep!` called on a coef dump writes OBVANN with OBJANN YES and a quoted STAGES, and coef_ext.vda L75 keeps RPCG_PTRAN with SPINES YES and SENSIS YES, where GAMS does neither | as named |
+| 75 | `stp_model`, the model of one step of a TIMESTEP run, builds its object with the inner constructor and does not call `mod_vars_stc!(tm)`. When SPINES with TIMESTEP is translated it must, after its tags are made: without it a term written with `tagged=false` finds the VAR_ family still declared and makes a VAR_ column, with no error | `src/model/bnd_stp.jl` |
+| Text | `sow_tags.jl` cites v4.9.7 in its header and ten docstrings (setglobs.gms L345-348 and L363-365, stages.stc L12-15, maindrv.mod L65-67, bnd_set.mod L23-25, bndmain.mod L42); `POWERFLO_VARS` cites powerflo.vda L196-199 for the declarations, in v4.9.8 L208-211; the header of `mod_vars.jl` calls the stochastic expansions out of Phase 1 scope | as named |
+
 ### Time
 
 About four to five working days, longer than the two to three given at the
