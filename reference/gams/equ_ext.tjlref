@@ -10,3 +10,27 @@
 * starts from, so this dump holds what the equation preparation left.
 *==============================================================================*
 $IF SET TJL_CHECKPOINTS $IF SET STEPPED execute_unload 'tjl_equ.gdx';
+*==============================================================================*
+* The zero gap of a mixed-integer run (harness 0.3.12; plan-q38, James, 30 Dec
+* 2026). Lines cited: TIMES v4.9.8.
+* This is the last place before the SOLVE where a hook can hold a statement
+* (the next stage, mod_ext, is inside the MODEL statement, maindrv.mod L82-86),
+* and every file that sets SOLMIP has been read: init_ext.dsc L19-20,
+* gasgrids.vda L30, prepret.dsc L39-40, eqlducs.vda L129 (equ_ext.vda L91;
+* TJLREF comes after VDA, initmty.mod L473). The test is that of solve.mod
+* L24, L30-31. A run that is not mixed-integer leaves before any statement.
+* OPTION OPTCR here comes after one in the run file and takes the place of
+* GAMS's default. ETL keeps its own 0.000001 (initmty.etl L9, the only line of
+* the TIMES source that sets OPTCR). A solver option file still goes before
+* both, so make_reference.py reads the value in force from the solver's log.
+* tjl_mip.txt tells it which rule applies: zero or etl.
+*==============================================================================*
+$SETLOCAL TJL_MIXLP ''
+$IF SET MIXLP $SETLOCAL TJL_MIXLP %MIXLP%
+$IF '%ETL%' == YES $SETLOCAL TJL_MIXLP MI
+$IF '%SOLMIP%'==YES $SETLOCAL TJL_MIXLP MI
+$IFI NOT '%TJL_MIXLP%'==MI $EXIT
+$IF '%ETL%' == YES $ECHO etl > tjl_mip.txt
+$IF '%ETL%' == YES $EXIT
+$ECHO zero > tjl_mip.txt
+OPTION OPTCR = 0;
