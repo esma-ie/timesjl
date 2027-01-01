@@ -158,6 +158,24 @@ function uc_rhs!(rhs::JuMP.AffExpr, tm::TimesModel, bd, var::String, varkey::Tup
     return iszero(x.v) ? rhs : addconst!(rhs, x)
 end
 
+"""
+    uc_row!(tm, name, key, eqtype, lhs, rhs) -> Union{ConstraintRef,Nothing}
+
+`gconstraint!` for a user-constraint row, whose right side can hold an infinite constant in the typed
+form (an INF in the data). GAMS 54.6.1 (G133) writes `=L= +INF` and `=G= -INF` as a free row (=N=) with
+a zero right-hand side, and stops on `=G= +INF`, `=L= -INF` and an infinite `=E=` ("RHS value +INF in
+equation below will cause infeasibility"). A row with no variable is `gconstraint!`'s in every case.
+"""
+function uc_row!(tm::TimesModel, name::AbstractString, key::Tuple, eqtype::String, lhs::JuMP.AffExpr, rhs::JuMP.AffExpr)
+    b = rhs.constant
+    (isfinite(b) || _all_cancel(lhs, rhs)) && return gconstraint!(tm, name, key, eqtype, lhs, rhs)
+    (eqtype == "L" && b == Inf) || (eqtype == "G" && b == -Inf) ||
+        throw(ArgumentError("$(colname(uppercase(name), key)): a right-hand side of $b in an =$eqtype= row; GAMS stops (RHS value will cause infeasibility)"))
+    lhs.constant = 0.0
+    rhs.constant = 0.0
+    return gconstraint!(tm, name, key, "N", lhs, rhs)
+end
+
 _gset_from(name::String, keys::Vector{NTuple{N,String}}, d::DumpData) where {N} =
     (k = unique(keys); gams_sort!(k, d); GamsSet{N}(name, k, Set(k)))
 
@@ -710,8 +728,9 @@ subtracted from its capacity term, for the slice S of a (SIDE, S) pair:
 
 with %UPSCAPS% (coef_ext.vda L30) `-SUM(TS_MAP(R,ALL_TS,S)\$RPS_UPS(R,P,ALL_TS),VAR_UPS(R,V,T,P,ALL_TS,'N'))`
 and %2 the RS family's sum over the (SIDE, S) pairs times UC_SIGN(SIDE)
-(`k0`). The EPS is a constant: it adds no column and keeps no row (every
-row of the family has its VAR_UCRTS variable, VAR_UC YES).
+(`k0`). The EPS is a constant: it adds no column and keeps no row. (With VAR_UC
+YES every row of the family has its VAR_UCRTS variable; with VAR_UC not YES a row
+with no variable drops out as in GAMS, `gconstraint!`.)
 
 GAMS: uc_cap.mod L36-43 (with coef_ext.vda L30), v4.9.7.
 """
@@ -1493,7 +1512,7 @@ function eq_uc_include!(tm::TimesModel, setup, eq::String, bd::Union{String,Noth
             rhs = JuMP.AffExpr(0.0)
             uc_rhs!(rhs, tm, bd, "VAR_UC", (n,), "UC_RHS", (n,))
             add_time_several!(rhs, n, regs)
-            gconstraint!(tm, fam("UC"), sowkey(tm, (n,)), eq, lhs, rhs) === nothing || (n_rows += 1)
+            uc_row!(tm, fam("UC"), sowkey(tm, (n,)), eq, lhs, rhs) === nothing || (n_rows += 1)
         end
     end
     # EQE_UCR(R,UC_N), equcwrap L24, %8 = 2, over UC_R_EACH(R,UC_N).
@@ -1507,7 +1526,7 @@ function eq_uc_include!(tm::TimesModel, setup, eq::String, bd::Union{String,Noth
             rhs = JuMP.AffExpr(0.0)
             uc_rhs!(rhs, tm, bd, "VAR_UCR", (n, r), "UC_RHSR", (r, n))
             add_time_several!(rhs, n, (r,))
-            gconstraint!(tm, fam("UCR"), sowkey(tm, (r, n)), eq, lhs, rhs) === nothing || (n_rows += 1)
+            uc_row!(tm, fam("UCR"), sowkey(tm, (r, n)), eq, lhs, rhs) === nothing || (n_rows += 1)
         end
     end
     # EQE_UCT(UC_N,T), equcwrap L26.
@@ -1521,7 +1540,7 @@ function eq_uc_include!(tm::TimesModel, setup, eq::String, bd::Union{String,Noth
             rhs = JuMP.AffExpr(0.0)
             uc_rhs!(rhs, tm, bd, "VAR_UCT", (n, t), "UC_RHST", (n, t))
             add_time!(rhs, n, regs, t)
-            gconstraint!(tm, fam("UCT"), swt(tm, (n, t), t), eq, lhs, rhs) === nothing || (n_rows += 1)
+            uc_row!(tm, fam("UCT"), swt(tm, (n, t), t), eq, lhs, rhs) === nothing || (n_rows += 1)
         end
     end
     # EQE_UCRT(R,T,UC_N), equcwrap L28: RT(%R_T%,UC_N), SUBT in a stepped run (maindrv.mod L38-40).
@@ -1534,7 +1553,7 @@ function eq_uc_include!(tm::TimesModel, setup, eq::String, bd::Union{String,Noth
             rhs = JuMP.AffExpr(0.0)
             uc_rhs!(rhs, tm, bd, "VAR_UCRT", (n, r, t), "UC_RHSRT", (r, n, t))
             add_time!(rhs, n, (r,), t)
-            gconstraint!(tm, fam("UCRT"), swt(tm, (r, t, n), t), eq, lhs, rhs) === nothing || (n_rows += 1)
+            uc_row!(tm, fam("UCRT"), swt(tm, (r, t, n), t), eq, lhs, rhs) === nothing || (n_rows += 1)
         end
     end
     # EQE_UCTS(UC_N,T,S), equcwrap L30.
@@ -1548,7 +1567,7 @@ function eq_uc_include!(tm::TimesModel, setup, eq::String, bd::Union{String,Noth
             rhs = JuMP.AffExpr(0.0)
             uc_rhs!(rhs, tm, bd, "VAR_UCTS", (n, t, s), "UC_RHSTS", (n, t, s))
             add_time!(rhs, n, regs, t)
-            gconstraint!(tm, fam("UCTS"), swt(tm, (n, t, s), t), eq, lhs, rhs) === nothing || (n_rows += 1)
+            uc_row!(tm, fam("UCTS"), swt(tm, (n, t, s), t), eq, lhs, rhs) === nothing || (n_rows += 1)
         end
     end
     # EQE_UCRTS(R,T,UC_N,S), equcwrap L32: RTS(%R_T%,UC_N,RTS(S)).
@@ -1560,7 +1579,7 @@ function eq_uc_include!(tm::TimesModel, setup, eq::String, bd::Union{String,Noth
             rhs = JuMP.AffExpr(0.0)
             uc_rhs!(rhs, tm, bd, "VAR_UCRTS", (n, r, t, s), "UC_RHSRTS", (r, n, t, s))
             add_time!(rhs, n, (r,), t)
-            gconstraint!(tm, fam("UCRTS"), swt(tm, (r, t, n, s), t), eq, lhs, rhs) === nothing || (n_rows += 1)
+            uc_row!(tm, fam("UCRTS"), swt(tm, (r, t, n, s), t), eq, lhs, rhs) === nothing || (n_rows += 1)
         end
     end
     # EQE_UCRS(R,T,UC_N,TSL,SL), equcwrap L42: RS(%R_T%,UC_N,TSL(UC_NUMBER),RTS(SL)).
@@ -1578,7 +1597,7 @@ function eq_uc_include!(tm::TimesModel, setup, eq::String, bd::Union{String,Noth
                     addconst!(rhs, gv(gparam(tm, "UC_SIGN"), (side,)) * (gv(uc_time, (n, r, t)) * gv(fpd, (t,))))
                 end
             end
-            gconstraint!(tm, fam("UCRS"), swt(tm, (r, t, n, tsl, sl), t), eq, lhs, rhs) === nothing || (n_rows += 1)
+            uc_row!(tm, fam("UCRS"), swt(tm, (r, t, n, tsl, sl), t), eq, lhs, rhs) === nothing || (n_rows += 1)
         end
     end
     # EQE_UCSU(UC_N,T), equcwrap L34.
@@ -1592,7 +1611,7 @@ function eq_uc_include!(tm::TimesModel, setup, eq::String, bd::Union{String,Noth
             rhs = JuMP.AffExpr(0.0)
             uc_rhs!(rhs, tm, bd, "VAR_UCT", (n, t), "UC_RHST", (n, t))
             add_time_dyn!(rhs, n, regs, t)
-            gconstraint!(tm, fam("UCSU"), sowkey(tm, (n, t)), eq, lhs, rhs) === nothing || (n_rows += 1)
+            uc_row!(tm, fam("UCSU"), sowkey(tm, (n, t)), eq, lhs, rhs) === nothing || (n_rows += 1)
         end
     end
     # EQE_UCRSU(R,T,UC_N), equcwrap L36.
@@ -1604,7 +1623,7 @@ function eq_uc_include!(tm::TimesModel, setup, eq::String, bd::Union{String,Noth
             rhs = JuMP.AffExpr(0.0)
             uc_rhs!(rhs, tm, bd, "VAR_UCRT", (n, r, t), "UC_RHSRT", (r, n, t))
             add_time_dyn!(rhs, n, (r,), t)
-            gconstraint!(tm, fam("UCRSU"), sowkey(tm, (r, t, n)), eq, lhs, rhs) === nothing || (n_rows += 1)
+            uc_row!(tm, fam("UCRSU"), sowkey(tm, (r, t, n)), eq, lhs, rhs) === nothing || (n_rows += 1)
         end
     end
     # EQE_UCRSUS(R,T,UC_N,S), equcwrap L38.
@@ -1616,7 +1635,7 @@ function eq_uc_include!(tm::TimesModel, setup, eq::String, bd::Union{String,Noth
             rhs = JuMP.AffExpr(0.0)
             uc_rhs!(rhs, tm, bd, "VAR_UCRTS", (n, r, t, s), "UC_RHSRTS", (r, n, t, s))
             add_time_dyn!(rhs, n, (r,), t)
-            gconstraint!(tm, fam("UCRSUS"), sowkey(tm, (r, t, n, s)), eq, lhs, rhs) === nothing || (n_rows += 1)
+            uc_row!(tm, fam("UCRSUS"), sowkey(tm, (r, t, n, s)), eq, lhs, rhs) === nothing || (n_rows += 1)
         end
     end
     # EQE_UCSUS(UC_N,T,S), equcwrap L40.
@@ -1630,7 +1649,7 @@ function eq_uc_include!(tm::TimesModel, setup, eq::String, bd::Union{String,Noth
             rhs = JuMP.AffExpr(0.0)
             uc_rhs!(rhs, tm, bd, "VAR_UCTS", (n, t, s), "UC_RHSTS", (n, t, s))
             add_time_dyn!(rhs, n, regs, t)
-            gconstraint!(tm, fam("UCSUS"), sowkey(tm, (n, t, s)), eq, lhs, rhs) === nothing || (n_rows += 1)
+            uc_row!(tm, fam("UCSUS"), sowkey(tm, (n, t, s)), eq, lhs, rhs) === nothing || (n_rows += 1)
         end
     end
     return n_rows

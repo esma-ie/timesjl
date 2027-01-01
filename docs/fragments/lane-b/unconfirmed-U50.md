@@ -1,0 +1,3 @@
+kind: unconfirmed
+---
++ | U50 | eqmain.mod L197, `$IFE CARD(UC_TIME)+CARD(UC_UCN)>0` | The CARD is that of the data at compile time (G132); TIMES.jl reads it from the state at generation, after interpolation. The two can differ only where preprocessing empties UC_TIME (coef_ext.vda L55-57): UC_TIME records, no UC_UCN, and none of the records left. GAMS then takes VAR_UC YES and TIMES.jl, with VAR_UC not set, the typed rows. The feasible set is the same (the slack carries the same bounds), the matrix is not. Read from the source, no model shows it. | Note the two cards before the interpolation (`src/prep/preppm.jl`) and read them in `var_uc_value`; M1.5 change 25 asks for the file. |
