@@ -21,7 +21,9 @@ $IF SET TJL_CHECKPOINTS $IF SET STEPPED execute_unload 'tjl_equ.gdx';
 * L24-32. A run that is not mixed-integer leaves before any statement.
 * OPTION OPTCR here comes after one in the run file and takes the place of
 * GAMS's default. ETL keeps its own 0.000001 (initmty.etl L9, the only line of
-* the TIMES source that sets OPTCR). A solver option file still goes before
+* the TIMES source that sets OPTCR). The ETL rule holds for %ETL% exactly YES, as
+* solve.mod L30 tests it, while initmty.mod L465 loads the extension in any letter
+* case. A solver option file still goes before
 * both, so make_reference.py reads the value in force from the solver's log.
 * tjl_mip.txt tells it which rule applies: zero or etl.
 * The solver: LP=<solver> on the command line, which is how the harness names it

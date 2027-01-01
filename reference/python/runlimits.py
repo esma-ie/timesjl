@@ -15,7 +15,8 @@ at most 4 CPU-heavy runs at a time" (James, 29 Oct 2026):
   1 thread that ends within 15 minutes start on them: sched.py.)
 * A GAMS/HiGHS solve is charged ``HIGHS_SOLVE_THREADS`` (2) instead of its class (tq-q11, James,
   31 Dec 2026: it was measured to use about 1 CPU for the whole solve). GAMS is still given the
-  class as its thread count; a CPLEX solve keeps its class (``solve_hold``).
+  class as its thread count; a CPLEX solve keeps its class (``solve_hold``). The run holds the 2 from
+  its first solve to its end: the next rule reads CPLEX's log only.
 * When its barrier ends the run keeps fewer: ``AFTER_BARRIER_THREADS`` while
   crossover runs, then 1 for reporting. A run with several solves (myopic)
   keeps its class until it ends, and so does a run whose solver log is not
@@ -500,7 +501,9 @@ class GamsWatch:
     ("--- Executing <SOLVER>"), at its first solve.
     For a run with one SOLVE and CPLEX's log: at "Barrier time =" the run keeps
     ``AFTER_BARRIER_THREADS``, and when GAMS reads the solution back it keeps 1.
-    Any other run (several SOLVEs, another solver) keeps its class from its first solve to the end.
+    Any other run (several SOLVEs, another solver) keeps what it took from its first solve to the end:
+    its class, but ``HIGHS_SOLVE_THREADS`` with GAMS/HiGHS, whose earmark is that (``solve_hold``) and
+    whose log has no such barrier line.
     """
 
     def __init__(self, run: PoolRun, log: Path, pid: int, single_solve: bool, poll_s: float = 2.0):
