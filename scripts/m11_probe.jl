@@ -125,9 +125,20 @@ function as_feasible_as(g, gref; tol=1e-6)
            g.max_sos_violation <= max(tol, gref.max_sos_violation) + 1e-12
 end
 
-"Text for a GAMS optimum that violates its own model by more than 1e-6 (see as_feasible_as)."
-own_violation(gref) = "its optimum violates the GAMS LP by $(round(gref.max_row_violation; sigdigits=3))" *
-                      (isempty(gref.worst_rows) ? "" : " at $(gref.worst_rows[1][1])") * ", identically here"
+"""
+Text for a GAMS optimum that violates its own model by more than 1e-6 (see as_feasible_as). In a model with
+discrete columns an integrality or special-ordered-set violation is named, and the rows then only when they are
+over 1e-6 too; an LP has neither.
+"""
+function own_violation(gref; tol=1e-6)
+    r3(x) = round(x; sigdigits=3)
+    what = String[]
+    gref.max_integrality_violation > tol && push!(what, "the integrality of a column by $(r3(gref.max_integrality_violation))")
+    gref.max_sos_violation > tol && push!(what, "a special ordered set by $(r3(gref.max_sos_violation))")
+    (isempty(what) || gref.max_row_violation > tol) &&
+        pushfirst!(what, "the GAMS LP by $(r3(gref.max_row_violation))" * (isempty(gref.worst_rows) ? "" : " at $(gref.worst_rows[1][1])"))
+    return "its optimum violates " * join(what, " and ") * ", identically here"
+end
 
 """
 Layer 3: HiGHS optimum of the TIMES.jl model against each GAMS objective, and
