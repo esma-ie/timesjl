@@ -74,8 +74,26 @@ refused by them):
   arrive.
 - FIXBOH with an LPOINT whose gdx file is not there (spoint.mod L49,
   error 343 with YES and NO). The check does not look for the file.
+- VAR_UC set by the run's own `$SET` to anything but exactly `YES` (`NO`
+  or `yes`), in both kinds of run: the scoped value hides the global YES
+  of stages.stc L20, and L21 aborts (error 343, maindrv.mod L65). A
+  `$SETGLOBAL VAR_UC NO`, or no VAR_UC line, changes nothing: L20 sets the
+  global YES, and GAMS fails with NO only.
+- SPINES with an empty TIMESTEP: error 119 at solve.stp L43, which then
+  has no number.
+- SPINES and TIMESTEP with TIMESED YES: error 140 at eqobjels.mod L49
+  (through eqobj.mod L49, eqmain.mod L34, maindrv.mod L79), with a
+  base-price file (a small gdx made for the run) and without one. (Without the file, errors 510 and 576
+  of readbprice.mod L18 and L48 are only warnings, L48 `$CLEARERROR`; a
+  SENSIS run with TIMESED YES compiles with YES and fails with NO.)
+- VDA NO, in both kinds of run: error 140 from pp_actef.vda L56 on. The
+  message then also holds VDA's own refusal.
 
-Check: unit tests (`test/unit/test_m15_solvenow_stc.jl`): a row for each
-form above against what GAMS did with it, the cited source lines, and
+In these forms the error 141 and the include chain the message names are
+not what stops GAMS first. The last four were seen in compile-only runs of
+1 Jan 2027 (GAMS 54.6.1 on Linux, each with YES and with NO).
+
+Check: unit tests (`test/unit/test_m15_solvenow_stc.jl`): rows for
+the forms above against what GAMS did with it, the cited source lines, and
 `run_model`'s result for each kind. No crafted case with a GAMS reference
 is possible, because GAMS does not compile the runs.

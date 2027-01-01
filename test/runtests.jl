@@ -34,7 +34,7 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "M1.5 change 10: SOLVE_NOW NO, a run with no solve and no reports (#223 d1)" begin
         include("unit/test_m15_solvenow.jl")
     end
-    @testset "M1.5 change 24: SOLVE_NOW NO in a SENSIS run is refused, as GAMS does not compile it" begin
+    @testset "M1.5 change 24: SOLVE_NOW NO in a SENSIS run, or a SPINES run with TIMESTEP, is refused, as GAMS does not compile it" begin
         include("unit/test_m15_solvenow_stc.jl")
     end
     @testset "M1.5 change 21: OBLONG under OBJ MOD when the run file sets OBLONG itself" begin

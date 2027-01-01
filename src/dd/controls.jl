@@ -192,6 +192,13 @@ SPINES (solve.stp L13, error 343), and STEPPED set to `+` without TIMESTEP (eqob
 the salvage coefficients, which solve.stp L127 computes only with TIMESTEP: error 66 at the SOLVE statement
 with YES).
 
+Forms of the two kinds that get this refusal although GAMS fails them with SOLVE_NOW YES as well, for another
+reason (no run GAMS compiles is refused by them): SENSIS or SPINES set only after initmty.mod (error 120, prep_ext.stc L10);
+FIXBOH with an LPOINT whose gdx file is not there (spoint.mod L49, error 343); VAR_UC set by the run's own
+`\$SET` to anything but exactly YES, which hides the global YES of stages.stc L20 (L21 aborts, error 343); SPINES with an
+empty TIMESTEP (solve.stp L43, error 119) or with TIMESED YES (eqobjels.mod L49, error 140); VDA NO (pp_actef.vda L56,
+error 140; refused on its own too).
+
 Wider than GAMS in one case: a run that turns error 141 off itself (`\$ONIMPLICITASSIGN`) compiles in GAMS,
 in both kinds; the reader keeps no record of that line (`G_NOEFFECT`, src/dd/compile.jl).
 

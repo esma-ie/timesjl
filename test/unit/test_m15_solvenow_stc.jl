@@ -3,7 +3,7 @@
 # GAMS: solve.stc L54-56 (also L85-86, L124-125); solve.stp L9-13, L16, L127, L292-296, L316; pextlevs.stc L16-21, L41;
 # maindrv.mod L33-35, L38, L57, L105, L110-113; initmty.mod L445-446; eqobsalv.mod L24-25; solve.mod L22, v4.9.8.
 #
-# What GAMS does was seen in compile-only runs (TIMES v4.9.8 on GAMS 54.6.1, a=c, 31 Dec 2026) of the crafted
+# What GAMS does was seen in compile-only runs (TIMES v4.9.8 on GAMS 54.6.1, a=c, 31 Dec 2026 and 1 Jan 2027) of the crafted
 # cases demo12_stc, demo12_spines and demo12_sensis (TIMES_Demo demo12, CC BY 4.0) with their SOLVE_NOW line and
 # their stochastic switch changed. Two kinds of run stop with error 141 under NO and compile under YES:
 #   A. SENSIS without SPINES and without TIMESTEP, through solve.stc L56 (A1: from maindrv.mod L113; A2: where
@@ -72,6 +72,10 @@ end
 const C24_SENSIS = "\$   SET SENSIS                YES"
 const C24_SPINES = "\$   SET SPINES                YES"
 const C24_STAGES = "\$   SET STAGES                YES"
+# lines the crafted run files set after their SOLVE_NOW line: a form that changes one replaces the line itself
+const C24_VARUC = "\$   SET VAR_UC                YES \n"
+const C24_SOLVEDA = "\$   SET SOLVEDA               YES\n"
+const C24_VDA = "\$   SET VDA                   YES \n"
 const NO, YES = "\$SET SOLVE_NOW NO", "\$SET SOLVE_NOW YES"
 const TS, FB = "\n\$SET TIMESTEP 20", "\n\$SET FIXBOH 2010"
 
@@ -152,11 +156,15 @@ end
         ("demo12_sensis", NO * "\n\$SETLOCAL INTEXT_ONLY YES", [], "", :A1),
         ("demo12_sensis", NO * "\n\$SET INTEXT_ONLY NO", [], "", :A1),
         # --- RPOINT (L105): initmty.mod L441 sets the global NO, so only a scoped value or one set after it counts.
-        # With RPOINT YES GAMS fails with YES and NO alike, in the reports
+        # With RPOINT YES GAMS fails with YES and NO alike, in the reports or in spoint.mod; and with `no`, which is
+        # not NO for L105 ($IF, case-exact)
         ("demo12_sensis", NO * "\n\$SET RPOINT YES", [], "", nothing),
         ("demo12_sensis", NO, [], "\$SET RPOINT YES", nothing),
         ("demo12_sensis", NO * FB * "\n\$SET RPOINT YES", [], "", nothing),
         ("demo12_spines", NO * TS * "\n\$SET RPOINT YES", [], "", nothing),
+        ("demo12_sensis", NO * "\n\$SET RPOINT no", [], "", nothing),
+        ("demo12_sensis", NO * FB * "\n\$SET RPOINT no", [], "", nothing),
+        ("demo12_spines", NO * TS * "\n\$SET RPOINT no", [], "", nothing),
         ("demo12_sensis", NO * "\n\$SETGLOBAL RPOINT YES", [], "", :A1),                      # set NO again at L441
         ("demo12_sensis", NO * "\n\$SET RPOINT NO", [], "", :A1),
         ("demo12_spines", NO * TS * "\n\$SETGLOBAL RPOINT YES", [], "", :B),
@@ -213,7 +221,6 @@ end
         ("demo12_spines", NO, [], "\$SET TIMESTEP 20", :B),                                   # maindrv.mod L38
         ("demo12_spines", NO * TS * "\n\$SET STEPPED NO", [], "", :B),                        # solve.stp L9 sets it again
         ("demo12_spines", NO * TS * "\n\$SET STEPPED +", [], "", :B),
-        ("demo12_spines", NO * TS * "\n\$SET VAR_UC NO", [], "", :B),                         # stages.stc L20 sets the global YES
         ("demo12_spines", YES * TS, [], "", nothing),
         ("demo12_spines", TS, [], "", nothing),
         ("demo12_spines", "\$SET SOLVE_NOW No" * TS, [], "", nothing),
@@ -251,16 +258,19 @@ end
 end
 
 @testset "other settings beside the two kinds: GAMS still stops with NO and compiles with YES" begin
+    # VAR_UC as a global, or not set by the run: stages.stc L20 sets the global YES (a scoped VAR_UC: next testset)
+    for (case, now, kind) in (("demo12_sensis", NO, :A1), ("demo12_sensis", NO * FB, :A2), ("demo12_spines", NO * TS, :B)),
+        line in ("\$SETGLOBAL VAR_UC NO\n", "* none\n")
+        @test c24_kind(c24_refusal(c24_run(case, now; subst=[C24_VARUC => line]))) === kind
+    end
+    @test c24_kind(c24_refusal(c24_run("demo12_spines", NO * TS; subst=[C24_SOLVEDA => "\$SET SOLVEDA 1\n"]))) === :B
     for (case, now, want) in (
-        ("demo12_sensis", NO * "\n\$SET VAR_UC NO", :A1),            # stages.stc L20 sets the global YES
-        ("demo12_sensis", NO * FB * "\n\$SET VAR_UC NO", :A2),
         ("demo12_sensis", NO * "\n\$SET RETIRE YES", :A1),
         ("demo12_sensis", NO * FB * "\n\$SET RETIRE YES", :A2),
         ("demo12_sensis", NO * "\n\$SET LPOINT lp", :A1),            # no such gdx file: spoint.mod L42-48 load nothing
         ("demo12_sensis", NO * "\n\$SET SPOINT 3", :A1),             # GAMS run with the gdx file present: a load point is no assignment
         ("demo12_spines", NO * TS * "\n\$SET SPOINT 3", :B),
         ("demo12_spines", NO * TS * "\n\$SET REDUCE NO", :B),
-        ("demo12_spines", NO * TS * "\n\$SET SOLVEDA 1", :B),
         ("demo12_spines", NO * TS * "\n\$SET RETIRE YES", :B))
         @test c24_kind(c24_refusal(c24_run(case, now))) === want
     end
@@ -280,6 +290,20 @@ end
     # the check does not look for the file
     @test c24_kind(c24_refusal(c24_run("demo12_sensis", NO * FB * "\n\$SET LPOINT lp"))) === :A2
     @test c24_kind(c24_refusal(c24_run("demo12_spines", NO * TS * FB * "\n\$SET LPOINT lp"))) === :B
+    # VAR_UC not exactly YES by the run's own $SET, which hides the global YES of stages.stc L20: L21 aborts (error 343)
+    for (case, now, kind) in (("demo12_sensis", NO, :A1), ("demo12_sensis", NO * FB, :A2), ("demo12_spines", NO * TS, :B))
+        for v in ("NO", "yes")
+            @test c24_kind(c24_refusal(c24_run(case, now; subst=[C24_VARUC => "\$SET VAR_UC $v\n"]))) === kind
+        end
+        @test c24_kind(c24_refusal(c24_run(case, now; late="\$SET VAR_UC NO"))) === kind
+        # VDA NO: error 140 from pp_actef.vda L56 on; VDA's own refusal follows in the same message
+        m = c24_refusal(c24_run(case, now; subst=[C24_VDA => "\$SET VDA NO\n"]))
+        @test c24_kind(m) === kind && occursin("eqmain.mod L23, uc_cap.mod L36 (VDA is", m)
+    end
+    # an empty TIMESTEP is set for `$IF SET`, and solve.stp L43 then has no number (error 119)
+    @test c24_kind(c24_refusal(c24_run("demo12_spines", NO * "\n\$SET TIMESTEP ''"))) === :B
+    # TIMESED YES in a SPINES run: error 140 at eqobjels.mod L49, with a base-price file or without one
+    @test c24_kind(c24_refusal(c24_run("demo12_spines", NO * TS * "\n\$SET TIMESED YES"))) === :B
 end
 
 @testset "wider than GAMS, or another refusal's" begin
@@ -289,8 +313,9 @@ end
     @test c24_kind(c24_refusal(c24_run("demo12_sensis", NO * FB * "\n\$ONIMPLICITASSIGN"))) === :A2
     @test c24_kind(c24_refusal(c24_run("demo12_spines", NO * TS * "\n\$ONIMPLICITASSIGN"))) === :B
     # MERGE YES keeps its own refusal alone (maindrv.mod L112); GAMS fails it with YES and NO alike
-    for (case, now) in (("demo12_sensis", NO), ("demo12_sensis", NO * FB), ("demo12_spines", NO * TS))
-        m = c24_refusal(c24_run(case, now * "\n\$SET MERGE YES"))
+    # (L83 and L112 are $IFI: `yes` is YES)
+    for (case, now) in (("demo12_sensis", NO), ("demo12_sensis", NO * FB), ("demo12_spines", NO * TS)), v in ("YES", "yes")
+        m = c24_refusal(c24_run(case, now * "\n\$SET MERGE $v"))
         @test startswith(m, "maindrv.mod L83, L112-113 (MERGE YES") && c24_kind(m) === nothing
     end
     # compiled without run_model's copy, as m13_gate.jl --from-dd does with the harness's file: not refused
