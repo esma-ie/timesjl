@@ -57,6 +57,7 @@ include("gdx_labels.jl")  # M1.6 change 2: the label table of a GDX file (GAMS's
 include("rpt_state.jl")   # M1.6 change 2: ReportState, the state the reports read and write; RPT_STEPS, run_reports!
 include("layer4.jl")      # M1.6 change 2: layer 4, the state after the reports against GAMS's final/
 include("vdfiles.jl")     # M1.6 change 2: the .vd, .vde, .vds files parsed and compared
+include("vdwrite.jl")     # M1.6 change 17: the .vd, .vde, .vds files written from the report parameters, times2veda.vdd as a table (write_veda)
 include("rptlite.jl")     # M1.6 change 4: rptlite.rpt L10-134, what is held for all reports (rptlite!, RPTLITE_STEP)
 include("rpt_obj.jl")     # M1.6 change 6: the objective by component, investment and fixed costs, lump-sum investments (rpt_obj.rpt L1-127)
 include("cost_ann.jl")  # M1.6 change 9: cost_ann.rpt L15-123, the annual investment, decommissioning and fixed costs: CST_INVC, CST_INVX, CST_DECC, CST_FIXC, CST_FIXX (cost_ann!)
