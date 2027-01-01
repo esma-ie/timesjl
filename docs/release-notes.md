@@ -267,7 +267,6 @@ Every `UnportedError` with a message written in the source, and every message of
 | `src/coef/coef_ext.jl` | `coef_ext_unported` | coef_ext.cli (CLI YES) |
 | `src/coef/coef_ext.jl` | `coef_ext_unported` | coef_ext.etl (ETL YES) |
 | `src/coef/coef_ext.jl` | `coef_ext_unported` | coef_ext.msa/mlf (MACRO set) |
-| `src/coef/coef_ext.jl` | `coef_ext_unported` | coef_ext.vda L14-17 (WAVER YES: fillwave.gms) |
 | `src/coef/coef_obj.jl` | `coef_obj_unported` | coef_obj.mod L114, L137, L191-201 (VALIDATE YES) |
 | `src/coef/coef_shp.jl` | `ShapeTable` | coef_shp.mod L11: AGEJ has … members, not the declared ('1','1') |
 | `src/dd/compile.jl` | `G_REFUSED_INCLUDES` | files the DD reader does not include: INITMTY.TM |
@@ -302,6 +301,10 @@ Every `UnportedError` with a message written in the source, and every message of
 | `src/dd/controls.jl` | `gcontrol_include!` | initmty.mod L492-506 (DATAGDX: the data loaded from %RUN_NAME%~data.gdx or _dd_.gdx) |
 | `src/dd/controls.jl` | `gcontrol_set!` | … (%…% set by … L…: …; the DD reader stops when the run sets one, #223 d3) |
 | `src/dd/controls.jl` | `gcontrol_unsure!` | $… … at … L… (… sits in the folder of maindrv.mod, is not a file of TIMES v4.9.8 and is read from inside the TIMES file …: TIMES.jl cannot tell whether it is the run's own or a file of another TIMES, and does not guess what its global means. Keep the run's files outside the folder of the TIMES source) |
+| `src/dd/controls.jl` | `reports_unported` | rpt_objc.rpt L90-126 (BENCOST YES: the cost-benefit and ranging indicators of VAR_NCAP; m16-q6. Set BENCOST NO, or leave it out) |
+| `src/dd/controls.jl` | `reports_unported` | rptmain.mod L15 (DUMPSOL YES: dumpsol.mod, the text dump of levels and marginals after the solve; m16-g4. Set DUMPSOL NO, or leave it out) |
+| `src/dd/controls.jl` | `reports_unported` | rptmain.mod L25 (SOLVEDA YES without VDA YES: rptmain.rpt, the legacy report; m16-q6. With VDA YES, L17 takes rptlite.rpt instead) |
+| `src/dd/controls.jl` | `reports_unported` | rptmain.mod L47 (SOLANS YES: solputta.ans, the ANSWER report, with RPT_OPT('FLO','5') of rptmisc.rpt L195; m16-g4. Set SOLANS NO, or leave it out) |
 | `src/dd/controls.jl` | `solve_now_unported` | solve.stc L56 (SOLVE_NOW NO in a SENSIS run: TIMES v4.9.8 on GAMS 54.6.1 does not compile it, error 141. L56 includes the report code of rptlite.rpt, and with SOLVE_NOW NO there is no SOLVE statement before it (solve.mod L22). To check the data without a solve, leave SOLVE_NOW NO out and call run_model with solve=false) |
 | `src/dd/controls.jl` | `solve_now_unported` | solve.stc L56, through solve.stp L292-294 (SOLVE_NOW NO in a SENSIS run with STEPPED set, by FIXBOH or by the run, and no TIMESTEP: TIMES v4.9.8 on GAMS 54.6.1 does not compile it, error 141. L56 includes the report code of rptlite.rpt, and with SOLVE_NOW NO there is no SOLVE statement before it (solve.mod L22). To check the data without a solve, leave SOLVE_NOW NO out and call run_model with solve=false) |
 | `src/dd/controls.jl` | `solve_now_unported` | solve.stp L316 (SOLVE_NOW NO in a SPINES run stepped by TIMESTEP: TIMES v4.9.8 on GAMS 54.6.1 does not compile it, error 141, first at pextlevs.stc L16. L316 includes pextlevs.stc, which reads the marginals and levels of the stochastic model, and with SOLVE_NOW NO there is no SOLVE statement before it (solve.mod L22). To check the data without a solve, leave SOLVE_NOW NO out and call run_model with solve=false) |
@@ -325,7 +328,6 @@ Every `UnportedError` with a message written in the source, and every message of
 | `src/ext/vda/prep_ext.jl` | `prep_ext_unported` | main_ext.mod prep_ext (ETL YES: the ETL extension) |
 | `src/ext/vda/prep_ext.jl` | `prep_ext_unported` | main_ext.mod prep_ext (MCA YES: the MCA extension) |
 | `src/ext/vda/prep_ext.jl` | `prep_ext_unported` | prep_ext.tm/.mlf (MACRO set) |
-| `src/ext/vda/prep_ext.jl` | `prep_ext_unported` | prep_ext.vda L63 (WAVER YES) |
 | `src/model/bndmain.jl` | `bounds_unported` | %R_T% = RT_PP(R,T) (REG_FIXT, maindrv.mod L41) |
 | `src/model/bndmain.jl` | `bounds_unported` | bnd_ire.vda (VDA fixed trade before PREMILE) |
 | `src/model/bndmain.jl` | `bounds_unported` | bnd_macro.tm (MACRO) |
@@ -379,9 +381,11 @@ From the M1.5 inventory of TIMES's control variables (`scripts/m15_controls.toml
 | Option | Class | GAMS |
 | --- | --- | --- |
 | ABS | outside | — |
+| BENCOST | refused | rpt_objc.rpt L21, L90; maindrv.mod L57, L114; pp_clean.mod L24-26; timesrng.inc |
 | CLI | outside | init_ext.vda L129 |
 | DATAGDXI | outside | initmty.mod L489; setglobs.gms L21; setglobs.gms L13; setglobs.gms L13, L21 |
 | DUC | outside | eqlducs.vda L128-175; eqactups.vda L106-109 |
+| DUMPSOL | refused | rptmain.mod L14-15; dumpsol.mod; dumpsol1.mod; dumpsolv.mod; maindrv.mod L57, L114 |
 | ECB | outside | initmty.mod L461; ppm_ext.ecb; equ_ext.ecb; mod_ext.vda L52; initmty.mod; initmty.mod L473; ppm_ext.ecb L16; initmty.mod L473, L476 |
 | ETL | outside | — |
 | FIXBOH | refused | initmty.mod L444-445; solve.stp |
@@ -403,25 +407,22 @@ From the M1.5 inventory of TIMES's control variables (`scripts/m15_controls.toml
 | PREP_ANS | outside | preppm.mod L12-13 |
 | RPOINT | refused | spoint.mod; maindrv.mod L105; initmty.mod L441 |
 | SENSIS | refused | maindrv.mod L33-36; initmty.mod L435 |
+| SOLANS | refused | rptmain.mod L47; solputta.ans; rptmisc.rpt L195; maindrv.mod L57, L114 |
 | SOLMIP | outside | solve.mod L31; prepret.dsc L10, L45, L120; gasgrids.vda L61-62, L106; powerflo.vda L165, L229; mod_ext.dsc L9; init_ext.dsc L19-20; gasgrids.vda L30; eqlducs.vda L129; prepret.dsc L39-40; prepret.dsc L39; init_ext.dsc; initmty.mod |
 | SPINES | refused | maindrv.mod L33-36; initmty.mod L436 |
 | SPOINT | refused | spoint.mod; maindrv.mod L104, L123; initmty.mod L442 |
 | STAGES | refused | init_ext.vda L133 |
 | VALIDATE | outside | — |
-| WAVER | refused | fillwave.gms; coef_ext.vda L14-17 |
 
 Read by GAMS and not refused by TIMES.jl in every case yet (an open item of the inventory): a run that sets one of these may go on without a message.
 
 | Option | Class | GAMS |
 | --- | --- | --- |
-| BENCOST | refused | rpt_objc.rpt L20-21, L90-126; timesrng.inc; pp_clean.mod L24-26 |
-| DUMPSOL | refused | rptmain.mod L14-15; dumpsol.mod; dumpsol1.mod; dumpsolv.mod |
-| SOLANS | refused | rptmain.mod L47; solputta.ans; rptmisc.rpt L195 |
 | SOLVEDA | refused | rptlite.rpt; rpt_dam.mod L11; solsetv.v3 L15-16; recurrin.stc L96, L163; rptmain.rpt; rptmain.mod L25; rptmain.mod L17 |
 
 ### Citation debt
 
-The baseline is TIMES v4.9.8, but 369 lines in 100 files of `src/` still name v4.9.7, 294 of them on a `GAMS:` citation line. Most are citations written before the move to v4.9.8; their line numbers are those of v4.9.7.
+The baseline is TIMES v4.9.8, but 357 lines in 99 files of `src/` still name v4.9.7, 282 of them on a `GAMS:` citation line. Most are citations written before the move to v4.9.8; their line numbers are those of v4.9.7.
 
 <!-- END generated by scripts/release_refusals.jl -->
 

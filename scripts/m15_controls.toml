@@ -276,23 +276,20 @@ note = "the MERGE link of TIMES-MACRO (Version.log L549-550); the source never s
 class = "refused"
 note = "initmty.mod L21 sets it YES on GAMS 23.0 or later; TIMES.jl translates the YES side only (src/coef/coef_obj.jl, src/prep/timslice.jl, src/ext/vda/eqlducs.jl). The source does not guard it, so GAMS would read a run file's own value in its place (eqlducs.vda L9, mod_ext.vda L33-37, coef_obj.mod L98, L156, timslice.mod L32-40, setglobs.gms L212): to refuse unless YES Set by a file of the run's own (the run file, a DD file), in any form that is compiled: the DD reader stops, naming the name, the file and line that set it and the source's own lines (#223 d3, James, 19 Dec 2026; gcontrol_set!, src/dd/controls.jl, M1.5 change 8). Read from the code and G62, not run"
 
-# --- refused: report options, the refusal is M1.6 change 18 --------------------
+# --- refused: report options (reports_unported, src/dd/controls.jl, M1.5 change 27) ---
 [BENCOST]
 class = "refused"
-note = "YES adds the cost-benefit and ranging indicators of VAR_NCAP to the reports (rpt_objc.rpt L20-21, L90-126) and renames timesrng.inc before the solve (pp_clean.mod L24-26). Reports only; stays refused (m16-q6)"
-pending = "no file in src/ names it yet, so nothing refuses it today: the refusal is M1.6 change 18 (raised before the solve), and change 8 leaves out rpt_objc.rpt L90-126 (docs/m16-plan.md)"
+note = "YES in any case, without a blank (rpt_objc.rpt L21, L90: $IFI '%BENCOST%'==YES), adds the cost-benefit and ranging indicators of VAR_NCAP to the reports (L90-126). Reports only; refused with a message before the solve (m16-q6), but not where GAMS does not read it: %STAGES% exactly YES (L20 sets NO), a run whose reports are skipped (maindrv.mod L57, L114). Any value but NO also makes pp_clean.mod L24-26 rename a file timesrng.inc before the solve, which only the refused lines use"
 [DUMPSOL]
 class = "refused"
-note = "YES writes a text dump of levels and marginals after the solve (rptmain.mod L14-15: dumpsol.mod, dumpsol1.mod, dumpsolv.mod), not with STAGES. Reports only; refused in Phase 1 (m16-g4). All 93 crafted run files set NO"
-pending = "no file in src/ names it yet, so nothing refuses it today: the refusal is M1.6 change 18, raised before the solve (docs/m16-plan.md)"
+note = "YES in capitals writes a text dump of levels and marginals after the solve (rptmain.mod L14-15: dumpsol.mod, dumpsol1.mod, dumpsolv.mod; L15 compares with 'YES' in quotes, which GAMS takes off: G119), not with %STAGES% exactly YES. Reports only; refused with a message before the solve (m16-g4), but not in a run whose reports are skipped (maindrv.mod L57, L114). The crafted run files set NO"
 [SOLANS]
 class = "refused"
-note = "YES writes the ANSWER report (rptmain.mod L47, solputta.ans) and sets RPT_OPT('FLO','5') (rptmisc.rpt L195). Reports only; to be refused with a message (m16-g4)"
-pending = "no file in src/ names it yet, so a run file with SOLANS YES runs without a word today: the refusal is M1.6 change 18, raised before the solve (rptmain.mod L47; m16-g4)"
+note = "YES in any case writes the ANSWER report (rptmain.mod L47, $IFI, solputta.ans); in capitals it also sets RPT_OPT('FLO','5') (rptmisc.rpt L195, $IF). Reports only; refused with a message before the solve (m16-g4), but not in a run whose reports are skipped (maindrv.mod L57, L114)"
 [SOLVEDA]
 class = "refused"
-note = "1 set by the run file keeps rptlite.rpt's SOW arguments (L10, L134; rpt_dam.mod L11; solsetv.v3 L15-16) and with SPINES changes the model (recurrin.stc L96, L163); YES without VDA takes the legacy rptmain.rpt (rptmain.mod L25, m16-q6). With VDA YES rptmain.mod L17 sets its own 1, for L19 and L25-26 only"
-pending = "gap: TIMES.jl neither translates nor refuses it today (src/ names it nowhere). SOLVEDA YES without VDA is covered: refused in M1.6 change 18. SOLVEDA 1 set by the run file is in no plan: to refuse in change 18 (naming rptlite.rpt L10), or to translate with the stochastic report (m16-q10) and changes 71 to 76"
+note = "1 set by the run file keeps rptlite.rpt's SOW arguments (L10, L134; rpt_dam.mod L11; solsetv.v3 L15-16) and with SPINES changes the model (recurrin.stc L96, L163); YES without VDA takes the legacy rptmain.rpt (rptmain.mod L25): refused with a message before the solve (m16-q6, M1.5 change 27), as a VDA that is not YES is on its own. With VDA YES rptmain.mod L17 sets its own 1, for L19 and L25-26 only"
+pending = "gap: SOLVEDA 1 set by the run file: TIMES.jl neither translates nor refuses it, and the run goes on with no message. Not decided: to refuse (naming rptlite.rpt L10), or to translate with the stochastic report (m16-q10) and changes 71 to 76"
 
 # --- refused until the stochastic changes (Phase 1, docs/m13-plan.md 71-76) ---
 [STAGES]

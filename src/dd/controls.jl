@@ -472,6 +472,64 @@ function solve_now_unported(g)
 end
 
 """
+    reports_unported(g) -> Vector{String}
+
+The four run options that only GAMS's reports read and that TIMES.jl refuses (M1.5 change 27; m16-q6, James, 27 Nov
+2026; m16-g4, James, 2 Dec 2026; moved here from M1.6 change 18 by audit-5, James, 1 Jan 2027), before anything is
+solved. Each test is the GAMS line's own (`gif_equal`; the twelve values of test/unit/test_m15_report_options.jl
+were run on GAMS 54.6.1, compile only, 1 Jan 2027):
+- DUMPSOL: rptmain.mod L15, `\$IF %DUMPSOL%  == 'YES'`: the quotes of the right side are taken off (G119), so the
+  line is reached; capitals alone, blanks around the value dropped. L14 (`\$IF NOT %STAGES%  ==  YES`, nothing
+  after it) governs L15: a run with %STAGES% exactly YES does not write the dump;
+- SOLANS: rptmain.mod L47, `\$IFI`: any case, blanks dropped, in every run that has reports. rptmisc.rpt L195 is
+  `\$IF`, capitals alone, so `yes` writes the ANSWER report without RPT_OPT('FLO','5'); it is refused all the same;
+- BENCOST: rpt_objc.rpt L21, L90, `\$IFI '%BENCOST%'==YES`: any case; a value with a blank (`"YES "`) is not YES.
+  L20 (`\$IF %STAGES%==YES \$SET BENCOST NO`) turns it off in a run with %STAGES% exactly YES;
+- SOLVEDA YES: rptmain.mod L25, `\$IFI`: any case, blanks dropped; the legacy rptmain.rpt. Not with VDA YES, where
+  L17 makes SOLVEDA 1 for L25; nor under SENSIS (L18), MACRO (L20) or %STAGES% exactly YES (L22), which jump over
+  L25. VDA is YES in every run that includes initmty.mod (initmty.vda L8) unless the run hides or replaces that
+  global, and such a run is refused on its own (`controls_unported`): this message then stands beside that one.
+
+%STAGES% is the value of maindrv.mod L33-35 (`stages_at_init_ext`): exactly YES under STAGES or SPINES, `Yes` under
+SENSIS, whose reports (rptmain.mod L15 and L47; rpt_objc.rpt through solve.stc L56) read the options.
+
+None is refused where GAMS skips the reports at compile time: INTEXT_ONLY YES (maindrv.mod L57), and the run's own
+SOLVE_NOW NO (L114, `\$IF`, without quotes: `"NO "` too) unless RPOINT is not NO (L105 jumps past L114). The run's
+SOLVE_NOW is the one `run_model` keeps (`run_solve_now`, src/run.jl). A compile without it, such as
+`scripts/m13_gate.jl --from-dd`, cannot tell the harness's NO from the run's, and refuses.
+
+Not refused: SOLVEDA 1 set by the run (rptlite.rpt L10 then keeps its arguments), which goes on with no message.
+Nor what pp_clean.mod L24-26 does before the solve for any BENCOST that is not NO: it renames a file timesrng.inc of
+the work folder, which no other line reads but the BENCOST part of rpt_objc.rpt (L95-98, timesrng.gms L15).
+
+# GAMS: rptmain.mod L14-15, L17-25, L47; rpt_objc.rpt L20-21, L90-126; rptmisc.rpt L195; pp_clean.mod L24-26;
+# maindrv.mod L33-35, L57, L105, L114, v4.9.8
+"""
+function reports_unported(g)
+    out = String[]
+    lit(k) = something(first(gvisible(g, k)), "%$k%")           # an unset name stays as its text in GAMS
+    yesi(k) = gif_equal(lit(k), "YES"; ci=true)                 # `$IFI %K%==YES`
+    # maindrv.mod L57 and L114 jump to SKIPTOEND, over the reports of L120; L105 jumps past L114
+    yesi("INTEXT_ONLY") && return out
+    gif_equal(lit("RPOINT"), "NO") && gif_equal(something(run_solve_now(g), ""), "NO") && return out
+    staged = stages_at_init_ext(g) == "YES"                     # rptmain.mod L14, L22, rpt_objc.rpt L20: `$IF`
+
+    !staged && gif_equal(lit("DUMPSOL"), "YES") &&
+        push!(out, "rptmain.mod L15 (DUMPSOL YES: dumpsol.mod, the text dump of levels and marginals after the solve; m16-g4. " *
+                   "Set DUMPSOL NO, or leave it out)")
+    yesi("SOLANS") &&
+        push!(out, "rptmain.mod L47 (SOLANS YES: solputta.ans, the ANSWER report, with RPT_OPT('FLO','5') of rptmisc.rpt L195; m16-g4. " *
+                   "Set SOLANS NO, or leave it out)")
+    !staged && gif_equal("'" * lit("BENCOST") * "'", "YES"; ci=true) &&
+        push!(out, "rpt_objc.rpt L90-126 (BENCOST YES: the cost-benefit and ranging indicators of VAR_NCAP; m16-q6. " *
+                   "Set BENCOST NO, or leave it out)")
+    !staged && yesi("SOLVEDA") && !yesi("VDA") && !yesi("SENSIS") && !yesi("MACRO") &&
+        push!(out, "rptmain.mod L25 (SOLVEDA YES without VDA YES: rptmain.rpt, the legacy report; m16-q6. " *
+                   "With VDA YES, L17 takes rptlite.rpt instead)")
+    return out
+end
+
+"""
     controls_unported(g, file, line) -> Vector{String}
 
 The run options TIMES.jl refuses, read from the compiled state where the run reaches `\$BATINCLUDE
@@ -558,6 +616,8 @@ function controls_unported(g, file, line)
                    "test reads as YES, this one too: write SOLMIP YES, or leave it out)")
     # m15-q1 (M1.5 change 24): a stochastic run that sets SOLVE_NOW NO where GAMS does not compile it
     append!(out, solve_now_unported(g))
+    # M1.5 change 27: DUMPSOL, SOLANS, BENCOST, and SOLVEDA YES without VDA, which only the reports read
+    append!(out, reports_unported(g))
     # d1. the user's hooks: www_in.cgi before the preprocessing, www_out.cgi after every SOLVE
     is("GAMS_CGI", "WWW") &&
         push!(out, "maindrv.mod L50, solve.mod L44 (GAMS_CGI WWW: the user's files www_in.cgi and www_out.cgi)")
