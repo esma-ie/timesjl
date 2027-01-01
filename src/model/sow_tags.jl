@@ -156,11 +156,12 @@ stages_yes(tm) = uppercase(stages_switch(tm.switches)) == "YES"
 
 SW_TAGS when `%STAGES%` is `YES` at maindrv.mod L66, else SW_NOTAGS (L67). Both lines are
 case-exact (`\$IF`), and they read `%STAGES%` as L33-35 have left it (`stages_switch`), not as
-the run file wrote it. So the tags are the stochastic ones for STAGES YES in any case (`yes`,
-`Yes`: L33 writes YES) and for SPINES YES with or without a STAGES line (L35), and the
-deterministic ones whenever SENSIS is YES and SPINES is not, also beside STAGES YES (L34 writes
-`Yes` after L33). SW_T(ALLYEAR,ALLSOW) (initmty.mod L130; set to
-SOW '1' in a deterministic run, coefmain.mod L11) and
+the run file wrote it: `switches` is the table of controls at the include of maindrv.mod
+(`run_switches`), and L33-35 come after that. So the tags are the stochastic ones for STAGES YES
+in any case (`yes`, `Yes`: L33 writes YES) and for SPINES YES with or without a STAGES line (L35),
+and the deterministic ones whenever SENSIS is YES and SPINES is not, also beside STAGES YES (L34
+writes `Yes` after L33): the table of a SENSIS run holds the STAGES YES of initmty.stc L10.
+SW_T(ALLYEAR,ALLSOW) (initmty.mod L130; set to SOW '1' in a deterministic run, coefmain.mod L11) and
 SW_TSW(ALLSOW,ALLYEAR,ALLSOW) (initmty.stc L36) are read from the data when
 declared, as is the set SOW (initsys.mod L109); in a stochastic run
 stages.stc builds them (change 72).

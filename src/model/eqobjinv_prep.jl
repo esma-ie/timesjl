@@ -26,7 +26,7 @@ function eqobjinv_prep_unported(tm::TimesModel)
     out = String[]
     uppercase(gswitch(tm, "VALIDATE", "")) == "YES" && push!(out, "eqobjinv.mod L115, L144, L266: %VALIDATE% YES")
     uppercase(gswitch(tm, "ETL", "")) == "YES" && push!(out, "eqobjinv.mod L55: %ETL% YES")
-    uppercase(gswitch(tm, "STAGES", "")) == "YES" && push!(out, "eqobjinv.mod L296: %STAGES% YES")
+    yes_ifi(tm.switches, "STAGES") && push!(out, "eqobjinv.mod L296: %STAGES% YES")
     return out
 end
 

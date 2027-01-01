@@ -48,7 +48,7 @@ end
 
 const C18_INITMTY = "\$BATINCLUDE initmty.mod\n"
 
-@testset "demo12: the table is the run's own lines, with the source's six globals" begin
+@testset "demo12: the table is the run's own lines, with the source's globals" begin
     run = joinpath(C18_DEMO, "demo12.run")
     sw = run_switches(run)
     # the run file's own $SET lines, as the one-line reader gave them
@@ -111,10 +111,11 @@ end
     @test c18_table(c18_run(; subst=[C18_INITMTY => "\$SETGLOBAL RPOINT YES\n" * C18_INITMTY]))["RPOINT"] == "NO"
     @test c18_table(c18_run(; subst=[C18_INITMTY => "\$SET RPOINT YES\n" * C18_INITMTY]))["RPOINT"] == "YES"
     @test c18_table(c18_run(; subst=[C18_INITMTY => "\$SETGLOBAL GDXPATH 'x/'\n" * C18_INITMTY]))["GDXPATH"] == ""
-    # SENSIS alone: initmty.mod L435-437 bring in initmty.stc, whose global STAGES YES the run did not set: not in the table
+    # SENSIS alone: initmty.mod L435-437 bring in initmty.stc, whose global STAGES YES the run did not set: in the table
+    # since M1.5 change 26 (test_m15_source_globals.jl)
     # (SENSIS is set before initmty.mod: set after it, GAMS cannot compile the run, error 75 in prep_ext.stc)
     sw = c18_table(c18_run(; subst=[C18_INITMTY => "\$SET SENSIS YES\n" * C18_INITMTY]))
-    @test sw["SENSIS"] == "YES" && !haskey(sw, "STAGES")
+    @test sw["SENSIS"] == "YES" && sw["STAGES"] == "YES"
     # a $SET inside a DD file is gone when the file ends; its $SETGLOBAL stays
     dd = Dict("extra.dd" => "\$SET ANNCOST LEV\n\$SETGLOBAL MID_YEAR YES\n")
     sw = c18_table(c18_run(; before="\$BATINCLUDE extra.dd", files=dd))
@@ -618,7 +619,7 @@ end
 
 @testset "an extension named as an argument of initmty.mod" begin
     run = c18_run(; subst=[C18_INITMTY => "\$BATINCLUDE initmty.mod STC\n"])
-    @test_throws ArgumentError c18_table(run)                         # initmty.stc L10 sets the global STAGES: the table stops
+    @test_throws ArgumentError c18_table(run)                         # STC joins %EXTEND%, which the table does not hold: it stops
     @test occursin("initmty.mod L473, L476", something(c18_refusal(run), ""))        # and the run stops (change 8)
     @test c18_table(c18_run(; subst=[C18_INITMTY => "\$BATINCLUDE initmty.mod VDA\n"])) == c18_table(c18_run())
 end

@@ -36,6 +36,7 @@ function untranslated_families(tm::TimesModel)
 
     # --- run switches selecting other formulations ---------------------------
     for sw in ("STAGES", "SPINES", "VALIDATE", "ETL", "CLI", "ABS", "ECB", "MCA")
+        # STAGES after maindrv.mod L33-35, SPINES as L35 compares it: any case, blanks dropped; initmty.mod L461-470 tests ECB, ETL, CLI, ABS, MCA in quotes
         (sw == "STAGES" ? stages_yes(tm) : sw == "SPINES" ? switch_yes(tm.switches, sw) : yes(sw)) && note!("(variant $sw)", "mod_equa.mod / main_ext.mod", "switch $sw = YES")
     end
     # A stepped (myopic) run: %R_T% is 'R,SUBT(T)' (maindrv.mod L38-40), so every equation is generated for
