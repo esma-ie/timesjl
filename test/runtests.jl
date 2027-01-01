@@ -297,6 +297,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "The stepped solve on a third case: dispatching, unit commitment, blending, storage and retirement between the steps, solve.stp L128, L203-207, L220, L232-233, L281 on demo12_step3 (M1.5)" begin
         include("unit/test_solve_stp3.jl")
     end
+    @testset "EQ_OBJVAR in a stepped run: the vintages after the step, eqobjvar.mod L36-39 and cal_caps.mod on demo12_step3 and demo12_steplin (M1.3 change 86)" begin
+        include("unit/test_objvar_stepped.jl")
+    end
     @testset "The cumulative equations under OBJ LIN: eqcumflo.mod L21, L24, L35 and eqcumcom.mod L20, L23 against GAMS's rows of demo12_cumlin (M1.5)" begin
         include("unit/test_cum_lin.jl")
     end
