@@ -28,7 +28,7 @@ function eo_data()
     return tm.data
 end
 const EO_DATA = eo_data()
-foreach(l -> TIMES.register_uel!(EO_DATA, l), ("UCEXT", "UCNO"))        # two user constraints made up below
+foreach(l -> TIMES.register_uel!(EO_DATA, l), ("UCEXT", "UCNO", "UCLATE", "KSEC"))   # three user constraints and a currency made up below
 "A new model on that data, with the stochastic tags."
 eo_model() = TimesModel(EO_DATA; switches=merge(EO_SWITCHES, Dict("STAGES" => "YES")))
 "Set symbols by hand, run `f`, and put back what was there."
@@ -135,6 +135,35 @@ end
     end
 end
 
+@testset "S_COM_TAX: currency, timeslice, W(WW), RTCS_VARC and Y_EOH (eqobjvar.mod L48)" begin
+    K = "MEuro05"
+    lint = Dict(("REG1", t, y, m) => v for (t, y, m, v) in (("2015", "2015", K, 2.0), ("2020", "2020", K, 3.0), ("2020", "2030", K, 4.0), ("2020", "2020", "KSEC", 10.0)))
+    tax = Dict(("REG1", "2020", "TRACO2", "ANNUAL", "NET", K, "1", "2") => 0.05, ("REG1", "2030", "TRACO2", "ANNUAL", "NET", K, "1", "2") => 0.07,
+               ("REG1", "2020", "TRACO2", "ANNUAL", "NET", "KSEC", "1", "2") => 0.6,         # the same flow taxed in a second currency
+               ("REG1", "2020", "ELC", "WD", "NET", K, "1", "2") => 0.11, ("REG1", "2020", "ELC", "WD", "PRD", K, "1", "3") => 0.13,
+               ("REG1", "2020", "TRACO2", "WD", "NET", K, "1", "2") => 9.0,                  # TRACO2 is ANNUAL: WD is not in RTCS_VARC
+               ("REG1", "2015", "TRACO2", "ANNUAL", "NET", K, "1", "1") => 0.02)
+    yeoh = gmembers(eo_model(), "Y_EOH", 1)
+    @test ("2030",) in yeoh && ("REG1", "2020", "ELC", "WD") in TIMES.gset(eo_model(), "RTCS_VARC")
+    terms(w, cur; sows=nothing, more=()) = eo_with("S_COM_TAX" => tax, "OBJ_LINT" => lint, more...) do tm
+        sows === nothing || (tm.tags.sows = sows)
+        e = JuMP.AffExpr(0.0)
+        TIMES.com_tax_stc!(e, TIMES.set_sow!(tm, w), TIMES.objective_context(tm), "REG1", cur)
+        return Dict(JuMP.name(v) => c for (v, c) in e.terms)
+    end
+    same(a, b) = keys(a) == keys(b) && all(isapprox(a[k], b[k]; rtol=1e-12) for k in keys(b))
+    co2(t, w) = "VAS_COMNET(REG1,$t,TRACO2,ANNUAL,$w)"
+    elc = "VAS_COMNET(REG1,2020,ELC,WD,2)"
+    first15 = co2("2015", "1") => 2.0 * 0.02                                                 # the column of node SOW 1
+    @test same(terms("2", K), Dict(first15, co2("2020", "2") => 3.0 * 0.05 + 4.0 * 0.07, elc => 3.0 * 0.11))
+    @test same(terms("2", "KSEC"), Dict(co2("2020", "2") => 10.0 * 0.6))
+    @test same(terms("3", K), Dict(first15, "VAS_COMPRD(REG1,2020,ELC,WD,3)" => 3.0 * 0.13))
+    # SOW set to SOW 3 alone, as solve.stc does: node SOW 1 is not in SOW, so W(WW) drops the 2015 term
+    @test same(terms("3", K; sows=["3"]), Dict("VAS_COMPRD(REG1,2020,ELC,WD,3)" => 3.0 * 0.13))
+    # 2030 taken out of Y_EOH: the tax of 2030 is not read
+    @test same(terms("2", K; more=("Y_EOH" => setdiff(yeoh, [("2030",)]),)), Dict(first15, co2("2020", "2") => 3.0 * 0.05, elc => 3.0 * 0.11))
+end
+
 @testset "the stochastic objective (eqobj.mod L76-98, L103-125)" begin
     prob = ("1" => 0.3, "2" => 0.5, "3" => 0.2)
     z(w) = "VAS_UC(OBJZ,$w)"
@@ -187,12 +216,13 @@ end
             @test eo_row(tm, "EQ_OBJ")[1]["VAS_EXPOBJ"] == 1.0
         end
     end
-    # the tradeoff phases: weights of two user constraints, one of them (UCNO) in no UC_T_SUM
-    ucobj = Dict(("OBJZ", "1") => 1.0, ("OBJZ", "2") => 2.0, ("OBJZ", "3") => 3.0, ("UCEXT", "1") => 0.05, ("UCEXT", "2") => 0.2, ("UCNO", "1") => 7.0)
+    # the tradeoff phases: weights of three user constraints; UCNO is in UC_R_SUM and UC_T_SUM for
+    # different regions, UCLATE in UC_T_SUM for a year that is no period (T): neither counts
+    ucobj = Dict(("OBJZ", "1") => 1.0, ("OBJZ", "2") => 2.0, ("OBJZ", "3") => 3.0, ("UCEXT", "1") => 0.05, ("UCEXT", "2") => 0.2, ("UCNO", "1") => 7.0, ("UCLATE", "1") => 8.0)
     tm0 = eo_model()
-    more = ("S_UCOBJ" => ucobj, "UC_N" => union(gmembers(tm0, "UC_N", 1), Set([("OBJZ",), ("UCEXT",), ("UCNO",)])),
-            "UC_R_SUM" => Set([("REG1", "OBJZ"), ("REG2", "OBJZ"), ("REG1", "UCEXT"), ("REG2", "UCNO")]),
-            "UC_T_SUM" => Set([("REG1", "OBJZ", "2005"), ("REG2", "OBJZ", "2005"), ("REG1", "UCEXT", "2020"), ("REG1", "UCNO", "2020")]))
+    more = ("S_UCOBJ" => ucobj, "UC_N" => union(gmembers(tm0, "UC_N", 1), Set([("OBJZ",), ("UCEXT",), ("UCNO",), ("UCLATE",)])),
+            "UC_R_SUM" => Set([("REG1", "OBJZ"), ("REG2", "OBJZ"), ("REG1", "UCEXT"), ("REG2", "UCNO"), ("REG1", "UCLATE")]),
+            "UC_T_SUM" => Set([("REG1", "OBJZ", "2005"), ("REG2", "OBJZ", "2005"), ("REG1", "UCEXT", "2020"), ("REG1", "UCNO", "2020"), ("REG1", "UCLATE", "2021")]))
     @testset "SW_PHASE $p above 0 (L107-108, L123)" for p in (1.0, 2.0)
         run(; phase=p, more) do tm
             @test eo_row(tm, "EQ_EXPOBJ", "1")[1] == Dict(z("1") => 1.0, z("2") => 2.0, z("3") => 3.0, "VAS_UC(UCEXT,1)" => 0.05, "VAS_UC(UCEXT,2)" => 0.2,
@@ -207,6 +237,17 @@ end
             @test eo_row(tm, "EQ_EXPOBJ", "2")[1] == Dict(z("1") => 2.0, z("2") => 2.0, z("3") => 2.0, "VAS_UC(UCEXT,1)" => 0.2, "VAS_UC(UCEXT,2)" => 0.2,
                                                           "VAS_UC(UCEXT,3)" => 0.2, o1("2") => -3.0)
             @test eo_row(tm, "EQ_OBJ")[1] == merge(objz, Dict(o1("1") => 1.0, o1("2") => 1.0, o1("3") => 1.0))
+        end
+    end
+end
+
+@testset "SW_PHASE -2 and EPS in EQ_OBJ and EQ_EXPOBJ (L106-110, L121-123)" begin
+    for (p, want) in ((-2.0, Dict("VAS_UC(OBJZ,$w)" => 1.0 for w in ("1", "2", "3"))), (0.0, Dict{String,Float64}()))
+        eo_with("SW_PHASE" => eo_scalar(p), "S_UCOBJ" => Dict(("OBJZ", "1") => 1.0)) do tm
+            eq_obj_stc!(tm)
+            @test eo_row(tm, "EQ_OBJ")[1] == merge(Dict("OBJZ" => -1.0), want)
+            # EPS: true for NOT (G3), 0 for GT and LT (G12), so EQ_EXPOBJ is empty and makes no row
+            p == 0 && @test isempty(eo_keys(tm, "EQ_EXPOBJ"))
         end
     end
 end

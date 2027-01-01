@@ -23,7 +23,7 @@
 # set by solve.stc before each solve. NOT TRANSLATED HERE: everything below runs only under the stochastic
 # tags (`tm.tags.stochastic`), and a SENSIS run is refused (change 76, as for the uncertain demand in
 # eq_data.jl). In a SPINES run eqmain.mod L30-31 write these lines through the Q_ and Z_ macros of
-# recurrin.stc (ES_OBJINV for SOW '1' only, EQ_OBW1, ...): change 75. Also refused.
+# recurrin.stc (ES_OBJINV for SOW '1' only, ES_OBW1, ...): change 75. Also refused.
 
 """
     obj_sic_stc!(lhs, tm, x, r, cur, capjd) -> lhs

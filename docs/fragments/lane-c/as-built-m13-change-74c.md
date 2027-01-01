@@ -19,8 +19,10 @@ The objective of a stochastic model, v4.9.8, in `src/ext/stc/eq_obj.jl`.
 - The other tags of eqobj*.mod, eqobsalv.mod and cal_caps.mod are read since
   change 73. This is their first check against GAMS.
 - Not translated: these lines in a SENSIS run (`$IFI` under the deterministic
-  tags: change 76), the Q_ and Z_ macros of SPINES (change 75), and the SOW
-  index of the shape factor in eqobjvar.mod L83 (change 74e). There
+  tags: change 76), the Q_ and Z_ macros of SPINES (change 75), the
+  uncertain damage cost S_DAM_COST (eqdamage.mod L29, L95, L107, L118, L132),
+  which reaches the objective through OBJDAM (change 74e), and the SOW index
+  of the shape factor in eqobjvar.mod L83 (change 74e). There
   `eq_objvar!` reads RTP_FFCS with five indexes, so a trade process with
   IRE_FLOSUM and an uncertain S_FLO_FUNC stops with a MethodError.
 
@@ -39,4 +41,4 @@ zero; S_COM_TAX on PRD, in a currency other than MEuro05, at a timeslice
 other than ANNUAL or in the first stage; S_NCAP_COST in the first stage or on
 a process with an investment tax or subsidy. The references hold one tax
 record (REG1, TRACO2, NET) and two processes with an uncertain cost, all from
-the one `stc.dd`; demo12_stc3 has neither.
+the one `stc.dd`; demo12_stc3 has neither (U53).
