@@ -719,6 +719,33 @@ Each `.gms` file states the results it can have and what each means. The script
 writes `probe_<name>.txt`: the GAMS version, the solver that ran and the result,
 with no licence line, no path and no time.
 
+The answers (GAMS 54.6.1, 1 January 2027):
+
+- **SOS1 and semi-continuous variables.** CPLEX honours both. HiGHS honours
+  semi-continuous variables, with a finite and with an infinite upper bound, but
+  refuses a model with SOS1 variables (model status 14, solve status 6, no
+  solution). So a case with SOS1 variables (the lumpy investments, `VAR_DNCAP`)
+  has CPLEX as its only reference.
+- **Default solver.** A MIP goes to CPLEX when no solver is named, and also with
+  `LP=HIGHS` alone; with `MIP=HIGHS` HiGHS solves it. Hence the three
+  parameters of every run.
+- **Marginals.** As the harness runs a MIP, GAMS returns NA as the marginal of
+  every row and column, with either solver. This is GAMS 54's default, not an
+  effect of the probe: the solve of the LP with the discrete variables fixed,
+  which gives the marginals, is skipped unless asked for (release notes of GAMS
+  54: `requestMarginals`, and CPLEX's `solvefinal`, now 0). With
+  `requestMarginals=1`, or `solvefinal 1` in `cplex.opt`, CPLEX returns those of
+  the fixed LP. HiGHS has no such option and returns NA with
+  `requestMarginals=1` too. NA counts as nonzero in a `$`-condition and stays NA
+  in a product, so the TIMES reports taken from marginals (`PAR_COMBALEM`,
+  `PAR_ACTM`, `PAR_NCAPM` and the others, `rptmisc.rpt` L21-64) read NA; those
+  taken from levels do not change. The harness does not ask for marginals.
+- **CONVERT.** `jb`, `ji`, `jsc` and `jsi` hold the column, `js1` and `js2` the SOS
+  set and the column, and a column is in one of them only. The bounds of a
+  semi-continuous column in `x` are its two limits, not 0 and the upper one. The
+  label of a discrete column follows its type (`b3`, `sc5`, `s1s1('7')`) and is the
+  same in `DictMap`. `canonical_from_dump` (`src/reference/lp.jl`) reads them.
+
 ## Without a licensed GAMS
 
 The demo licence of the PyPI GAMS system runs the harness itself, but it

@@ -1,0 +1,3 @@
+kind: harness-note
+---
+- What GAMS and its solvers do with a MIP (1 Jan 2027; GAMS 54.6.1, `reference/probes/`; answers in `reference/README.md`, "Probes of GAMS and its solvers"): HiGHS refuses SOS1 variables, so those cases have CPLEX as their only reference; both solvers honour semi-continuous variables. Without `MIP=` a MIP goes to CPLEX, with `LP=HIGHS` too. The marginals of a MIP are NA with both solvers, by GAMS 54's default; `requestMarginals=1` or `solvefinal 1` makes CPLEX return those of the LP with the discrete variables fixed, HiGHS returns none. The reports taken from marginals then read NA in a mixed-integer reference; the harness asks for none as built.
