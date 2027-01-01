@@ -381,7 +381,8 @@ $py = "C:\git\esma\.timesjl-venv\Scripts\python.exe"
   matrix or solve asked for is not in the reference; their last line says
   which and why (`scripts/gate_exit.jl`). To `tq` every code but 0 is a job
   that did not pass. Until 31 Dec 2026 they ended with 0 also after a FAIL
-  line, and `m11_probe.jl`, `m11_large.jl` and `m14_probe.jl` still do:
+  line, and `m11_probe.jl`, `m11_large.jl`, `m14_probe.jl` and
+  `parity_report.jl` still do:
   read their text.
   The launcher's own lines start `[pool_run]` and go to the error output: what
   it reserved, and at the end the exit code, the phases and the peak RAM
