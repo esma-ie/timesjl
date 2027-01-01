@@ -10,9 +10,11 @@ kind: status
   COEF_OBJINV, MY_ARRAY and VAR_NCAP.M equal `final/` (the same records in
   the same order, EPS in the same places, the values exact), and PAR_OBJSAL
   gives the CST_SALV of `final/` exactly. 198 of 198 runs pass: 98 demo12
-  cases and OTCGEN, OTNYC, OTUS9r and TIMES-NZ (Linux). No open reference
-  sets RPT_OPT('NCAP','1'): L25-75 are checked on hand-made states only,
-  until the crafted case `demo12_ncapcst`, which sets it, has a reference.
-  The function divides where GAMS 54.6.1 evaluates a division, as settled
-  on the lines themselves (docs/m16-plan.md, "Change 8 as built"; G110,
+  cases and OTCGEN, OTNYC, OTUS9r and TIMES-NZ (Linux). The crafted
+  case `demo12_ncapcst` (reference made 1 Jan 2027) is the one that sets
+  RPT_OPT('NCAP','1'): there COEF_RTP equals `final/` exactly, which checks
+  L25-62. L30, L66-75 and the stops are checked on hand-made states only.
+  The function divides by the rule seen on the lines themselves in GAMS
+  54.6.1; at L35 GAMS also evaluates entries outside it, and its full
+  condition is not known; no value differs (docs/m16-plan.md, "Change 8 as built"; G110,
   G128, U46).

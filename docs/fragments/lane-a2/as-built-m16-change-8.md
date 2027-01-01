@@ -10,7 +10,7 @@ and L127-128, in `src/report/rpt_objc.jl` (listed in the hub
 
 - **The range.** L90 is `$IFI NOT '%BENCOST%'==YES $GOTO FINISH`; the label
   is L127, and L128 (`OPTION CLEAR=RVP,CLEAR=PASTSUM`) runs on every path.
-  So L127-128 are translated with L1-89. L91-126, the cost-benefit
+  So L127-128 are translated with L1-89. L90-126, the cost-benefit
   indicators, stay untranslated: BENCOST is refused (m16-q6), and for the
   same reason L20-21 compile to nothing. The refusal and its message are
   unchanged.
@@ -21,7 +21,7 @@ and L127-128, in `src/report/rpt_objc.jl` (listed in the hub
   COEF_RTP, that cost less the salvage value, rounded to 7 places (L89),
   which rptmisc.rpt L216-255 read for the levelised cost; PAR_OBJSAL, the
   salvage value of one unit (L80-87), which cost_ann.rpt L205 turns into
-  CST_SALV. PASTSUM (L66-75) is computed and cleared at L128: only L91-125
+  CST_SALV. PASTSUM (L66-75) is computed and cleared at L128: only L90-126
   read it.
 - **Not a step of the reports yet.** `rpt_objc!` is not in `RPT_STEPS`;
   `RPT_OBJC_STEP` is its entry, for the managing session to list, after
@@ -30,7 +30,7 @@ and L127-128, in `src/report/rpt_objc.jl` (listed in the hub
   and %CAPWD% are not empty: coef_alt.lin was included, which is when
   %CTST% is not empty, initmty.mod L426-430: OBJ ALT or LIN, or %OBLONG%
   YES. With OBJ MOD, L427 sets the global OBLONG to YES; a `$SET OBLONG`
-  of the run file is read before the global (G119), so `$SET OBLONG NO`
+  of the run file is read before the global (G119, in M1.5 change 18), so `$SET OBLONG NO`
   keeps %CTST% empty (demo12_oblno), while a `$SETGLOBAL OBLONG NO` of the
   run file is written over by L427 (demo12_oblglob)), `tpulse`
   (the text of %TPULSE% as rpt_obj.rpt L121-125 leave it), `stages` (L30 is
@@ -54,12 +54,14 @@ and L127-128, in `src/report/rpt_objc.jl` (listed in the hub
   L11-14, L67, L71, L118; change 6).
 - **Divisions (G110, U46).** L13, L26 and L35 are a quotient times a sum,
   with no `$` on the quotient; L82 has a quotient inside the last factor of
-  the first of three terms. Which of them GAMS evaluates was settled by
-  running the lines themselves on GAMS 54.6.1 with zero divisors (G110).
-  GAMS decides from the records alone, at R, then T, then P, then CUR: a
+  the first of three terms. Which of them GAMS evaluates was looked at by
+  running the lines themselves on GAMS 54.6.1 with zero divisors. The rule
+  of G110 describes what was seen; GAMS's own condition is not known in
+  full, and at L35 it also evaluates entries outside the rule (below).
+  The rule goes by the records alone, at R, then T, then P, then CUR: a
   product needs a record of each factor, a `+` of one of the terms, and a
   symbol with an EPS record anywhere takes the other factors of its product
-  out of the rule. The function decides in the same way (`_OcPart`), and only
+  out of the rule. The function follows the rule (`_OcPart`), and asks it only
   for an entry whose divisor is zero or absent. With no EPS record that is:
   - L13: where OBJ_SUMII has a record for (R,T,P), whatever its year (K_EOH
     does not filter here), OBJ_DISC has one for R and, with %CAPJD%, OBJ_JD
@@ -76,15 +78,19 @@ and L127-128, in `src/report/rpt_objc.jl` (listed in the hub
     (L46 and L56: for every member of OBJ_SUMIV with its year in K_EOH).
 
   Where GAMS evaluates a division by zero or EPS it logs an execution
-  error, stores UNDF and goes on; the function stops with an error that
-  names the entry. Where GAMS evaluates nothing there is no record, and
-  nothing is divided. The function stops nowhere else: L1-89 have no SMAX,
-  SMIN, MAX or MIN. The values do not depend on any of this: it decides
-  only where a zero divisor stops the function. Two states of GAMS are not
-  followed (U46): a symbol that lost its EPS record when it was assigned
-  anew as a whole, and one form of L35 with an EPS record in the
-  decommissioning costs. There GAMS logs an error the function does not
-  stop on.
+  error, stores UNDF and goes on; for an entry inside the rule the function
+  stops with an error that names the entry. For an entry outside it nothing
+  is divided and there is no record. The function stops nowhere else: L1-89
+  have no SMAX, SMIN, MAX or MIN. The values do not depend on any of this: it decides
+  only where a zero divisor stops the function. Two things GAMS was seen
+  to do are not followed (U46). A symbol that lost its EPS record when it was
+  assigned anew as a whole still counts as one with EPS. And at L35 GAMS can
+  evaluate an entry whose `$OBJ_DCOST(R,T,P,CUR)` is false, with no EPS
+  record in OB_DCC: in the programs tried, a later entry of the same R, P
+  and CUR, both with a member of OBJ_SUMIII. The full condition is not
+  known. In both, with a zero or absent divisor, GAMS logs a division by
+  zero and stores UNDF where the function goes on without a record; with a
+  divisor both sides have no record.
 - **Two index forms.** `RTP(R,V(TT),P)` at L66 controls TT and V together:
   the year is a milestone year and a model year, the right-hand side reads
   it as V, and its T is free (G128). `Y_EOH(LL+(ORD(AGE)-1))`
@@ -112,21 +118,37 @@ VAR_SCAP from `final/`.
 - What the references exercise: L9 with entries of RTP_OFF on 21 folders;
   L12-18 on all; L80-83 on all, the RVPRL branch of L82 with entries on 21
   and OBJ_SUMS3 on 32.
-- What no reference exercises: L25-75, because no open reference sets
-  RPT_OPT('NCAP','1'); L30, because none is stochastic; the sums over
-  OBJ_SUMIVS (L61-62, L84-87), because none has NCAP_DLAGC; and every
-  stop. PASTSUM (L66-75) is cleared at L128 and read only by the BENCOST
-  lines, so no reference can show it. These are checked on hand-made
-  states (`test/unit/test_rpt_objc.jl`, 183 tests), each condition of
-  the divisions with a row that fails when the condition is written wrongly.
-- The crafted case `demo12_ncapcst` (demo12_bndcst with
-  RPT_OPT('NCAP','1') = 1, a cost during the decommissioning lag and a lead
-  time on two processes) is made for L25-62 and L86-87; its reference is
-  still to be made.
+- L25-62, L86-87 and L89 have one reference, the crafted case
+  `demo12_ncapcst` (demo12_bndcst with RPT_OPT('NCAP','1') = 1, a cost
+  during the decommissioning lag and a lead time on two processes), made on
+  1 Jan 2027 and compared in both variants (`as_run`, `reduce_off`):
+  COEF_RTP equals `final/` (444 records in each variant, the same records
+  in the same order, the values exact), and so do COEF_OBJINV, MY_ARRAY,
+  VAR_NCAP.M and, through PAR_OBJSAL, CST_SALV. With any one of these left
+  out of the function the comparison fails: the tax or the subsidy of
+  L26-29, L35-36, the plain fixed costs (L44-46), the shapes (L52-54,
+  all three at once), L61-62, L84 and L86-87. PAR_OBJCAP is cleared before
+  `final/` (cost_ann.rpt L153) and is seen only through COEF_RTP, which is rounded to 7 places.
+- Two other cases, `demo12_anncnt` and `demo12_anncst` (M1.6 change 9), have
+  NCAP_DLAGC and OBJ_SUMIVS, and CST_SALV equals `final/` there too. They do
+  not test the sums of L84-87: no member of their OBJ_SUMIVS has a SALV_INV
+  at its K, and no entry of their OBJ_SUMS3 a SALV_DEC, so the sums are
+  empty, and the comparison passes also with them left out.
+- What no reference exercises: L30, because none is stochastic; the factor
+  %CAPWD% (L45, L50), which `demo12_ncapcst` compiles but where the values
+  are the same without it (with %CAPJD% left out they differ); and every
+  stop. PASTSUM (L66-75) is cleared at L128 and read only
+  by the BENCOST lines, so no reference can show it. These are checked on
+  hand-made states (`test/unit/test_rpt_objc.jl`, 191 tests), each
+  condition of the divisions in the rule with a row that fails when the
+  condition is written wrongly.
 - The divisions: 630 random states of the lines themselves on GAMS 54.6.1,
   with absent, zero and present divisors and with and without EPS: of
-  48,546 records (36,222 UNDF) 3 differ, all from one entry in the state
-  of L35 above (G110, U46). Each state of the unit test's rows for the
+  48,546 records (36,222 UNDF) 3 differ, all from one entry of L35
+  outside the rule (U46 (b)). In random states of a second generator the
+  same kind came up at 23 entries in 1,750 states and at 32 in 3,200, and
+  nothing else differed but the records that follow from those entries.
+  Each state of the unit test's rows for the
   divisions was also run on GAMS: it logs an error where the function
   stops, and none where it does not.
 - ROUND(x,7) at L89 takes a half away from zero (a program on GAMS
