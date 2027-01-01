@@ -26,6 +26,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
         include("unit/test_m15_controls.jl")
         include("unit/test_m15_switches.jl")
     end
+    @testset "M1.5 change 26: the globals with which the TIMES source says an extension is loaded are in the table of controls" begin
+        include("unit/test_m15_source_globals.jl")
+    end
     @testset "M1.5 change 9: the run option DAMAGE NO on demo12_dam and demo12_damno (#223 d1)" begin
         include("unit/test_m15_damage_no.jl")
     end
