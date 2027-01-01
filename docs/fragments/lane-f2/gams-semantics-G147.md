@@ -1,0 +1,3 @@
+kind: gams-semantics
+---
++ | G147 | EQ_BS26 with dynamic timeslices: the sum over the timeslices of the process (BS_PRS) has no RTS condition, and dynslite.vda L117-127 does not fix VAR_BSPRS. A bound given at ANNUAL therefore counts reserve columns of timeslices that are turned off in the period, which no other row holds: a lower bound can be met by them at no cost. Read from the source and seen in TIMES.jl on the crafted case demo12_abstso; the first gate of that case against GAMS 54 found no difference in layer 2 (it failed in layer 1, on RCS_COMBAL: M1.3 change 85; the gate is to be run again). (M1.7 change 7) | equ_ext.abs L191-194, dynslite.vda BOUNDS (`eq_bs_bound!`, src/ext/abs/eq_bs.jl) |

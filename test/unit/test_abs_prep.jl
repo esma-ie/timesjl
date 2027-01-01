@@ -2,9 +2,9 @@
 # coef_ext.jl, mod_vars.jl, equ_ext.jl). GAMS: init_ext.abs L9-33, prep_ext.abs L10-35, coef_ext.abs L10-114,
 # mod_vars.abs L39-49, equ_ext.abs L11-31, v4.9.8.
 #
-# No GAMS run is behind this file yet: every expected value is worked out by hand from the GAMS statements,
-# on the crafted case demo12_abs (TIMES_Demo demo12, CC BY 4.0, with reference/dd/demo12_abs/abs.dd) read from
-# its DD files, with some of its data changed before a step to reach a statement's other branch.
+# Every expected value is worked out by hand from the GAMS statements. Against GAMS 54 itself demo12_abs passes
+# layers 1 to 3 in both variants (reference/dd/README.md). The state is that of the crafted case demo12_abs (TIMES_Demo
+# demo12, CC BY 4.0, with reference/dd/demo12_abs/abs.dd) read from its DD files, with some of its data changed before a step to reach a statement's other branch.
 # REG1's year fractions: S 0.479, W 0.521; its timeslices S (SD, SN) and W (WD, WN).
 using Test
 using TIMES: TIMES, TimesModel, gput!, gvalues, gmembers, gset, compile_run, write_dump, maindrv_switches, run_switches, times_demo_dir,
@@ -166,6 +166,29 @@ end
     # L109, L112
     @test ("REG1", "SD", "LO") in gmembers(tm, "BS_SBD", 3)
     @test gmembers(tm, "BS_UCMAP", 5) == Set(("RSV_GAS", "LHS", "REG2", p, "MFRP") for p in ("ELCTNGAS01", "ELCTEGAS00"))
+end
+
+@testset "coef_ext.abs L28 and L35: what makes a supply, and which supply gives a downward reserve" begin
+    # the shadow group of these thermal plants is their fuel. L28: a standard process whose whole shadow group is electricity
+    # is no supply (the product over no member is 1); one commodity of another type is enough to stay
+    tm = abs_state("coef_ext"; coef_ext=tm -> begin
+        spg = filter(k -> !(k[1:2] in (("REG1", "ELCTECOA00"), ("REG2", "ELCTECOA00"))), gmembers(tm, "RPC_SPG", 3))
+        gput!(tm, "RPC_SPG", push!(spg, ("REG1", "ELCTECOA00", "ELC"), ("REG1", "ELCTNGAS01", "ELC")))
+    end)
+    supp, endp = gmembers(tm, "BS_SUPP", 2), gmembers(tm, "BS_ENDP", 2)
+    @test !(("REG1", "ELCTECOA00") in supp) && ("REG1", "ELCTECOA00") in endp                            # ELC alone
+    @test !(("REG2", "ELCTECOA00") in supp) && ("REG2", "ELCTECOA00") in endp                            # no member
+    @test ("REG1", "ELCTNGAS01") in supp && !(("REG1", "ELCTNGAS01") in endp)                            # ELCGAS and ELC
+    # L35: without a negative reserve in BS_BSC (L34), a supply with RP_UPL 'FX' counts all the same, the coal plant does not
+    tm = abs_state("coef_ext"; coef_ext=tm -> begin
+        gput!(tm, "BS_BSC", filter(k -> !(k[1] == "REG1" && k[2] in ("ELCTEGAS00", "ELCTNGAS01", "ELCTECOA00") && k[3] in ("FCRN", "MFRN")),
+                                   gmembers(tm, "BS_BSC", 3)))
+        upl = gmembers(tm, "RP_UPL", 3)
+        @test ("REG1", "ELCTEGAS00", "FX") in upl && ("REG1", "ELCTNGAS01", "FX") in upl && !(("REG1", "ELCTECOA00", "FX") in upl)
+    end)
+    @test Set(["ELCTEGAS00", "ELCTNGAS01", "ELCTECOA00"]) ⊆ Set(k[2] for k in gmembers(tm, "BS_SUPP", 2) if k[1] == "REG1")
+    negp = gmembers(tm, "BS_NEGP", 2)
+    @test ("REG1", "ELCTEGAS00") in negp && ("REG1", "ELCTNGAS01") in negp && !(("REG1", "ELCTECOA00") in negp)
 end
 
 @testset "mod_vars.abs L39-46, equ_ext.abs L11-31" begin

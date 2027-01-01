@@ -275,7 +275,8 @@ function eq_bs_demand!(tm::TimesModel, x)
         fr(c, ts) = gv(x.rs_fr, (r, s, ts)) * (1 + gv(x.rtcs_fr, (r, t, c, s, ts)))
         for p in _bs_at(maps, (r, k)), (_, v, _, _) in _bs_at(x.vint_of, (r, t, p))
             (v,) in x.modlyear || continue
-            g = GNum(sign(gv(x.genmap, (r, p, k)).v))
+            g0 = gv(x.genmap, (r, p, k))
+            g = GNum(sign(g0.v), g0.eps)                                       # SIGN(EPS) is EPS (G122)
             if (r, p) in x.rp_std
                 for (_, _, c, io) in _bs_at(x.top_of, (r, p))
                     (r, p, c, io) in _bs_at(x.bs_top_of, (r, p, c)) || continue

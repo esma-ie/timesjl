@@ -15,6 +15,10 @@ kept: "(translated since, M1.7 change 7)".
    there as not translated; now `sprsv!`, src/ext/abs/uc_cap.jl).
 5. docs/release-notes.md: the refusal list is generated from the code
    (scripts/release_refusals.jl); please generate it again after the merge
-   (the section was already behind the code before this change: the WAVER rows). The
-   inventory line "| ABS | outside | - |" comes from scripts/m15_inventory.jl, whose
-   L53 still puts every `.abs` file outside Phase 1.
+   (the section was already behind the code before this change: the WAVER rows). Its
+   line "| ABS | outside | - |" comes from the table [ABS] of scripts/m15_controls.toml,
+   which this change sets to "translated", with its pending items.
+6. scripts/m15_inventory.jl L53-54 still lists the extension "abs" among the files
+   outside Phase 1. Tried with "abs" among the Phase 1 files instead: one line of the
+   inventory changes, R_W_T (equ_ext.abs L45, a macro the file sets for itself), from
+   "outside" to a candidate for "internal", which then needs a table. Not changed here.

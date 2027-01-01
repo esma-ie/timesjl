@@ -2,8 +2,9 @@
 # eq_bs.jl, uc_cap.jl). GAMS: mod_vars.abs L11-12, L41, L47-49, equ_ext.abs L35-208, uc_cap.mod L44-50,
 # eqlducs.vda L60-61, v4.9.8.
 #
-# No GAMS run is behind this file yet: the rows are worked out by hand from the GAMS statements, on the crafted
-# cases demo12_abs, demo12_abstso and demo12_absstp (TIMES_Demo demo12, CC BY 4.0). Hours of REG1's
+# The rows are worked out by hand from the GAMS statements, on the crafted cases demo12_abs, demo12_abstso and
+# demo12_absstp (TIMES_Demo demo12, CC BY 4.0). Against GAMS 54 itself demo12_abs passes layers 1 to 3 in both
+# variants; the gates of the other two are to be run again after M1.3 changes 86 and 85. Hours of REG1's
 # timeslices: S 4200 (SD 2187.5, SN 2012.5), W 4560 (WD 2185, WN 2375); 175 days in S, 190 in W.
 module AbsRows                                                                 # its short names stay its own in the suite
 using Test
@@ -14,14 +15,17 @@ using TIMES: TIMES, TimesModel, gput!, gvalues, gmembers, compile_run, write_dum
 
 const ROWS_DD = joinpath(@__DIR__, "..", "..", "reference", "dd")
 
-"The model of a run file, generated; `dirs` are searched before TIMES_Demo's own DD files."
-function abs_model(run; dirs)
+"The model of a run file, generated; `dirs` are searched before TIMES_Demo's own DD files. `edits` are made just before the step they name; `gen` makes the rows."
+function abs_model(run; dirs, gen=generate!, edits...)
     g = compile_run(run; dirs=[dirs; times_demo_dir()], globals=Dict("RUN_NAME" => "demo12"))
     sw = maindrv_switches(g)
     tm = TimesModel(write_dump(g, mktempdir(); source="crafted"); switches=sw,
                     reduce=uppercase(get(sw, "REDUCE", "NO")) == "YES")
-    foreach(x -> x[3](tm), PRESOLVE_STEPS)
-    generate!(tm)
+    for (_, name, f) in PRESOLVE_STEPS
+        haskey(edits, Symbol(name)) && edits[Symbol(name)](tm)
+        f(tm)
+    end
+    gen(tm)
     return tm
 end
 "A copy of the run file `case`, with `change` made in its text."
@@ -107,6 +111,36 @@ const EG = "ELCTEGAS00"
     af = gvalues(TMA, "COEF_AF", 6)[("REG1", "2010", "2010", "ELCTECOA00", "W", "UP")]
     @test old > 0 && is("EQ_BS04(REG1,2010,MFRP,WD,ELCTECOA00,1)", 5 * CA + CA * 0.05 * old * af, lev("DET", "MFRP", "WD") => 1)
     @test is("EQ_BS04(REG1,2010,RRP,W,ELCTECOA00,1)", CA * 0.08 * old * af, lev("DET", "RRP", "W") => 1)
+end
+
+@testset "EQ_BS02: GR_GENMAP of EPS, and the factor 1+RTCS_FR (equ_ext.abs L73-85)" begin
+    TRD = "TB_ELC_REG1_REG2_01"
+    # the demand rows alone (EQ_BS00 to EQ_BS04), with RTCS_FR 0.25 on electricity in SD
+    demand(maps) = abs_model(joinpath(ROWS_DD, "demo12_abs", "demo12_abs.run"); dirs=[joinpath(ROWS_DD, "demo12_abs")],
+        coef_ext=tm -> gput!(tm, "GR_GENMAP", merge!(gvalues(tm, "GR_GENMAP", 3), Dict{NTuple{3,String},Float64}(maps...))),
+        gen=tm -> begin
+            gput!(tm, "RTCS_FR", merge!(gvalues(tm, "RTCS_FR", 5), Dict(("REG1", "2010", "ELC", "SD", "SD") => 0.25)))
+            TIMES.abs_vars!(tm)
+            TIMES.eq_bs_demand!(tm, TIMES._bs_context(tm))
+        end)
+    has(tm, var, key...) = haskey(tm.vars.families, var) && haskey(tm.vars.families[var].refs, key)
+    flows(tm) = [has(tm, "VAR_SOUT", "REG1", "2010", "2010", "RSVBAT", "ELC", "SD"), has(tm, "VAR_SIN", "REG1", "2010", "2010", "RSVBAT", "ELC", "SD"),
+                 has(tm, "VAR_IRE", "REG1", "2010", "2010", TRD, "ELC", "SD", "IMP"), has(tm, "VAR_IRE", "REG1", "2010", "2010", TRD, "ELC", "SD", "EXP")]
+    # the factor stands before the discharge; the charging flow is taken off with 1, outside it (G143)
+    tm = demand([])
+    rows, _ = abs_rows(tm)
+    @test row_is(rows, "EQ_BS02(REG1,2010,SD,LOAD,1)", 0, act("FTE-COMELC", "SD") => 1.25, act("FTE-RSDELC", "SD") => 1.25,
+                 "VAR_SIN(REG1,2010,2010,RSVBAT,ELC,SD)" => 1, "VAR_SIN(REG1,2010,2010,RSVP2G,ELC,SD)" => 1,
+                 "VAR_SOUT(REG1,2010,2010,RSVBAT,ELC,SD)" => -0.9 * 1.25, rld("SD", "LOAD") => -yf("SD"))
+    @test flows(tm) == [true, true, true, true]
+    # SIGN(EPS) is EPS (G122): the terms of the storage and of the exchange keep their columns, with the coefficient 0
+    # (G5; a stored 0 is an EPS record), here the only rows that name them. A standard process reads GR_GENMAP in the
+    # condition alone, where EPS is true (G3), and keeps its coefficient
+    tm = demand([("REG1", "RSVBAT", "LOAD") => 0.0, ("REG1", TRD, "TRD") => 0.0, ("REG1", "FTE-RSDELC", "LOAD") => 0.0])
+    rows, _ = abs_rows(tm)
+    @test row_is(rows, "EQ_BS02(REG1,2010,SD,LOAD,1)", 0, act("FTE-COMELC", "SD") => 1.25, act("FTE-RSDELC", "SD") => 1.25,
+                 "VAR_SIN(REG1,2010,2010,RSVP2G,ELC,SD)" => 1, rld("SD", "LOAD") => -yf("SD"))
+    @test flows(tm) == [true, true, true, true]
 end
 
 @testset "supply: EQ_BS05 to EQ_BS19 (equ_ext.abs L103-149)" begin

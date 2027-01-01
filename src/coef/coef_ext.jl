@@ -2,8 +2,9 @@
 #
 # GAMS (v4.9.7): coef_ext.vda L12-83, as maindrv.mod L73 includes it through
 # main_ext.mod for the VDA extension (initmty.mod L458: VDA is always in
-# %EXTEND%). The other extensions' coef_ext files (coef_ext.etl, .cli, .abs
-# and the MACRO ones) are refused when their switch is set.
+# %EXTEND%). The other extensions' coef_ext files: coef_ext.abs is
+# `coef_ext_abs!` (src/ext/abs/coef_ext.jl, M1.7 change 7); coef_ext.etl, .cli
+# and the MACRO ones are refused when their switch is set.
 #
 # Paths:
 # - L12-13: VDA_DISC declared and cleared; L14-17 (WAVER YES): the weighted

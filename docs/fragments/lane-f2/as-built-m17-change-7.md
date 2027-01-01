@@ -60,17 +60,37 @@ init_ext.abs L14 makes that data (RP_UPR) for every process with a reserve, so A
 
 ### Checks
 
-- Data: every statement of the five data parts against values worked out by hand
-  (`test/unit/test_abs_prep.jl`).
+- Data: the statements of the five data parts against values worked out by hand
+  (`test/unit/test_abs_prep.jl`). Not tested there: coef_ext.abs L19 (PRC_SC), L21 and
+  L27.
 - Rows: one or more rows of each of the 19 equations, the bounds, the reserve term of
   eq_sudload and of a user constraint, by hand (`test/unit/test_abs_rows.jl`).
 - demo12_uc with ABS YES and no reserve data has the same LP as without the switch.
 - The three crafted cases solve with HiGHS. Every equation binds in demo12_abs or in
   demo12_abstso (EQ_BS07 only in the second).
 - The 67 order fingerprints are unchanged.
-- **Not done: no GAMS reference exists yet, so GAMS parity is not proven at any layer.**
+- GAMS parity, with GAMS 54 (1 Jan 2027): demo12_abs passes layers 1 to 3 in both
+  variants, from the dump and from the DD files. The first gates of the other two cases
+  failed on two faults older than this change. demo12_absstp: layer 2, steps 1 and 2,
+  start-up costs of later vintages in EQ_OBJVAR (eqobjvar.mod L36-39), corrected by M1.3
+  change 86. demo12_abstso: layer 1 on RCS_COMBAL (dynslite.vda L85), corrected by M1.3
+  change 85. Both gates are to be run again.
+- The second reader ran the .abs files verbatim in a GAMS program without TIMES data, on
+  random data with EPS, zero, absent and negative values: 28 cases of data without a
+  difference, and 21 models, 11 of which showed the one difference found: the sign of
+  GR_GENMAP = EPS in EQ_BS02, which TIMES.jl took as 0. It is EPS now (G122, G143), with a unit test.
 
 ### Reached by no case
+
+No row of demo12_abs or demo12_abstso depends on these (U56). The random test
+above covers the data and equations of the first five.
+
+- coef_ext.abs L19 (PRC_SC), L21, L27, L28 and L35. L28 and L35 have a unit test.
+- EQ_BS02: the factor 1+RTCS_FR, and that the charging flow does not carry
+  RS_FR*(1+RTCS_FR) (unit test).
+- EQ_BS02 with GR_GENMAP = EPS (unit test).
+- EQ_BS23: EXP(PRC_SC).
+- EQ_BS25: the condition PRC_NSTTS+PRC_STGTSS.
 
 - The early-retirement term %RCAPSBM% in the capacity of EQ_BS04, EQ_BS23, EQ_BS27 and
   EQ_BS28.
@@ -85,3 +105,8 @@ init_ext.abs L14 makes that data (RP_UPR) for every process with a reserve, so A
 
 The report lines rptlite.rpt L172-173 are M1.6's. clearsol.stp L27 sets VAR_BSPRS.L to
 0 between steps; only the reports read it.
+
+An ABS value with a blank inside (`$SET ABS "YES "`) stops with an internal message of
+TIMES.jl that does not name the cause. GAMS does not load the extension for it
+(initmty.mod L469 compares '%ABS%' in quotes) but takes its lines elsewhere
+(`%ABS%==YES`), and by the source cannot compile the run either. Left as it is.
