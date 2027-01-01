@@ -111,6 +111,16 @@ written as Arrow folders, not GDX files. Any other difference is a parity failur
   option file, and the run says so: the solver then runs with its defaults.
   Until a later change reads it, pass the options yourself with
   `JuMP.optimizer_with_attributes` (James, 30 Dec 2026).
+- `VAR_UC` set to `yes` in small letters is read as `YES`. GAMS compares this switch
+  exactly (eqmain.mod L206), so it takes `yes` as not YES and builds the user
+  constraints without slack variables, while TIMES.jl builds them with slack variables
+  (`src/model/equserco.jl`) and gives no message. Write `YES` in capitals (James,
+  1 Jan 2027).
+- With dynamic timeslices, a constraint that does not hold and whose variables are all
+  fixed is dropped without a message, and the run can end as optimal. GAMS stops such a
+  run with "Equation infeasible due to rhs value" (`HOLDFIXED`, dynslite.vda L114;
+  `holdfixed!` in `src/ext/vda/dynslite.jl`). Only a run with dynamic timeslices can
+  reach it (James, 1 Jan 2027).
 
 ## What TIMES.jl refuses
 
