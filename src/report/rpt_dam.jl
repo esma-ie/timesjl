@@ -38,7 +38,7 @@
 # arithmetic), G8 (a subset as an index), G12 (EPS in a comparison is 0), G13 and G61 (`x**y`:
 # `gpow`; 0**0 is 1, a negative base is an execution error), G21 (MIN), G24 (an assignment of 0
 # removes the record), G48 and G123 (where a division is evaluated; a parameter divisor gives the
-# quotient).
+# quotient), G135 (a bare tuple as an index is not restricted by the loop around it).
 
 """
     rpt_dam_on(st) -> Bool
@@ -81,11 +81,10 @@ L44  CST_DAM(RXX(R,T,C)) = SUM(RDCUR(R,CUR),DAM_OBJ(R,T,C,CUR));
   made. Whether GAMS's `final/` drops a record whose attributes are then all at their defaults is
   not confirmed; no reference has such a record.
 - L16 `RXX(RTC)\$DAM_COST(RTC,CUR)`: RTC stands bare, so the loop's R does not restrict it: a row of
-  RTC is in RXX when its DAM_COST has a currency of RDCUR of ANY region. This is read from the source
-  and not confirmed by a run. It matters only for a region with a DAM_COST in a currency it does
-  not discount in, and then only for the members of RXX: such a row has no DAM_OBJ (L25) and L44
-  gives it a cost of zero. `dam_prep!` (src/model/eqdamage.jl) reads the same statement of
-  eqdamage.mod L30 with the loop's R restricting it.
+  RTC is in RXX when its DAM_COST has a currency of RDCUR of ANY region (G135, run on GAMS
+  54.6.1). It matters only for a region with a DAM_COST in a currency it does not discount in, and
+  then only for the members of RXX: such a row has no DAM_OBJ (L25) and L44 gives it a cost of
+  zero. eqdamage.mod L30 is the same statement.
 - L22-24: CST_DAM holds the emissions weighted by DAM_COEF until L44 replaces them by the costs.
   VAR_COMPRD is read for a commodity with a DAM_ELAST 'N' record (EPS included), VAR_COMNET
   otherwise.

@@ -47,6 +47,6 @@ rpt_dam.mod L10-54 (`src/report/rpt_dam.jl`, `rpt_dam!`, step
   DAM_ELAST 'N' of -1, a second currency. Its GAMS reference is to be made;
   until then these rest on the hand-made dump.
 - **What no case reaches**: a marginal of OBJDAM other than 0 before L13; a
-  DAM_COST in a currency its region does not discount in (L16: read as
-  putting the row in RXX when any region discounts in that currency); the
-  form of a run file's own SOLVEDA 1.
+  DAM_COST in a currency its region does not discount in (L16 puts the row
+  in RXX when any region discounts in that currency: G135, a small GAMS
+  program); the form of a run file's own SOLVEDA 1.
