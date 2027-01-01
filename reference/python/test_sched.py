@@ -977,8 +977,9 @@ class DaemonTests(unittest.TestCase):
         self.assertEqual({n: "wall_s" in h for n, h in self.q.history().items()}, want)      # the length that orders the queue
 
     def test_jobs_that_share_a_log_keep_their_own_last_lines(self):
-        """The jobs of a full check write to one log, several at a time: a job that broke off without a line of
-        its own is not taken for the one that ended beside it, and a job of an older commit still counts."""
+        """Three jobs given one log (``--log``; a full check gives each job its own): a job that broke off without
+        a line of its own is not taken for the one that ended beside it, and a job of an older commit still
+        counts. Only the last lines are kept apart, not the step times and FAIL lines (``log_metrics``)."""
         log, go = str(self.d / "shared.log"), str(self.d / "go")
         end = f"end:{LearningTests.GATE_END.split(' [job')[0]}"
         early = self.add("early", f"wait:{go}", "exit:1", log=log)

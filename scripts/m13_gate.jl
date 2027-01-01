@@ -67,10 +67,13 @@
 # or the script ended in an error, 4 TIMES.jl refuses a run ("not translated") and nothing failed, 5 something
 # asked for was not compared: nothing at all, no run of a model named on the command line, the matrix or solve of
 # an option, or the steps of a stepped run, which are part of the gate without any option. The last line gives
-# the code and the counts, and names what the reference lacks for a comparison of the gate (these alone leave the
-# code at 0): the coef and pre-solve dumps, the symbols of a dump, the QA logs, the pre-solve listing (its count of
-# warnings), and for a stepped run the equ dump, GAMS's status codes of a step and the objective of GAMS/HiGHS. A
-# stepped run counts each step and then the run as a whole. Where a dump holds none of the symbols, the line says so, without a verdict.
+# the code and the counts, and names what the reference lacks for a comparison of the gate. These alone leave the
+# code at 0: the coef and pre-solve dumps of a plain gate, the symbols of a dump, the QA logs, the pre-solve listing
+# (its count of warnings), and for a stepped run GAMS's status codes of a step and the objective of GAMS/HiGHS. The
+# code is 5 where a missing dump also keeps the gate from something asked for: the equ, coef or pre-solve dump of a
+# stepped run (its steps cannot be run), the coef or pre-solve dump with --from-dd or --solve.
+# A stepped run counts each step and then the run as a whole. Where a dump holds none of the symbols, the line says
+# so, without a verdict.
 
 const GATE_T0 = time()
 include(joinpath(@__DIR__, "m13_probe.jl"))      # M13_STEPS, M13_SEGMENTS, run_switches, runfile_of, suite_switches
@@ -430,7 +433,7 @@ function gate13(refdir, model; roots=Dict{String,String}(), variant="reduce_off"
         # as written, as pp_reduce.red does (L15 `$IF %REDUCE% == NO`, L58 `$IF NOT %REDUCE% == YES $GOTO REDDONE`,
         # v4.9.8: `$IF`, not `$IFI`): only YES as written runs the reduction of L59 on. L17-56 run for any value
         # that is not NO as written, so a value that is neither (`yes`, `Yes`) runs L17-56 and not the rest: this
-        # boolean does not carry that case, it treats such a value as NO. dd_input (L134) still upper-cases it
+        # boolean does not carry that case, it treats such a value as NO. dd_input (above) still upper-cases it
         tm = TimesModel(joinpath(dir, "input"); switches=sw, reduce=get(sw, "REDUCE", "") == "YES")
         qa_warnings!(tm, gams_warnings(joinpath(dir, "raw", "tjl_presolve.lst")))   # $IF WARNINGS, ppmain.mod L35
     else

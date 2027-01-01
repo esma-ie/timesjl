@@ -32,8 +32,10 @@
 #
 # The last line does not start with "== " and does not hold the words the log readers count (PASS,
 # FAIL, "not translated"): reference/python/sched.py, scripts/run_timing.jl and others read those.
-# sched.py reads the line itself too (`EXIT_LINE`): a job without it did not come to its own end. Jobs that run
-# at the same time may write to one log (the full check's do), so under `tq` the line ends with the job's id.
+# sched.py reads the line itself too (`EXIT_LINE`): a job without it did not come to its own end. Under `tq`
+# the line ends with the job's id, so that it is not taken for another job's where two jobs write to one log. Only
+# this line is told apart so, not the step times and FAIL lines above it: give each job a log of its own (`tq` does,
+# unless `--log` names one; the full check gives each of its jobs its own).
 
 const GATE_FAILED, GATE_REFUSED, GATE_NOT_COMPARED = 1, 4, 5
 

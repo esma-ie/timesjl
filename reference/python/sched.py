@@ -581,7 +581,9 @@ def log_metrics(text: str) -> tuple[dict[str, float], dict]:
     ``<step> | <what>``; verdicts counted. A time counts where it starts the text or follows ``(``, ``;``
     or ``,``, so that a folder name before "in" is not taken for a step. Where the log holds last lines of
     scripts/gate_exit.jl, the verdicts get ``exit_line``: for each job id they name, the code, or ``error`` if
-    the script broke off. By job, because jobs that run at the same time may write to one log."""
+    the script broke off; of several such lines of one job, the last. The limit: one log per job. Only these
+    last lines are told apart by job. When two queue jobs write to one log, the times and verdicts that one
+    writes while the other runs are counted for the other too, also those of a job that broke off."""
     times: dict[str, float] = {}
     verdicts = {"PASS": 0, "FAIL": 0, "REFUSED": 0}
     for ln in text.splitlines():
@@ -618,8 +620,12 @@ def timed(result: dict) -> bool:
     """Whether the times of a finished job (a line of results.jsonl) count: its script came to its own end. The
     gate and probe scripts say so in their last line (``exit_line`` of ``log_metrics``), which names this job,
     and the job must have ended with the code of that line: 1, 4 and 5 count too, since a comparison that
-    failed takes as long as one that passed. A job that was killed, or that broke off in an error, never counts,
-    whatever its log said before. Without such a line (an older commit, another script): only ``done`` counts."""
+    failed takes as long as one that passed. A job that was killed, or whose script broke off in an error, does
+    not count, whatever its log said before. Without such a line (an older commit, another script): only ``done``
+    counts. Two limits. Of a job that runs several of these scripts only the last one's line is kept
+    (``log_metrics``), so an error of an earlier one is not seen here. And this judges the job, not each time in
+    its result: with a log shared by two jobs, a step time of the one that broke off can be in the other's
+    result, and is counted there (``report``, ``spread``, a bisect)."""
     said = ((result.get("verdicts") or {}).get("exit_line") or {}).get(result.get("id"))
     if said is None:
         return result.get("state") == DONE
