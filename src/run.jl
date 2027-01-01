@@ -81,8 +81,17 @@ function run_switches(path::AbstractString)
     sw = Dict{String,String}()
     for ln in eachline(path)
         startswith(lstrip(ln), "*") && continue
-        m = match(r"^\s*\$\s*set(?:global|local)?\s+(\w+)\s+'?([^'\s]*)'?"i, ln)
-        m === nothing || (sw[uppercase(m[1])] = m[2])
+        m = match(r"^\s*\$\s*set(global|local)?\s+(\w+)\s+'?([^'\s]*)'?"i, ln)
+        m === nothing && continue
+        k = uppercase(m[2])
+        if k == "VAR_UC"       # the form is kept: $SET hides the source's $SETGLOBAL, $SETGLOBAL does not (`var_uc_value`)
+            form = m[1] === nothing ? "" : lowercase(m[1])
+            form == "local" && continue                          # not seen by the files it includes (G132)
+            isglobal = form == "global"
+            isglobal && get(sw, VAR_UC_SCOPE, "") == "SET" && continue
+            sw[VAR_UC_SCOPE] = isglobal ? "SETGLOBAL" : "SET"
+        end
+        sw[k] = m[3]
     end
     return sw
 end

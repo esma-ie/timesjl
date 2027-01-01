@@ -7,8 +7,9 @@
 # matrices of GAMS for the typed form are those of the crafted cases demo12_ucnoslk, demo12_ucnot and
 # demo12_ucyes (reference/crafted.toml).
 
-using TIMES: TimesModel, generate!, gput!, gset, gset_opt, gparam, gparam_opt, UnportedError, var_uc, var_uc_value,
-             var_uc_anycase, uc_includes, uc_setup, eq_uc!, VAR_UC_SCOPE, pp_qack_data!
+using TIMES: TimesModel, generate!, gput!, gset, gset_opt, gparam, var_uc, var_uc_value,
+             var_uc_anycase, uc_includes, uc_setup, eq_uc!, VAR_UC_SCOPE, pp_qack_data!,
+             note_uc_card!, var_uc_stages!, run_switches
 using TIMES.Reference: canonical_from_jump, family
 import TOML
 isdefined(@__MODULE__, :check_family_parity) || include("parity_helpers.jl")
@@ -42,19 +43,53 @@ let fixtures = TOML.parsefile(joinpath(FIXTURES, "public_fixtures.toml"))["fixtu
             @test var_uc(tm) == yes && var_uc_anycase(tm) == any
             @test var_uc(uctime!(mk("demo12_uc"; var=v, scope="SETGLOBAL")))   # L197 replaces it
         end
-        # which of the two the run used is not known: refused, never guessed
-        @test_throws UnportedError var_uc(uctime!(mk("demo12_uc"; var="NO")))
-        @test_throws UnportedError var_uc(uctime!(mk("demo12_uc"; var="yes")))
+        # a table made by hand that does not say which of the two: an error, never a guess
+        @test_throws ArgumentError var_uc(uctime!(mk("demo12_uc"; var="NO")))
+        @test_throws ArgumentError var_uc(uctime!(mk("demo12_uc"; var="yes")))
         @test var_uc(uctime!(mk("demo12_uc"; var="YES")))
         # UC_UCN data alone does the same
         @test var_uc(mk("demo12_ucn"))
         @test !var_uc(mk("demo12_ucn"; var="NO", scope="SET"))
+        # the CARD is the data's: UC_TIME emptied later (coef_ext.vda L55-57) still counts, a state without the
+        # note (from a later GAMS dump) is read as it is
+        tm = note_uc_card!(uctime!(mk("demo12_uc")))
+        gput!(tm, "UC_TIME", Dict{NTuple{3,String},Float64}())
+        @test var_uc(tm)
+        tm = uctime!(mk("demo12_uc"))
+        gput!(tm, "UC_TIME", Dict{NTuple{3,String},Float64}())
+        @test !var_uc(tm)
         # a stepped run: YES, or GAMS's abort with a scoped value (solve.stp L14)
         @test var_uc(mk("demo12_uc"; TIMESTEP="20"))
         @test var_uc(mk("demo12_uc"; var="NO", scope="SETGLOBAL", TIMESTEP="20"))
         @test_throws ArgumentError var_uc(mk("demo12_uc"; var="NO", scope="SET", TIMESTEP="20"))
         @test uc_includes(mk("demo12_uc"; var="YES")) == (("E", nothing),)
         @test uc_includes(mk("demo12_uc")) == (("E", "FX"), ("G", "LO"), ("L", "UP"))
+    end
+
+    # M1.5 change 18 replaces run_switches by a table of the compiled controls: this must hold there too
+    @testset "the form of the run file's line: $line" for (line, slack, slack_data, any) in
+            (("* nothing", false, true, false), ("\$SET VAR_UC YES", true, true, true), ("\$SETGLOBAL VAR_UC YES", true, true, true),
+             ("\$SET VAR_UC NO", false, false, false), ("\$SETGLOBAL VAR_UC NO", false, true, false),
+             ("\$SET VAR_UC yes", false, false, true), ("\$SETGLOBAL VAR_UC yes", false, true, true),
+             ("\$SET VAR_UC 'YES'", true, true, true), ("\$SETLOCAL VAR_UC YES", false, true, false),
+             ("\$SET VAR_UC NO\n\$SETGLOBAL VAR_UC YES", false, false, false),
+             ("\$SETGLOBAL VAR_UC YES\n\$SET VAR_UC NO", false, false, false))
+        sw = mktempdir() do dir
+            path = joinpath(dir, "case.run")
+            write(path, line * "\n")
+            run_switches(path)
+        end
+        plain, data = mk("demo12_uc"), mk("demo12_uc")
+        gput!(data, "UC_TIME", Dict(("AU_NUC_MaxCAP", "REG1", "2015") => 1.0))
+        merge!(plain.switches, sw); merge!(data.switches, sw)
+        @test var_uc(plain) == slack && var_uc_anycase(plain) == any
+        @test var_uc(data) == slack_data
+        # stages.stc L20-21: YES, or the abort with a scoped value
+        if get(sw, VAR_UC_SCOPE, "") == "SET" && !slack
+            @test_throws ArgumentError var_uc_stages!(plain)
+        else
+            @test var_uc(var_uc_stages!(plain))
+        end
     end
 
     # The typed rows the slack form `s` gives by the rule above: name => (lo, hi, coefficients)

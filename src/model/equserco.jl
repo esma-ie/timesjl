@@ -85,35 +85,61 @@ set), which every test of it compares with YES:
 - else the run's own value. One pair of quotes is taken off, as `\$SET` and `\$IF` do.
 
 `\$SET` and `\$SETGLOBAL` thus differ where the value is not YES and one of the two lines acts.
-`tm.switches` holds the word the run used under `VAR_UC_SCOPE` ("SET" or "SETGLOBAL"); without it such a
-run is refused (UnportedError) instead of guessing.
+`run_switches` (src/run.jl) keeps the form of the run file under `VAR_UC_SCOPE` ("SET" or "SETGLOBAL"); a
+table made by hand without it is an error in such a run, since either reading could be wrong.
 
 The CARD of L197 is taken when GAMS compiles the line, so it counts the records of the data (EPS
-included, zeros not); here it is read from the state, where UC_TIME and UC_UCN are interpolated but
-keep their records, but for the case of docs/discrepancies.md U50.
+included, zeros not; nothing in the source adds any): `note_uc_card!` keeps it before the
+interpolation, since coef_ext.vda L55-57 can empty UC_TIME later. A state that starts from a GAMS dump
+past that point has no such note, and the state itself is read.
 
 GAMS: initmty.mod L446-447, eqmain.mod L197, solve.stp L14, v4.9.8.
 """
 function var_uc_value(tm::TimesModel)
-    v = gswitch(tm, "VAR_UC", "")
-    if length(v) >= 2 && v[1] == v[end] && v[1] in ('\'', '"')
-        v = v[2:end-1]
-    end
-    set_yes = stepped(tm) || !isempty(gparam_opt(tm.data, "UC_TIME", 3)) || !isempty(gparam_opt(tm.data, "UC_UCN", 5))
+    v = _unquoted(gswitch(tm, "VAR_UC", ""))
+    set_yes = stepped(tm) || get(() -> uc_card(tm), tm.cache, "UC_TIME+UC_UCN")::Bool
     isempty(v) && return set_yes ? "YES" : nothing
     (v == "YES" || !set_yes) && return v
     scope = get(tm.switches, VAR_UC_SCOPE, "")
     scope == "SETGLOBAL" && return "YES"
     scope == "SET" ||
-        throw(UnportedError("VAR_UC $v, set by the run, where the source sets it YES (initmty.mod L447 or eqmain.mod L197): " *
-                            "GAMS keeps $v after a \$SET and takes YES after a \$SETGLOBAL, and the switch table does not say which the run used"))
+        throw(ArgumentError("VAR_UC is $v where the source sets it YES (initmty.mod L447 or eqmain.mod L197): GAMS keeps $v after a \$SET " *
+                            "of the run file and takes YES after a \$SETGLOBAL; the switch table needs $VAR_UC_SCOPE = SET or SETGLOBAL"))
     stepped(tm) &&
         throw(ArgumentError("VAR_UC is $v, set by the run file's own \$SET, in a stepped run: GAMS stops (solve.stp L14: Invalid VAR_UC setting for stepped mode)"))
     return v
 end
 
+"The value without one pair of quotes, as `\$SET` takes it off (G132)."
+_unquoted(v::AbstractString) = length(v) >= 2 && v[1] == v[end] && v[1] in ('\'', '"') ? v[nextind(v, 1):prevind(v, end)] : String(v)
+
+"CARD(UC_TIME)+CARD(UC_UCN) > 0 on the state (eqmain.mod L197)."
+uc_card(tm::TimesModel) = !isempty(gparam_opt(tm.data, "UC_TIME", 3)) || !isempty(gparam_opt(tm.data, "UC_UCN", 5))
+
+"Keep `uc_card` of the data, before the interpolation: eqmain.mod L197 is a compile-time `\$IFE` (v4.9.8)."
+note_uc_card!(tm::TimesModel) = (tm.cache["UC_TIME+UC_UCN"] = uc_card(tm); tm)
+
 "The key of `tm.switches` that tells how the run file set VAR_UC: \"SET\" or \"SETGLOBAL\" (`var_uc_value`)."
 const VAR_UC_SCOPE = "VAR_UC_SCOPE"
+
+"""
+    var_uc_stages!(tm) -> tm
+
+stages.stc L20-21 (v4.9.8):
+
+    \$SETGLOBAL VAR_UC YES
+    \$IF NOT %VAR_UC%==YES \$ABORT Invalid VAR_UC setting in stochastic mode - abort.
+
+VAR_UC is YES from there on, unless a `\$SET` of the run file hides that with another value: GAMS stops
+(G132), and so does TIMES.jl.
+"""
+function var_uc_stages!(tm::TimesModel)
+    v = _unquoted(gswitch(tm, "VAR_UC", ""))
+    get(tm.switches, VAR_UC_SCOPE, "") == "SET" && v != "YES" &&
+        throw(ArgumentError("VAR_UC is $v, set by the run file's own \$SET, in a stochastic run: GAMS stops (stages.stc L21: Invalid VAR_UC setting in stochastic mode)"))
+    tm.switches["VAR_UC"] = "YES"
+    return tm
+end
 
 """
     var_uc(tm) -> Bool
