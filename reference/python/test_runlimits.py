@@ -413,6 +413,11 @@ class RamNeedTests(unittest.TestCase):
             self.assertEqual(ram_need(run, 4.0), want, run)
         self.assertGreater(MIN_RAM_GB, 0.0)
 
+    def test_the_wait_names_a_small_need(self):
+        with mock.patch.object(runlimits, "ram_gb", lambda: (100.0, 50.0)):
+            why = PoolRun("a", 1, 0.5, pool=48, keep_free=2)._fits([{"threads": 1, "ram_gb": 90.0}])
+        self.assertEqual(why, "90 of 90 GB RAM reserved, 0.5 GB needed")
+
     def test_make_reference_gives_each_run_its_need(self):
         import argparse
         import make_reference

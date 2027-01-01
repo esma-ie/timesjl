@@ -477,9 +477,9 @@ class PoolRun:
         if mem is not None:
             reserved = sum(float(r.get("ram_gb", 0.0)) for r in runs)
             if reserved + self.ram_gb > 0.9 * mem[0]:
-                return f"{reserved:.0f} of {0.9 * mem[0]:.0f} GB RAM reserved, {self.ram_gb:.0f} GB needed"
+                return f"{reserved:.0f} of {0.9 * mem[0]:.0f} GB RAM reserved, {self.ram_gb:g} GB needed"
             if mem[1] < self.ram_gb:
-                return f"{mem[1]:.0f} GB RAM free, {self.ram_gb:.0f} GB needed"
+                return f"{mem[1]:.0f} GB RAM free, {self.ram_gb:g} GB needed"
         busy = cpus_busy(1.0)
         n = os.cpu_count() or self.pool
         if busy is not None and busy + need + self.keep_free > n:
