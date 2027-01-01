@@ -131,6 +131,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "M1.6 change 16: rpt_dam.mod, the damage report" begin
         include("unit/test_rpt_dam.jl")
     end
+    @testset "M1.6 change 8: rpt_objc.rpt L1-89, the objective coefficients of VAR_NCAP (COEF_OBJINV, COEF_RTP, PAR_OBJSAL)" begin
+        include("unit/test_rpt_objc.jl")
+    end
     @testset "#221 d4: the equation store after holdfixed! (dynslite.vda L114) lists the rows of the model" begin
         include("unit/test_holdfixed_store.jl")
     end

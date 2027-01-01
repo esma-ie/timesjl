@@ -2118,3 +2118,25 @@ redistribute = "public"
 kind = "run"
 run_file = "{crafted}/demo12_ucyes/demo12_ucyes.run"
 idirs = ["{times_demo}/model", "{crafted}/demo12_ucn", "{crafted}/demo12_ucnot", "{crafted}/demo12_ucyes"]
+
+# demo12_bndcst's run file with the control variable RPT_OPT 'NCAP.1 1' and demo12_ncapcst/ncapcst.dd
+# (31 Dec 2026; M1.6 change 8): the cost of one unit of new capacity in the reports, rpt_objc.rpt
+# L25-75, which run only with RPT_OPT('NCAP','1') not zero and which no other reference reaches:
+# the investment cost with taxes and subsidies (L26-29), the decommissioning cost (L35-38), the fixed
+# costs with shapes (L43-58), and, with a cost during the decommissioning lag (NCAP_DLAGC) and a lead
+# time (NCAP_ILED) on ELCNNNUC01 and ELCTNOIL01 of REG1, the sums over OBJ_SUMIVS (L61-62, L86-87;
+# eqobjfix.mod L119-123 and L143-149 give OBJ_SUMIVS members only to an investment with a lead
+# time). Seen in `final/` through COEF_RTP (L89) and CST_SALV. The step is not registered yet:
+# `rpt_objc!` is applied by hand (test/unit/test_rpt_objc.jl with TIMESJL_LAYER4_REFERENCE).
+[[model]]
+name = "TIMES_Demo-demo12_ncapcst"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_ncapcst/demo12_ncapcst.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_bndcst", "{crafted}/demo12_ncapcst"]
