@@ -131,7 +131,7 @@ Two smaller points. Change 18: BENCOST, DUMPSOL and SOLANS are named
 nowhere in `src/` today, so a run file that sets one runs without a word
 until that change is in; SUPZERO's class (`none`) rests on the refusals of
 SOLANS and of SOLVEDA YES without VDA. Change 4: `run_model` compiles with
-SOLVE_NOW NO (`src/run.jl` L211-217), so its compile never reaches the
+SOLVE_NOW NO (`solve_now_copy`, `src/run.jl`), so its compile never reaches the
 RPT_OPT data statement of rptlite.rpt L16; and a non-empty SYSPREFIX
 (initmty.mod L417, not guarded by GAMS) would change the system labels of
 changes 4, 6, 11, 13 and 14.

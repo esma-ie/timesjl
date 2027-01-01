@@ -1375,8 +1375,10 @@ those checks, their figures and their crafted cases are not published
   solve.mod L22, maindrv.mod L114): `run_model` reads the run's own value
   as maindrv.mod would see it (`run_solve_now`, `src/run.jl`) and, with NO,
   ends after the model is generated, with no solve, no solution and no
-  base prices. Crafted case demo12_solvenow; unit tests only, its GAMS
-  reference is still to make.
+  base prices. Crafted case demo12_solvenow; unit tests only. Its GAMS
+  reference holds pre-solve dumps only; layer 1 passes on it, both
+  variants, from the DD files (run on the integration branch of M1.5
+  change 18).
 - 30 Dec 2026: M1.5 change 9: the run option DAMAGE NO (#223 d1;
   eqdamage.mod L73, L75; mod_equa.mod L209-210): the damage data are
   prepared as without it, the model has no EQ_DAMAGE, EQ_OBJDAM or VAR_DAM
@@ -1432,8 +1434,9 @@ those checks, their figures and their crafted cases are not published
   translated (`annvar_dmas!`), and the refusal of OBJANN YES with MI_DMAS
   is narrowed to an aggregate with no MI_ESUB record (EPS is a record),
   which GAMS would generate with an empty term: refused by choice, for
-  want of a reference. CI checks the term on demo12_edagg's fixture; the reference of
-  demo12_objannagg and layers 1 to 3 are to come. The term seems to count
+  want of a reference. CI checks the term on demo12_edagg's fixture; layers 1
+  to 3 pass on demo12_objannagg, both variants, from the input dump and
+  from the DD files. The term seems to count
   a cost that EQ_OBJELS already holds (D73, a candidate).
 - 31 Dec 2026: M1.5 change 23: a DAM_COST that is DEFINED with no record
   (eqmain.mod L262; eqdamage.mod L68, L72). `dam_prep!` now runs whenever
@@ -1441,7 +1444,8 @@ those checks, their figures and their crafted cases are not published
   out of SUM_OBJ and the two unused VAR_OBJ(R,'OBJDAM',CUR) columns are
   gone. Crafted case demo12_damempty; unit tests against demo12_dameps.
   GAMS's reference of the case equals demo12_dameps's but for DAM_COST;
-  the gate on it is to come.
+  layers 1 to 3 pass on it, both variants, from the input dump and from
+  the DD files.
 - 31 Dec 2026: M1.6 change 6: the objective by component for investment
   and fixed costs, and the lump-sum investments with DISCSHIFT (rpt_obj.rpt
   L1-127; `src/report/rpt_obj.jl`, `rpt_obj!`). Translated and checked, not
