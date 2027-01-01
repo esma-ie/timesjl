@@ -31,11 +31,22 @@ end
     @test sw_cols(tm, "2020") == ["2"]
 end
 
-@testset "sow_tags: STAGES YES as written (maindrv.mod L66)" begin
+@testset "sow_tags: %STAGES% after maindrv.mod L33-35, as its L66-67 read it" begin
     # a deterministic dump: SW_T(T,'1') (initmty.mod L130, coefmain.mod L11), no SW_TSW (initmty.stc)
     d = TIMES.DumpData(joinpath(FIXTURES, "demo12_cumc_presolve"))
-    @test !TIMES.sow_tags(d, Dict("STAGES" => "Yes")).stochastic    # SENSIS (maindrv.mod L34): SW_NOTAGS
-    @test !TIMES.sow_tags(d, Dict{String,String}()).stochastic
+    tags(sw...) = TIMES.sow_tags(d, Dict{String,String}(sw...)).stochastic
+    @test !tags() && !tags("STAGES" => "NO")
+    @test tags("STAGES" => "Yes") && tags("STAGES" => "YES ")        # L33 ($IFI) makes either YES
+    @test !tags("SENSIS" => "YES") && !tags("SENSIS" => "YES", "STAGES" => "YES")      # L34: `Yes`, L66 is case-exact
+    @test tags("SPINES" => "YES") && tags("SENSIS" => "YES", "SPINES" => "YES")        # L35 after L34
+    # the tables `run_switches` makes: each holds the STAGES YES of initmty.stc L10 (M1.5 change 26); only the
+    # sensitivity run keeps SW_NOTAGS
+    dd = normpath(joinpath(@__DIR__, "..", "..", "reference", "dd"))
+    for (c, stochastic) in (("demo12_sensis", false), ("demo12_spines", true), ("demo12_stc", true))
+        sw = TIMES.run_switches(joinpath(dd, c, "$c.run"); dirs=[TIMES.times_demo_dir()])
+        @test sw["STAGES"] == "YES"
+        @test TIMES.TimesModel(d; switches=sw).tags.stochastic == stochastic
+    end
     tg = TIMES.sow_tags(d, Dict("STAGES" => "YES"))
     @test tg.stochastic && isempty(tg.sw_tsw)
     @test !isempty(tg.sw_t) && all(==(["1"]), values(tg.sw_t))

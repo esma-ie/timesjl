@@ -291,9 +291,10 @@ read: so before the file's own `\$SET` when a `\$SETGLOBAL` of the same name fol
 stops the run when the value at the maindrv.mod line is another one; its message names that first line, which
 need not be the one that changed the value. That covers a `\$SET` in a file that
 itself includes maindrv.mod (the value is still there at that line) and leaves alone a `\$SET` in a DD
-file that has ended (the value went with the file, G62). Not noted, so not stopped: a value that changes
-with no such line after the init file, as when a file of the run sets a control with `\$SET`, includes
-initmty.mod itself and then ends.
+file that has ended (the value went with the file, G62). Not noted: a value that changes with no such line
+after the init file, as when a file of the run sets a control with `\$SET`, includes initmty.mod itself and
+then ends. For STAGES, SENSIS, SPINES, FIXBOH and TIMESTEP such a run is refused all the same, through the
+global the source set from the control (`SOURCE_GLOBALS`, M1.5 change 26); for ECB and PGPRIM it goes on.
 
 # GAMS: the lines of `INIT_READ`, v4.9.8
 """
@@ -319,6 +320,17 @@ one side of a comparison (a blank inside it).
 """
 gif_equal(text::AbstractString, v::AbstractString; ci::Bool=false) =
     (r = gcompare(string(text, "==", v), ci); r !== nothing && first(r))
+
+"""
+    yes_ifi(switches, name) -> Bool
+
+`\$IFI %name%==YES` on a table of controls (upper-case names; `maindrv_switches`, `tm.switches`), as GAMS compares
+it (`gif_equal`): also true for a value with blanks (`\$SET STAGES "YES "`; G119), which `uppercase(value) == "YES"`
+is not. For a test the source writes without quotes only: `'%name%'==YES` is false for such a value.
+
+# GAMS: maindrv.mod L33 (STAGES), init_ext.vda L129 (CLI), v4.9.8
+"""
+yes_ifi(switches::AbstractDict, name::AbstractString) = gif_equal(get(switches, name, "%$name%"), "YES"; ci=true)
 
 """
     gif_quoted(x) -> String

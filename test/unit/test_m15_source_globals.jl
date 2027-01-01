@@ -1,8 +1,10 @@
 # M1.5 change 26 (1 Jan 2027): the globals with which the TIMES source says that an extension is loaded, or that
 # the run is stepped, are in the table of controls (`SOURCE_GLOBALS`, `switch_table`, src/dd/controls.jl), so that
 # the refusals see a feature the run brought in without a control of its own: the extension's file loaded by hand,
-# the run's control dropped after initmty.mod, or set in a file that includes initmty.mod and ends.
-# GAMS: initmty.stc L10; initmty.abs L8; initmty.tm L8; initmty.mod L435-437, L441-447, L486; maindrv.mod L33-36, L40, v4.9.8.
+# the run's control dropped after initmty.mod, or set in a file that includes initmty.mod and ends. And the refusals
+# of a STAGES run compare the control as GAMS's `$IFI` does, with a blank at the end (`yes_ifi`).
+# GAMS: initmty.stc L10; initmty.abs L8; initmty.tm L8; initmty.mod L435-437, L441-447, L461, L466, L470, L486;
+# init_ext.vda L129; maindrv.mod L33-36, L40, v4.9.8.
 #
 # The values of GAMS in the comments were seen in compile-only runs (TIMES v4.9.8 on GAMS 54.6.1, 1 Jan 2027) of the
 # same forms of TIMES_Demo's demo12 and the crafted case demo12_stc (CC BY 4.0), logged where maindrv.mod is included.
@@ -10,6 +12,7 @@ using Test
 using TIMES: run_model, run_switches, times_demo_dir, UnportedError
 
 const C26_STC = normpath(joinpath(@__DIR__, "..", "..", "reference", "dd", "demo12_stc"))
+const C26_FIXTURES = normpath(joinpath(@__DIR__, "..", "fixtures"))
 const C26_DIRS = [times_demo_dir(), C26_STC]
 const C26_INITMTY = "\$BATINCLUDE initmty.mod\n"
 
@@ -116,4 +119,29 @@ end
         sw = c26_table(c26_run(; stc=false, pre="\$SET $k $v"))
         @test sw[k] == v && !haskey(sw, "STEPPED")
     end
+end
+
+@testset "a control YES with a blank (G119)" begin
+    # STAGES: `$IFI %STAGES%==YES` (initmty.mod L437, maindrv.mod L33) is true: GAMS compiles the stochastic model. The
+    # run's own value, which hides the source's global, is the one in the table
+    run = c26_run(; pre="\$SET STAGES \"YES \"")
+    @test c26_table(run)["STAGES"] == "YES "
+    @test occursin(C26_STAGES, something(c26_stop(run), "the model is generated"))
+    # CLI: initmty.mod L466 tests '%CLI%', which is false, and init_ext.vda L129 %CLI%, which is true: GAMS does not
+    # compile it (errors 120, 140)
+    run = c26_run(; stc=false, pre="\$SET CLI \"YES \"")
+    @test occursin("init_ext.vda L129 (CLI YES", something(c26_stop(run), "the model is generated"))
+    # ECB and MCA: tested in quotes alone (initmty.mod L461, L470), so GAMS compiles the plain model, as TIMES.jl does
+    @test c26_stop(c26_run(; stc=false, pre="\$SET ECB \"YES \"\n\$SET MCA \"YES \"")) === nothing
+    # the other refusals of a STAGES run, on a model whose table is given by hand
+    sw = Dict("OBJ" => "MOD", "STAGES" => "YES ")
+    tm = TIMES.TimesModel(joinpath(C26_FIXTURES, "demo12_cumc_presolve"); switches=sw)
+    @test "(variant STAGES)" in [x.family for x in TIMES.untranslated_families(tm)]
+    @test_throws "stochastic bounds (STAGES)" TIMES.bounds_unported(tm)
+    @test_throws "stochastic objective (STAGES)" TIMES.objective_unported(tm)
+    @test TIMES.eqobjinv_prep_unported(tm) == ["eqobjinv.mod L296: %STAGES% YES"]
+    @test "solve.stp L10-13" in first.(TIMES.stp_unported(tm))
+    plain = TIMES.TimesModel(joinpath(C26_FIXTURES, "demo12_cumc_presolve"); switches=Dict("OBJ" => "MOD", "STAGES" => "NO"))
+    @test TIMES.bounds_unported(plain) === TIMES.objective_unported(plain) === nothing
+    @test isempty(TIMES.eqobjinv_prep_unported(plain)) && !("solve.stp L10-13" in first.(TIMES.stp_unported(plain)))
 end

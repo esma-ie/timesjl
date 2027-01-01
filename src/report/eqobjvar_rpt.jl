@@ -95,7 +95,7 @@ set after the include of initmty.mod, or with `\$SETGLOBAL`, is read as an ordin
 # GAMS: maindrv.mod L33-35, v4.9.8
 """
 function rpt_stages(st::ReportState)
-    return any(k -> uppercase(get(st.switches, k, "")) == "YES", ("STAGES", "SENSIS", "SPINES"))
+    return any(k -> yes_ifi(st.switches, k), ("STAGES", "SENSIS", "SPINES"))
 end
 
 """

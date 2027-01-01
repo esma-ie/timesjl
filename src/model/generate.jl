@@ -36,7 +36,8 @@ function untranslated_families(tm::TimesModel)
 
     # --- run switches selecting other formulations ---------------------------
     for sw in ("STAGES", "SPINES", "VALIDATE", "ETL", "CLI", "ABS", "ECB", "MCA")
-        yes(sw) && note!("(variant $sw)", "mod_equa.mod / main_ext.mod", "switch $sw = YES")
+        # STAGES as GAMS compares it, blanks dropped (maindrv.mod L33); initmty.mod L461-470 tests ECB, ETL, CLI, ABS, MCA in quotes
+        (sw == "STAGES" ? yes_ifi(tm.switches, sw) : yes(sw)) && note!("(variant $sw)", "mod_equa.mod / main_ext.mod", "switch $sw = YES")
     end
     # A stepped (myopic) run: %R_T% is 'R,SUBT(T)' (maindrv.mod L38-40), so every equation is generated for
     # the periods of one step, and solve.stp solves step by step (maindrv.mod L111-113): `solve_stepped!`

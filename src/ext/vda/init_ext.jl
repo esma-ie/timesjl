@@ -24,8 +24,8 @@
 function init_ext_vda_unported(tm)
     out = String[]
     yes(n) = uppercase(gswitch(tm, n, "")) == "YES"
-    yes("CLI") && push!(out, "init_ext.vda L129 (CLI YES: climate extension, outside Phase 1)")
-    yes("STAGES") && push!(out, "init_ext.vda L133 (STAGES YES)")
+    yes_ifi(tm.switches, "CLI") && push!(out, "init_ext.vda L129 (CLI YES: climate extension, outside Phase 1)")
+    yes_ifi(tm.switches, "STAGES") && push!(out, "init_ext.vda L133 (STAGES YES)")
     # SPINES or SENSIS turns the stochastic extension on too (initmty.mod L435-437, maindrv.mod L33-36; `$IFI`,
     # so any case), though the run file does not set STAGES: translated in M1.3 changes 71-76 (docs/m13-plan.md)
     for n in ("SPINES", "SENSIS")

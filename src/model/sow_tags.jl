@@ -83,18 +83,20 @@ SowTags() = SowTags(false, "", Dict{String,Vector{String}}(), Dict{Tuple{String,
 """
     sow_tags(data, switches) -> SowTags
 
-SW_TAGS when the run's `%STAGES%` is `YES`, as written (maindrv.mod L66 is a
-case-exact `\$IF`: SENSIS sets STAGES to `Yes`, maindrv.mod L34, and keeps
-SW_NOTAGS), else SW_NOTAGS. SW_T(ALLYEAR,ALLSOW) (initmty.mod L130; set to
-SOW '1' in a deterministic run, coefmain.mod L11) and
+SW_TAGS when `%STAGES%` is `YES` at maindrv.mod L66 (a case-exact `\$IF`), else
+SW_NOTAGS. `switches` is the table of controls at the include of maindrv.mod
+(`run_switches`), and L33-35 come between (`maindrv_controls`): a STAGES or a
+SPINES run has `YES` there; a SENSIS run has `Yes` (L34) and keeps SW_NOTAGS,
+though its table holds the STAGES YES of initmty.stc L10. SW_T(ALLYEAR,ALLSOW)
+(initmty.mod L130; set to SOW '1' in a deterministic run, coefmain.mod L11) and
 SW_TSW(ALLSOW,ALLYEAR,ALLSOW) (initmty.stc L36) are read from the data when
 declared, as is the set SOW (initmty.mod L129); in a stochastic run
 stages.stc builds them (change 72).
 
-GAMS: maindrv.mod L65-67; stages.stc L12-15, v4.9.7.
+GAMS: maindrv.mod L33-35, L65-67; stages.stc L12-15, v4.9.8.
 """
 function sow_tags(data, switches::AbstractDict)
-    get(switches, "STAGES", "") == "YES" || return SowTags()
+    get(maindrv_controls(switches), "STAGES", "") == "YES" || return SowTags()
     sw_t = Dict{String,Vector{String}}()
     for (t, w) in gset_opt(data, "SW_T", 2).keys
         push!(get!(() -> String[], sw_t, t), w)

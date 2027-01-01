@@ -77,7 +77,7 @@ function objective_unported(tm::TimesModel)
     yes("MACRO") && throw(UnportedError("MACRO objective (eqobj.tm, eqmain.mod L35)"))
     yes("ETL") && throw(UnportedError("ETL terms in the objective (eqobjinv.mod L292, eqobsalv.mod L102-103)"))
     yes("VALIDATE") && throw(UnportedError("VALIDATE branches of the objective"))
-    yes("STAGES") && throw(UnportedError("stochastic objective (STAGES)"))
+    yes_ifi(tm.switches, "STAGES") && throw(UnportedError("stochastic objective (STAGES)"))
     yes("MICRO") && throw(UnportedError("TIMES-Micro's term of the objective (EQ_OBJ L90, %MICRO% YES)"))
     return nothing
 end
