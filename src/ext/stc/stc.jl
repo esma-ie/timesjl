@@ -77,3 +77,4 @@ include("fillsow.jl")      # M1.3 change 72: fillsow.stc (stages.stc L189-205)
 include("stages.jl")       # M1.3 change 72: stages.stc (maindrv.mod L65), the event tree
 include("mod_vars.jl")     # M1.3 change 74a: mod_vars.mod L15-87 under SW_TAGS, the VAS_ variable families (maindrv.mod L77)
 include("eq_data.jl")      # M1.3 change 74b: the uncertain data in the equations (eqcombal.mod L109, eqpeak.mod L81: S_COM_PROJ)
+include("bounds.jl")       # M1.3 change 74d: bndmain.mod and its includes under STAGES (S_CAP_BND, S_FLO_CUM, S_COM_CUM, S_UC_RHS*, SUC_L)
