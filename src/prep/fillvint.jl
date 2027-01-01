@@ -46,7 +46,8 @@ fillvint.gms with the arguments of one `\$BATINCLUDE fillvint` call: `name` (%1)
   the call, at V too.
 - A process in PRC_VINT whose RTP lacks T has no PASTSUM, which then counts as 0: the value at T becomes the
   one at V (`RVP` holds such records only for the lagged years of fillvint.gms L18).
-- Without a record at V, its value counts as 0; where the average is 0, L33 leaves the value at T (G24).
+- Without a record at V, its value counts as 0 (D77 in docs/discrepancies.md); where the average is
+  0, L33 leaves the value at T (G24).
 - NCAP_TLIFE is the user's, before its default (ppmain.mod's comes later): 0 where there is none.
 - A PRC_SIMV that is not DEFINED is empty here, and L29 then takes nothing out.
 
