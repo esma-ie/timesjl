@@ -1,9 +1,9 @@
 # M1.3 change 81: the constant of a row whose variables are all fixed (holdfixed!,
 # src/ext/vda/dynslite.jl; GAMS: dynslite.vda L114, %MODEL_NAME%.HOLDFIXED=1, v4.9.8). GAMS does not
-# generate such a row; where its constant misses by more than 1e-15 it ends the run at the SOLVE
-# ("Equation infeasible due to rhs value"). TIMES.jl removes the row with a warning up to 1e-6 and
-# stops above it: a limit of its own, as it cannot repeat GAMS's sum. What GAMS 54.6.1 does was run
-# as small GAMS programs (docs/discrepancies.md G134).
+# generate such a row; where its constant misses by more than 1e-15 (its default, the model attribute
+# tolInfeas not set) it ends the run at the SOLVE ("Equation infeasible due to rhs value"). TIMES.jl
+# removes the row with a warning up to 1e-6 and stops above it: a limit of its own, as it cannot
+# repeat GAMS's sum. What GAMS 54.6.1 does was run as small GAMS programs (docs/discrepancies.md G134).
 #
 # On the public fixture demo12_tsoff (TIMES_Demo demo12, CC BY 4.0, with dynamic timeslices), its
 # state changed here so that three kinds of row are all fixed:

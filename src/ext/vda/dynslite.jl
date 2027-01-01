@@ -375,8 +375,9 @@ function bnd_dynslite!(bt, tm)
 end
 
 """
-The largest violation of a row without a column that GAMS lets pass: an absolute limit, one and the
-same for =E=, =L= and =G= and for every size of the terms. Measured on GAMS 54.6.1 (G134): a
+The largest violation of a row without a column that GAMS lets pass by default, that is with the model
+attribute `tolInfeas` not set (TIMES v4.9.8 never sets it, and it is not read here): an absolute
+limit, one and the same for =E=, =L= and =G= and for every size of the terms. Measured on GAMS 54.6.1 (G134): a
 violation of this double passes, the next double, 1.0000000000000015e-15, stops the SOLVE. Here a
 row beyond it is removed with a warning, up to `EMPTY_ROW_STOP_TOL`.
 """
@@ -429,7 +430,8 @@ A row that keeps a column is the solver's to judge, in GAMS and here.
 
 Two limits of TIMES.jl, which are not GAMS's behaviour (G134):
 
-1. GAMS stops from 1e-15 on: it reports "Equation infeasible due to rhs value" and ends the job at the
+1. GAMS by default (the model attribute `tolInfeas` not set; TIMES v4.9.8 never sets it) stops from
+   1e-15 on: it reports "Equation infeasible due to rhs value" and ends the job at the
    SOLVE, in a stepped run at the step that has the row. TIMES.jl goes on, with the warning, up to 1e-6.
    The reason: GAMS judges its own sum, each side added in the order it is written, and that sum cannot
    be repeated here. The constants of both sides are one number before this function sees the row
@@ -447,10 +449,12 @@ Two limits of TIMES.jl, which are not GAMS's behaviour (G134):
 Which runs that GAMS solves can still stop here. Rounding: the error of a row's constant is at most
 about (n + 2)*1.1e-16 times the sum of the absolute values of its n constants and terms, to first
 order, so it stays below 1e-6 while that sum is below 9e9/(n + 2): 7.5e8 for ten numbers. Beyond
-that size a row that holds on paper can stop. And the rows of 2, when the solver is run with a wider
-feasibility tolerance than 1e-6 (CPLEX's `eprhs`).
+that size a row that holds on paper can stop. The rows of 2, when the solver is run with a wider
+feasibility tolerance than 1e-6 (CPLEX's `eprhs`). And any row whose variables are all fixed, when a
+run sets GAMS's model attribute `tolInfeas` above 1e-6: GAMS then passes larger violations (at 1e-3, one
+of 1e-4: G134), and TIMES.jl does not read the attribute.
 
-`gconstraint!` tests a row that never had a variable exactly, without GAMS's 1e-15: a separate test.
+`gconstraint!` tests a row that never had a variable exactly, without GAMS's default 1e-15: a separate test.
 
 The rows and the columns that leave the model leave the equation store (`deleteeqs!`) and the
 variable store with it, so both stores list exactly what the model holds. The rows are created by
