@@ -245,3 +245,38 @@ end
 @test ColData(0.0, 1.0, 2.0, false).type === :continuous && ColData(0.0, 1.0, 2.0, true).type === :integer
 @test isempty(CanonicalLP(a.rows, a.cols, a.coefs, a.objsense, a.objconstant).sos)
 @test_throws ArgumentError ColData(0.0, 1.0, 2.0, :bin)
+
+# Layer 3 with discrete columns: V(1) to V(6), each in [0,1] unless semi-continuous ([2,9] or 0).
+@testset "evaluate_point: discrete columns and special ordered sets" begin
+    at(v...) = Dict("V($i)" => Float64(x) for (i, x) in enumerate(v))
+    lp = typed([:binary, :integer, :semicont, :semiint, :continuous, :continuous])
+    e = evaluate_point(lp, at(1, 0, 0, 0, 0.4, 0))                          # semi-continuous at 0: allowed
+    @test e.feasible && e.max_bound_violation == e.max_integrality_violation == e.max_sos_violation == 0 && e.objective == 1.4
+    @test evaluate_point(lp, at(1, 0, 2.5, 3, 0, 0)).feasible               # both within [2,9]
+    for (i, v, what, by) in ((1, 0.25, :max_integrality_violation, 0.25), (2, 0.6, :max_integrality_violation, 0.4),
+                             (4, 2.5, :max_integrality_violation, 0.5), (3, 1.5, :max_bound_violation, 0.5 / 9),
+                             (3, 0.3, :max_bound_violation, 1.7 / 9), (4, 1.0, :max_bound_violation, 1 / 9),
+                             (3, 10.0, :max_bound_violation, 1 / 9), (2, 2.0, :max_bound_violation, 1.0))
+        x = at(1, 0, 0, 0, 1, 0)
+        x["V($i)"] = v
+        e = evaluate_point(lp, x)
+        @test !e.feasible && getproperty(e, what) ≈ by && e.max_row_violation == 0
+    end
+    # near 0, a semi-continuous column breaks what it lies above 0, not what it lacks to its lower bound
+    @test evaluate_point(lp, at(1, 0, 5e-7, 0, 0, 0)).max_bound_violation == 5e-7
+    # the two tolerances are separate, and the integrality one is not scaled
+    x = at(1, 1e-5, 0, 0, 0, 0)
+    @test !evaluate_point(lp, x).feasible && evaluate_point(lp, x; int_tol=1e-4).feasible
+    # the same levels in the LP without types: nothing but rows and bounds
+    lin = typed(plain)
+    @test (e = evaluate_point(lin, at(0.25, 0.6, 0.5, 0.5, 1, 0)); e.feasible && e.max_integrality_violation == 0 && e.max_sos_violation == 0)
+
+    s1, s2 = typed(plain; sos1=[[1, 2, 3]]), typed(plain; sos2=[[1, 2, 3, 4]])
+    @test evaluate_point(s1, at(0, 1, 0, 1, 1, 1)).feasible                  # one of three; the others are no members
+    e = evaluate_point(s1, at(0.2, 1, 0.1, 0, 0, 0)); @test !e.feasible && e.max_sos_violation == 0.2
+    @test evaluate_point(s2, at(0, 0.5, 0.5, 0, 1, 1)).feasible              # two neighbours
+    e = evaluate_point(s2, at(0.5, 0, 0.3, 0, 0, 1)); @test !e.feasible && e.max_sos_violation == 0.3
+    e = evaluate_point(s2, at(0.5, 0.5, 0.5, 0, 0, 0)); @test !e.feasible && e.max_sos_violation == 0.5
+    # the order of a SOS2 set is that of its weights
+    @test evaluate_point(typed(plain; sos2=[[1, 2, 3, 4]], weights=[1.0, 3.0, 2.0, 4.0]), at(0.5, 0, 0.5, 0, 0, 0)).feasible
+end
