@@ -65,6 +65,7 @@ every_stage = [
     "src/model/cal_red.jl",          # cal_nored!: ext only
     "src/model/eqcapact.jl",         # afs_solve, capact_unported_afs_changes: ext only
     "src/model/eqstgtss.jl",         # stg_prev, var_sts!: ext only
+    "src/dd/controls.jl",            # gif_equal, yes_ifi: ext and model (M1.5 change 26)
 ]
 # Not checked: src/model/bndmain.jl has its own `gassign!` (for tables of any type; the state writer's is
 # for tables of numbers). Whether a call in src/prep/ or src/coef/ ever reaches it depends on the types
