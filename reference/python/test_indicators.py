@@ -45,6 +45,8 @@ class IndicatorTests(unittest.TestCase):
         for text, want in (("$SET DUC YES\n", True), ("$   setglobal duc 'yes'  \n", True), ("$SET DUC YES\r\n", True),
                            ("*$SET DUC YES\n", False), ("$SET DUC NO\n", False), ("$SET REDUCE YES\n", False), ("", False)):
             self.assertEqual(sets_duc(text), want, text)
+        # GAMS takes these two as well; the README says that they are not seen beforehand
+        self.assertFalse(sets_duc('$SET DUC "YES"\n') or sets_duc("$IFI 1==1 $SET DUC YES\n"))
         self.assertTrue(sets_duc("", ["--DUC=YES"]))
 
     def test_times_finds_an_option_file_to_add_to(self):
@@ -144,6 +146,26 @@ class IndicatorTests(unittest.TestCase):
         for m in ("uc", "over"):
             with self.assertRaisesRegex(SystemExit, f"{m}: DUC YES.*not for HIGHS"):
                 check_indicator_solvers(suite, [m], ["CPLEX", "HIGHS"])
+
+    def test_main_refuses_it_before_the_first_run(self):
+        run = self.work / "m.run"
+        run.write_text(RUN.format(duc="DUC YES"))
+        (self.work / "suite.toml").write_text(f"[[model]]\nname = 'uc'\nkind = 'run'\nrun_file = '{run.as_posix()}'\n")
+        made = []
+
+        def main(*more):
+            with mock.patch.multiple(make_reference, gams_system_directory=lambda _: "sys", check_source=lambda *_: {},
+                                     make_one=lambda _a, _s, m, v, _i: made.append((m, v)) or "OK"), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                return make_reference.main(["--suite", str(self.work / "suite.toml"), "--out", str(self.work / "out"),
+                                            "--root", f"times_source={self.work}", "--variant", "as_run", *more])
+
+        with self.assertRaisesRegex(SystemExit, "uc: DUC YES.*not for HIGHS"):
+            main("--solvers", "CPLEX,HIGHS")
+        self.assertEqual(made, [])
+        self.assertEqual(main("--solvers", "CPLEX"), 0)
+        self.assertEqual(main("--solvers", "HIGHS", "--only", "presolve"), 0)      # nothing is solved
+        self.assertEqual(made, [("uc", "as_run")] * 2)
 
 
 if __name__ == "__main__":

@@ -162,14 +162,17 @@ const CONVERT_SETS = ["jb" => [("b3",)], "ji" => [("i4",)], "jsc" => [("sc5",)],
                    "js1" => [("s1", "s1s1('7')"), ("s1", "s1s1('8')"), ("s2", "s1s2('9')"), ("s2", "s1s2('10')")],
                    "js2" => [("s3", "s2s3('11')"), ("s3", "s2s3('12')"), ("s3", "s2s3('13')")]]
 
-function discrete_export(dir; sets=CONVERT_SETS)
+"`unlisted`: a column of the dictionary and of the coefficients that `x` leaves out."
+function discrete_export(dir; sets=CONVERT_SETS, unlisted=nothing)
     n = length(CONVERT_LABELS)
     lower = [-Inf, 0, 0, 1, 3, 2, zeros(7)...]
     upper = [Inf, 4, 1, 7, 10, 6, fill(5, 4)..., fill(8, 3)...]
     none = NamedTuple()
+    kept = findall(!=(unlisted), CONVERT_LABELS)
     write_export(joinpath(dir, "matrix"), Any[
         ("e", [("e1",), ("e2",)], (level=[0, 0], marginal=[0, 0], lower=[0, 2], upper=[0, Inf], scale=[1, 1])),
-        ("x", tuple.(CONVERT_LABELS), (level=zeros(n), marginal=zeros(n), lower=lower, upper=upper, scale=ones(n))),
+        ("x", tuple.(CONVERT_LABELS[kept]),
+         map(v -> v[kept], (level=zeros(n), marginal=zeros(n), lower=lower, upper=upper, scale=ones(n)))),
         ("A", [("e1", "x1"); [("e1", l) for l in CONVERT_LABELS[2:end]]; [("e2", l) for l in CONVERT_LABELS[2:end]]],
          (value=[1; -(2:n); ones(n - 1)],)),
         ("jobj", [("x1",)], none), ("objcoef", Tuple{}[], (value=[1],)), ("objconst", Tuple{}[], (value=[0],)),
@@ -234,6 +237,8 @@ end
         err = try mktempdir(dir -> discrete_export(dir; sets)); nothing catch e; e end
         @test err isa ArgumentError && occursin(text, err.msg)
     end
+    err = try mktempdir(dir -> discrete_export(dir; unlisted="b3")); nothing catch e; e end
+    @test err isa ArgumentError && occursin("column BI is in jb but not in x", err.msg)
 end
 
 # the five- and four-argument forms other scripts use (scripts/m11_large.jl) are a linear model as before

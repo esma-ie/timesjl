@@ -670,12 +670,34 @@ recorded and not judged. The hook also gives the MIP to the harness's solver
 solve that another solver made is CHECK.
 
 From harness 0.3.13 every run also names its solver for all three linear model
-types on the command line, `LP=`, `MIP=` and `RMIP=` (`MIP=` is left out for a
-solver that takes no MIP, such as IPOPT), and `solvers` of each run in the
-manifest records them. The hook's `OPTION MIP` stays: an `OPTION MIP` in a run
-file goes before the command line, and the hook comes after both. TIMES itself
-never solves an RMIP (`solve.mod` L24-33). For an LP run the two parameters are
-the only change to the command line.
+types on the command line, `LP=`, `MIP=` and `RMIP=` (left out for a type the
+solver does not take, such as `MIP=` for IPOPT). The hook's `OPTION MIP` stays:
+an `OPTION MIP` in a run file goes before the command line, and the hook comes
+after both. TIMES itself never solves an RMIP (`solve.mod` L24-33). For an LP
+run the two parameters are the only change to the command line.
+
+The command line does not prove which solver ran, since an `OPTION` statement
+goes before it. So each run in the manifest holds two records, LP runs included:
+
+- `solvers_asked`, what was asked: `run`, the solver the run is named after
+  (CONVERT in the CONVERT run), and `command_line`, the last solver named there
+  for each model type, a suite entry's `gams_args` included;
+- `solvers_ran`, what GAMS ran: the model type and the solver of every SOLVE, from
+  the SOLVE SUMMARYs of the listing (`solves`), the number of these
+  (`solve_summaries`) and the number of solver calls in the log (`solver_calls`).
+
+The reference is CHECK (`not the solver asked for`) when a solve run or the
+CONVERT run has a SOLVE made by another solver than either record of
+`solvers_asked` names for it, when the two numbers differ (`OPTION
+SOLPRINT=SILENT` writes no SOLVE SUMMARY), or when no SOLVE was read. Two cases
+it is there for: a `MIP=` in `gams_args`, which the hook overrides, and a line
+such as `option reslim=100, LP=cplex;` in a run file, which the harness does not
+take out (it takes out a line that holds only `option LP=...;`).
+
+A run made by an older harness has no `solvers_ran`. An `--only` pass keeps such a
+run as it is and does not turn the reference to CHECK for this: the solver of its
+LP solves is then not recorded, and only its name and its `raw/` listing tell it.
+A mixed-integer run of harness 0.3.12 is still checked through `mixed_integer`.
 
 **Indicator constraints (`DUC YES`, the discrete unit commitment; harness
 0.3.13).** TIMES does not put them in the model it generates. At run time
@@ -696,8 +718,11 @@ harness:
   indicator, so `matrix/` holds both equations as ordinary rows; `indicators`
   of the CONVERT run says which column switches each row on, and at which value.
 
-A `DUC` set in an included file is not seen beforehand (CHECK), and a stepped
-run with `DUC YES` is not built (its steps use the same option file numbers).
+Three forms of the switch are not seen beforehand: a `DUC` set in an included
+file, one in double quotes (`$SET DUC "YES"`), and one behind a condition
+(`$IFI 1==1 $SET DUC YES`). No file is placed and no solver refused for them, and
+the run ends with CHECK if a solve's option file lacks the lines. A stepped run
+with `DUC YES` is not built (its steps use the same option file numbers).
 
 ## Probes of GAMS and its solvers
 

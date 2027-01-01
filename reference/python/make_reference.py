@@ -85,7 +85,7 @@ from runlimits import (DEFAULT_RAM_GB, GamsWatch, PoolRun, default_max_parallel,
                        default_slot_dir, limit_threads, model_threads, runfile_solves_once, solve_hold, threads_override)
 from gdx2arrow import convert_gdx, gams_system_directory  # noqa: E402
 
-HARNESS_VERSION = "0.3.13"  # 0.3.13 (1 Jan 2027): MIP= and RMIP= on the command line beside LP=, and the solver of each model type recorded (solvers), and the indicator constraints of a discrete unit commitment run (indicators); 0.3.12 (1 Jan 2027): a solve without an objective (GAMS writes NA) is recorded with none and is CHECK; a mixed-integer solve is made with a zero relative gap (equ_ext.tjlref; ETL keeps 1e-6), by the solver asked for, and the gap in force and the solver are recorded (mixed_integer) and checked; a GAMS/HiGHS solve holds 2 threads of the run pool (solve_hold); 0.3.11 (21 Dec 2026): solver_opt_override_dir, the reference override option file, and solver_options_source in each solve run; 0.3.10 (27 Nov 2026): M1.6, postsolve/ (the solution before the reports, www_out.cgi) and vd/ (gdx2veda's files); 0.3.9 (26 Nov 2026): the run pool (runlimits.py: thread classes, phases, peak RAM); 0.3.8 (26 Nov 2026): TIMES v4.9.8; a --only pass refuses a reference made with another TIMES commit; 0.3.7 (20 Nov 2026): $ONIMPLICITASSIGN in the pre-solve run of a SENSIS run (runfile.py); 0.3.6 (19 Nov 2026): work_files, files copied into the work folder (the base prices of elastic demand); 0.3.5 (15 Nov 2026): parse_solves reads MODEL STATISTICS with "N projected"; 0.3.4 (14 Nov 2026): steps/<k>/ of stepped runs (www_in.cgi, www_out.cgi); 0.3.3 (14 Nov 2026): equ/, the checkpoint of stepped runs (equ_ext.tjlref); 0.3.2 (9 Nov 2026): raw/tjl_presolve_qa_check.log; 0.3.1 (5 Nov 2026): --only convert; 0.3.0 (31 Oct 2026): M1.3 checkpoints, --only presolve; 0.2.4 (29 Oct 2026): run limits (threads, parallel runs); 0.2.3: model overrides; 0.2.2: raw/tjl_<run>.run; 0.2.1: extra_dd_dirs; 0.2.0: pre-solve run
+HARNESS_VERSION = "0.3.13"  # 0.3.13 (1 Jan 2027): MIP= and RMIP= on the command line beside LP=, what was asked (solvers_asked) and the solver GAMS ran for every SOLVE (solvers_ran) recorded, another one than asked for is CHECK, in an LP run too, and the indicator constraints of a discrete unit commitment run (indicators); 0.3.12 (1 Jan 2027): a solve without an objective (GAMS writes NA) is recorded with none and is CHECK; a mixed-integer solve is made with a zero relative gap (equ_ext.tjlref; ETL keeps 1e-6), by the solver asked for, and the gap in force and the solver are recorded (mixed_integer) and checked; a GAMS/HiGHS solve holds 2 threads of the run pool (solve_hold); 0.3.11 (21 Dec 2026): solver_opt_override_dir, the reference override option file, and solver_options_source in each solve run; 0.3.10 (27 Nov 2026): M1.6, postsolve/ (the solution before the reports, www_out.cgi) and vd/ (gdx2veda's files); 0.3.9 (26 Nov 2026): the run pool (runlimits.py: thread classes, phases, peak RAM); 0.3.8 (26 Nov 2026): TIMES v4.9.8; a --only pass refuses a reference made with another TIMES commit; 0.3.7 (20 Nov 2026): $ONIMPLICITASSIGN in the pre-solve run of a SENSIS run (runfile.py); 0.3.6 (19 Nov 2026): work_files, files copied into the work folder (the base prices of elastic demand); 0.3.5 (15 Nov 2026): parse_solves reads MODEL STATISTICS with "N projected"; 0.3.4 (14 Nov 2026): steps/<k>/ of stepped runs (www_in.cgi, www_out.cgi); 0.3.3 (14 Nov 2026): equ/, the checkpoint of stepped runs (equ_ext.tjlref); 0.3.2 (9 Nov 2026): raw/tjl_presolve_qa_check.log; 0.3.1 (5 Nov 2026): --only convert; 0.3.0 (31 Oct 2026): M1.3 checkpoints, --only presolve; 0.2.4 (29 Oct 2026): run limits (threads, parallel runs); 0.2.3: model overrides; 0.2.2: raw/tjl_<run>.run; 0.2.1: extra_dd_dirs; 0.2.0: pre-solve run
 EXPECTED_TIMES_VERSION = "4.9.8"  # v4.9.7 @ d9a6a25 until 26 Nov 2026 (CLAUDE.md, Baseline)
 EXPECTED_TIMES_COMMIT = "7064680"
 VARIANTS = {"reduce_off": {"REDUCE": "NO"}, "as_run": {}}
@@ -133,10 +133,13 @@ VD_SKIPS = ("stages", "macro")
 MIP_RULE_FILE = "tjl_mip.txt"
 # The solver of a run (harness 0.3.13): LP=, MIP= and RMIP= on the command line, since LP= does not choose
 # the solver of a MIP. equ_ext.tjlref still sets OPTION MIP in a mixed-integer run, after any OPTION MIP of
-# the run file, which would go before the command line. These solvers take LP and RMIP but no MIP (GAMS 54,
-# gmscmpun.txt), so a run with one of them gets no MIP=.
+# the run file, which would go before the command line. What GAMS then ran is read from the listing
+# (ran_record) and checked (solver_problems). The solvers that take LP but not MIP, or not RMIP, get no
+# parameter for that type: GAMS stops on one. Both lists are all there are in gmscmpun.txt of GAMS 54.6.1.
 SOLVER_TYPES = ("LP", "MIP", "RMIP")
-NO_MIP_SOLVERS = ("CONOPT", "CONOPT3", "IPOPT", "IPOPTH", "KNITRO", "MINOS", "PATHNLP", "QUADMINOS", "SNOPT", "SOPLEX")
+NO_RMIP_SOLVERS = ("DECISC", "DECISM")
+NO_MIP_SOLVERS = ("CONOPT", "CONOPT3", "CONOPT4", "IPOPT", "IPOPTH", "KNITRO", "MINOS", "PATHNLP", "QUADMINOS", "SNOPT",
+                  "SOPLEX", *NO_RMIP_SOLVERS)
 MIP_OPTCR = {"zero": 0.0, "etl": 1e-6}
 MIP_TYPES = ("MIP", "MINLP", "MIQCP")
 # The gap a solver says it runs with, from its part of the GAMS log: (relative, absolute). A solver
@@ -164,8 +167,10 @@ _DUC_SET = re.compile(r"^\s*\$\s*set(?:global|local)?\s+DUC\s+'?YES'?\s*$", re.I
 
 
 def sets_duc(run_text: str, gams_args: list[str] = ()) -> bool:
-    """Whether a run file (or a suite entry's gams_args) sets DUC YES. A DUC set in a file the run file
-    includes is not seen here; such a run ends with CHECK (indicator_problems)."""
+    """Whether a run file (or a suite entry's gams_args) sets DUC YES in a line of its own. Three forms that
+    GAMS accepts are not seen here: a DUC set in a file the run file includes, one in double quotes
+    (``$SET DUC "YES"``) and one behind a condition (``$IFI 1==1 $SET DUC YES``). A solve of such a run whose
+    option file lacks the indicators ends with CHECK (indicator_problems)."""
     return bool(_DUC_SET.search(run_text)) or any(a.upper() == "--DUC=YES" for a in gams_args)
 
 
@@ -297,6 +302,16 @@ def solve_types(lst: Path) -> list[tuple[str, str]]:
                       r"[ \t]+SOLVER[ \t]+(\S+)", lst.read_text(errors="replace"), flags=re.M)
 
 
+def ran_record(lst: Path, log: Path) -> dict:
+    """What GAMS ran (``solvers_ran`` of a run, harness 0.3.13): per SOLVE of the listing, of any model type,
+    the type and the solver of its SOLVE SUMMARY (``solves``), with the number of SOLVE SUMMARYs
+    (``solve_summaries``) and of solver calls in the log (``solver_calls``), which tells whether the listing
+    shows every solve (unseen_solves)."""
+    types = solve_types(lst)
+    return {"solve_summaries": len(types), "solver_calls": len(solver_gaps(log)),
+            "solves": [{"step": k, "type": t, "solver": s} for k, (t, s) in enumerate(types, start=1)]}
+
+
 def solver_gaps(log: Path) -> list[dict]:
     """For every solver call of a GAMS log, in order: the solver, and the relative and absolute gap it
     says it runs with (GAP_LINES), None where it prints none. The first value of a call counts."""
@@ -418,13 +433,16 @@ def abort_lines(lst: Path, most: int = 5) -> list[str]:
 
 
 def solver_args(solver: str) -> list[str]:
-    """The command-line parameters that give every model type of SOLVER_TYPES to ``solver``."""
-    return [f"{t}={solver}" for t in SOLVER_TYPES if t != "MIP" or solver.upper() not in NO_MIP_SOLVERS]
+    """The command-line parameters that give every model type of SOLVER_TYPES that it takes to ``solver``."""
+    without = {"MIP": NO_MIP_SOLVERS, "RMIP": NO_RMIP_SOLVERS}
+    return [f"{t}={solver}" for t in SOLVER_TYPES if solver.upper() not in without.get(t, ())]
 
 
-def solvers_asked(cmd: list[str]) -> dict:
+def command_line_solvers(cmd: list[str]) -> dict:
     """The solver a GAMS command line names per model type (``{"LP": "CPLEX", "MIP": ...}``): the last one,
-    so that a parameter of the suite's ``gams_args`` is recorded and not hidden."""
+    so that a parameter of the suite's ``gams_args`` is recorded and not hidden. This is what was asked; an
+    OPTION statement of the run file or of a hook goes before it, so what ran is read from the listing
+    (ran_record)."""
     pairs = (a.split("=", 1) for a in cmd if "=" in a and not a.startswith("--"))
     return {k.upper(): v for k, v in pairs if k.upper() in SOLVER_TYPES}
 
@@ -465,8 +483,9 @@ def run_gams(gams: str, workdir: Path, runfile: str, idirs: list[str], solver: s
                 time.sleep(watch.poll_s)
         wall = time.perf_counter() - t0
     tail = lambda f: f.read_text(errors="replace")[-2000:] if f.exists() else ""  # noqa: E731
-    return {"command": cmd, "solvers": solvers_asked(cmd), "returncode": proc.returncode, "wall_s": round(wall, 3),
-            "slot_wait_s": round(run.waited_s, 1), "pool_threads": hold, "pool_phases": watch.phases,
+    return {"command": cmd, "solvers_asked": {"run": solver, "command_line": command_line_solvers(cmd)},
+            "solvers_ran": ran_record(workdir / f"tjl_{tag}.lst", workdir / f"tjl_{tag}.log"),
+            "returncode": proc.returncode, "wall_s": round(wall, 3), "slot_wait_s": round(run.waited_s, 1), "pool_threads": hold, "pool_phases": watch.phases,
             "peak_ram_gb": round(watch.peak_ram_gb, 2),
             "stdout_tail": tail(out_f), "stderr_tail": tail(err_f)}
 
@@ -1022,14 +1041,14 @@ def solve_status_problems(runs: dict) -> list[str]:
     return out
 
 
-def unseen_solves(mip: dict) -> str | None:
-    """Why the ``solves`` of a mixed-integer run's record cannot be all of its solves, None when they can:
-    the listing has another number of SOLVE SUMMARYs than the log has solver calls (OPTION
-    SOLPRINT=SILENT leaves them out), or it has no mixed-integer solve."""
-    n, calls = mip.get("solve_summaries"), mip.get("solver_calls")
+def unseen_solves(rec: dict, what: str = "mixed-integer solve") -> str | None:
+    """Why the ``solves`` of a record (``mixed_integer``, or ``solvers_ran`` with ``what`` = solve) cannot be
+    all of the run's, None when they can: the listing has another number of SOLVE SUMMARYs than the log has
+    solver calls (OPTION SOLPRINT=SILENT leaves them out), or it has no such solve."""
+    n, calls = rec.get("solve_summaries"), rec.get("solver_calls")
     if n is None or n != calls:
         return f"{'?' if n is None else n} solves in the listing, {'?' if calls is None else calls} solver calls in the log"
-    return None if mip["solves"] else "no mixed-integer solve in the listing"
+    return None if rec["solves"] else f"no {what} in the listing"
 
 
 def gap_problems(runs: dict) -> list[str]:
@@ -1071,21 +1090,31 @@ def gap_problems(runs: dict) -> list[str]:
 
 
 def solver_problems(runs: dict) -> list[str]:
-    """The mixed-integer solves that GAMS gave to another solver than the one asked for, in any case of
-    its name (``solver_asked`` against the SOLVER line of the SOLVE SUMMARY): a run called solve_highs
-    must not hold a CPLEX solve. In the CONVERT run another solver means that no matrix was written. A
-    run with solves that its record does not show (unseen_solves) is listed too. Not the pre-solve run,
-    which has no SOLVE; a solve run without a record is in gap_problems."""
+    """The solves, of any model type, that GAMS gave to another solver than the one asked for, in any case
+    of its name. The solver of each SOLVE SUMMARY (``solvers_ran``) must be the run's own
+    (``solvers_asked.run``: a run called solve_highs must not hold a CPLEX solve; in the CONVERT run
+    another solver means that no matrix was written) and the one the command line names last for that model
+    type (``solvers_asked.command_line``: a ``MIP=`` of the suite's ``gams_args`` that an OPTION statement
+    overrides must not pass unnoticed). A run with solves that its record does not show, or with none, is
+    listed too (unseen_solves). Not the pre-solve run, which has no SOLVE.
+
+    A run without ``solvers_ran`` was made by an older harness and kept by a --only pass: nothing is known of
+    the solver of its LP solves, and it is not listed for that. Its ``mixed_integer`` record, if it has one
+    (harness 0.3.12), is checked as that harness did; a solve run without that one is in gap_problems."""
     out = []
     for tag, r in runs.items():
-        mip = r.get("mixed_integer")
-        if not mip or tag == "presolve":
+        ran, mip = r.get("solvers_ran"), r.get("mixed_integer")
+        if tag == "presolve" or not (ran or mip):
             continue
-        unseen = unseen_solves(mip)
+        unseen = (unseen_solves(ran, "solve") if ran else None) or (unseen_solves(mip) if mip else None)
         if unseen:
             out.append(f"{tag}: {unseen}")
-        out += [f"{tag} solve {st['step']} ({st['type']}): {st['solver']} ran, {mip['solver_asked']} was asked for"
-                for st in mip["solves"] if st["solver"].upper() != mip["solver_asked"].upper()]
+        asked = r["solvers_asked"] if ran else {"run": mip["solver_asked"], "command_line": {}}
+        for st in (ran or mip)["solves"]:
+            want = dict.fromkeys(s.upper() for s in (asked["run"], asked["command_line"].get(st["type"], asked["run"])))
+            if list(want) != [st["solver"].upper()]:
+                out.append(f"{tag} solve {st['step']} ({st['type']}): {st['solver']} ran, {' and '.join(want)} "
+                           f"{'was' if len(want) == 1 else 'were'} asked for")
     return out
 
 
