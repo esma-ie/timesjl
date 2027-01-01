@@ -266,7 +266,8 @@ class Daemon:
         except OSError:
             times, verdicts = {}, {}
         job["fail_lines"] = verdicts.get("FAIL", 0)             # exit code 0 with FAIL lines: done, not passed
-        if job.get("record") and job["state"] == DONE:           # a record of p2_timing.jl: seconds per stage, ratio to GAMS
+        # a record of p2_timing.jl: seconds per stage, ratio to GAMS
+        if job.get("record") and job["state"] == DONE and sched.timed({**job, "verdicts": verdicts}):
             rtimes, ratios, model = sched.record_metrics(Path(job["record"]))
             times.update(rtimes)
             if ratios and model:
@@ -276,7 +277,7 @@ class Daemon:
                          "data": sched.record_data_mode(Path(job["record"]))}
                 gaps[model] = sched.gap_entry(gaps.get(model), entry)
                 sched.write_json(self.q.dir / "gaps.json", gaps)
-        sched.record_history(self.hist, job)
+        sched.record_history(self.hist, job, verdicts)
         self.q.save_history(self.hist)
         with open(self.q.dir / "results.jsonl", "a", encoding="utf-8") as f:
             f.write(json.dumps(sched.result_line(job, times, verdicts)) + "\n")
@@ -735,7 +736,7 @@ def cmd_report(a) -> int:
               + f"  ({(g.get('commit') or '?')[:7]}, {g.get('date', '')[:10]}" + (f", data {g['data']}" if g.get("data") else "") + ")")
     if r["modes"]:
         print("\nthe data modes of each timing (all: the headline, every set and parameter held before the timer; "
-              "used and lazy beside it; the last run of each):")
+              "used and lazy beside it; the last whole run of each):")
     for t in r["modes"]:
         print(f"  {t['timing']}")
         for x in t["rows"]:

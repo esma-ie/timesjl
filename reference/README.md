@@ -414,6 +414,33 @@ $py = "C:\git\esma\.timesjl-venv\Scripts\python.exe"
   the command, so the reservation covers model generation. The command gets
   `TIMESJL_THREADS` set to the class, which the scripts give to HiGHS.
 - The command's output appears as usual, and its exit code is the launcher's.
+  `m13_gate.jl`, `m13_probe.jl`, `m12_probe.jl`, `m13_replay.jl` and
+  `m13_cross_eval.jl` end with 0 if every comparison made passed, 1 if one
+  failed or the script stopped in an error, 4 if nothing failed but TIMES.jl
+  refuses a run ("not translated"), and 5 if something asked for was not
+  compared: nothing at all, no run of a model named on the command line, the
+  matrix or solve of an option of `m13_gate.jl`, the steps of a stepped run
+  (with or without options), or a variant named for `m13_cross_eval.jl`.
+  Their last line says which and why, and names every comparison of the gate
+  that the reference holds nothing for, without a change of the code: a coef or
+  pre-solve dump, symbols a dump lacks, a QA log, or for a stepped run GAMS's
+  status codes of a step or GAMS/HiGHS's objective (`scripts/gate_exit.jl`).
+  A missing dump gives 5 where something asked for depends on it: the equ, coef
+  or pre-solve dump of a stepped run, the coef or pre-solve dump with
+  `--from-dd` or `--solve`.
+  Where a dump holds none of the symbols, the line of that comparison says "no
+  symbol compared", neither PASS nor FAIL. An unknown option stops them with 1.
+  To `tq` every code but 0 is a job that did not pass; its times still count
+  (`tq report`, `tq spread`, a bisect, the length that orders the queue) if the
+  last line shows that the script came to its own end. In `tq report` a
+  job that broke off is listed with its state, never with its time (`tq list
+  --all` shows the minutes of every finished job). This needs one log per job,
+  the default: when two queue jobs write to one log (`--log`), a step time of a
+  job that broke off is counted for the other job in `tq report`, if it was
+  written while the other ran. Until 31 Dec 2026 the scripts ended with 0 also
+  after a FAIL line, and `m11_probe.jl`, `m11_large.jl`, `m14_probe.jl` and
+  `parity_report.jl` still do:
+  read their text.
   The launcher's own lines start `[pool_run]` and go to the error output: what
   it reserved, and at the end the exit code, the phases and the peak RAM
   (`--quiet` leaves them out, `--record <file>.json` saves them). In a script

@@ -62,6 +62,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "The gate's HiGHS settings for a stepped run's steps: a time limit, no infeasibility certificate (scripts/gate_highs.jl)" begin
         include("unit/test_gate_highs.jl")
     end
+    @testset "The exit code of the gate and probe scripts (scripts/gate_exit.jl)" begin
+        include("unit/test_gate_exit.jl")
+    end
     @testset "Reference: layer 1 comparison" begin
         include("unit/test_compare.jl")
     end
