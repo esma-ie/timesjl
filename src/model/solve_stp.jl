@@ -168,7 +168,7 @@ function stp_unported(tm::TimesModel)
     d = tm.data
     yes(name) = uppercase(gswitch(tm, name, "")) == "YES"
     # L10-13: $ABORT Stepped TIMES Not available with STAGES/SENSIS!; with SPINES the stochastic branches
-    (yes_ifi(tm.switches, "STAGES") || yes("SPINES") || yes("SENSIS")) &&
+    any(n -> yes_ifi(tm.switches, n), ("STAGES", "SPINES", "SENSIS")) &&
         push!(out, ("solve.stp L10-13", "a stepped run with STAGES, SPINES or SENSIS"))
     haskey(tm.switches, "FIXBOH") &&
         push!(out, ("solve.stp L28-39, L45", "FIXBOH (a run fixed to an earlier solution needs a restart point)"))

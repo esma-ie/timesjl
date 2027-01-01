@@ -49,10 +49,13 @@ A value with a blank at the end, `$SET STAGES "YES "`: GAMS's `$IFI
 run's own value hides the source's global. The refusals of a STAGES run now
 compare as GAMS does (`yes_ifi`), with the messages they had; so does the one
 of CLI at init_ext.vda L129, a line whose test has no quotes (GAMS does not
-compile `$SET CLI "YES "`: errors 120 and 140). `"YES "` on ECB or MCA is
+compile `$SET CLI "YES "`: errors 120 and 140). The same for SENSIS and SPINES
+(maindrv.mod L34-35), which the STAGES YES of the source did not catch when the
+run also has a `$SET STAGES NO` that hides it: GAMS compiles that form with
+SENSIS as a sensitivity run, and the one with SPINES not at all (error 140). `"YES "` on ECB or MCA is
 tested in quotes (initmty.mod L461, L470) and loads nothing in GAMS: TIMES.jl
-generates the plain model, as GAMS does. On SENSIS, SPINES, MACRO, ETL, ABS
-and MICRO it was stopped with a message already; IER is no control of TIMES.
+generates the plain model, as GAMS does. On MACRO, ETL, ABS and MICRO it was
+stopped with a message already; IER is no control of TIMES.
 
 The readers in `src/` of the seven names, and where maindrv.mod leaves them
 (nothing in it changes SPINES, ABS, CLI or SPOINT; L38 sets STEPPED `+` under
@@ -72,10 +75,11 @@ TIMESTEP):
 | `rpt_sensis` (a refusal) | SENSIS after L36 | rptlite.rpt L131 (`$IFI`) | yes, but for a blank; such a run is refused before the reports |
 | `objann_on`, `objann_unported` | STAGES and SENSIS after L33-36 | maindrv.mod L36, eqobj.mod L70 | yes, but for a blank; such a run is refused before |
 | `init_ext_vda_unported` | STAGES, SENSIS, SPINES, CLI at the include | init_ext.vda L129, L133; maindrv.mod L33-35 | a refusal. Under SENSIS it also names L133, which GAMS does not take |
-| `untranslated_families`, `bounds_unported`, `objective_unported`, `eqobjinv_prep_unported` | STAGES at the include | eqobj.mod L75-76, eqobjinv.mod L296 (`$IFI`); the bound files (`$IF`; bnd_ucv.mod L37, bnd_ucw.mod L23, L25 `$IFI`) | refusals, right for STAGES and SPINES; under SENSIS GAMS skips the `$IF` lines of the bound files and takes their `$IFI` lines; the run is refused all the same |
+| `untranslated_families`, `bounds_unported`, `objective_unported`, `eqobjinv_prep_unported` | STAGES at the include | eqobj.mod L75-76, eqobjinv.mod L296 (`$IFI`); the bound files (`$IF`; bnd_ucv.mod L37, bnd_ucw.mod L23, L25 `$IFI`) | refusals, right for STAGES and SPINES; under SENSIS GAMS skips the `$IF` lines of the bound files and takes their `$IFI` lines; `run_model` refuses the run before. SENSIS itself is not in them: a state built from a dump with SENSIS YES and STAGES NO in its table is not refused, before this change or now |
 | `stp_unported` | STAGES, SENSIS, SPINES, CLI at the include | solve.stp L10-13, L149 (`$IFI`) | a refusal, the same runs |
 | `untranslated_families`, `prep_ext_unported`, `coef_ext_unported` | ABS and CLI at the include | initmty.mod L466, L469 (`$IFI`, in quotes) | yes: nothing changes them later |
-| `bounds_unported` | whether SPOINT, STEPPED are set, at the include | spoint.mod; maindrv.mod L40 | yes; the STEPPED of L38 is read as TIMESTEP (`stepped`) |
+| `bounds_unported` | whether SPOINT, STEPPED are set, at the include | spoint.mod; maindrv.mod L40 | yes; the STEPPED of L38: next row |
+| `stepped` (`src/coef/coef_alt.jl`; `var_uc`, the steps) | whether TIMESTEP is set, for STEPPED `+` | maindrv.mod L38, L40, L111 | yes; FIXBOH (STEPPED `-`) is refused |
 | the DD reader (`init_control`) | SPOINT in initmty.mod | initmty.mod L440-442 | yes, before maindrv.mod |
 
 Still open, not stopped and not the same as GAMS:
@@ -85,14 +89,17 @@ Still open, not stopped and not the same as GAMS:
 - PGPRIM set in such a file, as "Change 18 as built" says.
 - `$SET WAVER "YES "`, with a blank: GAMS includes fillwave.gms (coef_ext.vda
   L14, `$IFI` without quotes), and the refusal of WAVER YES does not see it.
+- `$SET INTEXT_ONLY "YES "`: TIMES.jl stops with a `KeyError`, not with the
+  refusal of INTEXT_ONLY YES.
 
 Check: unit tests (`test/unit/test_m15_source_globals.jl`; the forms above fail
 without the repair. The entry CLI of `SOURCE_GLOBALS` has no test: every form
 that loads initmty.cli stops in the DD reader before a table is made. The
 assertions on forms this change leaves alone, STAGES NO and the plain run, pass
 without it too) and `test/unit/test_sow_tags.jl` (the tables of the SENSIS,
-SPINES and STAGES cases). Six runs of demo12 with a blank were compiled with GAMS
-(none, and CLI, ECB, MCA, WAVER, STAGES `"YES "`; compile only). 74 forms of demo12 and demo12_stc were compiled with GAMS
+SPINES and STAGES cases). Seven forms of demo12 with a blank were compiled with GAMS
+(CLI, ECB, MCA, WAVER and STAGES `"YES "`; STAGES NO beside SENSIS or SPINES
+`"YES "`; compile only), and the plain run. 74 forms of demo12 and demo12_stc were compiled with GAMS
 54.6.1 (compile only, 1 Jan 2027): on the 62 for which TIMES.jl makes a table,
 STAGES, ABS, SPOINT and STEPPED are equal to GAMS's (no form with CLI makes one). The tables of the run files of TIMES_Demo,
 TIMES-NZ, OTCGEN, OTNYC, OTUS9r, the crafted cases, the template and the

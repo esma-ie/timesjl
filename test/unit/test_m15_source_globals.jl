@@ -127,6 +127,13 @@ end
     run = c26_run(; pre="\$SET STAGES \"YES \"")
     @test c26_table(run)["STAGES"] == "YES "
     @test occursin(C26_STAGES, something(c26_stop(run), "the model is generated"))
+    # SENSIS, SPINES (initmty.mod L435-436, maindrv.mod L34-35) beside a STAGES NO of the run's own, which hides the
+    # source's global: GAMS compiles the sensitivity run (sensis.stc); the one with SPINES it does not (error 140)
+    for k in ("SENSIS", "SPINES")
+        run = c26_run(; stc=false, pre="\$SET STAGES NO\n\$SET $k \"YES \"")
+        @test c26_table(run)["STAGES"] == "NO"
+        @test c26_stop(run) == "not yet translated: maindrv.mod L33-36 ($k YES: the stochastic extension)"
+    end
     # CLI: initmty.mod L466 tests '%CLI%', which is false, and init_ext.vda L129 %CLI%, which is true: GAMS does not
     # compile it (errors 120, 140)
     run = c26_run(; stc=false, pre="\$SET CLI \"YES \"")
