@@ -11,7 +11,8 @@
 # preparation, `eqactups_prep!` in ext/vda/eqactups.jl) and L33 (RP_UPR, outside the dispatching
 # IF, so in every model), eqlducs.vda L46-51 (the unit-commitment processes, `eqlducs_equ!` in
 # ext/vda/eqlducs.jl), ucbet.vda L11-40 (equ_ext.vda L99, when UC_FLOBET is DEFINED: `ucbet_prep!` in
-# ext/vda/ucbet.jl, M1.3 change 47). The other includes have no data
+# ext/vda/ucbet.jl, M1.3 change 47); last, under ABS YES, equ_ext.abs L11-31 (`equ_ext_abs!`, src/ext/abs,
+# M1.7 change 7). The other includes have no data
 # statements that act here: eqflomrk.mod, eqashar.vda and pp_actef.vda jump to their equations
 # under the arguments eqmain.mod and equ_ext.vda pass.
 # The user-constraint maps of both forms (L205-206, VAR_UC YES or not) are `uc_setup`'s (M1.5 change 25).
@@ -34,7 +35,8 @@ eqmain_prep_symbols(tm) = vcat(["AFS", "SUPERYR", "REG_CUMCST", "YK1", "RT_IAN",
                                eqactups_dispatching(tm.data) ? ["UNCD7"] : String[],   # eqactups.vda L10, L28
                                obj_lin(tm) ? ["RTP_EQSTK"] : String[],                 # eqstgips.lin L12-18
                                simv_defined(tm) ? coef_csv_symbols(tm) : String[],
-                               ucbet_symbols(tm))   # ucbet.vda L11-40
+                               ucbet_symbols(tm),   # ucbet.vda L11-40
+                               abs_symbols(tm))     # mod_vars.abs, equ_ext.abs L11-31
 
 """
     eqmain_prep!(tm) -> tm
@@ -336,6 +338,7 @@ function eqmain_prep!(tm::TimesModel)
     ucbet_prep!(tm)
     obj_lin(tm) && rtp_eqstk!(tm)
     resloadc_equa!(tm)                   # equ_ext.vda L102: resloadc.vda EQUA L67 (M1.3 change 55)
+    abs_on(tm) && equ_ext_abs!(tm)       # maindrv.mod L80: equ_ext.abs L11-31 (src/ext/abs, M1.7 change 7)
     return tm
 end
 
