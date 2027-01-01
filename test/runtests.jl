@@ -279,6 +279,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "ANNCOST LEV: coef_obj.mod L31-32 on demo12_lev and demo12_levstd (M1.3)" begin
         include("unit/test_anncost.jl")
     end
+    @testset "The timeslices turned off in the reduced sets: dynslite.vda L80-89 on demo12_tsoff (M1.3 change 85)" begin
+        include("unit/test_dynslite_reduce.jl")
+    end
     @testset "Stepped runs before solve.stp: coef_alt.lin L81, eqobsalv.mod L23-25 on demo12_step (M1.3)" begin
         include("unit/test_stepped.jl")
     end
