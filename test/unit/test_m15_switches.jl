@@ -61,6 +61,11 @@ const C18_INITMTY = "\$BATINCLUDE initmty.mod\n"
     @test sw["OBLONG"] == "YES" && sw["DSC"] == "YES"
     @test sw["VAR_UC_SCOPE"] == "SET"        # how the run set VAR_UC, for `var_uc_value` (M1.5 change 25)
     @test length(sw) == 17
+    # GAMS's licence level is an entry only when it is not 0; level 2 changes nothing else here (the run's own $SET VAR_UC YES)
+    @test run_switches(run; licence_level=2) == merge(sw, Dict("SYSTEM.LICENSELEVEL" => "2"))
+    # neither entry reaches the tables made from this one for maindrv.mod's own lines and for the report code
+    bare = filter(p -> !(p.first in ("VAR_UC_SCOPE", "SYSTEM.LICENSELEVEL")), sw)
+    @test report_controls(bare) == report_controls(run_switches(run; licence_level=2))
     # left out: the globals the translated code has as constants or tests for being set
     for k in ("STEPPED", "RPOINT", "MACRO", "PGPRIM", "EOTIME", "RETIRE", "CTST", "EXTEND", "TIMESED", "GDXPATH", "DFLBL", "G2X6")
         @test !haskey(sw, k)
