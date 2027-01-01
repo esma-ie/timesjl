@@ -186,14 +186,14 @@ end
     @test all(sw[k] == "YES" for k in ("DUMPSOL", "SOLANS", "BENCOST", "SOLVEDA", "VDA"))
 end
 
-@testset "no crafted run file sets one of the options" begin
+@testset "no run file or DD file of the crafted cases sets one of the options" begin
     sets(t, name, values) = any(m -> occursin(values, strip(m[1], ['\'', '"', ' ', '\t', '\r'])),
                                 eachmatch(Regex(raw"^\$.*\bSET(?:GLOBAL|LOCAL)?\s+" * name * raw"\b(.*)$", "im"), t))
     @test sets("\$   SET DUMPSOL  'YES'", "DUMPSOL", r"^YES"i) && !sets("\$   SET VDA  YES ", "VDA", r"^(?!YES$)")
-    files = [joinpath(d, f) for (d, _, fs) in walkdir(C27_DD) for f in fs if endswith(f, ".run")]
-    @test length(files) > 100
+    files = [joinpath(d, f) for (d, _, fs) in walkdir(C27_DD) for f in fs if lowercase(splitext(f)[2]) in (".run", ".dd", ".dds")]
+    @test count(endswith(".run"), files) > 100
     bad = filter(files) do f
-        t = read(f, String)
+        t = String(filter(isascii, collect(Char, read(f))))
         any(k -> sets(t, k, r"^YES"i), ("DUMPSOL", "SOLANS", "BENCOST")) || sets(t, "VDA", r"^(?!YES$)")   # SOLVEDA YES goes with VDA YES
     end
     @test isempty(bad)

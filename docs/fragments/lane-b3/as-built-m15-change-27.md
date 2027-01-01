@@ -39,5 +39,7 @@ audit-5).
 - `run_switches` refuses nothing, as before, so a check against a GAMS reference
   goes on.
 
-Check: `test/unit/test_m15_report_options.jl`. All 129 run files of
-`reference/crafted.toml` compile with none of the four messages.
+Check: `test/unit/test_m15_report_options.jl`, which also reads every run file and
+DD file of the crafted cases for a line that sets one of the options. Once, on
+1 Jan 2027, the 129 run files of `reference/crafted.toml` were compiled up to
+maindrv.mod, each as `run_model` and as the gate compile it: no refusal.

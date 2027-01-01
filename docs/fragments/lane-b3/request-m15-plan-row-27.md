@@ -8,3 +8,11 @@ In the table of "The changes", add this row (a new number, which the kind
 
 In "Report options (BENCOST, DUMPSOL, SOLANS: refused; ...) are pending on M1.6
 changes 4, 12 and 18": the three are refused since M1.5 change 27.
+
+In the list of names "classed translated or refused [that] are not named in
+`src/` yet (BENCOST, DUMPSOL, ...)": BENCOST, DUMPSOL, SOLANS and SOLVEDA are
+named there since change 27.
+
+Not in the plan, but stale for the same reason in `scripts/m15_controls.toml`
+(rows this lane did not own): SUPZERO's pending line (the two refusals it rests
+on exist now), and the notes of VY and WHTYPE ("to be refused in M1.6 change 18").
