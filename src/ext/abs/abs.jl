@@ -4,3 +4,4 @@
 include("init_ext.jl")
 include("prep_ext.jl")
 include("coef_ext.jl")
+include("mod_vars.jl")

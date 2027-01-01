@@ -701,6 +701,7 @@ GAMS: prepret.dsc L44-81 (mod_vars.mod L94), powerflo.vda L194-226 (L95), v4.9.7
 function prepret_decl!(tm::TimesModel)
     _prepret_decl!(tm)                                                              # mod_vars.mod L94
     uppercase(strip(gswitch(tm, "POWERFLO", ""), ['\'', '"'])) == "YES" && powerflo_decl!(tm)   # L95
+    abs_on(tm) && mod_vars_abs!(tm)                                                 # maindrv.mod L78: mod_vars.abs (src/ext/abs, M1.7 change 7)
     return tm
 end
 
