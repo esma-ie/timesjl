@@ -8,8 +8,8 @@
 # compared, less the records a later coefficient file assigns
 # (TIMES.later_overwrites; docs/m12-plan.md).
 #
-# Exit code (1 Jan 2027): 0 every step passed, 1 one failed, 4 a step is not translated, 5 nothing was
-# compared (scripts/gate_exit.jl).
+# Exit code (1 Jan 2027): 0 every step compared passed, 1 one failed or the script ended in an error, 4 a step
+# is not translated, 5 nothing was compared, also for one model named on the command line (scripts/gate_exit.jl).
 
 include(joinpath(@__DIR__, "m11_probe.jl"))      # run_switches, runfile_of, suite_switches, parse_probe_args
 include(joinpath(@__DIR__, "gate_exit.jl"))      # GateTally, verdict!, gate_exit: the exit code

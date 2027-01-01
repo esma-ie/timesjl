@@ -40,6 +40,7 @@ end
       "g: exit code 0 (every comparison made passed): 2 comparisons passed, 0 failed, 0 refused; 2 not compared (absent in the reference): M/a coef, M/a presolve"
 # reference/python/sched.py reads the line (EXIT_LINE): the same two lines are in reference/python/test_sched.py
 @test gate_exit_line("g.jl", GateTally(passed=2, failed=1)) == "g.jl: exit code 1 (a comparison failed): 2 comparisons passed, 1 failed, 0 refused"
+@test gate_exit_line("g.jl", GateTally(passed=2, failed=1); job="j1") == "g.jl: exit code 1 (a comparison failed): 2 comparisons passed, 1 failed, 0 refused [job j1]"
 @test gate_exit_line("g.jl", GateTally(passed=2, failed=1, errors=1)) ==
       "g.jl: exit code 1 (a comparison failed; the script ended in an error): 2 comparisons passed, 1 failed, 0 refused, 1 error"
 @test endswith(gate_exit_line("g", GateTally(skipped=string.(1:12))), "12 skipped: 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, ...")
@@ -58,6 +59,10 @@ for (body, want) in (("verdict!(t, true)", 0), ("verdict!(t, false)", 1), ("t.re
 end
 c, out, err = gate_process("(verdict!(t, true); error(\"boom\"))")
 @test c == 1 && occursin("g: exit code 1 (the script ended in an error)", out) && occursin("ERROR: boom", err)
+withenv("TIMESJL_JOB_ID" => "j7") do                      # under tq the line names the job, broken off or not
+    @test endswith(chomp(gate_process("verdict!(t, true)")[2]), " [job j7]")
+    @test endswith(chomp(gate_process("error(\"boom\")")[2]), " [job j7]")
+end
 
 # the runs of a command line: each model with each variant. `said` is what the made-up check does for a run
 function runs_of(said, models, variants=("a", "b"); named=true)

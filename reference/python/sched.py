@@ -571,22 +571,24 @@ def unchanged_since(job: dict, hist: dict, repo: Path, table: dict | None = None
 _STEP = re.compile(r"^== (.+?): (.*)$")
 _TIMED = re.compile(r"(?:^|[(;,]\s*)([A-Za-z][A-Za-z0-9>. \-]*?) in ([0-9]+(?:\.[0-9]+)?) s\b")
 _WHOLE = re.compile(r"^whole run ([0-9]+(?:\.[0-9]+)?) s\b")
-# the last line of scripts/gate_exit.jl: the code the script is about to end with, and why
-EXIT_LINE = re.compile(r"^\S+\.jl: exit code (\d+) \((.*?)\): \d+ comparisons passed, ")
+# the last line of scripts/gate_exit.jl: the code the script is about to end with, why, and the job it ran in
+EXIT_LINE = re.compile(r"^\S+\.jl: exit code (\d+) \((.*?)\): \d+ comparisons passed, .*?(?: \[job (\S+)\])?$")
 
 
-def log_metrics(text: str) -> tuple[dict[str, float], dict[str, int | str]]:
+def log_metrics(text: str) -> tuple[dict[str, float], dict]:
     """The times and verdicts in a job's log: the lines ``== <step>: PASS (... generated in 651.0 s)`` of the
     probe and gate scripts and ``== <model>: model generated in 13.3 s`` of run_model. Times in seconds, by
     ``<step> | <what>``; verdicts counted. A time counts where it starts the text or follows ``(``, ``;``
-    or ``,``, so that a folder name before "in" is not taken for a step. Where the log holds the last line of
-    scripts/gate_exit.jl, the verdicts get ``exit_line``: its code, or ``error`` if the script broke off."""
+    or ``,``, so that a folder name before "in" is not taken for a step. Where the log holds last lines of
+    scripts/gate_exit.jl, the verdicts get ``exit_line``: for each job id they name, the code, or ``error`` if
+    the script broke off. By job, because jobs that run at the same time may write to one log."""
     times: dict[str, float] = {}
     verdicts = {"PASS": 0, "FAIL": 0, "REFUSED": 0}
     for ln in text.splitlines():
         e = EXIT_LINE.match(ln)
         if e:
-            verdicts["exit_line"] = "error" if "ended in an error" in e.group(2) else int(e.group(1))
+            said = "error" if "ended in an error" in e.group(2) else int(e.group(1))
+            verdicts.setdefault("exit_line", {})[e.group(3) or ""] = said
             continue
         m = _STEP.match(ln)
         if not m:
@@ -607,18 +609,18 @@ def log_metrics(text: str) -> tuple[dict[str, float], dict[str, int | str]]:
 def passed(job: dict) -> bool:
     """A job passed if it ended with exit code 0 and its log has no FAIL line. The gate and probe scripts end
     with their own code since 1 Jan 2027 (scripts/gate_exit.jl: 1 a comparison failed, 4 TIMES.jl refuses a
-    run, 5 nothing compared), but other scripts (m11_probe.jl, m11_large.jl) and older commits, which a bisect
-    runs, end with 0 also when a comparison with GAMS fails: the FAIL lines still count."""
+    run, 5 something asked for was not compared), but other scripts (m11_probe.jl, m11_large.jl) and older
+    commits, which a bisect runs, end with 0 also when a comparison with GAMS fails: the FAIL lines still count."""
     return job["state"] == DONE and not job.get("fail_lines")
 
 
 def timed(result: dict) -> bool:
     """Whether the times of a finished job (a line of results.jsonl) count: its script came to its own end. The
-    gate and probe scripts say so in their last line (``exit_line`` of ``log_metrics``), and the job must have
-    ended with the code of that line: 1, 4 and 5 count too, since a comparison that failed takes as long as one
-    that passed. A job that was killed, or that broke off in an error, never counts, whatever its log said
-    before. A log without that line (an older commit, another script): only ``done`` counts."""
-    said = (result.get("verdicts") or {}).get("exit_line")
+    gate and probe scripts say so in their last line (``exit_line`` of ``log_metrics``), which names this job,
+    and the job must have ended with the code of that line: 1, 4 and 5 count too, since a comparison that
+    failed takes as long as one that passed. A job that was killed, or that broke off in an error, never counts,
+    whatever its log said before. Without such a line (an older commit, another script): only ``done`` counts."""
+    said = ((result.get("verdicts") or {}).get("exit_line") or {}).get(result.get("id"))
     if said is None:
         return result.get("state") == DONE
     return result.get("state") in (DONE, FAILED) and said == result.get("exit")

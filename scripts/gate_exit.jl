@@ -31,7 +31,8 @@
 #
 # The last line does not start with "== " and does not hold the words the log readers count (PASS,
 # FAIL, "not translated"): reference/python/sched.py, scripts/run_timing.jl and others read those.
-# sched.py reads the line itself too (`EXIT_LINE`): a job without it did not come to its own end.
+# sched.py reads the line itself too (`EXIT_LINE`): a job without it did not come to its own end. Jobs that run
+# at the same time may write to one log (the full check's do), so under `tq` the line ends with the job's id.
 
 const GATE_FAILED, GATE_REFUSED, GATE_NOT_COMPARED = 1, 4, 5
 
@@ -61,8 +62,8 @@ function gate_exit_code(t::GateTally)
     return 0
 end
 
-"The last line of the script `name`: the code, why, and the counts."
-function gate_exit_line(name, t::GateTally)
+"The last line of the script `name`: the code, why, and the counts; `job`: the id of the `tq` job that runs it."
+function gate_exit_line(name, t::GateTally; job="")
     code = gate_exit_code(t)
     why = code == 0 ? "every comparison made passed" :
           code == GATE_FAILED ? join(filter(!isempty, [t.failed > 0 ? "a comparison failed" : "", t.faults > 0 ? "a reference step is unusable" : "",
@@ -73,7 +74,8 @@ function gate_exit_line(name, t::GateTally)
         string("; ", length(v), " ", what, ": ", join(first(v, most), ", "), length(v) > most ? ", ..." : "")
     return string(name, ": exit code ", code, " (", why, "): ", t.passed, " comparisons passed, ", t.failed, " failed, ",
                   t.refused, " refused", t.faults > 0 ? ", $(t.faults) stopped by the reference" : "", t.errors > 0 ? ", $(t.errors) error" : "",
-                  named("not made", t.unmade), named("not compared (absent in the reference)", t.absent), named("skipped", t.skipped; most=10))
+                  named("not made", t.unmade), named("not compared (absent in the reference)", t.absent), named("skipped", t.skipped; most=10),
+                  isempty(job) ? "" : " [job $job]")
 end
 
 """
@@ -84,15 +86,16 @@ line printed, and the error goes on: Julia prints it ("ERROR: ...") and ends wit
 """
 function gate_exit(f, name)
     t = GateTally()
+    job = get(ENV, "TIMESJL_JOB_ID", "")         # TIMES.POOL_JOB_ENV, set by tq
     try
         f(t)
     catch
         t.errors += 1
-        println(gate_exit_line(name, t))
+        println(gate_exit_line(name, t; job))
         flush(stdout)
         rethrow()
     end
-    println(gate_exit_line(name, t))
+    println(gate_exit_line(name, t; job))
     flush(stdout)
     exit(gate_exit_code(t))
 end
