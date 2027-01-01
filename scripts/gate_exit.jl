@@ -35,7 +35,7 @@
 # sched.py reads the line itself too (`EXIT_LINE`): a job without it did not come to its own end. Under `tq`
 # the line ends with the job's id, so that it is not taken for another job's where two jobs write to one log. Only
 # this line is told apart so, not the step times and FAIL lines above it: give each job a log of its own (`tq` does,
-# unless `--log` names one; the full check gives each of its jobs its own).
+# unless the job names one, `--log`; each gate and probe job of the full check has its own).
 
 const GATE_FAILED, GATE_REFUSED, GATE_NOT_COMPARED = 1, 4, 5
 
