@@ -3,8 +3,8 @@
 # eqlducs.vda L60-61, v4.9.8.
 #
 # The rows are worked out by hand from the GAMS statements, on the crafted cases demo12_abs, demo12_abstso and
-# demo12_absstp (TIMES_Demo demo12, CC BY 4.0). Against GAMS 54 itself demo12_abs passes layers 1 to 3 in both
-# variants; the gates of the other two are to be run again after M1.3 changes 86 and 85. Hours of REG1's
+# demo12_absstp (TIMES_Demo demo12, CC BY 4.0). Against GAMS 54 itself all three pass layers 1 to 3 in
+# both variants. Hours of REG1's
 # timeslices: S 4200 (SD 2187.5, SN 2012.5), W 4560 (WD 2185, WN 2375); 175 days in S, 190 in W.
 module AbsRows                                                                 # its short names stay its own in the suite
 using Test
@@ -141,6 +141,15 @@ end
     @test row_is(rows, "EQ_BS02(REG1,2010,SD,LOAD,1)", 0, act("FTE-COMELC", "SD") => 1.25, act("FTE-RSDELC", "SD") => 1.25,
                  "VAR_SIN(REG1,2010,2010,RSVP2G,ELC,SD)" => 1, rld("SD", "LOAD") => -yf("SD"))
     @test flows(tm) == [true, true, true, true]
+    # the sign of GR_GENMAP, not its value: -0.5 counts as -1, for the storage and for the exchange (its two
+    # directions change sign against the row of the +1 in the data)
+    tm = demand([("REG1", "RSVBAT", "LOAD") => -0.5, ("REG1", TRD, "TRD") => -0.5])
+    rows, _ = abs_rows(tm)
+    @test row_is(rows, "EQ_BS02(REG1,2010,SD,LOAD,1)", 0, act("FTE-COMELC", "SD") => 1.25, act("FTE-RSDELC", "SD") => 1.25,
+                 "VAR_SIN(REG1,2010,2010,RSVBAT,ELC,SD)" => 1, "VAR_SIN(REG1,2010,2010,RSVP2G,ELC,SD)" => 1,
+                 "VAR_SOUT(REG1,2010,2010,RSVBAT,ELC,SD)" => -0.9 * 1.25, rld("SD", "LOAD") => -yf("SD"))
+    @test row_is(rows, "EQ_BS02(REG1,2010,SD,TRD,1)", 0, "VAR_IRE(REG1,2010,2010,$TRD,ELC,SD,IMP)" => -1.25,
+                 "VAR_IRE(REG1,2010,2010,$TRD,ELC,SD,EXP)" => 1.25, rld("SD", "TRD") => -yf("SD"))
 end
 
 @testset "supply: EQ_BS05 to EQ_BS19 (equ_ext.abs L103-149)" begin

@@ -9,6 +9,6 @@ kind: status
   Against GAMS 54, layers 1 to 3 pass on `demo12_abs` in both variants, from the
   dump and from the DD files. The first gates of the other two failed on faults
   older than the change (M1.3 change 86: `demo12_absstp`, layer 2; M1.3 change 85:
-  `demo12_abstso`, layer 1); they are to be run again. ABS with STAGES YES, DUC YES or
+  `demo12_abstso`, layer 1); with the two changes both pass layers 1 to 3. ABS with STAGES YES, DUC YES or
   another VDA value than YES stays refused. The reserve lines of rptlite.rpt
   L172-173 belong to M1.6.

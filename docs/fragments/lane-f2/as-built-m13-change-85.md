@@ -26,7 +26,8 @@ the label; it now tests the label.
   L17-18). coef_ext.vda L47 removes every label, but only over RTCS_VARC, which
   no longer holds the slice. pp_qack.mod L49, bnd_elas.mod L38, powerflo.vda
   L387, resloadc.vda L55, eqdamage.mod L35 and coef_ext.abs L87-90 write LO, UP
-  or FX. A kept 'N' record therefore changes no row, no column, no right side
+  or FX. Three more are in files that are not translated: ppm_ext.mlf L24 reads
+  FX, solputta.ans L159-160 read LO and FX, and coef_ext.cli L167 writes FX. A kept 'N' record therefore changes no row, no column, no right side
   and no report: the difference was in layer 1 only.
 
 Checks: `test/unit/test_dynslite_reduce.jl` (new). Records of each label planted
@@ -36,8 +37,9 @@ demo12_tsoff with and without an 'N' record for every commodity in every
 timeslice that is off: the two LPs are the same.
 
 Found by the gate of demo12_abstso (M1.7 change 7): layer 1 on RCS_COMBAL, 18
-records in GAMS alone, every one 'N'; layer 2 passed. The gate is to be run
-again.
+records in GAMS alone, every one 'N', in both variants; layers 2 and 3 passed. With
+this change the gate passes layers 1 to 3 (GAMS 54, both variants, from the dump and
+from the DD files).
 
 Left open, the same pattern in PRELEV: COM_BNDNET and COM_BNDPRD are declared
 over LIM too (initmty.mod L220-221), and dynslite.vda L31-32 clear them over BD.

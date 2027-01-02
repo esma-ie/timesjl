@@ -74,7 +74,9 @@ init_ext.abs L14 makes that data (RP_UPR) for every process with a reserve, so A
   failed on two faults older than this change. demo12_absstp: layer 2, steps 1 and 2,
   start-up costs of later vintages in EQ_OBJVAR (eqobjvar.mod L36-39), corrected by M1.3
   change 86. demo12_abstso: layer 1 on RCS_COMBAL (dynslite.vda L85), corrected by M1.3
-  change 85. Both gates are to be run again.
+  change 85. With the two changes both cases pass layers 1
+  to 3 too, demo12_absstp in each of its three steps (both variants, from the dump and
+  from the DD files).
 - The second reader ran the .abs files verbatim in a GAMS program without TIMES data, on
   random data with EPS, zero, absent and negative values: 28 cases of data without a
   difference, and 21 models, 11 of which showed the one difference found: the sign of

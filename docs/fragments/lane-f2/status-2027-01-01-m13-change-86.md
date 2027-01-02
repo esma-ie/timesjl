@@ -4,4 +4,5 @@ kind: status
   the vintages after the step out of V. The dispatching costs (eqobjvar.mod
   L36-39) and the costs on flows tied to capacity (cal_caps.mod L17) in
   `eq_objvar!` did not test it and held terms of later vintages; now they do.
-  Found by the gate of the crafted case demo12_absstp, which is to be run again.
+  Found by the gate of the crafted case demo12_absstp, which passes
+  layers 1 to 3 in every step with it.

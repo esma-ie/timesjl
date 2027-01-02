@@ -4,4 +4,5 @@ kind: status
   (v4.9.8) clear RCS_COMBAL and RCS_COMPRD over BD, so the 'N' records of a
   timeslice turned off stay; `dynslite_reduce!` removed them. A difference in
   layer 1 only: no row, column or right side reads them. Found by the gate of
-  the crafted case demo12_abstso, which is to be run again.
+  the crafted case demo12_abstso, which passes
+  layers 1 to 3 with it.

@@ -1,7 +1,8 @@
 kind: request
 target: docs/m13-plan.md
 ---
-### Known issues", under "**The model**" (list of the tag v27.0.0; M1.3
+For docs/release-notes.md (which the fragments tool cannot name as a target): one line for
+"### Known issues", under "**The model**" (list of the tag v27.0.0; M1.3
 change 85 corrects it on `main`). The list is for faults that can change a run, and this
 one changes no row, column, bound, result or report, so it may also be left out:
 
