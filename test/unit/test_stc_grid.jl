@@ -1,26 +1,28 @@
 # M1.3 change 74f: the grids in a stochastic run (%STAGES% YES): powerflo.vda DECL, POWFLO and OBJBAL under the SOW
 # tags (src/ext/vda/powerflo.jl, cstbal.jl), and GG_KGF, which init_ext.vda L133 clears, v4.9.8.
 #
-# The models are the crafted case demo12_stcgrid and a variant of it with the PTDF factors of demo12_ptdf, compiled
+# The models are the crafted cases demo12_stcgrid and demo12_stcptdf (the PTDF form, with a candidate line), compiled
 # from their DD files and taken to the coefficients by TIMES.jl's own steps (stage 1 to 2015, SOWs 1 to 3 from 2020;
 # the vintages are 2000, 2005, 2010, 2015, 2020, 2030, 2050). The expected rows are worked out by hand from the GAMS
 # text and the DD data. The whole LP against GAMS is in test_stc_bounds.jl.
 
-using TIMES: TimesModel, GamsCompile, PRESOLVE_STEPS, sow_tags, mod_vars_stc!, powerflo_vars!, gvalues, gput!, BoundTable, bnd_powerflo!, times_source, times_demo_dir
+using TIMES: TimesModel, GamsCompile, PRESOLVE_STEPS, sow_tags, mod_vars_stc!, powerflo_vars!, gvalues, BoundTable, bnd_powerflo!, times_source, times_demo_dir
 import JuMP
 
 const SGR_CRAFTED = normpath(joinpath(FIXTURES, "..", "..", "reference", "dd"))
-const SGR_DIRS = [joinpath(SGR_CRAFTED, "demo12_" * d) for d in ("stc", "pf", "pfa", "pfd", "pfcst", "pfx", "gg", "gg2", "ptdf", "stcgrid")]
+const SGR_DIRS = [joinpath(SGR_CRAFTED, "demo12_" * d) for d in ("stc", "pf", "pfa", "pfd", "pfcst", "pfx", "gg", "gg2", "ptdf", "stcgrid", "stcptdf")]
 const SGR_LINE, SGR_TRA = "TB_ELC_REG1_REG2_01", "TU_ELC_TRA1"
-const SGR_RUN = read(joinpath(SGR_CRAFTED, "demo12_stcgrid", "demo12_stcgrid.run"), String)
+sgr_run(c) = read(joinpath(SGR_CRAFTED, "demo12_" * c, "demo12_$c.run"), String)
+const SGR_RUN = sgr_run("stcgrid")
 
 """
-A run file compiled whole, as `compile_run` with `full=true` does it, but without its last step: the statements of the
-stochastic report that the reader leaves open at the end (pextlevs.stc's user constraints) are not parsed.
+A run file compiled whole, as `compile_run` with `full=true` does it, but without its last step, which stops on a
+statement the reader leaves open: rptmisc.rpt L176, which GAMS does not compile at rptmain.stc L24, since rptlite.rpt
+L134 leaves before it (`gsubst` reads that line otherwise; to be repaired with change 74g).
 """
 function sgr_compile(text)
     mktempdir() do d
-        run = joinpath(d, "demo12_stcgrid.run"); write(run, text)
+        run = joinpath(d, "demo12.run"); write(run, text)
         g = GamsCompile(; dirs=[times_source(); times_demo_dir(); SGR_DIRS], full=true)
         g.globals["RUN_NAME"] = "demo12"
         TIMES.ginclude!(g, run, String[]); g.done = true
@@ -29,13 +31,12 @@ function sgr_compile(text)
     end
 end
 "The model of a compiled stochastic run before its equations, past the refusals of STAGES, with the SOW tags."
-function sgr_state(g; before_decl=identity)
+function sgr_state(g)
     sw = Dict("OBJ" => "MOD", "VDA" => "YES", "DSCAUTO" => "YES", "REDUCE" => "YES", "VAR_UC" => "YES", "XTQA" => "YES")
     d = mktempdir()                       # read symbol by symbol, so it stays until the process ends
-    TIMES.write_dump(g, d; source="demo12_stcgrid")
-    tm = TimesModel(d; switches=sw)
+    TIMES.write_dump(g, d; source="demo12")
+    tm = TimesModel(d; reduce=true, switches=sw)
     for (_, n, f) in PRESOLVE_STEPS
-        n == "prepret_decl" && before_decl(tm)                                 # powerflo.vda DECL is in this step
         n == "prep_ext" && (tm.switches["STAGES"] = "YES")
         st = n == "eqobjinv_prep" ? pop!(tm.switches, "STAGES") : nothing      # its refusal stands until change 74g
         f(tm)
@@ -50,8 +51,14 @@ function sgr_state(g; before_decl=identity)
     return tm
 end
 sgr_key(f, x...) = TIMES.Reference.canonical_key(f, x)
-"The row `name` of the LP as column => coefficient, its columns the family and the key joined as the matrix has them."
-sgr_row(lp, name) = Dict(c => x for ((r, c), x) in lp.coefs if r == name)
+"The LP of a model with its coefficients by row: column => coefficient, the names as the matrix has them."
+function sgr_lp(tm)
+    lp = TIMES.Reference.canonical_from_jump(tm.model)
+    byrow = Dict{String,Dict{String,Float64}}(r => Dict{String,Float64}() for r in keys(lp.rows))
+    foreach(((rc, x),) -> byrow[rc[1]][rc[2]] = x, lp.coefs)
+    return (; lp.rows, lp.cols, byrow)
+end
+sgr_row(lp, name) = lp.byrow[name]
 "The rows of family `f`."
 sgr_rows(lp, f) = [r for r in keys(lp.rows) if TIMES.Reference.family(r) == f]
 "The labels of a canonical name."
@@ -70,17 +77,19 @@ sgr_near(a, b) = keys(a) == keys(b) && all(k -> isapprox(a[k], b[k]; rtol=1e-9),
 
 @testset "the grids in a stochastic run" begin
 
+g = sgr_compile(SGR_RUN)
+
 @testset "GG_KGF is cleared under STAGES and SPINES, not in a SENSIS run (init_ext.vda L133)" begin
-    n(text) = length(sgr_compile(text).syms["GG_KGF"].vals)
+    n(x::GamsCompile) = length(x.syms["GG_KGF"].vals)
+    n(text) = n(sgr_compile(text))
     line = r"\$ +SET STAGES +YES"
     @test occursin(line, SGR_RUN)
-    @test n(SGR_RUN) == 0
+    @test n(g) == 0
     @test n(replace(SGR_RUN, line => "\$SET SPINES YES")) == 0
     @test n(replace(SGR_RUN, line => "\$SET SENSIS YES")) == 1
     @test n(replace(SGR_RUN, line => "")) == 1
 end
 
-g = sgr_compile(SGR_RUN)
 tm = sgr_state(g)
 
 @testset "powerflo.vda L208-211: the variables have the SOW last, and no VAR_ name" begin
@@ -102,7 +111,7 @@ end
 
 TIMES.eq_combal!(tm)
 nrow = Dict(f => getfield(TIMES, f)(tm) for f in (:eq_gr_powflo!, :eq_gr_genall!, :eq_gr_demall!, :eq_gr_xbnd!, :eq_objbal!, :eq_gg!))
-lp = TIMES.Reference.canonical_from_jump(tm.model)
+lp = sgr_lp(tm)
 
 @testset "one row per SOW alive in the period, and its own variables" begin
     @test nrow[:eq_gg!] == 0 && all(f -> nrow[f] > 0, (:eq_gr_powflo!, :eq_gr_genall!, :eq_gr_demall!, :eq_gr_xbnd!, :eq_objbal!))
@@ -164,15 +173,13 @@ end
 end
 
 @testset "the PTDF rows (L264-288)" begin
-    text = replace(SGR_RUN, "\$BATINCLUDE pfcst.dd\n" => "", "\$BATINCLUDE pfx.dd\n" => "", "\$BATINCLUDE gg.dd\n" => "",
-                   "\$BATINCLUDE gg2.dd\n" => "", "\$BATINCLUDE stcgrid.dd\n" => "\$BATINCLUDE ptdf.dd\n")
-    # a limit of SOW 3 on the candidate line: it is a bound of VAS_CAP (bnd_set.mod L31-33) and no part of GR_CAPUP
+    pt = sgr_state(sgr_compile(sgr_run("stcptdf")))
+    # the limit of SOW 3 on the candidate line is a bound of VAS_CAP (bnd_set.mod L31-33) and no part of GR_CAPUP
     # (L234-245), so the virtual capacity of SOW 3 below is that of the others
-    lim = Dict(("REG1", "2030", SGR_LINE, "UP", "1", "3") => 1.0)
-    pt = sgr_state(sgr_compile(text); before_decl=m -> gput!(m, "S_CAP_BND", lim))
-    @test gvalues(pt, "GR_CAPUP", 3)[("REG1", "2030", SGR_LINE)] == 8.0 && gvalues(pt, "S_CAP_BND", 6) == lim
+    @test gvalues(pt, "S_CAP_BND", 6)[("REG1", "2030", SGR_LINE, "UP", "1", "3")] == 1.0
+    @test gvalues(pt, "GR_CAPUP", 3)[("REG1", "2030", SGR_LINE)] == 8.0
     @test TIMES.eq_gr_ptdflo!(pt) > 0 && TIMES.eq_gr_virtcap!(pt) > 0 && TIMES.eq_gr_virtbnd!(pt) > 0
-    pl = TIMES.Reference.canonical_from_jump(pt.model)
+    pl = sgr_lp(pt)
     foreach(f -> sgr_rows_ok(pl, f), ("ES_GR_PTDFLO", "ES_GR_VIRTCAP", "ES_GR_VIRTBND"))
     # L283-287 with %BIGM% 10 and no GR_DNCAP: XCAP = 10*U*(1-(1-(1-CAP/U)/10)) = U - CAP; U is CAP_BND UP: 5 from 2010, 8 from 2030
     for (t, w, u) in (("2010", "1", 5.0), ("2020", "2", 5.0), ("2030", "1", 8.0), ("2030", "3", 8.0))
@@ -198,9 +205,13 @@ end
     near(a, b) = isapprox(a, b; atol=1e-9)        # L175 rounds the factors to 2^-32
     @test Set(keys(aux)) == Set(sgr_key("VAS_COMAUX", r, "2005", "ELC", "WD", "1") for r in ("REG1", "REG2"))
     @test near(aux[sgr_key("VAS_COMAUX", "REG1", "2005", "ELC", "WD", "1")], -0.5) && near(aux[sgr_key("VAS_COMAUX", "REG2", "2005", "ELC", "WD", "1")], -0.7)
-    # L247: the virtual flow is free below, for every SOW of the period
+    # L265-268: the virtual flow and the exports of ELC with one sign, the imports with the other
+    ire = Dict(c => -s * x for (c, x) in row if startswith(c, "VAS_IRE(") && occursin(",ELC,", c))
+    @test any(c -> occursin(",IMP,", c), keys(ire)) && any(c -> occursin(",EXP,", c), keys(ire))
+    @test all(((c, x),) -> x ≈ (occursin(",IMP,", c) ? -1.0 : 1.0), ire)
+    # L247: the virtual flow is free below
     bt = bnd_powerflo!(BoundTable(), pt)
-    lo = Set(k[end] for (k, v) in bt.recs["VAS_IRE"] if k[1:7] == ("REG1", "2030", "2030", SGR_LINE, "ACT", "WD", "EXP") && v == (-Inf, Inf))
-    @test lo == Set(["1", "2", "3"])
+    lo(t) = Set(k[end] for (k, v) in bt.recs["VAS_IRE"] if k[1:7] == ("REG1", t, t, SGR_LINE, "ACT", "WD", "EXP") && v == (-Inf, Inf))
+    @test lo("2030") == Set(["1", "2", "3"]) && lo("2010") == Set(["1"])      # on the columns made: in stage 1 those of SOW 1
 end
 end

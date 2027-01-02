@@ -369,12 +369,12 @@ if haskey(ENV, "TIMESJL_STC_REFERENCE")
 
     roots = split(ENV["TIMESJL_STC_REFERENCE"], ':'; keepempty=false)
     bst_dir(root, c, var) = joinpath(root, "TIMES_Demo-demo12_" * c, var)
-    bst_cases = [(c, var) for c in ("stc", "stc3", "stcext", "stclam", "stcmx", "stcdat", "stczfr", "stcgrid", "spines", "tradeoff") for var in ("reduce_off", "as_run")]
+    bst_cases = [(c, var) for c in ("stc", "stc3", "stcext", "stclam", "stcmx", "stcdat", "stczfr", "stcgrid", "stcptdf", "spines", "tradeoff") for var in ("reduce_off", "as_run")]
     @testset "a root holds GAMS's matrix of $c/$var" for (c, var) in bst_cases
         found = any(r -> isdir(joinpath(bst_dir(r, c, var), "presolve")) && isdir(joinpath(bst_dir(r, c, var), "matrix")), roots)
         # demo12_stczfr (change 74e): its reference was made on 2 Jan 2027, and the whole LP is equal in both variants; where no root given has it, it shows as broken.
-        # demo12_stcgrid (change 74f): its reference is not made yet
-        if c in ("stczfr", "stcgrid") && !found
+        # demo12_stcgrid (change 74f): its reference was made on 2 Jan 2027; that of demo12_stcptdf is not made yet
+        if c in ("stczfr", "stcgrid", "stcptdf") && !found
             println("   NOT CHECKED, no reference yet: ", c, "/", var); @test_skip found
         else
             @test found
@@ -424,6 +424,14 @@ if haskey(ENV, "TIMESJL_STC_REFERENCE")
                     mine = merge(Dict{Tuple,Tuple{Float64,Float64}}((rr, t, cc, s, w) => (0.0, 0.0) for (rr, cc) in TIMES.powerflo_reference_nodes(tm),
                                      (t,) in TIMES.gset(tm, "MILESTONYR").keys, (s,) in TIMES.gset(tm, "S").keys, (w,) in TIMES.gset(tm, "SOW").keys), mine)
                 end
+                # powerflo.vda L247 frees the virtual flow of a candidate line below at every SOW, in a stage-1 period too, where
+                # the rows have the columns of SOW 1 alone; `bnd_powerflo!` gives it to the columns the rows made
+                if fam == "VAS_IRE" && !isempty(r.keys)
+                    ts = TIMES.gset(tm, "PRC_TS").keys
+                    mine = merge(Dict{Tuple,Tuple{Float64,Float64}}((rr, t, t, p, "ACT", s, "EXP", w) => (-Inf, Inf)
+                                     for (rr, t, p) in TIMES.gset_opt(tm.data, "GR_CANDID", 3).members for (r1, p1, s) in ts if (r1, p1) == (rr, p)
+                                     for (w,) in TIMES.gset(tm, "SOW").keys), mine)
+                end
                 # clearsol.stc L9-10 (spoint.mod L22) includes powerflo.vda DECL once more without the tags: L224 runs on
                 # VAR_COMAUX, which no row of a stochastic model has
                 fam == "VAR_COMAUX" && tm.tags.stochastic && continue
@@ -441,7 +449,7 @@ if haskey(ENV, "TIMESJL_STC_REFERENCE")
             @test nrec > 1500 && bad == 0
             # every family of the table is a variable of the dump
             @test all(f -> TIMES.Reference.has_symbol(ref.dump, f), keys(bt.recs))
-            if matrix && c in ("stc", "stc3", "stcext", "stclam", "stcmx", "stcdat", "stczfr", "stcgrid")
+            if matrix && c in ("stc", "stc3", "stcext", "stclam", "stcmx", "stcdat", "stczfr", "stcgrid", "stcptdf")
                 # (3) the columns of GAMS's matrix; a column without a record has its family's declared bounds
                 lp = TIMES.Reference.canonical_from_dump(joinpath(dir, "matrix"), joinpath(dir, "matrix_dictmap"))
                 tab = Dict(TIMES.Reference.canonical_key(f, k) => v for (f, m) in bt.recs for (k, v) in m)

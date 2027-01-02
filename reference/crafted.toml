@@ -2358,7 +2358,8 @@ idirs = ["{times_demo}/model", "{crafted}/demo12_ffcx"]
 # is made once per SOW on the VAS_ variables (powerflo.vda L209-219, L254-358, v4.9.8), with a cost and a capacity
 # bound of the line that differ by SOW. GAMS clears GG_KGF in a stochastic run (init_ext.vda L133), so the gas grid's
 # own rows do not exist. The two variants have different optima: ES_GR_XBND counts the capacity of each line with PRC_CAP
-# (L349-358), which REDUCE YES takes from the lines of REG1 without a cost (pp_reduce.red L20-28). Not reached: the PTDF rows (L264-288), since L70 takes the reactance off every node with PTDF data.
+# (L349-358), which REDUCE YES takes from the lines of REG1 without a cost (pp_reduce.red L20-28). The PTDF rows
+# (L264-288) are in demo12_stcptdf.
 [[model]]
 name = "TIMES_Demo-demo12_stcgrid"
 threads = 6
@@ -2371,3 +2372,21 @@ redistribute = "public"
 kind = "run"
 run_file = "{crafted}/demo12_stcgrid/demo12_stcgrid.run"
 idirs = ["{times_demo}/model", "{crafted}/demo12_stc", "{crafted}/demo12_pf", "{crafted}/demo12_pfa", "{crafted}/demo12_pfd", "{crafted}/demo12_pfcst", "{crafted}/demo12_pfx", "{crafted}/demo12_gg", "{crafted}/demo12_gg2", "{crafted}/demo12_stcgrid"]
+
+# demo12 with stc.dd, the PTDF form of the power-flow grid (pf.dd, pfa.dd, pfd.dd, ptdf.dd) and stcptdf.dd (2 Jan 2027;
+# M1.3 change 74f): what demo12_stcgrid cannot reach, since powerflo.vda L70 takes the reactance off every node with
+# PTDF data. The PTDF rows, the virtual flow and the virtual capacity of a candidate line once per SOW (powerflo.vda
+# L231-249, L264-288, v4.9.8), on a line whose cost and capacity bound differ by SOW (S_NCAP_COST; S_CAP_BND LO in SOWs 1
+# and 2 and UP in SOW 3, beside a CAP_BND of other values, which bnd_set.mod L23-33 assigns first).
+[[model]]
+name = "TIMES_Demo-demo12_stcptdf"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_stcptdf/demo12_stcptdf.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_stc", "{crafted}/demo12_pf", "{crafted}/demo12_pfa", "{crafted}/demo12_pfd", "{crafted}/demo12_ptdf", "{crafted}/demo12_stcptdf"]

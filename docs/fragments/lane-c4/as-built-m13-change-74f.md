@@ -42,11 +42,18 @@ still makes the gas nodes grid nodes (L42-51).
 
 The crafted case demo12_stcgrid reaches every line above but the PTDF ones
 (L70 takes the reactance off each node with PTDF data, so one grid cannot have
-both). Its two variants have different optima in TIMES.jl, 24,279,472.94 with
-REDUCE YES and 24,239,930.26 with REDUCE off (HiGHS): ES_GR_XBND counts the
-capacity of a line only where PRC_CAP holds (L349-358). With REDUCE off REG1
-has PRC_CAP for the line and for IMPELC1, both without a cost, so its trade
-bound costs nothing to widen; REDUCE YES takes PRC_CAP away (pp_reduce.red
-L20-28), and REG1's bound then reads the line's capacity in REG2, which has a
-cost. Without `pfx.dd` the optima are equal. The PTDF rows have tests with values by hand
-(`test/unit/test_stc_grid.jl`).
+both). Its two variants have different optima, 24,279,472.94 with REDUCE YES
+and 24,239,930.26 with REDUCE off, in TIMES.jl (HiGHS) and in GAMS (D99):
+ES_GR_XBND counts the capacity of a line only where PRC_CAP holds (L349-358).
+With REDUCE off REG1 has PRC_CAP for the line and for IMPELC1, both without a
+cost, so its trade bound costs nothing to widen; REDUCE YES takes PRC_CAP away
+(pp_reduce.red L20-43), and REG1's bound then reads the line's capacity in
+REG2, which has a cost. Without `pfx.dd` the optima are equal. The whole LP
+equals GAMS's in both variants (layer 2 at 1e-9, 2 Jan 2027).
+
+The crafted case demo12_stcptdf has the PTDF rows, with a candidate line whose
+cost and capacity bound differ by SOW. TIMES.jl makes 7,243 rows and 9,803
+columns with REDUCE YES, 17,969 and 20,007 with REDUCE off, among them 96 rows
+ES_GR_PTDFLO, 184 ES_GR_VIRTCAP and 23 ES_GR_VIRTBND in each, and the optimum
+24,236,117.74 in both (HiGHS). Its GAMS reference is to be made (U60). Both
+cases have rows worked out by hand in `test/unit/test_stc_grid.jl`.
