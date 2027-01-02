@@ -246,3 +246,122 @@ end
     @test gsym(g, "RSEEN") !== nothing                    # R is DEFINED: its assignment was compiled
     @test gsym(g, "USEEN") === nothing                    # U is only declared
 end
+
+@testset "one line's %name% and %1 in one pass, as GAMS 54.6.1 (compile only, 2 Jan 2027; G183)" begin
+    using TIMES: GLevel, gsubst
+    g = GamsCompile()
+    merge!(g.globals, Dict("A" => "aa", "B" => "bb", "AB" => "abval", "AAB" => "aabval", "ONE" => "1", "PCT" => "%", "EMPTY" => "",
+        "HASREF" => "pre%aa%post", "D_1" => "dee", "N2" => "2"))
+    args = ["first", "second arg", "", "q\"q", "fifth", "aa", "%NOPE%", "aa", "a b", "tenth", "eleven"]
+    push!(g.stack, GLevel("/dir/inc.gms", args, Dict{String,String}(), Dict{String,String}()))
+    # the line as written, and what GAMS makes of it
+    for (line, want) in (
+            # an argument: all its digits; beside letters, digits and `%`
+            "%1" => "first", "x%1y" => "xfirsty", "%1%2" => "firstsecond arg", "%10" => "tenth", "%11" => "eleven", "%12" => "",
+            "%100" => "", "%01" => "first", "%012" => "", "%1.5" => "first.5", "%99999999999999999999" => "", "%0" => "/dir/inc.gms",
+            "%00" => "/dir/inc.gms", "%0A%" => "/dir/inc.gmsA%", "%3" => "", "%4" => "q\"q", "%7" => "%NOPE%",
+            # an argument before a name: rptlite.rpt L134
+            "\"%3%ONE%%3\"" => "\"1\"", "%3%ONE%%3%" => "1%", "%1%A%%1" => "firstaafirst", "%1%ONE%" => "first1", "%1%N2%" => "first2",
+            "%1%" => "first%", "%1%%2" => "first%second arg", "%1A%" => "firstA%", "%1%A" => "first%A", "%1_x%A%" => "first_xaa",
+            # names beside and inside names; letter case
+            "%A%B%" => "aaB%", "%A%%B%" => "aabb", "%%A%%" => "%aa%", "%%A%B%" => "%aaB%", "%a%" => "aa", "%EMPTY%" => "", "%D_1%" => "dee",
+            "%EMPTY%%EMPTY%" => "", "%A%%EMPTY%1" => "aa1", "%NAME%N2%%" => "%NAME2%",
+            # a name that is not set: its closing `%` opens the next one
+            "%NOPE%" => "%NOPE%", "%NOPE%A%" => "%NOPEaa", "%NOPE%%A%" => "%NOPE%aa", "%NOPE%1" => "%NOPEfirst", "%NOPE%1%" => "%NOPEfirst%",
+            "%NOPE%%1%%2" => "%NOPE%first%second arg", "%nope.x%A%" => "%nope.xaa", "%NOPE X%A%" => "%NOPE Xaa", "%_U%A%" => "%_Uaa",
+            # `%` as text
+            "%" => "%", "% A%" => "% A%", "%A %" => "%A %", "100% of %A%" => "100% of aa", "%%" => "%%", "%%%A%" => "%%aa", "%A" => "%A",
+            "%A-B%" => "%A-B%", "%A.B%" => "%A.B%", "%*" => "%*", "%*%A%" => "%*aa", "%(%1" => "%(first",
+            # `%$` is `$`, but not where the `%` closes a name that is set
+            "%\$" => "\$", "%\$X" => "\$X", "%\$%A%" => "\$aa", "%%\$" => "%\$", "%\$\$" => "\$\$", "%\$%\$" => "\$\$", "%A%\$X" => "aa\$X",
+            "%1\$X" => "first\$X", "%1%\$X" => "first\$X", "%NOPE%\$(A)" => "%NOPE\$(A)", "100%\$(A)" => "100\$(A)",
+            # what is put in is not read again
+            "%HASREF%" => "pre%aa%post", "%PCT%A%PCT%" => "%A%", "%PCT%1" => "%1", "%A%PCT%B%PCT%" => "aaPCTbbPCT%",
+            # more than one byte to a letter
+            "é%A%é%1é" => "éaaéfirsté", "é" => "é")
+        @test gsubst(g, line) == want
+    end
+    # as GAMS: nothing set, and no argument at all
+    @test gsubst(GamsCompile(), "%A%x%1") == "%A%x"
+    # the names of GAMS's own tables: three have a value here, the others stay whole (GAMS has one for each)
+    @test gsubst(g, "%SYSTEM.LICENSELEVEL%%system.title%<%SYSTEM.INCPARENT%>") == "0TIMES<>"
+    @test gsubst(g, "%SYSTEM.FILESYS%==MSNT %gams.idir1%A %solvelink.AsyncGrid%;") == "%SYSTEM.FILESYS%==MSNT %gams.idir1%A %solvelink.AsyncGrid%;"
+end
+
+@testset "where a line is substituted: once, before it is read (G183)" begin
+    set(g, n) = gsym(g, n) === nothing ? nothing : [only(k) for k in first(grecords(g, gsym(g, n)))]
+    # an include's lines: data, \$IF and the code after it, \$SET, \$EVAL, \$BATINCLUDE arguments, \$SHIFT, a line that
+    # starts with a `%`. `%PCT%A%PCT%` gives the text %A%, which GAMS does not read again in any of them
+    g = compile_files(Dict("m.run" => "\$ONMULTI\n\$SETGLOBAL A aa\n\$SETGLOBAL PCT %\n\$SETGLOBAL ONE 1\n\$SETGLOBAL DOL \$\n\$SETGLOBAL STAR *\n" *
+        "\$BATINCLUDE inc.mod first \"second arg\" '' d5 five\n" * MAIN,
+        "inc.mod" => """
+            SET K / 'k1|%PCT%A%PCT%|', 'k2|%3%ONE%%3|', 'k3|%PCT%1|', 'k4|%NOPE%1%|', 'k5|%\$|' /;
+            %DOL%SETGLOBAL FROMPCT %PCT%A%PCT%
+            %STAR% a comment; SET K / nope /;
+            \$IF SET A SET K / 'k7|%PCT%A%PCT%|', 'k8|%PCT%1|' /;
+            %EMPTYARG%3
+            """ |> x -> replace(x, "%EMPTYARG%3\n" => "%3SET K / 'k9|%PCT%1|' /;\n") * """
+            \$IF "%3%ONE%%3"=="1" \$SETGLOBAL ISONE yes
+            \$IF "%PCT%A%PCT%"=="aa" \$SETGLOBAL REREAD yes
+            \$SET Z1 %PCT%A%PCT%
+            \$SETGLOBAL G1 [%Z1%]
+            \$SET Z3 'q1' SET Z4 '[%Z3%]'
+            \$SETGLOBAL G4 %Z4%
+            \$EVALGLOBAL E1 %ONE%%3+1
+            \$BATINCLUDE args.mod "%PCT%A%PCT%" "%1" %2 %3 x%3y "it's" %NOPE%1%
+            \$SHIFT SETGLOBAL P1 '%1'
+            \$SETGLOBAL P2 '%1|%2|%3'
+            \$GOTO LAB%ONE%
+            \$SETGLOBAL NOTJUMPED yes
+            \$LABEL LAB%ONE%
+            """,
+        "args.mod" => "\$SETGLOBAL ARGS %1|%2|%3|%4|%5|%6|%7|%8|%9\n"))
+    @test set(g, "K") == ["k1|%A%|", "k2|1|", "k3|%1|", "k4|%NOPEfirst%|", "k5|\$|", "k7|%A%|", "k8|%1|", "k9|%1|"]
+    @test g.globals["FROMPCT"] == "%A%" && g.globals["ISONE"] == "yes" && !haskey(g.globals, "REREAD")
+    @test g.globals["G1"] == "[%A%]" && g.globals["G4"] == "[%Z3%]" && g.globals["E1"] == "2"
+    @test g.globals["ARGS"] == "%A%|first|second|arg|xy|it's|%NOPEfirst%||"
+    @test g.globals["P1"] == "first" && g.globals["P2"] == "second arg||d5" && !haskey(g.globals, "NOTJUMPED")
+
+    # the end-of-line comment goes from the line as written, before the substitution and on a dollar line too, and
+    # not inside quotes: with the marker `,%` a value that holds it is no comment (solsysd.v3 L7)
+    g = compile_files(Dict("m.run" => "\$ONMULTI\n\$SETGLOBAL A aa\n\$SETGLOBAL C2 ,%\n\$BATINCLUDE inc.mod\n" * MAIN, "inc.mod" => """
+        \$EOLCOM !
+        SET S / 'a1' /; ! SET S / 'a1no' /;
+        SET S / 'a4!x' /;
+        \$IF SET A SET S / 'a5!x' /; ! no
+        \$SETGLOBAL W1 val ! a note %A%
+        \$SETGLOBAL W2 'q!r' SETGLOBAL W3 two
+        \$IF 'a!b'=='a!c' \$SETGLOBAL CUT yes
+        \$BATINCLUDE args.mod x ! y
+        \$EOLCOM ,%
+        SET S / 'b1' /;,%A%; SET S / 'b1no' /;
+        SET S / 'b4,%A%' /;
+        \$IF SET A SET S / 'b5' /;,%A%; SET S / 'b5no' /;
+        """, "args.mod" => "\$SETGLOBAL ARGS '%1|%2|%3'\n"))
+    @test set(g, "S") == ["a1", "a4!x", "a5!x", "b1", "b4,aa", "b5"]
+    @test [g.globals[k] for k in ("W1", "W2", "W3", "ARGS")] == ["val", "q!r", "two", "x||"] && !haskey(g.globals, "CUT")
+    # the marker in use given again is cut as a comment (GAMS: error 286); it stays in use, as before
+    g = compile_files(Dict("m.run" => "\$EOLCOM !\n\$EOLCOM !\nSET S / a / ! b\n;\n" * MAIN))
+    @test set(g, "S") == ["a"]
+end
+
+@testset "a syntax error names the file and the line the text stands on" begin
+    err(files; kw...) = try compile_files(files; kw...); nothing catch e; e isa DDSyntaxError ? (basename(e.file), e.line, e.msg) : rethrow() end
+    # a statement that never ends, from an include: GAMS's rptmisc.rpt L176 was named as line 176 of the run file
+    files = Dict("m.run" => "SET R / r1 /;\n\$BATINCLUDE a.mod\n" * MAIN, "maindrv.mod" => "* nothing\n",
+        "a.mod" => "SCALAR Z;\n* a comment\n Z = SUM(R,\n\$BATINCLUDE b.mod\n  1;\n", "b.mod" => "* one\n  2 +\n")
+    @test err(files; full=true) == ("a.mod", 3, "statement without ';'")
+    @test err(files) == ("a.mod", 3, "statement without ';'")                     # up to maindrv.mod too
+    # a fault after the open statement, in the file that continues it and after it
+    files["a.mod"] = "SCALAR Z;\n Z = SUM(R,\n\$BATINCLUDE b.mod\n\n\n1); SET ? ;\n"
+    @test err(files; full=true)[1:2] == ("a.mod", 6)
+    files["a.mod"] = "SCALAR Z;\n Z = SUM(R,\n\$BATINCLUDE b.mod\n"
+    files["b.mod"] = "* one\n  2); Z = 3;\n SET ? ;\n"
+    @test err(files; full=true)[1:2] == ("b.mod", 3)
+    # two statements open one after the other: the second is named
+    files["b.mod"] = "* one\n  2); Z = 3;\n Z = (4\n"
+    @test err(files; full=true) == ("b.mod", 3, "statement without ';'")
+    # a declaration over several dollar lines
+    files["a.mod"] = "SET A1 / a /,\n\$IF SET NOPE X\n\n  A2 / b /,\n\$IF SET NOPE X\n  A3 / 'x /;\n"
+    @test err(files; full=true)[1:2] == ("a.mod", 6)
+end
