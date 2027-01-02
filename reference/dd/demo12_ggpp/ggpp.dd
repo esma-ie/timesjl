@@ -1,0 +1,107 @@
+* TIMES.jl crafted case demo12_ggpp (reference/crafted.toml, 2 Jan 2027): demo12_gg2 (a two-way gas pipeline
+* between REG1 and REG2) with pressure points, GG_PP (gasgrids.vda L30-32, L62-81, L88-93, L163-187), which make the
+* run a mixed-integer one: VAR_GG_Y, the direction of the flow, is binary. Three two-way pipelines:
+* - TU_GAS_PIPE: points given by UP (the near end) and LO (the far end); from 2015 one has no pressure drop (L88);
+* - TU_GAS_PIP2: only the number of points, 'N' (L67-75); with linepack, and a compressor at the REG2 end;
+* - TU_GAS_PIP3: no points, so the stepped rows as GG_M1 = 1 leaves them (L77, L149, L163, L192).
+* Imported gas costs more in REG2 than in REG1 up to 2015 and less from 2030, so gas flows both ways, and GG_KGF is
+* small enough for the pipelines to be full: then the direction counts, and the linear relaxation is cheaper.
+* The numbers are made up.
+$ONEMPTY
+$ONEPS
+$ONWARNING
+SET PRC
+/
+TU_GAS_PIP2
+TU_GAS_PIP3
+/
+
+SET PRC_MAP
+/
+REG1.IRE.TU_GAS_PIP2
+REG2.IRE.TU_GAS_PIP2
+REG1.IRE.TU_GAS_PIP3
+REG2.IRE.TU_GAS_PIP3
+/
+
+SET PRC_TSL
+/
+REG1.TU_GAS_PIP2.DAYNITE
+REG2.TU_GAS_PIP2.DAYNITE
+REG1.TU_GAS_PIP3.DAYNITE
+REG2.TU_GAS_PIP3.DAYNITE
+/
+
+SET PRC_ACTUNT
+/
+REG1.TU_GAS_PIP2.NRG.PJ
+REG2.TU_GAS_PIP2.NRG.PJ
+REG1.TU_GAS_PIP3.NRG.PJ
+REG2.TU_GAS_PIP3.NRG.PJ
+/
+
+SET TOP_IRE
+/
+ REG1.GAS.REG2.GAS.TU_GAS_PIP2
+ REG2.GAS.REG1.GAS.TU_GAS_PIP2
+ REG1.GAS.REG2.GAS.TU_GAS_PIP3
+ REG2.GAS.REG1.GAS.TU_GAS_PIP3
+/
+
+SET PRC_DESC
+/
+ REG1.TU_GAS_PIP2 'Crafted: two-way gas pipeline between REG1 and REG2 (TIMES.jl demo12_ggpp)'
+ REG2.TU_GAS_PIP2 'Crafted: two-way gas pipeline between REG1 and REG2 (TIMES.jl demo12_ggpp)'
+ REG1.TU_GAS_PIP3 'Crafted: two-way gas pipeline between REG1 and REG2 (TIMES.jl demo12_ggpp)'
+ REG2.TU_GAS_PIP3 'Crafted: two-way gas pipeline between REG1 and REG2 (TIMES.jl demo12_ggpp)'
+/
+
+PARAMETER GG_KGF
+/
+REG1.2005.TU_GAS_PIPE.GAS 0.003
+REG1.2005.TU_GAS_PIP2.GAS 0.003
+REG1.2005.TU_GAS_PIP3.GAS 0.003
+/;
+
+PARAMETER GG_KLP
+/
+REG1.2005.TU_GAS_PIP2.GAS 0.03
+/;
+
+PARAMETER GG_GAMMA
+/
+REG2.2005.TU_GAS_PIP2.GAS 1.1
+/;
+
+PARAMETER GG_PP
+/
+REG1.2005.TU_GAS_PIPE.GAS.UP.1 84
+REG2.2005.TU_GAS_PIPE.GAS.LO.1 80
+REG1.2005.TU_GAS_PIPE.GAS.UP.2 84
+REG2.2005.TU_GAS_PIPE.GAS.LO.2 70
+REG1.2005.TU_GAS_PIPE.GAS.UP.3 84
+REG2.2005.TU_GAS_PIPE.GAS.LO.3 60
+REG1.2005.TU_GAS_PIPE.GAS.UP.4 84
+REG2.2005.TU_GAS_PIPE.GAS.LO.4 50
+REG1.2005.TU_GAS_PIPE.GAS.UP.5 84
+REG2.2005.TU_GAS_PIPE.GAS.LO.5 35
+REG1.2005.TU_GAS_PIPE.GAS.UP.6 84
+REG2.2005.TU_GAS_PIPE.GAS.LO.6 20
+REG2.2005.TU_GAS_PIPE.GAS.UP.1 60
+REG1.2005.TU_GAS_PIPE.GAS.LO.1 57
+REG2.2005.TU_GAS_PIPE.GAS.UP.2 60
+REG1.2005.TU_GAS_PIPE.GAS.LO.2 50
+REG2.2005.TU_GAS_PIPE.GAS.UP.3 60
+REG1.2005.TU_GAS_PIPE.GAS.LO.3 40
+REG2.2005.TU_GAS_PIPE.GAS.UP.4 60
+REG1.2005.TU_GAS_PIPE.GAS.LO.4 30
+REG1.2015.TU_GAS_PIPE.GAS.UP.2 70
+REG1.0.TU_GAS_PIP2.GAS.N.1 12
+/;
+
+PARAMETER IRE_PRICE
+/
+REG2.2005.IMPGAS1.GAS.ANNUAL.REG2.IMP.MEURO05 7
+REG2.2015.IMPGAS1.GAS.ANNUAL.REG2.IMP.MEURO05 7
+REG2.2030.IMPGAS1.GAS.ANNUAL.REG2.IMP.MEURO05 3
+/;

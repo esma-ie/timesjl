@@ -5,8 +5,8 @@
 #
 # GAMS (v4.9.8): powerflo.vda L190-204 (PREP), L11-188 (main block).
 #
-# The gas grids (GG_KGF data: gasgrids.vda, and the GG_* parameters of PREP
-# L198-203) are in gasgrids.jl; `gasgrids_unported` names what is refused.
+# The gas grids (GG_KGF data) are in gasgrids.jl: gasgrids.vda, and `gasgrids_unported`, which names what is refused.
+# Their GG_* parameters are interpolated here (PREP L198-203).
 #
 # M1.3 (57): the PTDF formulation (GR_PTDF data): main block L44-45, L61-64,
 # L70, L85, L97-98, L172-181; DECL L228-248; EQ_GR_PTDFLO, EQ_GR_VIRTCAP,
@@ -15,7 +15,7 @@
 "The powerflo.vda paths this model would take that are not translated."
 function powerflo_unported(tm)
     out = String[]
-    append!(out, gasgrids_unported(tm))      # gas grids: the LP formulation is translated (M1.3 change 61)
+    append!(out, gasgrids_unported(tm))      # gas grids (M1.3 change 61; with pressure points M1.7 change 3)
     return out
 end
 
@@ -44,14 +44,14 @@ function powerflo_prep!(st)
     fillparm!(st, "GR_GENFR", "R", "C,ITEM", pd(",'0','0','0','0'"), T, one, ge0)             # L196
     # L197: $BATINCLUDE filparam GR_XBND 'R,' '' ",'0','0','0','0','0'" DATAYEAR T
     filparam!(st, "GR_XBND", "R,", "", pd(",'0','0','0','0','0'"), [y for y in st.ax.years if y in st.datayear], T)
-    # L198: $IFE CARD(GG_KGF)=0 $EXIT
-    hasdata(tm, "GG_KGF", 4) || return st
+    # L198: $IFE CARD(GG_KGF)=0 $EXIT   (the compile-time count: none under STAGES YES, init_ext.vda L133)
+    gasgrid_on(tm) || return st
     rtp = gset(tm, "RTP").members
     onrtp = k -> (k[1], k[2], k[3]) in rtp                                   # 'RTP(R,T,P)'
     fillparm!(st, "GG_GAMMA", "R", "P,C", pd(",'0','0','0','0'"), T, onrtp, ge0)              # L199
     fillparm!(st, "GG_KGF", "R", "P,C", pd(",'0','0','0','0'"), T, onrtp, ge0)                # L200
     fillparm!(st, "GG_KLP", "R", "P,C", pd(",'0','0','0','0'"), T, onrtp, ge0)                # L201
-    fillparm!(st, "GG_PP", "R", "P,C,BD,J", pd(",'0','0'"), T, onrtp, ge0)                    # L202 (no data: refused)
+    fillparm!(st, "GG_PP", "R", "P,C,BD,J", pd(",'0','0'"), T, onrtp, ge0)                    # L202
     fillparm!(st, "GG_PRBD", "R", "C,L", pd(",'0','0','0','0'"), T, one, ge0)                 # L203
     return st
 end
@@ -79,7 +79,7 @@ formulation (GR_PTDF: L44-45, L61-64, L70, L85, L97-98, L172-181; change 57).
 """
 function powerflo_main_unported(tm)
     out = powerflo_unported(tm)
-    ptdf_mip(tm) && push!(out, "powerflo.vda L165-170, L177 (GR_PTDF with %DSC% and %SOLMIP% YES: discrete candidate lines)")
+    ptdf_mip(tm) && push!(out, "powerflo.vda L164-169, L181 (GR_PTDF with %DSC% and %SOLMIP% YES: discrete candidate lines)")
     return out
 end
 
@@ -97,7 +97,7 @@ or levelled from input data (L107, L131), which the equations read.
 """
 function powerflo_model_unported(tm)
     out = powerflo_unported(tm)
-    ptdf_mip(tm) && push!(out, "powerflo.vda L227, L230-246, L281-286 (GR_PTDF with %DSC% and %SOLMIP% YES: discrete candidate lines)")
+    ptdf_mip(tm) && push!(out, "powerflo.vda L228-230, L232-248, L282-288 (GR_PTDF with %DSC% and %SOLMIP% YES: discrete candidate lines)")
     foreach(w -> w in out || push!(out, w), gasgrids_model_unported(tm))   # two-way gas pipelines
     return out
 end

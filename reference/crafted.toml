@@ -2453,3 +2453,55 @@ redistribute = "public"
 kind = "run"
 run_file = "{crafted}/demo12_rptmip/demo12_rptmip.run"
 idirs = ["{times_demo}/model", "{crafted}/demo12_rcapblk", "{crafted}/demo12_ips", "{crafted}/demo12_flomrk", "{crafted}/demo12_dam", "{crafted}/demo12_rptucn", "{crafted}/demo12_rptmip"]
+
+# TIMES_Demo demo12_gg2 + demo12_ggpp/ggpp.dd (2 Jan 2027): a gas grid with pressure points (GG_PP; gasgrids.vda L30-32,
+# L62-81, L88-93, L163-187), a mixed-integer model: three two-way pipelines, one with points by UP and LO, one with an
+# 'N' count, one without points. 72 binary columns (VAR_GG_Y), and the relaxation is cheaper. Solve its references to
+# a zero gap (optcr=0, plan-q38). M1.7 change 3.
+[[model]]
+name = "TIMES_Demo-demo12_ggpp"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_ggpp/demo12_ggpp.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_gg", "{crafted}/demo12_gg2", "{crafted}/demo12_ggpp"]
+
+# TIMES_Demo demo12_gg2 + demo12_ggblk/ggblk.dd (2 Jan 2027): a gas grid without pressure points (no GG_PP) in a run that
+# retirement blocks (RCAP_BLK, init_ext.dsc L19) make mixed-integer: GG_M1 is 1 (gasgrids.vda L62) and VAR_GG_Y is binary
+# (L106). 24 binary and 18 integer columns. The relaxation is cheaper by 3.6e-5, all of it from the blocks: layer 2's
+# column types show VAR_GG_Y, not the objective. Solve its references to a zero gap (optcr=0, plan-q38). M1.7 change 3.
+[[model]]
+name = "TIMES_Demo-demo12_ggblk"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_ggblk/demo12_ggblk.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_gg", "{crafted}/demo12_gg2", "{crafted}/demo12_ggblk"]
+
+# TIMES_Demo demo12_gg + demo12_ggemp/ggemp.dd (2 Jan 2027): GG_KGF has records when GAMS compiles the run and none after
+# the main block (gasgrids.vda L8, L88, L93-94), with linepack (GG_KLP): DECL still deletes the 24 EQ_IRE rows of the
+# one-way pipeline (L111-113). Layer 2 shows it; the optimum is the same with those rows. A mixed-integer run (GG_PP, L30)
+# with 24 binary columns, of a second pipeline whose flow is 0. Solve its references to a zero gap (optcr=0, plan-q38).
+# M1.7 change 3.
+[[model]]
+name = "TIMES_Demo-demo12_ggemp"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_ggemp/demo12_ggemp.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_gg", "{crafted}/demo12_ggemp"]

@@ -6,11 +6,11 @@
 # the vintages are 2000, 2005, 2010, 2015, 2020, 2030, 2050). The expected rows are worked out by hand from the GAMS
 # text and the DD data. The whole LP against GAMS is in test_stc_bounds.jl.
 
-using TIMES: TimesModel, GamsCompile, PRESOLVE_STEPS, sow_tags, mod_vars_stc!, powerflo_vars!, gvalues, BoundTable, bnd_powerflo!, times_source, times_demo_dir
+using TIMES: TimesModel, GamsCompile, PRESOLVE_STEPS, sow_tags, mod_vars_stc!, powerflo_vars!, gvalues, gset, BoundTable, bnd_powerflo!, times_source, times_demo_dir
 import JuMP
 
 const SGR_CRAFTED = normpath(joinpath(FIXTURES, "..", "..", "reference", "dd"))
-const SGR_DIRS = [joinpath(SGR_CRAFTED, "demo12_" * d) for d in ("stc", "pf", "pfa", "pfd", "pfcst", "pfx", "gg", "gg2", "ptdf", "stcgrid", "stcptdf")]
+const SGR_DIRS = [joinpath(SGR_CRAFTED, "demo12_" * d) for d in ("stc", "pf", "pfa", "pfd", "pfcst", "pfx", "gg", "gg2", "ptdf", "stcgrid", "stcptdf", "ggpp")]
 const SGR_LINE, SGR_TRA = "TB_ELC_REG1_REG2_01", "TU_ELC_TRA1"
 sgr_run(c) = read(joinpath(SGR_CRAFTED, "demo12_" * c, "demo12_$c.run"), String)
 const SGR_RUN = sgr_run("stcgrid")
@@ -88,6 +88,29 @@ g = sgr_compile(SGR_RUN)
     @test n(replace(SGR_RUN, line => "\$SET SPINES YES")) == 0
     @test n(replace(SGR_RUN, line => "\$SET SENSIS YES")) == 1
     @test n(replace(SGR_RUN, line => "")) == 1
+end
+
+@testset "a gas grid with pressure points (GG_PP) under STAGES YES is no gas grid (init_ext.vda L133)" begin
+    # L133 clears GG_KGF alone. gasgrids.vda L8 then exits in all three places, before L30 (SOLMIP YES with GG_PP), and
+    # powerflo.vda L198 before the interpolation of GG_PP: the points stay as ggpp.dd gives them, the count 'N' too
+    text = replace(SGR_RUN, "\$BATINCLUDE stcgrid.dd" => "\$BATINCLUDE stcgrid.dd\n\$BATINCLUDE ggpp.dd")
+    @test count("ggpp.dd", text) == 1
+    c = sgr_compile(text)
+    @test length(c.syms["GG_KGF"].vals) == 0 && length(c.syms["GG_PP"].vals) == 22
+    x = sgr_state(c)
+    pp = gvalues(x, "GG_PP", 6)
+    @test length(pp) == 22 && pp[("REG1", "0", "TU_GAS_PIP2", "GAS", "N", "1")] == 12 && pp[("REG1", "2015", "TU_GAS_PIPE", "GAS", "UP", "2")] == 70
+    @test !TIMES.gasgrid_on(x) && !haskey(x.switches, "SOLMIP") && !haskey(x.switches, TIMES.GG_KGF_CARD) && x.switches["POWERFLO"] == "YES"
+    # DECL (L111-113) does not run: TU_GAS_PIP2, with linepack (GG_KLP), keeps its EQ_IRE rows
+    @test any(k -> k[2] == "TU_GAS_PIP2", gset(x, "RPC_EQIRE").keys)
+    @test TIMES.eq_gr_powflo!(x) > 0 && TIMES.eq_gg!(x) == 0
+    @test !any(startswith("VAR_GG"), keys(x.vars.families)) && !any(startswith("EQ_GG"), keys(x.eqs.families)) && TIMES.discrete_columns(x.model) == 0
+    # the switch put on a model that still has GG_KGF, as a run without STAGES keeps it: the same answer at each place
+    y = TimesModel(x.data; switches=copy(x.switches), reduce=true)
+    TIMES.gput!(y, "GG_KGF", Dict{NTuple{4,String},Float64}(("REG1", "2005", "TU_GAS_PIPE", "GAS") => 0.003))
+    TIMES.gasgrid_switches!(y)
+    TIMES.gasgrids_main!(y); TIMES.gasgrids_decl!(y)
+    @test !haskey(y.switches, "SOLMIP") && length(gvalues(y, "GG_KGF", 4)) == 1 && !any(startswith("VAR_GG"), keys(y.vars.families))
 end
 
 tm = sgr_state(g)
