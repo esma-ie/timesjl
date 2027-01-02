@@ -63,7 +63,8 @@
 # family: prepret.dsc L46 `%VAR%_DRCAP(R,ALLYEAR,LL,P%SWD%,J)`; mod_vars.dsc L14-15
 # `%VAR%_DNCAP(R,ALLYEAR,P%SWD%,UNIT)` and `%VAR%_SNCAP(R,ALLYEAR,P%SWD%)`; powerflo.vda
 # L209-211 `%VAR%_GRIDIO`, `%VAR%_XCAP` and `%VAR%_COMAUX`, and L401 `%VAR%_GRIDIO` again. The
-# extensions that are not translated declare more (mod_vars.abs L11-13, mod_vars.cli L11-12,
+# ABS extension declares mod_vars.abs L11-13 (src/ext/abs/mod_vars.jl); ABS with STAGES YES is
+# refused. The extensions that are not translated declare more (mod_vars.cli L11-12,
 # mod_vars.etl L13-19, equ_ext.ecb L28). L94-96 of mod_vars.mod (prepret.dsc DECL, powerflo.vda
 # DECL, the parameter VAR_STS) are not variable lines of this file.
 

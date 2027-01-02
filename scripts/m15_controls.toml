@@ -328,8 +328,9 @@ note = "TIMES-Micro, after M1.7 (26 Nov 2026)"
 class = "outside"
 note = "climate extension, after M1.7; init_ext.vda L129"
 [ABS]
-class = "outside"
-note = "after M1.7; coef_ext_unported"
+class = "translated"
+note = "YES: the ABS extension, ancillary balancing services (M1.7 change 7; src/ext/abs, abs_on). initmty.mod L469 puts it in %EXTEND%; also read at uc_cap.mod L44-50 and eqlducs.vda L60-61. With STAGES YES or DUC YES the run is refused by those switches. ABS as an argument of initmty.mod is refused"
+pending = "its report lines, rptlite.rpt L172-173 (reserve provision in PAR_POUT under RPT_OPT('RATE','1')), M1.6; the GAMS gates of the crafted cases demo12_absstp and demo12_abstso"
 [PEAKCHP]
 class = "outside"
 note = "IER extension (prep_ext.ier L21): eqpeak.mod L49 refused when set (src/model/eqpeak.jl)"

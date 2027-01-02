@@ -177,7 +177,11 @@ dynslite.vda REDUCE (pp_reduce.red L188), on pp_reduce's sets in progress (passe
     RTCS_VARC(R,T,C,S)\$NORTS(R,T,S) = NO; RCS_COMBAL(R,T,C,S,BD)\$NORTS(R,T,S) = NO; RCS_COMPRD(...) = NO;
     RHS_COMBAL(R,T,C,S)\$NORTS(R,T,S) = NO; RHS_COMPRD(...) = NO; RTX_MARK(R,T,ITEM,C,BD,S)\$NORTS(R,T,S) = NO;
 
-GAMS: dynslite.vda L76-86, v4.9.7.
+RCS_COMBAL and RCS_COMPRD are declared over LIM (setglobs.gms L40-41), and BD holds LO, FX and UP
+only (initsys.mod L71-73): their 'N' records (ppmain.mod L1225) stay for a timeslice turned off
+(M1.3 change 85). RTX_MARK is declared over BD itself (eqflomrk.mod L15).
+
+GAMS: dynslite.vda L80-89, v4.9.8.
 """
 function dynslite_reduce!(tm, rtps_off, rtpcs_out, rhs_comprd)
     dynts_on(tm) || return nothing
@@ -192,10 +196,12 @@ function dynslite_reduce!(tm, rtps_off, rtpcs_out, rhs_comprd)
         foreach(s -> off(r, t, s) && push!(rtps_off, (r, t, p, s)), get(prc_ts, (r, p), String[]))
         foreach(((c, s),) -> off(r, t, s) && push!(rtpcs_out, (r, t, p, c, s)), get(rpcs, (r, p), NTuple{2,String}[]))
     end
-    for (name, N, si) in (("RTCS_VARC", 4, 4), ("RCS_COMBAL", 5, 4), ("RCS_COMPRD", 5, 4), ("RHS_COMBAL", 4, 4), ("RTX_MARK", 6, 6))
+    bd = gset(tm, "BD")
+    for (name, N, si, li) in (("RTCS_VARC", 4, 4, 0), ("RCS_COMBAL", 5, 4, 5), ("RCS_COMPRD", 5, 4, 5), ("RHS_COMBAL", 4, 4, 0),
+                              ("RTX_MARK", 6, 6, 0))
         m = gmembers(tm, name, N)
         n0 = length(m)
-        filter!(k -> !off(k[1], k[2], k[si]), m)
+        filter!(k -> !(off(k[1], k[2], k[si]) && (li == 0 || (k[li],) in bd)), m)   # L85-86: over BD, so 'N' stays
         length(m) == n0 || gput!(tm, name, m)
     end
     filter!(k -> !off(k[1], k[2], k[4]), rhs_comprd)

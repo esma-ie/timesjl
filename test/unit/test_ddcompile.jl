@@ -158,6 +158,14 @@ end
     @test first(grecords(g, gsym(g, "M"))) == [["2001", "2002"], ["2001", "2003"]]
 end
 
+@testset "a \$MACRO continued over a \$IF line (eqlducs.vda L60-61, SPRSV under ABS)" begin
+    body = "\$ macro SP \\\n\$IFI %ABS%==YES -sum(a,x(a))\$b(a)\n*-- comment\nSET AFTER / z /;\n"
+    for abs in ("YES", "NO")
+        g = compile_files(Dict("m.run" => "\$SET ABS $abs\n\$BATINCLUDE sys.mod\n" * MAIN, "sys.mod" => body))
+        @test "SP" in g.macros && first(grecords(g, gsym(g, "AFTER"))) == [["z"]]
+    end
+end
+
 @testset "GDX label order is the order of first writing (G55)" begin
     g = compile_files(Dict("m.run" => "\$ONMULTI\nSET A / a1, a2 /;\nSET B / b1 /;\nSET A / a0 /;\n" * MAIN))
     @test g.labels.labels == ["a1", "a2", "b1", "a0"]

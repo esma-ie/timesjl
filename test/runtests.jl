@@ -291,6 +291,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "ANNCOST LEV: coef_obj.mod L31-32 on demo12_lev and demo12_levstd (M1.3)" begin
         include("unit/test_anncost.jl")
     end
+    @testset "The timeslices turned off in the reduced sets: dynslite.vda L80-89 on demo12_tsoff (M1.3 change 85)" begin
+        include("unit/test_dynslite_reduce.jl")
+    end
     @testset "Stepped runs before solve.stp: coef_alt.lin L81, eqobsalv.mod L23-25 on demo12_step (M1.3)" begin
         include("unit/test_stepped.jl")
     end
@@ -305,6 +308,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     end
     @testset "The stepped solve on a third case: dispatching, unit commitment, blending, storage and retirement between the steps, solve.stp L128, L203-207, L220, L232-233, L281 on demo12_step3 (M1.5)" begin
         include("unit/test_solve_stp3.jl")
+    end
+    @testset "EQ_OBJVAR in a stepped run: the vintages after the step, eqobjvar.mod L36-39 and cal_caps.mod on demo12_step3 and demo12_steplin (M1.3 change 86)" begin
+        include("unit/test_objvar_stepped.jl")
     end
     @testset "The cumulative equations under OBJ LIN: eqcumflo.mod L21, L24, L35 and eqcumcom.mod L20, L23 against GAMS's rows of demo12_cumlin (M1.5)" begin
         include("unit/test_cum_lin.jl")
@@ -356,6 +362,12 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     end
     @testset "M1.5 change 25: user constraints with VAR_UC not YES (eqmain.mod L197-232, equcwrap.mod L13)" begin
         include("unit/test_m15_var_uc.jl")
+    end
+    @testset "M1.7 change 7: the ABS extension, the data (init_ext, prep_ext, coef_ext, mod_vars, equ_ext .abs)" begin
+        include("unit/test_abs_prep.jl")
+    end
+    @testset "M1.7 change 7: the ABS extension, the rows and the crafted cases (equ_ext.abs, uc_cap.mod, eqlducs.vda)" begin
+        include("unit/test_abs_rows.jl")
     end
     @testset "M1.3 gate: the chain from the input dump through the coefficients" begin
         include("unit/test_m13_chain.jl")
