@@ -179,6 +179,12 @@ const RDAM_WOBJ = Dict{Any,Any}(
     @test rpt_marginal(st, "VAR_OBJ").values == Dict(("REG1", "OBJINV", "EUR") => 0.3, ("REG2", "OBJDAM", "GBP") => 0.9)
     @test rpt_level(st, "VAR_OBJ").values == rpt_level(rdam_state(), "VAR_OBJ").values
     @test length(rpt_records(st, "VAR_OBJ").keys) == 4
+    # the same with every marginal NA, as in a mixed-integer run (M1.6 change 24; L13 run on GAMS 54.6.1): the others stay NA
+    sn = rdam_state()
+    fill!(rpt_records(sn, "VAR_OBJ").special["marginal"], TIMES.Reference.SV_NA)
+    rpt_dam!(sn)
+    r = rpt_records(sn, "VAR_OBJ")
+    @test Set(k for (k, s) in zip(r.keys, r.special["marginal"]) if s == TIMES.Reference.SV_NA) == Set([("REG1", "OBJINV", "EUR"), ("REG2", "OBJDAM", "GBP")])
     @test rdam_vals(run_reports!(rdam_state(); steps=[RPT_DAM_STEP]), "REG_WOBJ") == rdam_vals(st, "REG_WOBJ")
 end
 
@@ -274,7 +280,7 @@ if haskey(ENV, "TIMESJL_LAYER4_REFERENCE")
             run_reports!(st; steps=[RPTMISC_STEP_1, RPTMISC_STEP_2])
             # the items of the other reports (M1.6 changes 6, 7 and 11), from final/, without the damage items
             for (n, i) in (("REG_ACOST", 3), ("CST_PVC", 1), ("REG_WOBJ", 2))
-                v = filter(p -> !(uppercase(p.first[i]) in ("DAM", "DAS", "DAM-EXT+")), GamsParam(read_symbol(f, n)).values)
+                v = filter(p -> !(uppercase(p.first[i]) in ("DAM", "DAS", "DAM-EXT+")), TIMES._column_param(n, read_symbol(f, n), "value").values)   # NA in a mixed-integer run
                 rpt_put!(st, n, GamsParam{3}(n, collect(keys(v)), v))
             end
             run_reports!(st; steps=[RPT_DAM_STEP])

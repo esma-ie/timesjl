@@ -558,7 +558,7 @@ end
 end
 
 if haskey(ENV, "TIMESJL_LAYER4_REFERENCE")
-    ci_close6(a, b) = a == b || abs(a - b) <= 1e-6 * max(abs(a), abs(b))
+    ci_close6(a, b) = a == b || (isnan(a) && isnan(b)) || abs(a - b) <= 1e-6 * max(abs(a), abs(b))
     for ref in filter(!isempty, split(ENV["TIMESJL_LAYER4_REFERENCE"], ';'))
         @testset "cost_ann.rpt L124-161 on a GAMS reference: $ref" begin
             st = postsolve_state(ref)

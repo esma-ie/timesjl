@@ -809,7 +809,9 @@ if haskey(ENV, "TIMESJL_LAYER4_REFERENCE")
             # as final/ has it is :pass, and :mismatch at 1e-5 only.
             un = [x.name for x in r.symbols if x.status == :unchanged && x.kind == :parameter && x.n_final > 0]
             pname = first(n for n in un if any(y -> abs(y) > 2, TIMES.Reference.read_symbol(fin, n).values["value"]))
-            rname = first(x.name for x in worklist(r) if x.kind == :parameter && x.n_post == 0 && x.n_final > 10)
+            # (one without NA, which a report of a mixed-integer run may hold: `vals` below takes EPS alone as special)
+            rname = first(x.name for x in worklist(r) if x.kind == :parameter && x.n_post == 0 && x.n_final > 10 &&
+                          !any(==(TIMES.Reference.SV_NA), TIMES.Reference.read_symbol(fin, x.name).special["value"]))
             frec = TIMES.Reference.read_symbol(fin, rname)
             vals = Dict(k => (frec.special["value"][i] == TIMES.Reference.SV_EPS ? 0.0 : frec.values["value"][i])
                         for (i, k) in enumerate(frec.keys)
@@ -863,13 +865,15 @@ if haskey(ENV, "TIMESJL_LAYER4_REFERENCE")
             end
             vd2 = L4H.writable_copy(joinpath(ref, "vd"))
             vdf = only(f for f in readdir(vd2) if endswith(f, ".vd"))
-            lines = split(String(read(joinpath(vd2, vdf))), "\r\n")
+            txt = String(read(joinpath(vd2, vdf)))
+            nl = occursin("\r\n", txt) ? "\r\n" : "\n"              # a reference made on Windows, or on Linux
+            lines = split(txt, nl)
             i = findfirst(l -> !startswith(l, "*") && !isempty(l) && abs(parse(Float64, split(l, ',')[end])) > 2, lines)
             x = parse(Float64, split(lines[i], ',')[end])
             for (rel, bad) in ((1e-5, true), (1e-7, false))
                 l2 = copy(lines)
                 l2[i] = join(vcat(split(lines[i], ',')[1:end-1], repr(x * (1 + rel))), ',')
-                write(joinpath(vd2, vdf), join(l2, "\r\n"))
+                write(joinpath(vd2, vdf), join(l2, nl))
                 c = compare_veda(read_veda(vd2), g)
                 @test ndiffs(c) == (bad ? 1 : 0)
                 bad && @test c.counts[:vd] == Dict(:value => 1)

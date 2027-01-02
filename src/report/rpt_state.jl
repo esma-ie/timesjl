@@ -283,18 +283,72 @@ end
 
 const RPT_ATTRS = ("level", "marginal", "lower", "upper", "scale")
 
+# --- NA, the marginals of a mixed-integer run (M1.6 change 24) ---
+#
+# GAMS 54 sets every marginal of a MIP to NA, and a report made from a marginal is NA with it
+# (docs/m16-plan.md, "Change 24, part 1"). The report code carries NA as a Float64: a NaN with a mark of
+# its own in the low bits. The arithmetic of `GNum` and of Float64 keeps it: NA plus, minus, times or
+# over a value or EPS is NA, and an exact zero (an absent factor) times NA is an exact zero, as GAMS has
+# it for a marginal times an absent parameter. Nothing in src/model/gams_data.jl is changed for it.
+#
+# What the arithmetic does not give, and the report code writes out where it is needed:
+# - the maximum and the minimum: `rpt_gmax`, `rpt_gmin` (`gmax` and `gmin` ignore a NaN);
+# - NA times an absent factor where GAMS has NA: two parameters (cost_ann.rpt L148, L160), and a product
+#   in which a factor after the absent one has a special entry anywhere (G136; cost_ann.rpt L136);
+# - `$(NOT x)`, which holds for NA (rptmisc.rpt L31).
+# A `$x` needs nothing: NA has an entry, and `iszero` is false for it. Powers (`gpow`, `gpower`) do not follow
+# GAMS for NA: a base or an exponent that is NA can give a plain NaN, a number or a stop. No report line translated
+# so far has an NA in a power.
+#
+# A NaN that Julia makes itself (INF-INF, 0*INF) has no such mark and is never written as NA: it stays a NaN
+# without a code, which layer 4 reports as a difference.
+
+const RPT_NA = reinterpret(Float64, 0x7ff80000000007a2)
+
+"Whether a value of the report code is GAMS's NA (`RPT_NA`, also after arithmetic), not another NaN."
+rpt_isna(x::Float64) = isnan(x) && (reinterpret(UInt64, x) & 0xffffffff) == 0x7a2
+rpt_isna(x::GNum) = rpt_isna(x.v)
+
+"GAMS's `MAX` (and `SMAX`, term by term) where an argument can be NA: NA if one is, else `gmax`."
+rpt_gmax(a::GNum, b::GNum) = rpt_isna(a) ? a : rpt_isna(b) ? b : gmax(a, b)
+"GAMS's `MIN` (and `SMIN`) where an argument can be NA, as `rpt_gmax`. For rptmisc.rpt L194-279 (M1.6 change 14)."
+rpt_gmin(a::GNum, b::GNum) = rpt_isna(a) ? a : rpt_isna(b) ? b : gmin(a, b)
+
+"""
+    RPT_NA_PARAMS
+
+The parameters the reports make from marginals: these may hold NA, and `rpt_param` reads it (also under the
+prefix S). In every other parameter, and in a level or a bound, an NA is refused, as UNDEF is everywhere.
+The list holds the names that the files of the standard report (rptlite.rpt and what it includes) fill from a
+marginal, directly or through another name of the list, and keep for a later statement. Ahead of their change:
+- change 11: REG_ACOST for its item 'IRE' (cost_ann.rpt L195), CST_PVP for its item 'IRE' (L182);
+- change 14: PAR_UCRTP (rptmisc.rpt L157-158), VDA_EMCB (L223), PAR_RTCS (L238), PAR_NCAPR (L241-265).
+F_INOUTS is not here: it holds flows, and an NA only between L139 and L141 of rptmisc.rpt, inside `rptmisc_valflo!`.
+The other names left out: docs/m16-plan.md, "Change 24, part 2".
+"""
+const RPT_NA_PARAMS = Set(["PAR_FLOM", "PAR_IREM", "PAR_IPRIC", "PAR_XPRI", "PRC_YMAX", "REG_IREC", "CST_IREC", "REG_ACOST",
+                           "PAR_ACTM", "PAR_CAPM", "PAR_NCAPM", "PAR_COMPRDM", "PAR_COMNETM", "PAR_COMBALEM", "PAR_PEAKM",
+                           "VAL_FLO", "PAR_CUMFLOM", "PAR_UCRTP", "PAR_UCMRK", "PAR_UCSM", "PAR_RTUS", "PAR_URTS",
+                           "CST_PVP", "VDA_EMCB", "PAR_RTCS", "PAR_NCAPR"])
+
+_na_read(name::AbstractString, col::AbstractString) =
+    col == "marginal" || (col == "value" && (n = uppercase(name); n in RPT_NA_PARAMS || (startswith(n, 'S') && chop(n; head=1, tail=0) in RPT_NA_PARAMS)))
+
 # A GamsParam from one value column, with GamsParam's semantics: EPS present as 0.0, a plain 0
-# absent, NA and UNDEF refused.
+# absent; NA as RPT_NA in a marginal and in RPT_NA_PARAMS, refused elsewhere; UNDEF refused.
 function _column_param(name::String, r::Reference.SymbolRecords{N}, col::String) where {N}
     v = r.values[col]
     sv = r.special[col]
     vals = Dict{NTuple{N,String},Float64}()
+    na = _na_read(name, col)
     for (i, k) in enumerate(r.keys)
         s = sv[i]
-        s in (Reference.SV_NA, Reference.SV_UNDEF) &&
-            throw(ArgumentError("$name$(k) is $(s); a report cannot read NA or UNDEF as a number"))
-        s != Reference.SV_EPS && v[i] == 0.0 && continue
-        vals[k] = s == Reference.SV_EPS ? 0.0 : v[i]
+        if s == Reference.SV_UNDEF || (s == Reference.SV_NA && !na)
+            throw(ArgumentError("$name$(k) is $(s); a report cannot read " *
+                                (na ? "UNDEF" : "NA or UNDEF") * " as a number"))
+        end
+        s != Reference.SV_EPS && v[i] == 0.0 && s != Reference.SV_NA && continue
+        vals[k] = s == Reference.SV_EPS ? 0.0 : s == Reference.SV_NA ? RPT_NA : v[i]
     end
     return GamsParam{N}(name, copy(r.keys), vals)
 end
@@ -303,7 +357,8 @@ end
     rpt_param(st, name) -> GamsParam{N}
 
 A parameter of the state with GAMS semantics (`p[k]` is 0.0 when absent; `haskey` is the
-`\$`-condition, true for EPS); see `GamsParam`.
+`\$`-condition, true for EPS); see `GamsParam`. NA reads as `RPT_NA` in the parameters the reports make
+from marginals (`RPT_NA_PARAMS`) and is refused in any other; UNDEF is refused.
 """
 function rpt_param(st::ReportState, name::AbstractString)
     info = _rpt_info(st, name)
@@ -319,7 +374,7 @@ end
 One attribute of a variable or equation as a parameter with GAMS semantics: `"level"` (`.L`),
 `"marginal"` (`.M`), `"lower"` (`.LO`), `"upper"` (`.UP`), `"scale"` (`.SCALE`). A record the
 symbol does not have reads 0.0, as `p[k]` of an absent entry; GAMS's default bound of a missing
-record is not filled in here.
+record is not filled in here. An NA marginal reads as `RPT_NA`; NA in another attribute, and UNDEF, are refused.
 """
 function rpt_attr(st::ReportState, name::AbstractString, attr::AbstractString)
     info = _rpt_info(st, name)
@@ -381,8 +436,9 @@ function _rpt_store!(st::ReportState, info::Reference.SymbolInfo, r)
     return st
 end
 
-# A value with GAMS semantics as a dump column: EPS (present 0.0) is -0.0 with code EPS.
-_sv_of(x::Float64) = x == 0.0 ? (-0.0, Reference.SV_EPS) : (x, Reference.SV_NONE)
+# A value with GAMS semantics as a dump column: EPS (present 0.0) is -0.0 with code EPS, NA (`RPT_NA`) a
+# plain NaN with code NA.
+_sv_of(x::Float64) = x == 0.0 ? (-0.0, Reference.SV_EPS) : rpt_isna(x) ? (NaN, Reference.SV_NA) : (x, Reference.SV_NONE)
 
 """
     rpt_put!(st, name, s::GamsSet{N}; text=nothing) -> st
@@ -403,7 +459,7 @@ end
     rpt_put!(st, name, p::GamsParam{N}) -> st
 
 Give the parameter `name` the entries of `p` (a GAMS assignment of the whole parameter), in GAMS's
-storage order: an entry of 0.0 is EPS (present), an absent entry is no record.
+storage order: an entry of 0.0 is EPS (present), `RPT_NA` is NA, an absent entry is no record.
 """
 function rpt_put!(st::ReportState, name::AbstractString, p::GamsParam{N}) where {N}
     info = _rpt_target(st, name, (:parameter,), N)
