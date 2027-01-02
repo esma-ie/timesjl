@@ -49,7 +49,7 @@ end
 function gate_process(body)
     file = joinpath(@__DIR__, "..", "..", "scripts", "gate_exit.jl")
     out, err = IOBuffer(), IOBuffer()
-    p = run(pipeline(ignorestatus(`$(Base.julia_cmd()) --startup-file=no -e "include(ARGS[1]); gate_exit(t -> ($body), \"g\")" $file`);
+    p = run(pipeline(ignorestatus(`$(Base.julia_cmd()) --startup-file=no --color=no -e "include(ARGS[1]); gate_exit(t -> ($body), \"g\")" $file`);
                      stdout=out, stderr=err))
     return p.exitcode, String(take!(out)), String(take!(err))
 end
