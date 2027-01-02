@@ -1,7 +1,7 @@
 * TIMES.jl crafted case demo12_rptmip (reference/crafted.toml; M1.6 change 24, 2 Jan 2027):
 * TIMES_Demo demo12.run (etsap-TIMES/TIMES_Demo @ 962db86, CC BY 4.0) unchanged but for its VAR_UC line, left out, and
 * the includes of demo12_rcapblk/rcapblk.dd (a mixed-integer model), demo12_ips/ips.dd, demo12_flomrk/flomrk.dd,
-* demo12_dam/dam.dd and rptmip.dd after bounds-uc_wsets.dd.
+* demo12_dam/dam.dd, demo12_rptucn/rptucn.dd (user constraints that bind) and rptmip.dd after bounds-uc_wsets.dd.
 $TITLE  TIMES -- VERSION 4.1.0
 OPTION RESLIM=50000, PROFILE=1, SOLVEOPT=REPLACE;
 OPTION ITERLIM=999999, LIMROW=0, LIMCOL=0, SOLPRINT=OFF;
@@ -59,6 +59,7 @@ $BATINCLUDE rcapblk.dd
 $BATINCLUDE ips.dd
 $BATINCLUDE flomrk.dd
 $BATINCLUDE dam.dd
+$BATINCLUDE rptucn.dd
 $BATINCLUDE rptmip.dd
 
 *SET MILESTONYR /2005,2006,2010,2015,2020,2025,2030,2035,2040,2045,2050/;

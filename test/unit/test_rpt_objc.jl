@@ -217,6 +217,12 @@ oc_p1, oc_p2 = ("R1", "2010", "P1"), ("R1", "2010", "P2")
     m = rpt_attr(st, "VAR_NCAP", "marginal").values
     @test m == Dict(("R1", "2009", "P1") => 9.0, ("R1", "2010", "P4") => 5.0)
     @test rpt_attr(st, "VAR_NCAP", "level").values == Dict(oc_p1 => 4.0)
+    # the same with every marginal NA, as in a mixed-integer run (M1.6 change 24; L9 run on GAMS 54.6.1): the others stay NA
+    sn = OC.base(; cnt=0.0)
+    fill!(rpt_records(sn, "VAR_NCAP").special["marginal"], TIMES.Reference.SV_NA)
+    off = [k in (("R1", "2012", "P1"),) for k in rpt_records(sn, "VAR_NCAP").keys]
+    rpt_objc!(sn; oc_std()...)
+    @test any(off) && rpt_records(sn, "VAR_NCAP").special["marginal"] == [o ? TIMES.Reference.SV_NONE : TIMES.Reference.SV_NA for o in off]
     @test isempty(oc_vals(st, "CNT"))
     # L13-15: 3/2 * (1*1 + (1-0.25)*0.5) for P1 (in OBJ_SUMS), 1/1 * (1 + 0.5) for P2 (its SALV_INV does not count);
     # 2009 is not a T; (R1,2012,P1) has no member of OBJ_SUMII: nothing, and nothing is divided though OBJ_DIVI is absent

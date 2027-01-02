@@ -2353,10 +2353,10 @@ kind = "run"
 run_file = "{crafted}/demo12_ffcx/demo12_ffcx.run"
 idirs = ["{times_demo}/model", "{crafted}/demo12_ffcx"]
 
-# demo12_rcapblk's retirement blocks (a mixed-integer model) with demo12_ips, demo12_flomrk, demo12_dam and rptmip.dd, and
-# without demo12's VAR_UC line (2 Jan 2027; M1.6 change 24): the reports a mixed-integer run takes from its marginals,
-# which GAMS 54 gives as NA, and which demo12_rcapblk does not reach: par_uc.rpt L12-28 (PAR_UCSM), rptmisc.rpt
-# L135-142 (VAL_FLO) and L159-162 (PAR_UCMRK), rpt_dam.mod L13. Solve its references to a zero gap (optcr=0, plan-q38).
+# demo12_rcapblk's retirement blocks (a mixed-integer model) with demo12_ips, demo12_flomrk, demo12_dam, demo12_rptucn
+# and rptmip.dd, and without demo12's VAR_UC line (2 Jan 2027; M1.6 change 24): the reports a mixed-integer run takes
+# from its marginals, which GAMS 54 gives as NA, and which demo12_rcapblk does not reach: par_uc.rpt L12-28 (PAR_UCSM),
+# rptmisc.rpt L135-142 (VAL_FLO) and L159-162 (PAR_UCMRK), rpt_dam.mod L13. Its references need a zero gap (plan-q38).
 [[model]]
 name = "TIMES_Demo-demo12_rptmip"
 threads = 6
@@ -2368,4 +2368,4 @@ licence = "CC-BY-4.0"
 redistribute = "public"
 kind = "run"
 run_file = "{crafted}/demo12_rptmip/demo12_rptmip.run"
-idirs = ["{times_demo}/model", "{crafted}/demo12_rcapblk", "{crafted}/demo12_ips", "{crafted}/demo12_flomrk", "{crafted}/demo12_dam", "{crafted}/demo12_rptmip"]
+idirs = ["{times_demo}/model", "{crafted}/demo12_rcapblk", "{crafted}/demo12_ips", "{crafted}/demo12_flomrk", "{crafted}/demo12_dam", "{crafted}/demo12_rptucn", "{crafted}/demo12_rptmip"]

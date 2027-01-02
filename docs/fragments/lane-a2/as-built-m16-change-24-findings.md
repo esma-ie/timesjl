@@ -68,7 +68,7 @@ one place, `_column_param` (src/report/rpt_state.jl), at the first NA of the col
 | sol_flo.red L22, L27-28 (PAR_FLOM, VAR_ACT.M) | VAR_ACT.M, VAR_FLO.M, VAR_IRE.M | stops | NA | yes; PAR_FLOM in as_run only |
 | sol_ire.rpt L15 (PAR_IREM) | VAR_IRE.M, VAR_ACT.M | stops | NA | yes |
 | rpt_obj.rpt, eqobjvar.rpt, cost_ann.rpt L13-121 | no marginal | goes on | | |
-| rpt_objc.rpt L9 | VAR_NCAP.M: removes those of RTP_OFF | stops | the others stay NA | yes |
+| rpt_objc.rpt L9 | VAR_NCAP.M: removes those of RTP_OFF | stops | the others stay NA | read, but there is none to remove |
 | cost_ann.rpt L127-146 (PAR_IPRIC, PAR_XPRI) | EQ_IRE.M | stops | NA; L136, an absent IRE_FLO: the third row of the table above; L139: the maximum is NA if one price is | yes, not L143 |
 | cost_ann.rpt L148, L159 (PRC_YMAX, CST_IREC) | PAR_IPRIC | stops | parameter times parameter: NA also where PAR_IRE has no record | yes |
 | cost_ann.rpt L150-152 | PRC_YMAX, PAR_IPRIC | stops | NA | yes, not L152 |
