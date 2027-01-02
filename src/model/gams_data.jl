@@ -372,6 +372,16 @@ function gparam_opt(d::DumpData, name::AbstractString, N::Int)
 end
 
 """
+    declared(data, name) -> Bool
+
+The symbol is declared: by the GAMS program a dump comes from, with or without records (a dump holds every
+symbol of the program, whatever line declares it), or by TIMES.jl, which has computed it (`gput!`). A dump
+TIMES.jl writes from DD files holds only what the code before maindrv.mod declares.
+"""
+declared(d::DumpData, name::AbstractString) =
+    haskey(d.sets, uppercase(name)) || haskey(d.params, uppercase(name)) || Reference.has_symbol(d.dump, name)
+
+"""
     gams_sort!(keys, data) -> keys
 
 Sort index tuples into GAMS order: lexicographic by each label's position in

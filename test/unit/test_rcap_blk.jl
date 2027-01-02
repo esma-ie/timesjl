@@ -4,7 +4,7 @@
 # from rcapblk.dd and demo12's residual capacities. Parity with GAMS is the gate's.
 using Test
 import JuMP, HiGHS, JSON
-using TIMES: TimesModel, UnportedError, GNum, generate!, gvalues, gput!, gset, run_model, times_demo_dir, ret_bounds!, bounds,
+using TIMES: TimesModel, UnportedError, GNum, generate!, gvalues, gput!, gscalar, gset, run_model, times_demo_dir, ret_bounds!, bounds,
              blk_mapval, drcap_bounds!, rcap_blk_unported, solmip, mip_gap!, set_mip_gap!, discrete_columns
 using TIMES.Reference: canonical_from_jump, compare_lp, evaluate_point, ispass
 
@@ -171,9 +171,6 @@ end
     # the DSC extension is not loaded: GAMS clears the blocks (L120) and solves an LP
     @test stop(rblk_variant(run=sub("DSCAUTO               YES" => "DSCAUTO               NO")), "SOLMIP is not YES")
     @test stop(rblk_variant(data=sub("ELCTECOA00 20" => "ELCTECOA00 INF")), "infinite retirement block")
-    # a gas grid: its direction columns are binary under SOLMIP YES (gasgrids.vda L61-62, L106), whatever set it
-    gg = read(joinpath(@__DIR__, "..", "..", "reference", "dd", "demo12_gg", "gg.dd"), String)
-    @test stop(rblk_variant(data=s -> s * "\n" * gg), "gas grids with %SOLMIP% YES")
     # lumpy investments
     @test stop(rblk_variant(data=s -> s * "\nPARAMETER\nNCAP_SEMI ' '/\nREG1.2005.ELCTNGAS01 1\n/\n"), "NCAP_SEMI")
     tm = TimesModel(RBLK.model.data; switches=merge(RBLK.model.switches, Dict("TIMESTEP" => "15")))
@@ -182,10 +179,27 @@ end
     @test any(contains("SOLMIP is not YES"), rcap_blk_unported(tm))
 end
 
+# a two-way gas pipeline (demo12_gg2): the direction columns are binary under SOLMIP YES, whatever set it (gasgrids.vda L62, L106)
+const RBLK_GG = "\n" * join((read(joinpath(@__DIR__, "..", "..", "reference", "dd", f...), String) for f in (("demo12_gg", "gg.dd"), ("demo12_gg2", "gg2.dd"))), "\n")
+
+@testset "RCAP_BLK with a gas grid (M1.7 change 3)" begin
+    r = rblk_variant(data=s -> s * RBLK_GG, solve=true)
+    tm = r.model
+    gg(f) = haskey(tm.eqs.families, f) ? tm.eqs.families[f].keys : Tuple[]
+    y = tm.vars.families["VAR_GG_Y"].refs
+    @test r.ok && r.termination_status == JuMP.OPTIMAL && gscalar(tm, "GG_M1") == 1
+    @test !isempty(y) && all(JuMP.is_binary, values(y)) && discrete_columns(tm.model) == 57 + length(y)
+    # GG_M1 = 1 and no pressure point: no N row of EQ_GG_MBND (L163), no EQ_GG_STEP (L192), all three EQ_GG_PDIF1 (L183)
+    @test isempty(gg("EQ_GG_STEP")) && isempty(gg("EQ_GG_WEYMTX")) && !isempty(gg("EQ_GG_WEYMST"))
+    @test !isempty(gg("EQ_GG_MBND")) && all(k -> k[7] == "FX", gg("EQ_GG_MBND")) && Set(k[7] for k in gg("EQ_GG_PDIF1")) == Set(("1", "2", "99"))
+    # the gas grid leaves the retirement rows as they are
+    @test Set(gg("EQ_DSCRET")) == Set(RBLK.model.eqs.families["EQ_DSCRET"].keys)
+end
+
 @testset "RCAP_BLK DEFINED without a record: SOLMIP YES (init_ext.dsc L19)" begin
     # DEFINED after initmty.mod L455's $KILL, as GAMS 54.6.1 gives it (compile only, 1 Jan 2027; G141). With a gas grid GAMS
-    # then has binary columns (gasgrids.vda L61-62, L106), which are refused; without one nothing is integer
-    gg = "\n" * read(joinpath(@__DIR__, "..", "..", "reference", "dd", "demo12_gg", "gg.dd"), String)
+    # then has binary columns (gasgrids.vda L62, L106); without one nothing is integer
+    gg = RBLK_GG
     blocks(new) = s -> replace(s, r"PARAMETER\nRCAP_BLK ' '/\n.*?\n/\n"s => new)
     @test !occursin("RCAP_BLK ' '/", blocks("")(read(joinpath(RBLK_CASE, "rcapblk.dd"), String)))
     for (stmt, defined) in (("", false), ("PARAMETER RCAP_BLK(REG,ALLYEAR,PRC);\n", false), ("PARAMETER RCAP_BLK //;\n", true),
@@ -197,7 +211,7 @@ end
         r = rblk_variant(data=s -> blocks(stmt)(s) * gg)
         @test solmip(r.model) == defined
         if defined
-            @test !r.ok && r.status === :not_translated && occursin("gas grids with %SOLMIP% YES", sprint(showerror, r.error))
+            @test r.ok && r.status === :generated && discrete_columns(r.model.model) == length(r.model.vars.families["VAR_GG_Y"].refs) > 0
         else
             @test r.ok && r.status === :generated && !haskey(r.model.switches, "SOLMIP") && discrete_columns(r.model.model) == 0
         end
@@ -209,7 +223,7 @@ end
                         (sub("\$SET REDUCE  YES" => "\$SET REDUCE  YES\n\$SET SOLMIP NO"), false),
                         (sub("DSCAUTO               YES" => "DSCAUTO               NO"), false))
         r = rblk_variant(; run, data=s -> blocks("PARAMETER RCAP_BLK //;\n")(s) * gg)
-        @test solmip(r.model) == want == !r.ok
+        @test r.ok && solmip(r.model) == want == (discrete_columns(r.model.model) > 0)
     end
 end
 

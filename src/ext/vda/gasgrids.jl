@@ -4,58 +4,98 @@
 #
 # GAMS (v4.9.8): gasgrids.vda L8-95 (main block), L98-127 (DECL), L143-206 (MODEL).
 #
-# Without pressure points (GG_PP) the grid is linear: GG_M1 is 0, GG_WTX is empty and VAR_GG_Y is
+# Under %SOLMIP% NO the grid is linear: GG_M1 is 0, GG_WTX is empty and VAR_GG_Y is
 # continuous. GG_PP data make the run a mixed-integer one (L30; M1.7 change 3): GG_M1 is 1 (L62),
 # VAR_GG_Y is binary (L106), and the pipelines of GG_WTX, those with pressure points, take the rows
 # of the Taylor expansion, EQ_GG_WEYMTX, in place of the stepped ones. GG_M1 = 1 changes the other
-# pipelines of such a run too (L77, L149, L163, L192).
+# pipelines of such a run too (L77, L149, L163, L192), and every pipeline of a run that retirement
+# blocks make mixed-integer (RCAP_BLK, init_ext.dsc L19), without a pressure point.
 #
 # Refused: `gasgrids_unported`.
 
 """
+The key of `tm.switches` that says GG_KGF had records when GAMS compiled the run (`gasgrid_on`). Kept with the
+switches, as `UC_CARD` is, so that it goes along when a run's state is carried into another TimesModel.
+"""
+const GG_KGF_CARD = "CARD(GG_KGF)"
+
+"""
+    gasgrid_on(tm) -> Bool
+
+GG_KGF had records at compile time: the one answer for every test of it, all of them compile-time ones that
+count the data of the run, EPS and interpolation options too, whatever happens to GG_KGF later:
+
+    \$ IFE CARD(GR_PTDF)+CARD(GG_KGF) \$SETGLOBAL POWERFLO YES      init_ext.vda L135
+    \$ IFE CARD(GG_KGF)=0 \$EXIT                                   powerflo.vda L198 (PREP)
+    \$ IFE NOT CARD(GG_KGF) \$EXIT                                 gasgrids.vda L8 (main block, DECL and MODEL)
+    \$IF DEFINED GG_MM                                            mod_ext.vda L54 (declared after L8, gasgrids.vda L26)
+
+The run can empty GG_KGF after that: fillparm.gms resets an option at year 0 that has no data beside it, and
+gasgrids.vda L94 clears the pipelines left without a pressure point. Each checkpoint shows the fact:
+- the input and init states, from DD files or a dump: the records themselves (here `data_switches!` keeps it);
+- a later state of TIMES.jl's own run: the key `GG_KGF_CARD`, and GG_M1 once the main block has run;
+- any GAMS dump, `prep` with an emptied GG_KGF too: GG_M1 is declared (gasgrids.vda L24). A dump holds every
+  symbol the program declares, also before the line that declares it, and L24 is compiled only past L8.
+
+STAGES YES clears GG_KGF before all of these (init_ext.vda L133, `\$IF`: YES in capitals, which STAGES and SPINES
+give and SENSIS, `Yes`, does not; `stages_switch`), so the answer is no there, whatever the data hold.
+
+GAMS: gasgrids.vda L8, L24, L94; powerflo.vda L198; init_ext.vda L133, L135; mod_ext.vda L54, v4.9.8.
+"""
+gasgrid_on(tm) = stages_switch(tm.switches) != "YES" &&
+                 (haskey(tm.switches, GG_KGF_CARD) || hasdata(tm, "GG_KGF", 4) || declared(tm.data, "GG_M1"))
+
+"""
     gasgrid_switches!(tm) -> tm
 
+Keep `gasgrid_on` (`GG_KGF_CARD`), and set what gasgrids.vda sets while GAMS compiles it:
 `\$ IFE CARD(GG_PP) \$SETGLOBAL SOLMIP YES`, reached with GG_KGF data alone (L8). CARD is taken at compile time: any
-record of GG_PP counts, EPS and the 'N' counts too. Like POWERFLO (`data_switches!`) the switch is set from the
-data at whatever checkpoint the model is built from. From `prelv` on GG_PP holds the points of L66-88, which
-can all be gone, and GG_M1 (L62) says that the run is mixed-integer.
+record of GG_PP counts, EPS, the 'N' counts and an interpolation option at year 0 too. Like POWERFLO (`data_switches!`) the
+switch is set from the data at whatever checkpoint the model is built from. Past the interpolation GG_PP can have
+lost every record; then a GAMS dump shows the switch by the type of VAR_GG_Y, which is declared binary under it
+(L106; the type is in every dump, as the symbol is), and GG_M1 (L62) shows it once the main block has run.
 
-STAGES YES clears GG_KGF before (init_ext.vda L133), so L30 is not reached. A SOLMIP the run gives is left
-alone: a `\$SET` of the run file hides the global of L30 and a `\$SETGLOBAL` is replaced by it (G62), which the
-table of controls does not tell apart: refused unless YES (`gasgrids_unported`).
+A SOLMIP the run gives is left alone: a `\$SET` of the run file hides the global of L30 and a `\$SETGLOBAL` is
+replaced by it (G62), which the table of controls does not tell apart: refused unless YES (`gasgrids_unported`).
 
 L30 comes after the PREP part of prepret.dsc and before its DECL and EQOBJ parts, which read %SOLMIP% again (L10):
 with GG_PP data GAMS keeps retirement blocks (RCAP_BLK, L120) also where init_ext.dsc L19 has not set SOLMIP.
 
-GAMS: gasgrids.vda L8, L30, L62, v4.9.8.
+GAMS: gasgrids.vda L8, L30, L62, L106, v4.9.8.
 """
 function gasgrid_switches!(tm)
-    (haskey(tm.switches, "SOLMIP") || stages_yes(tm)) && return tm
-    (gg_points(tm) || gscalar(tm, "GG_M1") != 0) && (tm.switches["SOLMIP"] = "YES")
+    gasgrid_on(tm) || return tm
+    tm.switches[GG_KGF_CARD] = "YES"
+    haskey(tm.switches, "SOLMIP") && return tm
+    y = get(tm.data.dump.symbols, "VAR_GG_Y", nothing)
+    (hasdata(tm, "GG_PP", 6) || gscalar(tm, "GG_M1") != 0 || (y !== nothing && y.type == "binary")) && (tm.switches["SOLMIP"] = "YES")
     return tm
 end
-
-"GG_KGF and GG_PP have records: a gas grid with pressure points (gasgrids.vda L8, L30)."
-gg_points(tm) = hasdata(tm, "GG_KGF", 4) && hasdata(tm, "GG_PP", 6)
 
 """
     gasgrids_unported(tm) -> Vector{String}
 
-The gas grids that are refused:
+The gas grids that are refused, all of them mixed-integer ones:
 - GG_PP data with a SOLMIP of the run that is not YES (`gasgrid_switches!`);
-- GG_PP data in a stepped run (TIMESTEP): one mixed-integer solve per step, not checked against GAMS;
-- %SOLMIP% YES without GG_PP (retirement blocks, RCAP_BLK, with a gas grid): VAR_GG_Y is binary and GG_M1 is 1 there
-  too. In a state past the main block GG_M1 = 1 says that the points were dealt with.
+- a SOLMIP of the run that is YES but for its letters (`yes`): gasgrids.vda compares with `\$IFI` and makes VAR_GG_Y
+  binary, solve.mod L31 with `\$IF`, so GAMS's solve is not made a MIP;
+- %SOLMIP% YES, by GG_PP or by RCAP_BLK (init_ext.dsc L19), in a stepped run (TIMESTEP): one mixed-integer
+  solve per step, not checked against GAMS.
+
+%SOLMIP% YES without a pressure point is translated: GG_M1 is 1 (L62) and VAR_GG_Y is binary (L106). That is a run
+with retirement blocks (RCAP_BLK), or one whose GG_PP holds only interpolation options, which fillparm resets.
 """
 function gasgrids_unported(tm)
     out = String[]
-    hasdata(tm, "GG_KGF", 4) || return out
-    pp, m1 = hasdata(tm, "GG_PP", 6), gscalar(tm, "GG_M1") != 0
-    (pp && !solmip(tm)) && push!(out, "gasgrids.vda L30, L61-62 (GG_PP has data and the run sets SOLMIP itself, not to YES: with \$SET GAMS " *
-                                      "solves an LP, with \$SETGLOBAL it replaces the value and solves a MIP)")
-    ((pp || m1) && stepped(tm)) && push!(out, "gasgrids.vda L30, L106 (GG_PP has data, pressure points, in a stepped run, TIMESTEP: a MIP in each step)")
-    (uppercase(strip(gswitch(tm, "SOLMIP", ""), ['\'', '"'])) == "YES" && !pp && !m1) &&
-        push!(out, "gasgrids.vda L62, L106 (gas grids with %SOLMIP% YES: binary VAR_GG_Y)")
+    gasgrid_on(tm) || return out
+    pp, m1, mip = hasdata(tm, "GG_PP", 6), gscalar(tm, "GG_M1") != 0, solmip(tm)
+    yes = uppercase(strip(gswitch(tm, "SOLMIP", ""), ['\'', '"'])) == "YES"
+    (pp && !mip) && push!(out, "gasgrids.vda L30, L61-62 (GG_PP has data and the run sets SOLMIP itself, not to YES: with \$SET GAMS " *
+                               "solves an LP, with \$SETGLOBAL it replaces the value and solves a MIP)")
+    (yes && !mip && !pp) && push!(out, "gasgrids.vda L62, L106, solve.mod L31 (a gas grid with a SOLMIP that is YES but for its letters: " *
+                                       "VAR_GG_Y is binary and GAMS's solve is not a MIP)")
+    ((pp || m1 || mip) && stepped(tm)) && push!(out, "gasgrids.vda L30, L106 (a gas grid with %SOLMIP% YES, by GG_PP or RCAP_BLK data, " *
+                                                     "in a stepped run, TIMESTEP: a MIP in each step)")
     return out
 end
 
@@ -86,7 +126,7 @@ end
     gasgrids_main!(tm) -> tm
 
 gasgrids.vda's main block, included at the end of powerflo.vda's main block (L187) when GG_KGF
-has data: the gas-grid nodes (TRACKC: the nodes of NRG_GMAP 'GAS' with a density GG_DENS), the
+has data at compile time (`gasgrid_on`; here it can be empty): the gas-grid nodes (TRACKC: the nodes of NRG_GMAP 'GAS' with a density GG_DENS), the
 pipelines (GG_TOP, GG_LINK, GG_EDGE, GG_ARC, GG_RTC, GG_RTPC), the Weymouth and linepack
 constants synchronised between the two ends of a pipeline (L46-51), the pressure bounds made
 consistent (L53-54), the compression factors (L56-57, L84), the pipelines with pressure points
@@ -105,12 +145,13 @@ L76-78, which gives it GG_PPM at the far end, read by nothing (L80-81 leave GG_W
 'N' at the labels 1 to 51 and projects again, so GG_WTX ends as the pipeline ends with a record
 left, an option at year '0' among them, and OMG as the labels in use.
 
-L61 (GG_WTX cleared for two-way pipelines unless %SOLMIP% is YES) is not reached: GG_PP data make it YES.
+L61 (GG_WTX cleared for two-way pipelines unless %SOLMIP% is YES) changes nothing here: GG_PP data make SOLMIP YES, and
+GG_WTX is empty without them.
 
 GAMS: gasgrids.vda L8-95, v4.9.8.
 """
 function gasgrids_main!(tm)
-    hasdata(tm, "GG_KGF", 4) || return tm                                  # L8: $IFE NOT CARD(GG_KGF) $EXIT
+    gasgrid_on(tm) || return tm                                            # L8: $IFE NOT CARD(GG_KGF) $EXIT
     u = gasgrids_unported(tm)
     isempty(u) || throw(UnportedError(join(u, "; ")))
     d = tm.data
@@ -122,7 +163,7 @@ function gasgrids_main!(tm)
     # L32: OPTION GG_WTX < GG_PP
     pp = gvalues(tm, "GG_PP", 6)
     wtx = Set{NTuple{3,String}}((k[1], k[3], k[4]) for k in keys(pp))
-    # L33: TRACKC(R,C) $= SUM(NRG_GMAP(R,'GAS',C),GG_DENS(R,C))   (TRACKC empty since powerflo.vda L182)
+    # L33: TRACKC(R,C) $= SUM(NRG_GMAP(R,'GAS',C),GG_DENS(R,C))   (TRACKC empty since powerflo.vda L186)
     dens = gvalues(tm, "GG_DENS", 2)
     trackc = Set{NTuple{2,String}}((k[1], k[3]) for k in gset_opt(d, "NRG_GMAP", 3).keys if k[2] == "GAS" && haskey(dens, (k[1], k[3])))
     # L35: LOOP(GR_GRID(J,TRACKC), GG_DENS(R,C)$((NOT GG_DENS(R,C))$GR_GRID(J,R,C)) = GG_DENS(TRACKC))
@@ -179,11 +220,12 @@ function gasgrids_main!(tm)
         delete!(klp, b)
         r == reg || filter!(((k, _),) -> !(k[1] == reg && k[2] == t && k[3] == p), klp)
     end
-    # L53-54: an upper pressure bound below the lower takes the lower; then a lower above the upper takes the upper
+    # L53-54: an upper pressure bound below the lower takes the lower; then a lower above the upper takes the upper.
+    #   `$=` assigns where the right-hand side is not 0 (EPS is not): a negative bound with none on the other side stays
     prbd = gvalues(tm, "GG_PRBD", 4)
     for (r, t, c) in gg_rtc
         lo, up = get(prbd, (r, t, c, "LO"), 0.0), get(prbd, (r, t, c, "UP"), 0.0)
-        up < lo && (prbd[(r, t, c, "UP")] = lo)
+        (up < lo && haskey(prbd, (r, t, c, "LO"))) && (prbd[(r, t, c, "UP")] = lo)
     end
     for (r, t, c) in gg_rtc
         lo, up = get(prbd, (r, t, c, "LO"), 0.0), get(prbd, (r, t, c, "UP"), 0.0)
@@ -202,7 +244,7 @@ function gasgrids_main!(tm)
     gm1(r, t, p, c) = gmax(GNum(1.0), gv(gamma, (r, t, p, c)))           # MAX(1,GG_GAMMA(R,T,P,C))
     # L59: TRACKPC: the pipelines that link two nodes both ways
     trackpc = Set{NTuple{3,String}}((k[1], k[2], k[3]) for k in gg_link if (k[4], k[2], k[5], k[1], k[3]) in gg_link)
-    gg_m1 = solmip(tm) ? 1.0 : 0.0                                         # L62 (L61 is not reached with GG_PP data)
+    gg_m1 = solmip(tm) ? 1.0 : 0.0                                         # L62 (L61: GG_WTX is empty without GG_PP data)
     # L65: GG_WTX(TRACKPC(R,P,C))$SUM(GG_LINK(R,P,C,REG,COM)$GG_WTX(REG,P,COM),1) = YES   (GG_WTX from before the statement)
     union!(wtx, [(k[1], k[2], k[3]) for k in gg_link if (k[1], k[2], k[3]) in trackpc && (k[4], k[2], k[5]) in wtx])
     # L66-78: the pressure points, from the pressure bounds: those of GG_WTX where GG_PP 'N' asks for them, else the
@@ -383,7 +425,7 @@ cleared again (L127).
 GAMS: gasgrids.vda L98-127, v4.9.8.
 """
 function gasgrids_decl!(tm)
-    hasdata(tm, "GG_KGF", 4) || return tm                                  # L8
+    gasgrid_on(tm) || return tm                                            # L8: the compile-time count, also where L94 has emptied GG_KGF
     gasgrids_vars!(tm)
     d = tm.data
     flow = gparam(tm, "GR_FLOW").values
@@ -520,7 +562,7 @@ function gg_context(tm)
          omg=[k[1] for k in gset(tm, "J").keys if k in S("OMG", 1).members],          # OMG in J's order
          prev=Dict((r, s) => sl for (r, s, sl) in gset(tm, "RS_PREV").keys),
          jord=Dict(k[1] => i for (i, k) in enumerate(gset(tm, "J").keys)),
-         gg_vi=[k[1] for k in gset(tm, "J").keys if k[1] in ("1", "2", "99")],         # GG_VI(J) /1,2,99/ (L21)
+         gg_vi=[k[1] for k in gset(tm, "J").keys if k[1] in ("1", "2", "99")],         # GG_VI(J) /1,2,99/ (L22)
          gg_o=Set(k[1] for (i, k) in enumerate(gset(tm, "J").keys) if i <= GG_WN),     # GG_O(J) /1*19/
          vint_of=indexby(gset(tm, "RTP_VINTYR"), (1, 3, 4)),           # (r,t,p) -> RTP_VINTYR(r,v,t,p)
          rpc_ire=S("RPC_IRE", 4).members, ire_of=indexby(gset(tm, "RPC_IRE"), (1, 2, 3)),
@@ -538,13 +580,13 @@ function gg_ire!(expr, x, tm, k::GNum, r, v, t, p, c, s, ie)
     end
 end
 
-"VAR_GG_PRIO(r,t,p,c,s): VAR_GG_PR(r,t,c,s) + VAR_GG_PADD(r,t,p,c,s)\$GG_GAMMA(r,t,p,c) (gasgrids.vda L146), times `k`."
+"VAR_GG_PRIO(r,t,p,c,s): VAR_GG_PR(r,t,c,s) + VAR_GG_PADD(r,t,p,c,s)\$GG_GAMMA(r,t,p,c) (gasgrids.vda L147), times `k`."
 function gg_prio!(expr, x, tm, k::GNum, r, t, p, c, s)
     addterm!(expr, k, tm, "VAR_GG_PR", r, t, c, s; tagged=false)
     haskey(x.gamma.values, (r, t, p, c)) && addterm!(expr, k, tm, "VAR_GG_PADD", r, t, p, c, s; tagged=false)
 end
 
-"VAR_GG_PRU(r,t,p,c,s): VAR_GG_PDIF(r,t,p,c,r,'ACT',s) (gasgrids.vda L144), times `k`."
+"VAR_GG_PRU(r,t,p,c,s): VAR_GG_PDIF(r,t,p,c,r,'ACT',s) (gasgrids.vda L145), times `k`."
 gg_pru!(expr, tm, k::GNum, r, t, p, c, s) = addterm!(expr, k, tm, "VAR_GG_PDIF", r, t, p, c, r, "ACT", s; tagged=false)
 
 """
@@ -562,7 +604,7 @@ function gg_wslac!(expr, x, tm, k::GNum, r, t, p, c, reg, com, s)
 end
 
 """
-The flow-direction term of VAR_GG_Y2 and VAR_GG_PDMAX (gasgrids.vda L145, L150), times `k`:
+The flow-direction term of VAR_GG_Y2 and VAR_GG_PDMAX (gasgrids.vda L146, L151), times `k`:
 
     (VAR_GG_Y(R,T,P,C,S)\$GG_TOP(R,C,REG,COM,P) + (1-VAR_GG_Y(REG,T,P,COM,S))\$GG_TOP(REG,COM,R,C,P))
 """
@@ -576,7 +618,7 @@ function gg_y2!(expr, x, tm, k::GNum, r, t, p, c, reg, com, s)
 end
 
 """
-The constant of VAR_GG_PDMAX(r,t,p,c,reg,com,ts,z) (gasgrids.vda L150) before its direction term:
+The constant of VAR_GG_PDMAX(r,t,p,c,reg,com,ts,z) (gasgrids.vda L151) before its direction term:
 MAX(POWER(GG_PRBD(R,T,C,'UP')*MAX(1,GG_GAMMA(R,T,P,C)),Z)-POWER(GG_PRBD(REG,T,COM,'LO'),Z),0).
 """
 function gg_pdmax(x, r, t, p, c, reg, com, z::Int)
@@ -613,7 +655,7 @@ The gas-grid rows of gasgrids.vda MODEL (powerflo.vda L360), written here for on
       (SUM(J\$GG_PPW(R,T,P,C,RC,J),VAR_GG_STEP(R,T,P,C,S,J)*(GG_PPM(R,T,P,C,R,C,J)-GG_PPM(R,T,P,C,RC,J)))\$BDLOX(BD) +
        SUM(J\$GG_PPW(R,T,P,C,RC,J),VAR_GG_STEP(R,T,P,C,S,J)*GG_PPM(R,T,P,C,R,C,J))\$BDUPX(BD))\$BDNEQ(BD)
 
-VAR_GG_HLIP(r,t,p,s) is VAR_GG_PADD(r,t,p,%PGPRIM%,s) (L147). VAR_IRE is replaced by VAR_ACT times
+VAR_GG_HLIP(r,t,p,s) is VAR_GG_PADD(r,t,p,%PGPRIM%,s) (L148). VAR_IRE is replaced by VAR_ACT times
 PRC_ACTFLO for a process with RPC_AIRE. S--RS_STG(R,S) is read from RS_PREV, as in EQ_STGTSS.
 LNX is {N, FX}, IPS(L) is L = N, BD(L) is L in {LO, FX, UP}, BDLOX {LO, FX}, BDUPX {UP, FX}, BDNEQ
 {LO, UP}. The rows of two-way pipelines (EQ_GG_PDIF1, EQ_GG_PDIF2, EQ_GG_STEP, the FX rows of

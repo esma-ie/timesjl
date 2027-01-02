@@ -7,7 +7,7 @@ module GgPp
 using Test
 import JuMP, HiGHS
 using TIMES: TIMES, TimesModel, UnportedError, generate!, gvalues, gmembers, gput!, gscalar, run_model, times_demo_dir, solmip,
-             discrete_columns, gasgrids_unported, gasgrid_switches!, gg_taylor, gasgrids_main!
+             discrete_columns, gasgrids_unported, gasgrid_switches!, gasgrid_on, gg_taylor, gasgrids_main!
 using TIMES.Reference: canonical_from_jump, canonical_from_dump, compare_lp, evaluate_point, ispass, jump_name_key
 
 const DD = joinpath(@__DIR__, "..", "..", "reference", "dd")
@@ -178,6 +178,70 @@ end
     @test r.ok && solmip(r.model) && discrete_columns(r.model.model) == 72 && !haskey(r.model.eqs.families, "EQ_GG_WEYMTX")
 end
 
+"The case `c` (demo12_gg, demo12_gg2) with its gg.dd changed, generated."
+function gg_case(c, data; kw...)
+    d = mktempdir()
+    write(joinpath(d, "gg.dd"), data(read(joinpath(DD, "demo12_gg", "gg.dd"), String)))
+    return run_model(joinpath(DD, c, "$c.run"); dd=[times_demo_dir(), d, joinpath(DD, c)], out=mktempdir(), verbose=false, solve=false, kw...)
+end
+points(x...) = s -> s * "\nPARAMETER GG_PP\n/\n" * join(x, "\n") * "\n/;\n"
+rows(tm, f) = haskey(tm.eqs.families, f) ? length(tm.eqs.families[f].keys) : 0
+pipe_ire(tm) = count(k -> "TU_GAS_PIPE" in k, tm.eqs.families["EQ_IRE"].keys)
+
+@testset "GG_KGF and GG_PP are counted when GAMS compiles the run (L8, L30)" begin
+    # the only pipeline has one point with no drop: L88 removes it, L94 empties GG_KGF, and DECL still deletes the
+    # EQ_IRE rows at the far end of the pipeline, which has linepack (L111-113)
+    none = gg_case("demo12_gg", points("REG1.2005.TU_GAS_PIPE.GAS.UP.1 50", "REG2.2005.TU_GAS_PIPE.GAS.LO.1 50"))
+    drop = gg_case("demo12_gg", points("REG1.2005.TU_GAS_PIPE.GAS.UP.1 50", "REG2.2005.TU_GAS_PIPE.GAS.LO.1 30"))
+    tm = none.model
+    @test none.ok && drop.ok && isempty(gvalues(tm, "GG_KGF", 4)) && !isempty(gvalues(tm, "GG_KLP", 4)) && !isempty(gvalues(drop.model, "GG_KGF", 4))
+    @test !any(k -> k[2] == "TU_GAS_PIPE", gmembers(tm, "RPC_EQIRE", 4)) && pipe_ire(tm) == 0 == pipe_ire(drop.model)
+    @test rows(tm, "EQ_GG_MFLO") == rows(drop.model, "EQ_GG_MFLO") > 0 && rows(tm, "EQ_GG_WEYMTX") == 0 < rows(drop.model, "EQ_GG_WEYMTX")
+    # the same model from the pre-solve state, without a switch: GG_M1 tells
+    b = TimesModel(tm.data; switches=Dict("REDUCE" => "YES", "VDA" => "YES"), reduce=tm.reduce)
+    @test gasgrid_on(b) && solmip(b) && b.switches["POWERFLO"] == "YES"
+    b = TimesModel(tm.data; switches=Dict(k => v for (k, v) in tm.switches if !(k in ("SOLMIP", "POWERFLO", TIMES.GG_KGF_CARD))), reduce=tm.reduce)
+    generate!(b)
+    @test ispass(compare_lp(canonical_from_jump(tm.model), canonical_from_jump(b.model); rtol=0.0))
+
+    # GG_KGF given as an option at year 0 alone: reset by fillparm, and the main block runs (GG_LINK, GG_DENS)
+    k = gg_case("demo12_gg", sub("REG1.2005.TU_GAS_PIPE.GAS 4\n" => "REG1.0.TU_GAS_PIPE.GAS 3\n"))
+    @test k.ok && isempty(gvalues(k.model, "GG_KGF", 4)) && k.model.switches["POWERFLO"] == "YES"
+    @test length(gmembers(k.model, "GG_LINK", 5)) == 2 && isempty(gmembers(k.model, "GG_RTPC", 4)) && rows(k.model, "EQ_GG_MFLO") == 0
+    # no GG_KGF at all: no gas grid
+    k = gg_case("demo12_gg", sub("REG1.2005.TU_GAS_PIPE.GAS 4\n" => ""))
+    @test k.ok && !gasgrid_on(k.model) && !haskey(k.model.switches, "POWERFLO") && isempty(TIMES.gset_opt(k.model.data, "GG_LINK", 5).keys) && pipe_ire(k.model) > 0
+end
+
+@testset "GG_PP as an interpolation option alone: a MIP without a pressure point" begin
+    # fillparm resets the option (3); the direction is binary, and GG_M1 is 1 for the pipeline
+    r = gg_case("demo12_gg2", points("REG1.0.TU_GAS_PIPE.GAS.UP.1 3"))
+    f = gg_case("demo12_gg2", identity)
+    tm = r.model
+    @test r.ok && solmip(tm) && gscalar(tm, "GG_M1") == 1 && isempty(gvalues(tm, "GG_PP", 6)) && isempty(gmembers(tm, "GG_WTX", 3))
+    @test discrete_columns(tm.model) == length(tm.vars.families["VAR_GG_Y"].refs) > 0 == discrete_columns(f.model.model)
+    @test rows(tm, "EQ_GG_WEYMTX") == rows(tm, "EQ_GG_STEP") == 0 < rows(f.model, "EQ_GG_STEP")                 # L192
+    @test rows(tm, "EQ_GG_WEYMST") == rows(f.model, "EQ_GG_WEYMST") > 0 && !any(x -> x[7] == "N", tm.eqs.families["EQ_GG_MBND"].keys)
+    # -1, no interpolation, stays (MIN(0,-1)): the pipeline end keeps its place in GG_WTX, without a point to use
+    r = gg_case("demo12_gg2", points("REG1.0.TU_GAS_PIPE.GAS.UP.1 -1"))
+    @test r.ok && gmembers(r.model, "GG_WTX", 3) == Set([("REG1", "TU_GAS_PIPE", "GAS")]) && rows(r.model, "EQ_GG_WEYMTX") == 0
+end
+
+@testset "a negative pressure bound (L53-54: `\$=` assigns what is not 0)" begin
+    bound(up, lo) = gg_case("demo12_gg", sub("REG2.2005.GAS.LO 20\n" => lo, "REG2.2005.GAS.UP 60\n" => up))
+    prbd(r) = Dict(k[4] => v for (k, v) in gvalues(r.model, "GG_PRBD", 4) if k[1] == "REG2" && k[2] == "2010")
+    @test prbd(bound("REG2.2005.GAS.UP -5\n", "")) == Dict("UP" => -5.0, "LO" => -5.0)          # no LO: L53 assigns nothing, L54 lowers LO
+    @test prbd(bound("REG2.2005.GAS.UP -5\n", "REG2.2005.GAS.LO EPS\n")) == Dict("UP" => 0.0, "LO" => 0.0)
+    @test prbd(bound("REG2.2005.GAS.UP -5\n", "REG2.2005.GAS.LO 20\n")) == Dict("UP" => 20.0, "LO" => 20.0)
+end
+
+@testset "STAGES YES clears GG_KGF (init_ext.vda L133), SENSIS does not" begin
+    on(sw...) = gasgrid_on(TimesModel(GG.model.data; switches=Dict{String,String}(sw...)))
+    @test on() && on("SENSIS" => "YES") && !on("STAGES" => "YES") && !on("SPINES" => "YES") && on("STAGES" => "YES", "SENSIS" => "YES")
+    @test TimesModel(GG.model.data; switches=Dict("SENSIS" => "YES")).switches["SOLMIP"] == "YES"
+    @test !haskey(TimesModel(GG.model.data; switches=Dict("STAGES" => "YES")).switches, "SOLMIP")
+end
+
 @testset "demo12_gg and demo12_gg2 from their DD files: GAMS's matrix (no points, the main block run here)" begin
     for c in ("demo12_gg", "demo12_gg2")
         dd = [times_demo_dir(), joinpath(DD, "demo12_gg"), joinpath(DD, c)]
@@ -203,8 +267,11 @@ end
     stop(r, text) = !r.ok && r.status === :not_translated && r.error isa UnportedError && occursin(text, sprint(showerror, r.error))
     @test stop(gg_variant(run=sub("\$SET REDUCE  YES" => "\$SET REDUCE  YES\n\$SET SOLMIP NO")), "the run sets SOLMIP itself")
     @test stop(gg_variant(run=sub("\$SET REDUCE  YES" => "\$SET REDUCE  YES\n\$SET TIMESTEP 20")), "in a stepped run, TIMESTEP")
+    # without a point, a SOLMIP the reader lets through (solve.mod L31 is not true for it) and L62, L106 take as YES
+    yes = s -> sub("\$SET REDUCE  YES" => "\$SET REDUCE  YES\n\$SET SOLMIP yes")(s)
+    @test stop(gg_variant(run=yes, data=nopoints), "YES but for its letters") && stop(gg_variant(run=yes), "the run sets SOLMIP itself")
     # SOLMIP YES in the run file: the DD reader refuses it, with or without GG_PP (src/dd/controls.jl, solve.mod L31).
-    # A gas grid without GG_PP under the SOLMIP YES of RCAP_BLK: test_rcap_blk.jl
+    # A gas grid without GG_PP under the SOLMIP YES of RCAP_BLK is translated: test_rcap_blk.jl
     @test_throws r"SOLMIP YES" gg_variant(run=sub("\$SET REDUCE  YES" => "\$SET REDUCE  YES\n\$SET SOLMIP YES"))
 end
 end

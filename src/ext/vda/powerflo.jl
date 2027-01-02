@@ -43,8 +43,7 @@ function powerflo_prep!(st)
     fillparm!(st, "GR_GENFR", "R", "C,ITEM", pd(",'0','0','0','0'"), T, one, ge0)             # L212
     # L213: $BATINCLUDE filparam GR_XBND 'R,' '' ",'0','0','0','0','0'" DATAYEAR T
     filparam!(st, "GR_XBND", "R,", "", pd(",'0','0','0','0','0'"), [y for y in st.ax.years if y in st.datayear], T)
-    # L198: $IFE CARD(GG_KGF)=0 $EXIT
-    hasdata(tm, "GG_KGF", 4) || return st
+    gasgrid_on(tm) || return st                                              # L198: $IFE CARD(GG_KGF)=0 $EXIT
     rtp = gset(tm, "RTP").members
     onrtp = k -> (k[1], k[2], k[3]) in rtp                                   # 'RTP(R,T,P)'
     fillparm!(st, "GG_GAMMA", "R", "P,C", pd(",'0','0','0','0'"), T, onrtp, ge0)              # L199

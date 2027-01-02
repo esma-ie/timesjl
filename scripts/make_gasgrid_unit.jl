@@ -3,13 +3,25 @@
 # GAMS (M1.7 change 3: the pressure points GG_PP, a mixed-integer formulation). The data come from no model:
 # made-up sets and random numbers, with EPS, zeros and absent values on purpose.
 #
-#   TJL_PYTHON=<python with the GAMS API> julia --project=test scripts/make_gasgrid_unit.jl <TIMES_model dir> <out dir> <first seed> <number> [<gams>]
+#   TJL_PYTHON=<python with the GAMS API> julia --project=test scripts/make_gasgrid_unit.jl <TIMES_model dir> <out dir> <first seed> <number> [<kind> [<gams>]]
 #
 # One small GAMS program for each seed: the PREP lines of powerflo.vda L199-203, then gasgrids.vda's main block, DECL
 # and MODEL, and CONVERT for the rows, columns, bounds and types. Nothing is solved, and no listing or log is read.
 # GAMS stops before CONVERT (return code 3, no matrix/) where a random pressure bound is EPS and the lower is above the upper.
-# Writes <out dir>/<seed>/{in,out,matrix,dictmap}. The fixture,
-# test/fixtures/gasgrid_unit_gams: seeds 1 (G_NOINTERP 1), 17 (no GG_PP) and 18 (an 'N' count at one end).
+#
+# The kinds of grid (`kinds`): `any`, and the forms in which GG_KGF or GG_PP has records when GAMS compiles the
+# program and none later:
+#   emptied     1 to 3 pipelines whose points have no pressure drop (UP equal to LO, or LO alone), GG_KGF in milestone
+#               years only: gasgrids.vda L94 clears GG_KGF, in many grids all of it
+#   kgfoption   GG_KGF holds interpolation options at year 0 alone, which fillparm.gms resets (-1 it keeps)
+#   ppoption    GG_PP holds such options alone, by UP or LO
+#   negative    `any`, with negative pressure bounds here and there (L53-54 under `$=`)
+#   solmip      `$SETGLOBAL SOLMIP YES` and no GG_PP, as init_ext.dsc L19 sets it on retirement blocks (RCAP_BLK)
+#
+# Writes <out dir>/<seed>/{in,out,eqire,matrix,dictmap}, or <out dir>/<kind>-<seed>/... The fixture,
+# test/fixtures/gasgrid_unit_gams: seeds 1 (G_NOINTERP 1), 17 (no GG_PP) and 18 (an 'N' count at one end), and
+# of the other kinds emptied-285, kgfoption-228 (GG_KGF empty and rows of RPC_EQIRE deleted in both), ppoption-245 and
+# solmip-276. Compared on 2 Jan 2027, all equal: 520 grids, the seeds from 201 on (60 any, 60 negative, 100, 80, 110 and 110).
 
 using Random
 
@@ -19,8 +31,8 @@ const REGS, GAS, SL = ["R1", "R2", "R3"], ["GA", "GB"], ["S1", "S2"]
 
 val(rng, lo, hi; eps=0.04) = rand(rng) < eps ? "EPS" : string(round(lo + (hi - lo) * rand(rng); digits=4))
 
-"One random state: the records of every set and parameter gasgrids.vda reads."
-function data(rng)
+"One random state: the records of every set and parameter gasgrids.vda reads, with a number of pipelines from `pipes`."
+function data(rng; pipes=5:9)
     names = ("TOP_IRE", "GR_TOP", "GR_ARC", "GR_FLOW", "RPC_IRE", "RP_IRE", "RTP", "RTPC", "PRC_TS", "RTPCS_VARF", "RTP_VINTYR", "RPC_AIRE",
              "PRC_ACTFLO", "RPC_PG", "RPC_EQIRE", "GG_DENS", "GG_KGF", "GG_KLP", "GG_GAMMA", "GG_PRBD", "GG_PP", "RC_GRID", "GR_GRID", "NRG_GMAP", "PRC")
     d = Dict{String,Vector{String}}(n => String[] for n in names)
@@ -39,7 +51,7 @@ function data(rng)
             rand(rng) < 0.95 && add("GG_PRBD", "$r.$t.$c.UP " * val(rng, 45, 90))
         end
     end
-    for i in 1:rand(rng, 5:9)
+    for i in 1:rand(rng, pipes)
         p = "P$i"
         add("PRC", p)
         ns = shuffle(rng, nodes)
@@ -101,15 +113,54 @@ function data(rng)
     return d, nointerp
 end
 
+"The state of one seed in the form of `kind` (the header): `data`, with GG_KGF or GG_PP given anew."
+function kind_data(rng, kind)
+    kind == "any" && return data(rng)
+    if kind == "negative"
+        d, nointerp = data(rng)
+        d["GG_PRBD"] = [rand(rng) < 0.3 && !endswith(x, "EPS") ? replace(x, ' ' => " -") : x for x in d["GG_PRBD"]]
+        return d, nointerp
+    end
+    d, nointerp = data(rng; pipes=kind == "emptied" ? (1:3) : (3:6))
+    option() = rand(rng, ("1", "2", "3", "3", "5", "11", "2010", "-1", "EPS"))
+    ends = unique(let q = split(first(split(x, ' ')), '.'); "$(q[1]).T.$(q[2]).$(q[3])" end for x in d["GR_FLOW"])
+    at(e, t) = replace(e, ".T." => ".$t.")
+    if kind == "kgfoption"
+        d["GG_KGF"] = [at(e, "0") * " " * option() for e in ends if rand(rng) < 0.7]
+        isempty(d["GG_KGF"]) && push!(d["GG_KGF"], at(ends[1], "0") * " 3")
+        return d, nointerp
+    end
+    d["GG_PP"] = String[]
+    if kind == "ppoption"
+        for e in ends, l in ("UP", "LO")
+            rand(rng) < 0.4 && push!(d["GG_PP"], at(e, "0") * ".$l.$(rand(rng, (1, 1, 2, 60))) " * option())
+        end
+        isempty(d["GG_PP"]) && push!(d["GG_PP"], at(ends[1], "0") * ".UP.1 3")
+    elseif kind == "emptied"
+        drop = rand(rng) < 0.25                                               # one point with a drop: GG_KGF stays for its pipeline
+        for p in d["PRC"]
+            equal, v = rand(rng) < 0.6, rand(rng, ("50", "62.5", "EPS"))
+            for e in ends, t in MILE
+                split(e, '.')[3] == p && (nointerp || t == "2005") || continue
+                equal && push!(d["GG_PP"], at(e, t) * ".UP.1 " * v)
+                push!(d["GG_PP"], at(e, t) * ".LO.1 " * (drop && v != "EPS" ? "20" : v))
+            end
+            drop = false
+        end
+    end
+    return d, nointerp
+end
+
 block(head, xs) = "$head /\n" * join(("  " * x for x in xs), "\n") * "\n/;\n"
 
 "The state before powerflo.vda PREP: the declarations follow initsys.mod, initmty.mod, initmty.vda and powerflo.vda."
-function program(d, nointerp)
+function program(d, nointerp; solmip=false)
     coms = [GAS; "ACT"]
     io = IOBuffer()
     b(h, xs) = print(io, block(h, xs))
     println(io, "\$onEmpty onEps onWarning\nOPTION SOLPRINT=OFF, LIMROW=0, LIMCOL=0;")
     println(io, "\$setglobal PGPRIM \"'ACT'\"\n\$setglobal R_T R,T\n\$setglobal DFLBL '0'\n\$set RESET 0")
+    solmip && println(io, "\$setglobal SOLMIP YES")
     b("SET ITEM", coms)
     b("SET ALLYEAR", YEARS); println(io, "ALIAS(ALLYEAR,YEAR,LL);")
     b("SET ALL_TS", ["ANNUAL"; SL]); println(io, "ALIAS(ALL_TS,TS,S,RTS); SET ANNUAL(TS) / ANNUAL /;")
@@ -167,19 +218,20 @@ end
 gams_rc(gams, dir, gms, times_dir) =
     run(pipeline(ignorestatus(Cmd(`$gams $gms lo=0 filecase=4 idir1=$(abspath(times_dir))`; dir)); stdout=devnull, stderr=devnull)).exitcode
 
-function main(times_dir, outroot, first_seed, n, gams="gams")
+function main(times_dir, outroot, first_seed, n, kind="any", gams="gams")
+    kind in ("any", "negative", "emptied", "kgfoption", "ppoption", "solmip") || error("no kind $kind")
     py = get(ENV, "TJL_PYTHON", "python3")
     work = mktempdir()
     jobs = String[]
     for seed in parse(Int, first_seed):parse(Int, first_seed)+parse(Int, n)-1
         dir = mkpath(joinpath(work, string(seed)))
-        d, nointerp = data(MersenneTwister(seed))
-        write(joinpath(dir, "g.gms"), program(d, nointerp))
+        d, nointerp = kind_data(MersenneTwister(seed), kind)
+        write(joinpath(dir, "g.gms"), program(d, nointerp; solmip=kind == "solmip"))
         write(joinpath(dir, "convert.opt"), "DumpGDX matrix.gdx\nDictMap dictmap.gdx\n")
         rc = gams_rc(gams, dir, "g.gms", times_dir)
-        println("seed $seed: GAMS return code $rc, G_NOINTERP $(Int(nointerp)), $(length(d["GG_PP"])) records of GG_PP")
+        println("$kind, seed $seed: GAMS return code $rc, G_NOINTERP $(Int(nointerp)), $(length(d["GG_PP"])) records of GG_PP")
         for g in ("in", "out", "eqire", "matrix", "dictmap")
-            isfile(joinpath(dir, "$g.gdx")) && push!(jobs, joinpath(dir, "$g.gdx") * "|" * joinpath(abspath(outroot), string(seed), g))
+            isfile(joinpath(dir, "$g.gdx")) && push!(jobs, joinpath(dir, "$g.gdx") * "|" * joinpath(abspath(outroot), (kind == "any" ? "" : kind * "-") * string(seed), g))
         end
     end
     write(joinpath(work, "jobs.txt"), join(jobs, "\n"))
