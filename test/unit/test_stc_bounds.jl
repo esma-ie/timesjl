@@ -368,9 +368,15 @@ if haskey(ENV, "TIMESJL_STC_REFERENCE")
 
     roots = split(ENV["TIMESJL_STC_REFERENCE"], ':'; keepempty=false)
     bst_dir(root, c, var) = joinpath(root, "TIMES_Demo-demo12_" * c, var)
-    bst_cases = [(c, var) for c in ("stc", "stc3", "stcext", "stclam", "stcmx", "stcdat", "spines", "tradeoff") for var in ("reduce_off", "as_run")]
+    bst_cases = [(c, var) for c in ("stc", "stc3", "stcext", "stclam", "stcmx", "stcdat", "stczfr", "spines", "tradeoff") for var in ("reduce_off", "as_run")]
     @testset "a root holds GAMS's matrix of $c/$var" for (c, var) in bst_cases
-        @test any(r -> isdir(joinpath(bst_dir(r, c, var), "presolve")) && isdir(joinpath(bst_dir(r, c, var), "matrix")), roots)
+        found = any(r -> isdir(joinpath(bst_dir(r, c, var), "presolve")) && isdir(joinpath(bst_dir(r, c, var), "matrix")), roots)
+        # demo12_stczfr (change 74e, 2 Jan 2027) is checked as soon as a root has its reference; until then it shows as broken
+        if c == "stczfr" && !found
+            println("   NOT CHECKED, no reference yet: ", c, "/", var); @test_skip found
+        else
+            @test found
+        end
     end
     # every reference found is checked: a case may be in one root only, or in several
     for (i, root) in enumerate(roots), (c, var) in bst_cases
@@ -424,7 +430,7 @@ if haskey(ENV, "TIMESJL_STC_REFERENCE")
             @test nrec > 1500 && bad == 0
             # every family of the table is a variable of the dump
             @test all(f -> TIMES.Reference.has_symbol(ref.dump, f), keys(bt.recs))
-            if matrix && c in ("stc", "stc3", "stcext", "stclam", "stcmx", "stcdat")
+            if matrix && c in ("stc", "stc3", "stcext", "stclam", "stcmx", "stcdat", "stczfr")
                 # (3) the columns of GAMS's matrix; a column without a record has its family's declared bounds
                 lp = TIMES.Reference.canonical_from_dump(joinpath(dir, "matrix"), joinpath(dir, "matrix_dictmap"))
                 tab = Dict(TIMES.Reference.canonical_key(f, k) => v for (f, m) in bt.recs for (k, v) in m)

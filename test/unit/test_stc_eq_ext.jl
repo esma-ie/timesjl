@@ -11,14 +11,15 @@
 # and, last testset below, what eqdamage.mod leaves in that dump, from GAMS's coef dump, on demo12_stcdat.
 
 using TIMES: TimesModel, PRESOLVE_STEPS, stages_stc!, sow_tags, set_sow!, gvalues, gmembers, gput!, gset, gparam, gparam_opt, gv, GNum,
-             GEPS, mod_vars_stc!, coef_afmx_stc, com_frmx_stc, rtp_ffcs_stc, ffcs_at, RtcsFrStc, dam_cost_stc!, rtdam_stc, dam_nodes_stc,
+             GEPS, GamsSet, eq_capact!, mod_vars_stc!, coef_afmx_stc, com_frmx_stc, rtp_ffcs_stc, ffcs_at, RtcsFrStc, dam_cost_stc!, rtdam_stc, dam_nodes_stc,
              dam_prep!, eq_damage!, bnd_dam!, bnd_elas!, BoundTable
 import JuMP
 
 const EXT_SWITCHES = Dict("OBJ" => "MOD", "VDA" => "YES", "DSCAUTO" => "YES", "REDUCE" => "YES", "VAR_UC" => "NO", "XTQA" => "YES")
 ext_tags!(tm) = (g = sow_tags(tm.data, tm.switches); foreach(f -> setfield!(tm.tags, f, getfield(g, f)), fieldnames(typeof(g))); tm)
 ext_put!(tm, n, N, kv...) = (x = gvalues(tm, n, N); foreach(((k, a),) -> x[k] = a, kv); gput!(tm, n, x))
-function ext_state()
+"demo12_stcmx as it stands before stages.stc."
+function ext_before_stages()
     tm = TimesModel(joinpath(FIXTURES, "demo12_stcmx_input"); switches=copy(EXT_SWITCHES))
     gput!(tm, "S_FLO_FUNC", Dict{NTuple{7,String},Float64}())
     for (_, n, f) in PRESOLVE_STEPS
@@ -26,12 +27,12 @@ function ext_state()
         n == "prep_ext" && (tm.switches["STAGES"] = "YES")
         f(tm)
     end
-    stages_stc!(tm)
-    return ext_tags!(tm)
+    return tm
 end
 
 @testset "the macros of the stochastic run in the equations" begin
-tm = ext_state()
+before = ext_before_stages()
+tm = ext_tags!(stages_stc!(deepcopy(before)))
 @test tm.tags.stochastic && tm.tags.sows == ["1", "2", "3"]
 
 @testset "RTCS_FR and COM_FRMX (recurrin.stc L48-49)" begin
@@ -41,8 +42,8 @@ tm = ext_state()
     k(t) = ("REG1", t, "DTCAR", "SD", "S")
     set_sow!(tm, "3")
     # 0.08727 is GAMS's RCS_SSFR of the case for SOW 3, which year '0' holds for the periods of stage 2
-    @test gv(fr, k("2020")).v ≈ gv(frmx, k("2020")).v + 0.08727272727272713 rtol = 1e-9
-    @test gv(fr, k("2015")).v == gv(frmx, k("2015")).v                     # stage 1: SOW 3 is at node 1
+    @test (1 + gv(fr, k("2020"))).v ≈ 1 + gv(frmx, k("2020")).v + 0.08727272727272713 rtol = 1e-9
+    @test 1 + gv(fr, k("2015")) == 1 + gv(frmx, k("2015"))                 # stage 1: SOW 3 is at node 1
     @test gv(cf, ("REG1", "2020", "DTCAR", "SD")).v ≈ gv(plain, ("REG1", "2020", "DTCAR", "SD")).v * 1.1428571428571428 rtol = 1e-9
     # the two belong together: RS_FR(S,TS)*(1+RTCS_FR(S,TS)) is the share COM_FRMX(S)/COM_FRMX(TS) of each SOW
     n = 0
@@ -59,14 +60,38 @@ tm = ext_state()
     @test !(gparam(tm.data, "RTCS_FRMX") isa RtcsFrStc) && TIMES.rtcs_fr_target_stc(tm.data) == "RTCS_FRMX"
     d = TimesModel(joinpath(FIXTURES, "demo12_stc_input"); switches=Dict{String,String}())
     @test !d.tags.stochastic && com_frmx_stc(d) === gparam(d.data, "COM_FR")
-    # a period without COM_FR in the slice, a later one with it: RTCS_FRMX is -1 and the two records of RCS_SSFR cancel
-    # (stages.stc L270-271), so 1+RTCS_FR is exactly 0
-    q = deepcopy(tm); delete!(q.cache, "RTCS_FR_STC")
-    ext_put!(q, "RTCS_FRMX", 5, k("2020") => -1.0)
+    # no reader of RTCS_FR is without `1+`: the macro's value alone is no number
+    @test_throws MethodError 2.0 * gv(fr, k("2020"))
+end
+
+@testset "(1+RTCS_FR): the 1 and RTCS_FRMX first, then the SUM (recurrin.stc L48 without brackets)" begin
+    # the data of the crafted case demo12_stczfr: a share of 0 in 2020, a multiplier in a later period of stage 2
+    q = deepcopy(before)
+    gput!(q, "S_COM_FR", Dict{NTuple{6,String},Float64}((r, t, "DTCAR", s, "2", w) => x for (r, t, s, w, x) in (
+        ("REG1", "2020", "WN", "1", 0.0), ("REG1", "2030", "WN", "1", 1.3),
+        ("REG1", "2020", "WN", "2", 0.0), ("REG1", "2030", "WN", "2", 0.5), ("REG1", "2050", "WN", "2", 1.1),
+        ("REG1", "2020", "SD", "3", 0.0), ("REG1", "2030", "SD", "3", 1.2),
+        ("REG2", "2020", "WN", "1", 0.0), ("REG2", "2030", "WN", "1", 1.2), ("REG2", "2050", "WN", "1", 1.4),
+        ("REG2", "2020", "WN", "3", 0.0), ("REG2", "2030", "WN", "3", 1.5), ("REG2", "2050", "WN", "3", 0.6))))
+    ext_tags!(stages_stc!(q))
+    fr = gparam(q, "RTCS_FR")
+    u = 2.0^-53
+    # GAMS 54.6.1, the statements of stages.stc L251-271 and the macro on these data: five residues, in units of 2^-53
+    gams = Dict(("REG1", "ANNUAL", "1") => -u, ("REG1", "ANNUAL", "2") => u, ("REG1", "W", "2") => -u, ("REG2", "ANNUAL", "1") => -u, ("REG2", "ANNUAL", "3") => -u)
+    zero(r, ts, w) = (set_sow!(q, w); gv(fr, (r, "2020", "DTCAR", "WN", ts)))
+    for r in ("REG1", "REG2"), ts in ("ANNUAL", "W"), w in (r == "REG1" ? ("1", "2") : ("1", "3"))
+        @test (1 + zero(r, ts, w)).v == get(gams, (r, ts, w), 0.0)
+        @test iszero(gv(com_frmx_stc(q), (r, "2020", "DTCAR", "WN")))
+    end
+    # the other order, 1+(RTCS_FRMX+SUM), loses four of the five
+    @test count(((r, ts, w),) -> (y = zero(r, ts, w); !iszero(1 + (y.frmx + y.sum))), keys(gams)) == 1
+    # a share that is 0 for want of a COM_FR (RTCS_FRMX = -1): the two records of RCS_SSFR cancel, and the sum is exactly 0
+    k = ("REG1", "2020", "DTCAR", "SD", "S")
+    ext_put!(q, "RTCS_FRMX", 5, k => -1.0)
     for x in (0.084442, -0.084442)                                         # added one by one to -1 these leave a rounding error
         ext_put!(q, "RCS_SSFR", 6, ("REG1", "DTCAR", "SD", "S", "3", "0") => x, ("REG1", "DTCAR", "SD", "S", "3", "2020") => -x)
         delete!(q.cache, "RTCS_FR_STC"); set_sow!(q, "3")
-        @test iszero(1 + gv(gparam(q, "RTCS_FR"), k("2020")))
+        @test iszero(1 + gv(gparam(q, "RTCS_FR"), k))
     end
 end
 
@@ -76,6 +101,25 @@ end
     af = coef_afmx_stc(tm)
     f(w, t) = (set_sow!(tm, w); gv(af, ("REG1", "2005", t, "ELCREWIN00", "SD", "UP")).v)
     @test f("2", "2020") ≈ 0.5 * (1 - 0.21052632) && f("1", "2020") == f("3", "2020") == f("2", "2015") == 0.5   # the period T, not V
+end
+
+@testset "EQE_ and EQL_CAPACT have COEF_AFMX, EQG_CAPACT the plain COEF_AF (eqmain.mod L64-66)" begin
+    r, p, t = "REG1", "ELCREWIN00", "2020"
+    m = ext_tags!(TimesModel(deepcopy(tm.data); switches=copy(tm.switches)))
+    gput!(m, "RTP_VINTYR", Set([(r, t, t, p)]))
+    gput!(m, "COEF_CPT", Dict((r, t, t, p) => 1.0)); gput!(m, "PRC_CAPACT", Dict((r, p) => 1.0))
+    gput!(m, "COEF_AF", Dict((r, t, t, p, "SD", b) => 0.5 for b in ("LO", "UP", "FX")))
+    afs = GamsSet{5}("AFS", [(r, t, p, "SD", b) for b in ("LO", "UP", "FX")], Set((r, t, p, "SD", b) for b in ("LO", "UP", "FX")))
+    mod_vars_stc!(m)
+    cap(f, w) = (c = JuMP.constraint_object(m.eqs.families[f].refs[(r, t, t, p, "SD", t, w)]).func; abs(only(x for (v, x) in c.terms if startswith(JuMP.name(v), "VAS_NCAP("))))
+    for (e, b) in (("E", "FX"), ("L", "UP"), ("G", "LO"))
+        @test eq_capact!(m, e, b, afs) == 3
+        f = "ES$(e)_CAPACT"
+        # RTP_SAFS has a record for SOW 2 alone
+        x = b == "LO" ? 1.0 : 1 - 0.21052632
+        @test cap(f, "1") == cap(f, "3") > 0
+        @test cap(f, "2") ≈ cap(f, "1") * x rtol = 1e-12
+    end
 end
 
 @testset "RTP_FFCS: the row's SOW, or the node's beside a variable of the node (setglobs.gms L353)" begin

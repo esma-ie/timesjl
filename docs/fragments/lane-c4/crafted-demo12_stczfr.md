@@ -1,0 +1,3 @@
+kind: crafted-case
+---
++ | `demo12_stczfr/` | TIMES_Demo demo12 (`etsap-TIMES/TIMES_Demo` @ `962db86`, CC BY 4.0) | `demo12_stczfr.run`: `demo12_stc.run` with the include of `stczfr.dd` after `stc.dd`. `stczfr.dd`: S_COM_FR of 0 in 2020 and other multipliers in 2030 and 2050 for the car demand of REG1 and REG2, which is made a DAYNITE commodity | M1.3 change 74e, 2 Jan 2027: a commodity fraction of 0 in one period of stage 2 and a multiplier in a later one, where 1+RTCS_FR (recurrin.stc L48) is 0 or a residue of about 1E-16 by the order of addition. GAMS 54 reference with v4.9.8 still to be made |

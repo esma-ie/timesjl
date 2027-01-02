@@ -2159,3 +2159,20 @@ redistribute = "public"
 kind = "run"
 run_file = "{crafted}/demo12_stcdat/demo12_stcdat.run"
 idirs = ["{times_demo}/model", "{crafted}/demo12_dam", "{crafted}/demo12_stc", "{crafted}/demo12_stcdat"]
+
+# demo12_stc's tree and data + demo12_stczfr/stczfr.dd, %STAGES% YES (2 Jan 2027; M1.3 change 74e): a commodity
+# fraction of 0 in one period of stage 2 (S_COM_FR 0) and a multiplier in a later one. 1+RTCS_FR (recurrin.stc L48) is
+# then 0 or a residue of about 1E-16, by the order in which GAMS adds the text of the macro: a coefficient of the
+# matrix or none. No other case has such a share.
+[[model]]
+name = "TIMES_Demo-demo12_stczfr"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_stczfr/demo12_stczfr.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_stc", "{crafted}/demo12_stczfr"]

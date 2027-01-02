@@ -33,15 +33,35 @@ struct RtcsFrStc
     ssfr::GamsParam{6}                                                  # RCS_SSFR(R,C,S,TS,W,T0)
 end
 
+"""
+The value of the macro RTCS_FR: its two summands, RTCS_FRMX(R,T,C,S,TS) and the SUM, not yet added up.
+
+GAMS puts the text of the macro into the line. L48 has no brackets around it, so `(1+RTCS_FR(R,T,C,S,TS))` is
+`(1+RTCS_FRMX(R,T,C,S,TS)+SUM(..))`, added from the left: the 1 and RTCS_FRMX first, the SUM after them.
+`a + x` does the same. It is the only thing that can be done with this value: every reader of RTCS_FR in v4.9.8 writes
+`1+` in front of it, and a use without one would need its own look at the text, so it is an error here.
+
+The order is not a matter of the last digit alone. Where the share of a timeslice is 0 in one period of stage 2 and not in a
+later one (an S_COM_FR of 0 there, or no COM_FR), the sum is 0 or a residue of about 1E-16, a coefficient in GAMS's
+matrix, and which of the two it is depends on the order.
+
+GAMS: recurrin.stc L48, v4.9.8.
+"""
+struct RtcsFrVal
+    frmx::GNum
+    sum::GNum
+end
+
+Base.:+(a::Union{Int,GNum}, x::RtcsFrVal) = (a + x.frmx) + x.sum
+
 function gv(x::RtcsFrStc, (r, t, c, s, ts)::NTuple{5,String})
-    # The SUM first. RTCS_FRMX is -1 in a period without COM_FR in the timeslice; if a later period of stage 2
-    # has one, RCS_SSFR holds the later change at '0' and its negative at T (stages.stc L270-271), which cancel.
-    # GAMS adds 1+RTCS_FRMX, then the SUM: exactly 0 there, and so it is here.
+    # SUM(SW_T2W(SOW,T,W,T0),RCS_SSFR(R,C,S,TS,W,T0)): one node W, and T0 = T and, in stage 2, '0' (stages.stc L251):
+    # two records at most, so their order is no matter
     d = GZERO
     for (w, t0) in get(x.nodes, (x.tags.sow, t), NTuple{2,String}[])
         d = d + gv(x.ssfr, (r, c, s, ts, w, t0))
     end
-    return gv(x.frmx, (r, t, c, s, ts)) + d
+    return RtcsFrVal(gv(x.frmx, (r, t, c, s, ts)), d)
 end
 
 """
@@ -55,6 +75,7 @@ DEFINED, RTCS_FRMX is the parameter and RTCS_FR a macro (recurrin.stc L47-48):
 with SOW the row's own, in every reader. RCS_SSFR(..,W,'0') holds the change common to the later
 periods and RCS_SSFR(..,W,T) what period T adds to it (stages.stc L251, L267-271). Without S_COM_FR it
 is the parameter RTCS_FR. Which of the two is read from the symbol table (`rtcs_fr_target_stc`).
+`1 + gv(.., k)` is `1+RTCS_FR(k)` in both cases, with GAMS's order of addition (`RtcsFrVal`).
 
 `gparam(tm, "RTCS_FR")` (src/model/equations.jl) calls this function when the tags are stochastic, so that
 every equation builder gets the macro, as every equation file of GAMS does. The preprocessing, stages.stc
@@ -74,6 +95,11 @@ function rtcs_fr_stc(tm)
     end::RtcsFrStc
 end
 
+# Without brackets around the macro, `COEF_CPT(..)*COEF_AFMX(..)` is (COEF_CPT*COEF_AF)*(1+RTP_SAFS) in GAMS, and here
+# COEF_CPT*(COEF_AF*(1+RTP_SAFS)); so too COM_FRMX below. The two can differ in the last digit, never in being zero: a
+# product is 0 or EPS by its factors alone. The factors themselves (1+RTP_SAFS, 1+S_COM_FR, 1+RTP_FFCS) are in
+# brackets in the text and have two summands. No line divides by either macro outside brackets.
+
 "`COEF_AFMX` of recurrin.stc L46, v4.9.8, for the SOW of the row: see `coef_afmx_stc`."
 struct CoefAfmxStc
     tags::SowTags
@@ -92,7 +118,8 @@ S_NCAP_AFS RTP_SAFS has no record and the factor is 1, as L41 maps the macro to 
 
 Read where GAMS writes %MX%: eqcapact.mod L36 and L44 for EQE_CAPACT and EQL_CAPACT (eqmain.mod L64-65;
 L66 passes nothing, so EQG_CAPACT keeps COEF_AF), eqcaflac.vda L31-32 (equ_ext.vda L88-89) and
-eqactups.vda L45 (equ_ext.vda L90). AFS (eqcapact.mod L20), EQ(l)_CAPVAC and resloadc.vda read COEF_AF.
+eqactups.vda L45 (equ_ext.vda L90). AFS (eqcapact.mod L20), EQ(l)_CAPVAC (eqcapvac.mod L27),
+eqlducs.vda L103 (the 'UP' of EQ_SUDLOAD) and resloadc.vda read COEF_AF.
 
 GAMS: recurrin.stc L41, L46; stages.stc L239-246, v4.9.8.
 """

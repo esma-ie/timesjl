@@ -1,0 +1,28 @@
+* TIMES.jl crafted case demo12_stczfr (reference/crafted.toml, 2 Jan 2027): S_COM_FR of 0 in one period of stage 2 and
+* a multiplier in a later one (M1.3 change 74e), on demo12_stc's tree (stage 2 from 2020, three SOWs).
+* The share of the timeslice is then 0 in 2020, and RCS_SSFR (stages.stc L267-271) has a record at year '0' and one at
+* 2020, so 1+RTCS_FR (recurrin.stc L48) adds up to 0 or to a residue of about 1E-16, by the order of addition:
+* GAMS's text is (1+RTCS_FRMX)+SUM(..). The car demand of both regions is made a DAYNITE commodity, so that its
+* flows, at ANNUAL, reach the balance of each timeslice through RTCS_FR.
+$ONEMPTY
+$ONEPS
+$ONWARNING
+SET COM_TSL /
+REG1.DTCAR.DAYNITE
+REG2.DTCAR.DAYNITE
+/;
+PARAMETER S_COM_FR /
+REG1.2020.DTCAR.WN.2.1 0
+REG1.2030.DTCAR.WN.2.1 1.3
+REG1.2020.DTCAR.WN.2.2 0
+REG1.2030.DTCAR.WN.2.2 0.5
+REG1.2050.DTCAR.WN.2.2 1.1
+REG1.2020.DTCAR.SD.2.3 0
+REG1.2030.DTCAR.SD.2.3 1.2
+REG2.2020.DTCAR.WN.2.1 0
+REG2.2030.DTCAR.WN.2.1 1.2
+REG2.2050.DTCAR.WN.2.1 1.4
+REG2.2020.DTCAR.WN.2.3 0
+REG2.2030.DTCAR.WN.2.3 1.5
+REG2.2050.DTCAR.WN.2.3 0.6
+/;
