@@ -4,11 +4,10 @@ kind: status
   gasgrids.vda L30-32, L62-81, L88-93, L106-108, L126, L145-206, v4.9.8), a
   mixed-integer model: the direction of flow VAR_GG_Y is binary, and a
   pipeline with points has the rows EQ_GG_WEYMTX in place of the stepped ones.
-  gasgrids.vda itself was run by GAMS on 160 random grids: every data
-  statement agrees at 1e-12 (326,493 records), and every row, column, bound
-  and type at 1e-11 on the 153 grids GAMS makes a matrix for. The comparison
-  showed a fault of change 61, corrected here: a grid node without a density
-  (GG_DENS) takes that of another node of its grid (L35). Explicit zeros (EPS)
-  in the GG_* data are now kept as GAMS keeps them. The crafted case
-  demo12_ggpp solves to a zero gap with HiGHS; its GAMS reference is still to
-  be made. The 67 order fingerprints are unchanged.
+  A gas grid in a run that is mixed-integer without points (retirement
+  blocks, RCAP_BLK, or GG_PP options alone) is translated too. gasgrids.vda
+  itself was run by GAMS on 680 random grids: every data statement agrees at
+  1e-12, and every row, column, bound and type at 1e-11 on the 656 grids
+  GAMS makes a matrix for. Three faults of change 61 are corrected with it
+  (M1.3 change 90). The crafted case demo12_ggpp passes layer 2 at 1e-9, both
+  variants, from its DD files. The 67 order fingerprints are unchanged.
