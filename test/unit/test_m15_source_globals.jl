@@ -254,6 +254,66 @@ end
     end
 end
 
+# GAMS has blanks where a line of the run file has a tab (compile-only runs of maindrv.mod L33-36, GAMS 54.6.1, 2 Jan 2027).
+# So each reader gives for a tab what it gives for a blank, whether its GAMS line has quotes or not
+# (every mixture of blanks and tabs, on `switch_yes` and `gif_equal`: MV_QUOTED in test_stc_mod_vars.jl)
+const C26_TABS = ["YES\t", "yes\t", "\tYES", "\tYES\t", "NO\t"]
+
+@testset "a tab beside the value reads as a blank" begin
+    dump = joinpath(C26_FIXTURES, "demo12_cumc_presolve")
+    data = TIMES.DumpData(dump)
+    model(sw) = TIMES.TimesModel(data; switches=merge(Dict("OBJ" => "ALT"), sw))
+    rst = TIMES.ReportState(dump; labels=String[])
+    report(sw) = (empty!(rst.switches); merge!(rst.switches, Dict("OBJ" => "ALT"), sw); rst)
+    stop(f) = try (f(); "") catch e; e isa UnportedError || rethrow(); sprint(showerror, e) end
+    "What the readers of the control `k` make of the value `v`, each under its name"
+    function readers(k, v)
+        sw = Dict(k => v)
+        tm = model(sw)
+        ann = model(merge(sw, Dict("OBJANN" => "YES")))
+        return ["switch_yes" => TIMES.switch_yes(sw, k), "yes_ifi" => TIMES.yes_ifi(sw, k),
+                "gif_equal" => TIMES.gif_equal(v, "YES"), "stages_switch" => TIMES.stages_switch(sw),
+                "maindrv_controls" => strip(get(TIMES.maindrv_controls(sw), "STAGES", "")),
+                "stages_yes" => TIMES.stages_yes(tm), "sensis_stc" => TIMES.sensis_stc(tm), "tags" => tm.tags.stochastic,
+                "init_ext_vda_unported" => TIMES.init_ext_vda_unported(tm),
+                "untranslated_families" => [x.family for x in TIMES.untranslated_families(tm)],
+                "bounds_unported" => stop(() -> TIMES.bounds_unported(tm)),
+                "objective_unported" => stop(() -> TIMES.objective_unported(tm)),
+                "eqobjinv_prep_unported" => TIMES.eqobjinv_prep_unported(tm), "stp_unported" => first.(TIMES.stp_unported(tm)),
+                "objann_on" => TIMES.objann_on(ann), "objann_unported" => TIMES.objann_unported(ann),
+                "rpt_sensis" => TIMES.rpt_sensis(report(sw)), "rpt_stages" => TIMES.rpt_stages(report(sw)),
+                "ctst" => TIMES.ctst(tm), "objective_switches" => TIMES.objective_switches(tm), "varcost" => TIMES.varcost(tm),
+                "rpt_ctst" => TIMES.rpt_ctst(report(sw)), "waver_yes" => TIMES.waver_yes(tm)]
+    end
+    for k in ("STAGES", "SENSIS", "SPINES", "CLI", "OBLONG", "WAVER", "DATAGDX"), v in C26_TABS
+        for (tab, blank) in zip(readers(k, v), readers(k, replace(v, '\t' => ' ')))
+            @testset "$k = $(repr(v)), $(first(tab))" begin
+                @test tab == blank
+            end
+        end
+    end
+    # and the blank itself is YES for the tests without quotes: the comparison above is not one of two refusals missed
+    for v in C26_TABS
+        yes = !occursin("NO", v)
+        @test !isempty(TIMES.init_ext_vda_unported(model(Dict("STAGES" => v)))) == yes
+        @test TIMES.ctst(model(Dict("OBLONG" => v))) == (yes ? "**0" : "**EPS")
+        @test TIMES.waver_yes(model(Dict("WAVER" => v))) == yes
+    end
+end
+
+@testset "a tab in the run file: the stochastic run is refused" begin
+    # the second reader's forms: GAMS compiles the stochastic model, or the sensitivity run, for each
+    for v in ("YES\t", "\tYES")
+        run = c26_run(; pre=c26_set("STAGES", v))
+        @test occursin(C26_STAGES, something(c26_stop(run), "the model is generated"))
+        for k in ("SENSIS", "SPINES")
+            run = c26_run(; stc=false, pre="\$SET STAGES NO\n" * c26_set(k, v))
+            @test c26_stop(run) == "not yet translated: maindrv.mod L33-36 ($k YES: the stochastic extension)"
+        end
+    end
+    @test c26_stop(c26_run(; stc=false, pre=c26_set("STAGES", "NO\t"))) === nothing
+end
+
 # The forms a run adds to the table above, the value read from the run file ("YES " is in the set before it)
 @testset "the values in a run" begin
     # GAMS compiles the stochastic model, or the sensitivity run; SPINES with a blank it does not compile (error 140)

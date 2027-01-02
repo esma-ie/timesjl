@@ -114,7 +114,8 @@ end
 
 @testset "preppm.mod L11, %DATAGDX%: `\$IFI` without quotes (M1.5 change 26, the join)" begin
     # prepxtra.mod L81, Z = CARD("%GDXPATH%%RUN_NAME%")+16; with G_NOINTERP no macro changes Z afterwards
-    for (v, on) in ("YES" => true, "yes" => true, " YES" => true, "YES " => true, "yes " => true, "NO" => false)
+    for (v, on) in ("YES" => true, "yes" => true, " YES" => true, "YES " => true, "yes " => true, "NO" => false,
+                    "YES\t" => true, "\tYES" => true)       # a tab as a blank
         tm = preppm_start(FIXTURES, "nointerp")
         merge!(tm.switches, Dict("DATAGDX" => v, "GDXPATH" => "", "RUN_NAME" => "a_long_run_name_of_32_characters"))
         foreach(f -> f(tm), (ppmain_head!, ppmain_years!, timslice!, ppmain_rtp!, preppm!))

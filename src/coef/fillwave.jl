@@ -12,11 +12,11 @@
     waver_yes(tm) -> Bool
 
 `\$IFI %WAVER%==YES`, as init_ext.vda L60, prep_ext.vda L63 and coef_ext.vda L14 (with NOT) test it: YES in any
-case, blanks around it apart (G119; a value of the run with quotes of its own is stopped by `controls_unported`).
+case, blanks and tabs around it apart (`switch_yes`; G119; a value of the run with quotes of its own is stopped by `controls_unported`).
 
 # GAMS: init_ext.vda L60; prep_ext.vda L63; coef_ext.vda L14, v4.9.8
 """
-waver_yes(tm) = uppercase(strip(gswitch(tm, "WAVER", ""))) == "YES"
+waver_yes(tm) = switch_yes(tm.switches, "WAVER")
 
 """
     fillwave!(tm, name, ctl, extrap, vda_disc) -> vda_disc

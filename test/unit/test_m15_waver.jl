@@ -213,7 +213,7 @@ end
 
 @testset "the switch WAVER" begin
     on(v) = waver_yes(TimesModel(joinpath(@__DIR__, "..", "fixtures", "demo12_off_init"); switches=Dict("WAVER" => v)))
-    @test on("YES") && on("yes") && on("YES ") && !on("NO") && !on("1") && !on("")
+    @test on("YES") && on("yes") && on("YES ") && on("YES\t") && on("\tYES") && !on("NO") && !on("1") && !on("")
     @test !waver_yes(TimesModel(joinpath(@__DIR__, "..", "fixtures", "demo12_off_init"); switches=Dict{String,String}()))
 end
 

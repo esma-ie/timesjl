@@ -916,17 +916,19 @@ end
 The comparison of `\$IF a==b` (`ci`: `\$IFI`, any case) on the text `s` in which the `%name%` are already
 replaced: each side is a quoted text, which loses that one pair of quotes, or a run of non-blank
 characters. So `'ACT'==ACT` and `'YES' == YES` are true and `"'ACT'"==ACT` is false (the left side is then
-`'ACT'` with its single quotes). `nothing` when the text is not of that form. One limit: an unquoted left
+`'ACT'` with its single quotes). Blanks and tabs around a side go; no other character does: with a no-break
+space beside it `YES` is not YES in GAMS, and a form feed or a vertical tab is a compile error there. `nothing` when the text is not of that form. One limit: an unquoted left
 side cannot hold a `=` (`a=b==a=b` is true in GAMS and gives `nothing` here); no control the source tests
 has such a value. The one comparison of the DD
-reader, of `maindrv_controls` and of `controls_unported` (`gif_equal`, src/dd/controls.jl). Checked with
-GAMS 54.6.1 on 31 Dec 2026 (G119).
+reader, of `maindrv_controls`, of `controls_unported` and of the model's switches (`gif_equal`, `yes_ifi`,
+src/dd/controls.jl; `switch_yes`, src/model/sow_tags.jl). Checked with GAMS 54.6.1 on 31 Dec 2026 (G119) and, for
+tabs, on 2 Jan 2027: GAMS puts blanks up to the next tab stop where a line has a tab, so `'YES<tab>'==YES` is false.
 
 # GAMS: the `\$IF` and `\$IFI` lines of the source, e.g. maindrv.mod L25-26, L33-36, initmty.mod L454, v4.9.8
 """
 function gcompare(s::AbstractString, ci::Bool)
     # a == b: each side quoted, or a run of non-blank characters
-    tok = r"^\s*('([^']*)'|\"([^\"]*)\"|([^\s=]*))\s*==\s*('([^']*)'|\"([^\"]*)\"|(\S*))\s*(.*)$"s
+    tok = r"^[ \t]*('([^']*)'|\"([^\"]*)\"|([^ \t=]*))[ \t]*==[ \t]*('([^']*)'|\"([^\"]*)\"|([^ \t]*))[ \t]*(.*)$"s
     m = match(tok, s)
     m === nothing && return nothing
     a = something(m[2], m[3], m[4], "")

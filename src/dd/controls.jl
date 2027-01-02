@@ -325,7 +325,7 @@ gif_equal(text::AbstractString, v::AbstractString; ci::Bool=false) =
     yes_ifi(switches, name) -> Bool
 
 `%name%==YES` in any case of letters on a table of controls (upper-case names; `maindrv_switches`, `tm.switches`), as
-GAMS's `\$IFI` compares it (`gif_equal`): also true for a value with blanks (`\$SET STAGES "YES "`; G119), which `uppercase(value) == "YES"`
+GAMS's `\$IFI` compares it (`gif_equal`): also true for a value with blanks or tabs around it (`\$SET STAGES "YES "`; G119), which `uppercase(value) == "YES"`
 is not. Only for a test the source writes with `\$IFI` and without quotes: `'%name%'==YES` is false for such a value, and a
 `\$IF` (init_ext.vda L129, CLI) takes YES in capitals alone: `gif_equal` without `ci`.
 

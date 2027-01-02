@@ -111,7 +111,7 @@ end
     @test_throws UnportedError compile_files(Dict("m.run" => head * data * MAIN))
     @test_throws UnportedError compile_files(Dict("m.run" => "\$SET DATAGDX yes\n" * head * data * MAIN))
     #    L13 is a `$IF` without quotes: a blank is dropped, so the filter runs for "YES " and " YES" (G119), not for "yes "
-    for v in ("YES ", " YES")
+    for v in ("YES ", " YES", "YES\t", "\tYES")
         @test length(compile_files(Dict("m.run" => "\$SET DATAGDX \"$v\"\n" * head * data * MAIN)).outside) == 4
     end
     @test_throws UnportedError compile_files(Dict("m.run" => "\$SET DATAGDX \"yes \"\n" * head * data * MAIN))

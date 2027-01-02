@@ -301,6 +301,9 @@ end
     @test first(gcompare("\"'ACT'\"==ACT", false)) == false
     @test gcompare("a b==c", false) === nothing
     @test gif_equal("'YES'", "YES") && gif_equal("\"yes\"", "YES"; ci=true) && !gif_equal("yes", "YES") && gif_equal("yes", "YES"; ci=true)
+    # blanks and tabs go, no other character: a no-break space stays (GAMS 54.6.1, 2 Jan 2027: false, and it compiles)
+    @test gif_equal("YES\t", "YES") && gif_equal("\t 'YES' \t", "YES") && !gif_equal("YES\u00a0", "YES") && !gif_equal("\u00a0YES", "YES")
+    @test gcompare("'YES\t'==YES", false) == (false, "") && gcompare("YES\t==\tYES\t\$SET A", false) == (true, "\$SET A")
     @test !gif_equal("%STAGES%", "YES") && !gif_equal("", "YES") && !gif_equal("a b", "YES")
     # $SET SENSIS "'YES'": the value is 'YES' with its quotes; GAMS has STAGES Yes after maindrv.mod L34
     c = maindrv_controls(Dict("SENSIS" => "'YES'"))

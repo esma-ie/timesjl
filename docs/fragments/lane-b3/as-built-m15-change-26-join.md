@@ -14,10 +14,40 @@ and NO. Where this note and "Change 26 as built" differ, this one is right.
   `stages_yes` (`src/model/sow_tags.jl`, change 74a). The refusals
   `bounds_unported`, `objective_unported`, `untranslated_families` and
   `eqobjinv_prep_unported` read it, so they see SENSIS and SPINES too, and
-  `sow_tags` does. `switch_yes` (74a) and `yes_ifi` (26) give the same answer
-  on the six values and on values that keep quotes; they differ on a value with a
-  tab, which was not run in GAMS.
-- WAVER with a blank is followed (`waver_yes`, change 13), no longer open.
+  `sow_tags` does.
+- One comparison. `switch_yes` (74a) now calls `yes_ifi` (26), and `sensis_stc`,
+  the case-exact one, calls `gif_equal`; `switch_text` is gone (the notes of
+  change 74a name it). All of them end in `gcompare` of the DD reader. Before,
+  `switch_yes` dropped blanks and not tabs, so at the join a STAGES, SENSIS or
+  SPINES YES with a tab beside it went on as an ordinary run. The table of forms
+  is below.
+- WAVER with a blank is followed (`waver_yes`, change 13), no longer open;
+  `waver_yes` calls `switch_yes`.
+
+The forms, from compile-only runs of maindrv.mod L33-36 as written (GAMS 54.6.1,
+2 Jan 2027), the value between double quotes in the `$SET` (single quotes where
+the value holds double ones). GAMS puts blanks up to the next tab stop where a
+line has a tab, and `$IF` and `$IFI` without quotes drop the blanks around the
+value, so a tab is read as a blank. "Yes" is YES for `$IFI %X% == YES`; each form
+in capitals gives the same for `$IF`, and `yes` in small letters is not YES for
+`$IF`.
+
+| Value (`<t>` a tab) | GAMS | `switch_yes` before | `yes_ifi` before | Both now |
+| --- | --- | --- | --- | --- |
+| `YES`, `yes`, `YES `, `yes `, ` YES` | yes | yes | yes | yes |
+| `YES<t>`, `yes<t>`, `<t>YES`, `<t>YES<t>` | yes | no | yes | yes |
+| `YES <t>`, `YES<t> `, `<t> YES`, ` <t>YES` | yes | no | yes | yes |
+| `'YES'`, `"YES"`, ` 'YES' ` | yes | yes | yes | yes |
+| `'YES'<t>`, `<t>'YES'`, `"YES"<t>`, `<t>"YES"` | yes | no | yes | yes |
+| `'YES '`, `' YES'`, `'YES<t>'`, `'<t>YES'`, `"YES<t>"`, `"<t>YES"` | no | no | no | no |
+| `NO`, `NO<t>`, a tab alone | no | no | no | no |
+| `Y<t>ES` | error | no | no | no |
+| a no-break space before or after YES | no | no | yes | no |
+| a form feed or a vertical tab beside YES | error | no | yes | no |
+
+The last two rows are a correction of `gcompare`, which dropped every kind of
+white space. With quotes around the name (`'%X%' == YES`) every form with a blank
+or a tab is not YES, in GAMS and here.
 
 Readers corrected:
 
@@ -28,8 +58,13 @@ Readers corrected:
 | `rpt_sensis`: SENSIS, SPINES | maindrv.mod L34-36, rptlite.rpt L131 | `$IFI`, no quotes | the same |
 | `eqobjinv_prep_unported`: STAGES | eqobjinv.mod L296, after maindrv.mod L33-35 | `$IFI`, no quotes | read STAGES alone |
 | `ctst`, `objective_switches`, `rpt_ctst`: OBLONG | initmty.mod L429 | `$IFI`, no quotes | a blank was not dropped; `controls_unported` stops such a run |
-| `preppm!`: DATAGDX | preppm.mod L11 | `$IFI`, no quotes | the same: the scalar Z for `" YES"` |
-| `gdomain_filter!` (the DD reader): DATAGDX | setglobs.gms L13 | `$IF`, no quotes | the same: stopped for `" YES"` where GAMS filters |
+| `preppm!`: DATAGDX | preppm.mod L11 | `$IFI`, no quotes | a blank was not dropped (see below) |
+| `gdomain_filter!` (the DD reader): DATAGDX | setglobs.gms L13 | `$IF`, no quotes | a blank was not dropped (see below) |
+
+The two rows of DATAGDX matter only for a state built from a dump, or for a
+small program. No run reaches them with a blank: GAMS does not compile
+`"YES "` and `"yes "` (error 668, ppmain.mod L34) nor `" YES"` (error 668,
+initmty.mod L497), and the DD reader stops at the same lines.
 
 Readers that agree with their line as they were:
 
@@ -51,16 +86,20 @@ Readers that agree with their line as they were:
 | `bounds_unported`, `stepped`, `switch_table`: SPOINT, STEPPED, FIXBOH, TIMESTEP | initmty.mod L440-446, maindrv.mod L38-40 | whether it is set, no comparison with YES |
 
 Still open, not stopped:
-- `$SET VAR_UC "YES "` (and `" YES"`). The lines of the source disagree for it:
-  equcwrap.mod L13, equserco.mod L112-114, bndmain.mod L69 and dynslite.vda L126
-  have no quotes (true); eqmain.mod L206, mod_equa.mod L167 and rptmain.rpt L253
-  have them (false). The maps then carry the bound type and the rows of the
-  slack form do not, so by the source GAMS should not compile the run; not run
-  in GAMS. TIMES.jl generates the form without slack variables.
+- `$SET VAR_UC "YES "` and `" YES"`. GAMS does not compile either (errors 140
+  and 148, first at equserco.mod L23; compile-only runs of demo12, 2 Jan 2027).
+  The lines of the source disagree for them: equcwrap.mod L13, equserco.mod
+  L112-114, bndmain.mod L69 and dynslite.vda L126 have no quotes (true);
+  eqmain.mod L206, mod_equa.mod L167 and rptmain.rpt L253 have them (false).
+  TIMES.jl generates the form without slack variables, with no message. A stop
+  is proposed and not built.
 - `$SET VARCOST "LIN "` and `$SET OBJANN "YES "`: coef_obj.mod L136, eqobjvar.mod
   L17 and eqobj.mod L70 are `$IFI` without quotes, which drop the blank;
-  TIMES.jl does not, and generates the model without the option.
+  TIMES.jl does not, and generates the model without the option. The same for a
+  tab, in these two and in VAR_UC.
 
 Check: unit tests (`test_m15_source_globals.jl`, "the readers corrected at the
-join"; `test_rpt_dam.jl`, `test_m13_preppm.jl`, `test_ddcompile.jl`,
-`test_stc_mod_vars.jl`). No GAMS run was made for the join.
+join", "a tab beside the value reads as a blank" and "a tab in the run file"; `test_rpt_dam.jl`, `test_m13_preppm.jl`, `test_ddcompile.jl`,
+`test_stc_mod_vars.jl`, `test_m15_switches.jl`). The GAMS runs are the
+compile-only ones named above; the tab was run for STAGES, SENSIS and SPINES, and
+for OBLONG, WAVER, CLI and DATAGDX it follows from how GAMS reads the line.
