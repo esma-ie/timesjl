@@ -8,7 +8,7 @@ using Test
 import JuMP, HiGHS
 using TIMES: TIMES, TimesModel, UnportedError, generate!, gvalues, gmembers, gput!, gscalar, run_model, times_demo_dir, solmip,
              discrete_columns, gasgrids_unported, gasgrid_switches!, gg_taylor, gasgrids_main!
-using TIMES.Reference: canonical_from_jump, compare_lp, evaluate_point, ispass, jump_name_key
+using TIMES.Reference: canonical_from_jump, canonical_from_dump, compare_lp, evaluate_point, ispass, jump_name_key
 
 const DD = joinpath(@__DIR__, "..", "..", "reference", "dd")
 gg_run(; file=joinpath(DD, "demo12_ggpp", "demo12_ggpp.run"), dd=joinpath(DD, "demo12_ggpp"), kw...) =
@@ -145,6 +145,8 @@ end
     x = Dict(jump_name_key(JuMP.name(c)) => JuMP.value(c) for c in JuMP.all_variables(m))
     g = evaluate_point(lp, x)
     @test g.feasible && isapprox(g.objective, GG.objective; rtol=1e-9)
+    # the saved solution says so
+    @test occursin(r"\"name\": \"VAR_GG_Y\",\s+\"records\": 72,\s+\"type\": \"binary\"", read(joinpath(GG.out, "solution", "manifest.json"), String))
     # without the integers the objective is lower by more than layer 3's 1e-6: a lost type cannot pass
     obj = GG.objective
     undo = JuMP.relax_integrality(m)
@@ -174,6 +176,17 @@ end
     # CARD(GG_PP) is taken at compile time (L30): one EPS record is enough, and no pipeline then has points left
     r = gg_variant(data=s -> nopoints(s) * "\nPARAMETER GG_PP\n/\nREG1.2005.TU_GAS_PIPE.GAS.LO.1 EPS\n/;\n")
     @test r.ok && solmip(r.model) && discrete_columns(r.model.model) == 72 && !haskey(r.model.eqs.families, "EQ_GG_WEYMTX")
+end
+
+@testset "demo12_gg and demo12_gg2 from their DD files: GAMS's matrix (no points, the main block run here)" begin
+    for c in ("demo12_gg", "demo12_gg2")
+        dd = [times_demo_dir(), joinpath(DD, "demo12_gg"), joinpath(DD, c)]
+        r = run_model(joinpath(DD, c, "$c.run"); dd, out=mktempdir(), verbose=false, solve=false)
+        fix = joinpath(@__DIR__, "..", "fixtures", c * "_matrix")
+        cmp = compare_lp(canonical_from_jump(r.model.model), canonical_from_dump(joinpath(fix, "matrix"), joinpath(fix, "dictmap")); rtol=1e-9)
+        @test r.ok && ispass(cmp)
+        ispass(cmp) || println(c, ": ", cmp, " ", cmp.examples)
+    end
 end
 
 @testset "a node without a density takes its grid's (L35)" begin

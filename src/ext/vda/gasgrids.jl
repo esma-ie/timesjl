@@ -380,7 +380,7 @@ gasgrids.vda DECL (powerflo.vda L249) on the state after the coefficient stage: 
 The bounds of L115-126 are set where the columns are made (`bnd_gasgrids!`); TRACKPC is
 cleared again (L127).
 
-GAMS: gasgrids.vda L98-127, v4.9.7.
+GAMS: gasgrids.vda L98-127, v4.9.8.
 """
 function gasgrids_decl!(tm)
     hasdata(tm, "GG_KGF", 4) || return tm                                  # L8
