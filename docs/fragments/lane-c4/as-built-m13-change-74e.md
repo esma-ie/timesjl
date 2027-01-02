@@ -90,8 +90,8 @@ v4.9.8 files are written `(1+RTCS_FR(..))`, none without the `1+`. So GAMS adds
 RTCS_FRMX and the SUM and then the 1. The two differ in the last digit, and
 that decides whether a coefficient exists when the share of a timeslice is 0 in one
 period of stage 2 and the SOW has a multiplier in a later one (an S_COM_FR of 0,
-then one of 1.3): 1+RTCS_FR is then 0 or a residue of about 1E-16, which GAMS
-writes into its matrix. `gv` of the macro now gives the two summands
+then one of 1.3): 1+RTCS_FR is then 0 or a residue of about 1E-16. A residue is a coefficient for the $-conditions
+(that GAMS's matrix keeps it is not seen yet: the reference of demo12_stczfr). `gv` of the macro now gives the two summands
 (`RtcsFrVal`), and `1 + gv(..)` in the equation files adds them in GAMS's order. Any other use
 of the value is an error. Where RTCS_FRMX is -1 (no COM_FR in the slice) the two
 records of RCS_SSFR (year '0' and T, stages.stc L270) cancel, and the sum is exactly 0 in both orders.
