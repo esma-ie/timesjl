@@ -2156,3 +2156,20 @@ redistribute = "public"
 kind = "run"
 run_file = "{crafted}/demo12_rcapblk/demo12_rcapblk.run"
 idirs = ["{times_demo}/model", "{crafted}/demo12_rcapblk"]
+
+# TIMES_Demo demo12 without its VAR_UC line + demo12_rptucn/rptucn.dd (2 Jan 2027): user constraints with no
+# slack variables whose LO and UP rows bind, one of each in the eleven row families; par_uc.rpt L12-28, the
+# marginals of EQG_UC* and EQL_UC*. M1.6 change 20. The step is not registered yet: `par_uc_rptlite!` is
+# applied by hand (test/unit/test_rpt_par_uc.jl with TIMESJL_LAYER4_REFERENCE).
+[[model]]
+name = "TIMES_Demo-demo12_rptucn"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_rptucn/demo12_rptucn.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_rptucn"]

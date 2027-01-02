@@ -69,3 +69,4 @@ include("eqobjvar_rpt.jl") # M1.6 change 7: eqobjvar.rpt, the variable costs of 
 include("rpt_obj_var.jl") # M1.6 change 7: rpt_obj.rpt L128-147, variable and elastic demand costs of the objective by component (rpt_obj_var!)
 include("rpt_dam.jl")    # M1.6 change 16: rpt_dam.mod L10-54, the damage report: CST_DAM, DAM_OBJ, the damage items of REG_ACOST, CST_PVC and REG_WOBJ (rpt_dam!)
 include("rpt_objc.jl")    # M1.6 change 8: rpt_objc.rpt L1-89, L127-128, the objective coefficients of VAR_NCAP (rpt_objc!; RPT_OBJC_STEP, not registered)
+include("par_uc.jl")      # M1.6 change 20: par_uc.rpt (rptlite.rpt L161-164), the user-constraint marginals of a run with VAR_UC not YES (par_uc_rptlite!; PAR_UC_STEP, not registered)
