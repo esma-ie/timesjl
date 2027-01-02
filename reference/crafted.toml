@@ -2357,7 +2357,8 @@ idirs = ["{times_demo}/model", "{crafted}/demo12_ffcx"]
 # stcgrid.dd (2 Jan 2027; M1.3 change 74f): the grids under %STAGES% YES. Every power-flow row of the phase-angle form
 # is made once per SOW on the VAS_ variables (powerflo.vda L209-219, L254-358, v4.9.8), with a cost and a capacity
 # bound of the line that differ by SOW. GAMS clears GG_KGF in a stochastic run (init_ext.vda L133), so the gas grid's
-# own rows do not exist. Not reached: the PTDF rows (L264-288), since L70 takes the reactance off every node with PTDF data.
+# own rows do not exist. The two variants have different optima: ES_GR_XBND counts the capacity of each line with PRC_CAP
+# (L349-358), which REDUCE YES takes from the lines of REG1 without a cost (pp_reduce.red L20-28). Not reached: the PTDF rows (L264-288), since L70 takes the reactance off every node with PTDF data.
 [[model]]
 name = "TIMES_Demo-demo12_stcgrid"
 threads = 6

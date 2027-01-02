@@ -29,12 +29,13 @@ function sgr_compile(text)
     end
 end
 "The model of a compiled stochastic run before its equations, past the refusals of STAGES, with the SOW tags."
-function sgr_state(g)
+function sgr_state(g; before_decl=identity)
     sw = Dict("OBJ" => "MOD", "VDA" => "YES", "DSCAUTO" => "YES", "REDUCE" => "YES", "VAR_UC" => "YES", "XTQA" => "YES")
     d = mktempdir()                       # read symbol by symbol, so it stays until the process ends
     TIMES.write_dump(g, d; source="demo12_stcgrid")
     tm = TimesModel(d; switches=sw)
     for (_, n, f) in PRESOLVE_STEPS
+        n == "prepret_decl" && before_decl(tm)                                 # powerflo.vda DECL is in this step
         n == "prep_ext" && (tm.switches["STAGES"] = "YES")
         st = n == "eqobjinv_prep" ? pop!(tm.switches, "STAGES") : nothing      # its refusal stands until change 74g
         f(tm)
@@ -99,6 +100,7 @@ tm = sgr_state(g)
     @test det.vars.families["VAR_COMAUX"].spec.domain == ["R", "T", "C", "S"]
 end
 
+TIMES.eq_combal!(tm)
 nrow = Dict(f => getfield(TIMES, f)(tm) for f in (:eq_gr_powflo!, :eq_gr_genall!, :eq_gr_demall!, :eq_gr_xbnd!, :eq_objbal!, :eq_gg!))
 lp = TIMES.Reference.canonical_from_jump(tm.model)
 
@@ -106,6 +108,13 @@ lp = TIMES.Reference.canonical_from_jump(tm.model)
     @test nrow[:eq_gg!] == 0 && all(f -> nrow[f] > 0, (:eq_gr_powflo!, :eq_gr_genall!, :eq_gr_demall!, :eq_gr_xbnd!, :eq_objbal!))
     @test !any(c -> startswith(c, "VAR_"), keys(lp.cols)) && !any(r -> occursin("GG_", r), keys(lp.rows))
     foreach(f -> sgr_rows_ok(lp, f), ("ES_GR_POWFLO", "ES_GR_GENALL", "ES_GR_DEMALL", "ES_GR_XBND"))
+end
+
+@testset "L363-370: the grid flows in the balance of a grid node, at the row's SOW" begin
+    row = sgr_row(lp, only(r for r in keys(lp.rows) if startswith(r, "ES") && occursin("_COMBAL(", r) &&
+                                                      sgr_parts(r) == ["REG1", "2030", "ELC", "WD", "2030", "2"]))
+    gio = [c for c in keys(row) if startswith(c, "VAS_GRIDIO(")]
+    @test !isempty(gio) && all(c -> sgr_parts(c)[2] == "2030" && sgr_parts(c)[end] == "2", gio)
 end
 
 @testset "ES_GR_POWFLO (L254-259): 1/0.05 times the difference of the phase angles" begin
@@ -157,9 +166,11 @@ end
 @testset "the PTDF rows (L264-288)" begin
     text = replace(SGR_RUN, "\$BATINCLUDE pfcst.dd\n" => "", "\$BATINCLUDE pfx.dd\n" => "", "\$BATINCLUDE gg.dd\n" => "",
                    "\$BATINCLUDE gg2.dd\n" => "", "\$BATINCLUDE stcgrid.dd\n" => "\$BATINCLUDE ptdf.dd\n")
-    pt = sgr_state(sgr_compile(text))
-    # a limit of SOW 3 on the candidate line: it is a bound of VAS_CAP (bnd_set.mod L31-33) and no part of GR_CAPUP (L234-245)
-    gput!(pt, "S_CAP_BND", Dict(("REG1", "2030", SGR_LINE, "UP", "2", "3") => 1.0))
+    # a limit of SOW 3 on the candidate line: it is a bound of VAS_CAP (bnd_set.mod L31-33) and no part of GR_CAPUP
+    # (L234-245), so the virtual capacity of SOW 3 below is that of the others
+    lim = Dict(("REG1", "2030", SGR_LINE, "UP", "1", "3") => 1.0)
+    pt = sgr_state(sgr_compile(text); before_decl=m -> gput!(m, "S_CAP_BND", lim))
+    @test gvalues(pt, "GR_CAPUP", 3)[("REG1", "2030", SGR_LINE)] == 8.0 && gvalues(pt, "S_CAP_BND", 6) == lim
     @test TIMES.eq_gr_ptdflo!(pt) > 0 && TIMES.eq_gr_virtcap!(pt) > 0 && TIMES.eq_gr_virtbnd!(pt) > 0
     pl = TIMES.Reference.canonical_from_jump(pt.model)
     foreach(f -> sgr_rows_ok(pl, f), ("ES_GR_PTDFLO", "ES_GR_VIRTCAP", "ES_GR_VIRTBND"))

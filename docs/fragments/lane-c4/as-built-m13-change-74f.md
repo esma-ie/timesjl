@@ -9,16 +9,17 @@ YES), v4.9.8. Change 73 had already put the tags on every row and term of
 powerflo.vda. One function was wrong, `powerflo_vars!`, and the gas grid does
 not exist in such a run.
 
-The texts below are what GAMS 54 makes of the tags at the place of each line:
-compile-only programs that include maindrv.mod and write the expanded text
-with `$ECHO` (2 Jan 2027).
+The texts of L209, L211, L229, L231, L254, L283, L349 and of the tags in L407
+are what GAMS 54 makes of them at the place of the line: compile-only programs
+that include maindrv.mod and write the expanded text with `$ECHO` (2 Jan
+2027). The other lines follow from the same values of the tags.
 
 | powerflo.vda (v4.9.8) | Text under STAGES YES | TIMES.jl | Before this change |
 | --- | --- | --- | --- |
 | L209-211: GRIDIO, XCAP (positive), COMAUX (free); L401: GRIDIO again | `VAS_GRIDIO(R,YEAR,C,C,S,IO,WW)`, `VAS_XCAP(R,YEAR,ITEM,WW)`, `VAS_COMAUX(R,T,C,S,WW)` | `powerflo_vars!` | **wrong**: the VAR_ names whatever the tags, so every builder stopped with a `KeyError` |
 | L213-219: the row declarations | `ES_GR_x(..,T,WW)` | `eqtag`, `swt` | right |
 | L224: the reference node's angle | `VAS_COMAUX.FX(R,T,C,S,SOW)=EPS`: every T, S and SOW | `bnd_powerflo!` | right on the columns the rows made, once they are declared |
-| L229: the discrete candidate lines | `SUM(SW_TSW(SOW,V,W),VAS_DNCAP(r,v,p,W),unit)`: not GAMS syntax | refused in every run (`ptdf_mip`) | not reached |
+| L229: the discrete candidate lines | `SUM(SW_TSW(SOW,V,W),VAS_DNCAP(r,v,p,W),unit)`: one bracket pair holds both the sum and `,unit`, so by the text it does not compile (not tried) | refused in every run (`ptdf_mip`) | not reached |
 | L231: VAR_GRVIRT | `SUM(IE(XPT),VAS_IRE(r,t,t,p,'ACT',s,ie,SOW))` | `grvirt!` | right |
 | L234-246: GR_CAPUP, CAP_BND, RTP_VARP of a candidate line | no tag: the deterministic CAP_BND alone. An S_CAP_BND bounds VAS_CAP (bnd_set.mod L31-33) and does not change GR_CAPUP | `ptdf_candidates!` | right |
 | L247: the virtual flow is free | `VAS_IRE.LO(..,'EXP',SOW)=-INF`, every SOW | `bnd_powerflo!` | right |
@@ -41,5 +42,11 @@ still makes the gas nodes grid nodes (L42-51).
 
 The crafted case demo12_stcgrid reaches every line above but the PTDF ones
 (L70 takes the reactance off each node with PTDF data, so one grid cannot have
-both). The PTDF rows have tests with values by hand
+both). Its two variants have different optima in TIMES.jl, 24,279,472.94 with
+REDUCE YES and 24,239,930.26 with REDUCE off (HiGHS): ES_GR_XBND counts the
+capacity of a line only where PRC_CAP holds (L349-358). With REDUCE off REG1
+has PRC_CAP for the line and for IMPELC1, both without a cost, so its trade
+bound costs nothing to widen; REDUCE YES takes PRC_CAP away (pp_reduce.red
+L20-28), and REG1's bound then reads the line's capacity in REG2, which has a
+cost. Without `pfx.dd` the optima are equal. The PTDF rows have tests with values by hand
 (`test/unit/test_stc_grid.jl`).

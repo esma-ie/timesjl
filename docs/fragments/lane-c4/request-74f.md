@@ -16,3 +16,10 @@ each include, so a stochastic run has no gas grid (GAMS 54.6.1, compile only,
 In docs/m13-plan.md, "Left open by changes 74a and 74b", the row 74f can go:
 `powerflo_vars!` is done, `bnd_powerflo!` follows from it (and is rewritten by
 change 87), and `gg_ire!` is never reached in a stochastic run.
+
+For a new row in the first table (D number open), if the managing session wants
+it: the optimum of a model with GR_XBND can depend on REDUCE. EQ_GR_XBND
+(powerflo.vda L349-358) counts a line's capacity only under PRC_CAP, and
+pp_reduce.red L20-28 takes PRC_CAP from a process without capacity data. No
+deterministic case shows it (demo12_pfx has one optimum); demo12_stcgrid does
+in TIMES.jl, and GAMS's two optima will confirm it or not.
