@@ -309,14 +309,20 @@ end
         @test !any(objdam, keys(dno_cols(tm)))
         @test dno_rows(tm) == dno_rows(e) && dno_cols(tm) == dno_cols(e)
     end
-    # under STAGES YES the entry stays damage_on alone (prep_ext.stc L39; U11, change 74): nothing is written
-    tm = dno_state(Dict("STAGES" => "YES"))
-    gput!(tm, "DAM_COST", Dict{NTuple{4,String},Float64}())
-    @test dam_included(tm)
-    gput!(tm, "JSUBJ", Set{NTuple{2,String}}())                                  # so that L65 would show
-    dam_prep!(tm)
-    @test gvalues(tm, "SUM_OBJ", 2) == so0
-    @test isempty(gmembers(tm, "JSUBJ", 2)) && isempty(gmembers(tm, "DAM_NUM", 4))  # L65 did not run: not entered
+    # under STAGES YES the same (M1.3 change 74e): without an uncertain cost L29 adds nothing and L68 removes OBJDAM;
+    # a S_DAM_COST record of stage '1' gives DAM_COST its EPS record (L29), and OBJDAM stays
+    for s in (Dict{NTuple{6,String},Float64}(), Dict(("REG1", "2020", "TOTCO2", "MEuro05", "1", "1") => 0.01))
+        tm = dno_state(Dict("STAGES" => "YES"))
+        gput!(tm, "DAM_COST", Dict{NTuple{4,String},Float64}())
+        gput!(tm, "SOW", Set([("1",)])); gput!(tm, "SW_T", Set([("2020", "1")])); gput!(tm, "SW_TSW", Set([("1", "2020", "1")])); gput!(tm, "S_DAM_COST", s)
+        @test !damage_on(tm) && dam_included(tm)
+        gput!(tm, "JSUBJ", Set{NTuple{2,String}}())
+        dam_prep!(tm)
+        @test !isempty(gmembers(tm, "JSUBJ", 2))                                  # L65 ran
+        @test gvalues(tm, "SUM_OBJ", 2) == (isempty(s) ? filter(((k, _),) -> k[1] != "OBJDAM", so0) : so0)
+        @test gvalues(tm, "DAM_COST", 4) == Dict{NTuple{4,String},Float64}(k[1:4] => 0.0 for k in keys(s))
+        @test isempty(gmembers(tm, "DAM_NUM", 4)) == isempty(s)
+    end
     # a run that did not include the file: OBV has no OBJDAM, dam_prep! returns at once
     px = only(v for v in TOML.parsefile(joinpath(DNO_FIXTURES, "public_fixtures.toml"))["fixture"] if v["prefix"] == "demo12_ashar")
     plain = TimesModel(joinpath(DNO_FIXTURES, "demo12_ashar_presolve"); reduce=px["reduce"], switches=px["switches"])

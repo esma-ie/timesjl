@@ -6,7 +6,7 @@
 # fixtures to the coef checkpoint by TIMES.jl's own steps, with the limits set by hand and the bounds worked out by
 # hand from the GAMS text. Most of these statements are reached by no crafted case.
 # With TIMESJL_STC_REFERENCE set (one or more folders, separated by `:`, that hold the v4.9.8 references
-# TIMES_Demo-demo12_stc*): (1) the data statements from GAMS's coef dump against its pre-solve dump; (2) the whole
+# TIMES_Demo-demo12_stc*; each case may be in any of them, and is checked in each that has it): (1) the data statements from GAMS's coef dump against its pre-solve dump; (2) the whole
 # bound table against the variable records of the pre-solve dump, both ways; (3) the bounds of every VAS_ column of
 # GAMS's matrix (CONVERT export), and every term of its ES_CUMFLO rows (eqcumflo.mod L44). With TIMESJL_STC_WHOLE_LP=1 as well: the whole LP (`compare_lp`), for when the
 # stochastic objective (change 74c) is in.
@@ -367,14 +367,22 @@ if haskey(ENV, "TIMESJL_STC_REFERENCE")
     bst_same(a, b) = (a === nothing || b === nothing) ? a === b : (keys(a) == keys(b) && all(k -> bst_eq(a[k], b[k]), keys(a)))
 
     roots = split(ENV["TIMESJL_STC_REFERENCE"], ':'; keepempty=false)
-    for (i, root) in enumerate(roots), c in ("stc", "stc3", "stcext", "stclam", "stcmx", "spines", "tradeoff"), var in ("reduce_off", "as_run")
-        dir = joinpath(root, "TIMES_Demo-demo12_" * c, var)
-        matrix = isdir(joinpath(dir, "matrix"))             # a root may hold dumps without the CONVERT export
-        if !isdir(joinpath(dir, "presolve"))
-            println("   NOT CHECKED, no reference: root ", i, ", ", c, "/", var)
-            @test i > 1                                     # the first root has every case
-            continue
+    bst_dir(root, c, var) = joinpath(root, "TIMES_Demo-demo12_" * c, var)
+    bst_cases = [(c, var) for c in ("stc", "stc3", "stcext", "stclam", "stcmx", "stcdat", "stczfr", "spines", "tradeoff") for var in ("reduce_off", "as_run")]
+    @testset "a root holds GAMS's matrix of $c/$var" for (c, var) in bst_cases
+        found = any(r -> isdir(joinpath(bst_dir(r, c, var), "presolve")) && isdir(joinpath(bst_dir(r, c, var), "matrix")), roots)
+        # demo12_stczfr (change 74e): its reference was made on 2 Jan 2027, and the whole LP is equal in both variants; where no root given has it, it shows as broken
+        if c == "stczfr" && !found
+            println("   NOT CHECKED, no reference yet: ", c, "/", var); @test_skip found
+        else
+            @test found
         end
+    end
+    # every reference found is checked: a case may be in one root only, or in several
+    for (i, root) in enumerate(roots), (c, var) in bst_cases
+        dir = bst_dir(root, c, var)
+        matrix = isdir(joinpath(dir, "matrix"))             # a root may hold dumps without the CONVERT export
+        isdir(joinpath(dir, "presolve")) || continue
         @testset "root $i, $c/$var" begin
             ref = DumpData(joinpath(dir, "presolve"))
             if isdir(joinpath(dir, "coef"))
@@ -393,7 +401,7 @@ if haskey(ENV, "TIMESJL_STC_REFERENCE")
             end
             tm = bst_model(dir, "presolve")
             @test tm.tags.stochastic
-            c in ("stcmx",) || foreach(f -> f(tm), bst_builders())      # stcmx: the builders stop on the MX macros (74e)
+            foreach(f -> f(tm), bst_builders())
             bt = bst_bndmain(tm)
             # (2) the table against every variable record of the dump, both ways
             nrec, bad = 0, 0
@@ -402,6 +410,12 @@ if haskey(ENV, "TIMESJL_STC_REFERENCE")
                 fam = uppercase(info.name)
                 r = TIMES.Reference.read_symbol(ref.dump, info.name)
                 mine = bst_recs(bt, fam)
+                # bnd_dam! gives bounds to the columns the equations made; GAMS also records the FX '2' of a commodity
+                # with one FX step, which no row has (eqdamage.mod L67, L140, L146): these from the statements themselves
+                if fam == "VAS_DAM" && !isempty(r.keys)
+                    ub = TIMES.dam_ub(tm)
+                    mine = merge(Dict{Tuple,Tuple{Float64,Float64}}(k => (0.0, TIMES.dam_up(tm, ub, k[1:5], k[6])) for k in Tuple.(r.keys)), mine)
+                end
                 gams = Dict{Tuple,Tuple{Float64,Float64}}(Tuple(k) => (r.values["lower"][i], r.values["upper"][i]) for (i, k) in enumerate(r.keys))
                 # solve.stc sets bounds of VAS_UC between the solves of a tradeoff run (L94-98), before the dump
                 c == "tradeoff" && fam == "VAS_UC" && continue
@@ -416,8 +430,7 @@ if haskey(ENV, "TIMESJL_STC_REFERENCE")
             @test nrec > 1500 && bad == 0
             # every family of the table is a variable of the dump
             @test all(f -> TIMES.Reference.has_symbol(ref.dump, f), keys(bt.recs))
-            i == 1 && @test matrix
-            if matrix && c in ("stc", "stc3", "stcext", "stclam")
+            if matrix && c in ("stc", "stc3", "stcext", "stclam", "stcmx", "stcdat", "stczfr")
                 # (3) the columns of GAMS's matrix; a column without a record has its family's declared bounds
                 lp = TIMES.Reference.canonical_from_dump(joinpath(dir, "matrix"), joinpath(dir, "matrix_dictmap"))
                 tab = Dict(TIMES.Reference.canonical_key(f, k) => v for (f, m) in bt.recs for (k, v) in m)

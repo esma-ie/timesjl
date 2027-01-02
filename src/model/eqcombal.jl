@@ -13,7 +13,8 @@
 #
 # Macro expansions: %EQ% -> EQ, %VAR%/%VARV% -> VAR, %SOW%/%SWT%/%SWS% -> ''
 # (setglobs.gms L348); %R_T% -> 'R,T' (maindrv.mod L39); %MX% -> '' so
-# COM_FR%MX% is COM_FR (see eqcapact.jl). Under %STAGES% YES in any case (`$IFI`, so a SENSIS
+# COM_FR%MX% is COM_FR (see eqcapact.jl), and COM_FRMX in a stochastic run (`com_frmx_stc`, M1.3
+# change 74e). Under %STAGES% YES in any case (`$IFI`, so a SENSIS
 # run too) L109 puts the product of the uncertain demand multipliers S_COM_PROJ in front of
 # COM_PROJ in L110 (`com_proj_stc`, src/ext/stc/eq_data.jl; M1.3 change 74b, v4.9.8). Translated
 # under the stochastic tags only. Until change 76 a SENSIS run is refused (`init_ext_vda_unported`,
@@ -66,7 +67,7 @@ function combal_context(tm::TimesModel)
          rtcs_fr = gparam(tm, "RTCS_FR"),
          coef_ptran = gparam(tm, "COEF_PTRAN"),
          rtp_ffcx = gparam(tm, "RTP_FFCX"),
-         rtp_ffcs = gparam_opt(tm.data, "RTP_FFCS", 5),
+         rtp_ffcs = rtp_ffcs_stc(tm),
          prc_vint = gset(tm, "PRC_VINT"),
          ire_of_rcie = indexby(rpc_ire, (1, 3, 4)),                    # (r,c,ie) -> RPC_IRE(r,p,c,ie)
          ire_of_r = indexby(rpc_ire, (1,)),                            # r -> RPC_IRE(r,p,com,ie)
@@ -468,7 +469,7 @@ function eq_combal!(tm::TimesModel, eqtype::String, lim::String, kind::String)
     rhs_combal = gset(tm, "RHS_COMBAL")
     dem = gset(tm, "DEM")
     com_proj = gparam(tm, "COM_PROJ")
-    com_fr = gparam(tm, "COM_FR")
+    com_fr = com_frmx_stc(tm)            # COM_FR%MX% (L110)
     rd_nlp = gparam(tm, "RD_NLP")
     rd_agg = gset(tm, "RD_AGG")
     rd_shar = gparam(tm, "RD_SHAR")

@@ -18,7 +18,8 @@
 #
 # Macro expansions: %EQ% -> EQ, %VAR%/%VARM% -> VAR, %SOW%/%SWT%/%SWS% -> ''
 # (setglobs.gms L348); %R_V_T% -> 'R,V,T' (maindrv.mod L39); %4 = %MX% ->
-# '' (see eqcapact.jl), so COEF_AF%4 is COEF_AF; %RCAPSBM% is the -VAR_SCAP
+# '' (see eqcapact.jl), so COEF_AF%4 is COEF_AF; in a stochastic run it is
+# COEF_AFMX (`coef_afmx_stc`, M1.3 change 74e); %RCAPSBM% is the -VAR_SCAP
 # term of early retirement (prepret.dsc L88): RVP_KMAP(R,V,P,MODLYEAR(K))
 # controls MODLYEAR together with K, so it is -VAR_SCAP(R,K,T,P) for
 # VNTRT(K,T) in each K term (docs/discrepancies.md G48; `rcapsub!`, M1.3
@@ -189,7 +190,7 @@ function eq_caflac!(tm::TimesModel, eqtype::AbstractString, bd::AbstractString, 
     com_type = gset(tm, "COM_TYPE")
     ncap_afcs = gparam_opt(d, "NCAP_AFCS", 5)
     prc_actflo, rs_fr = gparam(tm, "PRC_ACTFLO"), gparam(tm, "RS_FR")
-    coef_af, prc_capact, g_yrfr = gparam(tm, "COEF_AF"), gparam(tm, "PRC_CAPACT"), gparam(tm, "G_YRFR")
+    coef_af, prc_capact, g_yrfr = coef_afmx_stc(tm), gparam(tm, "PRC_CAPACT"), gparam(tm, "G_YRFR")
 
     s_of_rtpbd = indexby(afs, (1, 2, 3, 5))                     # (r,t,p,bd) -> AFS members
     pg_of_rp = indexby(gset(tm, "RPC_PG"), (1, 2))              # (r,p) -> RPC_PG(r,p,c)
