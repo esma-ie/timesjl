@@ -7,4 +7,6 @@ kind: status
   `SHARELAX no` leaves the relaxation on (`$IF` is case-exact), the words of
   the run title with RUNTIMES, and the cut of the title at 43 places.
   MID_YEAR and VARCOST LIN were compared already, by TIMES-NZ and OTUS9r.
-  The GAMS references and gates of the five cases are still to run.
+  Against their GAMS references (v4.9.8, made on Linux) layers 1 to 3 pass on
+  all five, in both variants, from the DD files and from the dump, and the QA
+  logs are equal.
