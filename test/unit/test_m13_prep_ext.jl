@@ -94,13 +94,14 @@ end
         @test any(s -> occursin(line, s), prep_ext_unported(t))
     end
     # %POWERFLO% YES: powerflo.vda PREP is translated (M1.3 change 27a), with the gas grids in the LP formulation
-    # (GG_KGF data, change 61); pressure points (GG_PP data) are refused
+    # (GG_KGF data, change 61) and with pressure points (GG_PP data, M1.7 change 3: SOLMIP YES, set from the data)
     t = TimesModel(joinpath(FIXTURES, "demo12_off_init"); switches=merge(fx["switches"], Dict("POWERFLO" => "YES")))
     @test isempty(prep_ext_unported(t))
     TIMES.gput!(t, "GG_KGF", Dict{NTuple{4,String},Float64}(("REG1", "2005", "ELCTECOA00", "ELC") => 1.0))
     @test isempty(prep_ext_unported(t))
     TIMES.gput!(t, "GG_PP", Dict{NTuple{6,String},Float64}(("REG1", "2005", "ELCTECOA00", "ELC", "UP", "1") => 50.0))
-    @test any(s -> occursin("GG_PP", s), prep_ext_unported(t))
+    @test any(s -> occursin("GG_PP", s), prep_ext_unported(t))            # not without the switch
+    @test isempty(prep_ext_unported(TIMES.gasgrid_switches!(t))) && t.switches["SOLMIP"] == "YES"
     # %VINTOPT% 1 is translated (M1.5 change 12, test_m15_vintopt.jl)
     t = TimesModel(joinpath(FIXTURES, "demo12_off_init"); switches=merge(fx["switches"], Dict("VINTOPT" => "1")))
     @test isempty(prep_ext_unported(t))

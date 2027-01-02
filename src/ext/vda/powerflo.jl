@@ -5,8 +5,7 @@
 #
 # GAMS (v4.9.7): powerflo.vda L206-218 (PREP), L11-204 (main block).
 #
-# Refused: GG_KGF data (the gas grids of gasgrids.vda and the GG_* parameters
-# of PREP L213-218; no test model has any).
+# The gas grids (GG_KGF data; PREP L198-203) are in gasgrids.jl, with what of them is refused.
 #
 # M1.3 (57): the PTDF formulation (GR_PTDF data): main block L43-44, L59-64,
 # L70, L86, L98-99, L172-177; DECL L229-247; EQ_GR_PTDFLO, EQ_GR_VIRTCAP,
@@ -15,7 +14,7 @@
 "The powerflo.vda paths this model would take that are not translated."
 function powerflo_unported(tm)
     out = String[]
-    append!(out, gasgrids_unported(tm))      # gas grids: the LP formulation is translated (M1.3 change 61)
+    append!(out, gasgrids_unported(tm))      # gas grids (M1.3 change 61; with pressure points M1.7 change 3)
     return out
 end
 
@@ -44,15 +43,15 @@ function powerflo_prep!(st)
     fillparm!(st, "GR_GENFR", "R", "C,ITEM", pd(",'0','0','0','0'"), T, one, ge0)             # L212
     # L213: $BATINCLUDE filparam GR_XBND 'R,' '' ",'0','0','0','0','0'" DATAYEAR T
     filparam!(st, "GR_XBND", "R,", "", pd(",'0','0','0','0','0'"), [y for y in st.ax.years if y in st.datayear], T)
-    # L214: $IFE CARD(GG_KGF)=0 $EXIT
+    # L198: $IFE CARD(GG_KGF)=0 $EXIT
     hasdata(tm, "GG_KGF", 4) || return st
     rtp = gset(tm, "RTP").members
     onrtp = k -> (k[1], k[2], k[3]) in rtp                                   # 'RTP(R,T,P)'
-    fillparm!(st, "GG_GAMMA", "R", "P,C", pd(",'0','0','0','0'"), T, onrtp, ge0)              # L215
-    fillparm!(st, "GG_KGF", "R", "P,C", pd(",'0','0','0','0'"), T, onrtp, ge0)                # L216
-    fillparm!(st, "GG_KLP", "R", "P,C", pd(",'0','0','0','0'"), T, onrtp, ge0)                # L217
-    fillparm!(st, "GG_PP", "R", "P,C,BD,J", pd(",'0','0'"), T, onrtp, ge0)                    # L218 (no data: refused)
-    fillparm!(st, "GG_PRBD", "R", "C,L", pd(",'0','0','0','0'"), T, one, ge0)                 # L219
+    fillparm!(st, "GG_GAMMA", "R", "P,C", pd(",'0','0','0','0'"), T, onrtp, ge0)              # L199
+    fillparm!(st, "GG_KGF", "R", "P,C", pd(",'0','0','0','0'"), T, onrtp, ge0)                # L200
+    fillparm!(st, "GG_KLP", "R", "P,C", pd(",'0','0','0','0'"), T, onrtp, ge0)                # L201
+    fillparm!(st, "GG_PP", "R", "P,C,BD,J", pd(",'0','0'"), T, onrtp, ge0)                    # L202
+    fillparm!(st, "GG_PRBD", "R", "C,L", pd(",'0','0','0','0'"), T, one, ge0)                 # L203
     return st
 end
 
@@ -681,7 +680,7 @@ function powerflo_main!(tm)
     gput_scalar!(tm, "DFUNC", dfunc)
     my_f === nothing || gput_scalar!(tm, "MY_F", my_f)
     done === nothing || gput_scalar!(tm, "DONE", done)
-    gasgrids_main!(tm)                               # L183: $BATINCLUDE gasgrids.vda (with GG_KGF data)
+    gasgrids_main!(tm)                               # L187: $BATINCLUDE gasgrids.vda (with GG_KGF data)
     return tm
 end
 

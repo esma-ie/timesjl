@@ -1,0 +1,1770 @@
+{
+ "format": "timesjl-dump",
+ "format_version": 1,
+ "source": "<scripts/make_gasgrid_unit.jl>",
+ "uels": "uels.arrow",
+ "symbols": [
+  {
+   "name": "ITEM",
+   "kind": "set",
+   "type": "",
+   "dimension": 1,
+   "domain": [
+    "*"
+   ],
+   "description": "",
+   "records": 3,
+   "file": "ITEM.arrow"
+  },
+  {
+   "name": "ALLYEAR",
+   "kind": "set",
+   "type": "",
+   "dimension": 1,
+   "domain": [
+    "*"
+   ],
+   "description": "",
+   "records": 5,
+   "file": "ALLYEAR.arrow"
+  },
+  {
+   "name": "YEAR",
+   "kind": "alias",
+   "alias_with": "ALLYEAR",
+   "dimension": 1,
+   "domain": [
+    "*"
+   ],
+   "description": "",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "LL",
+   "kind": "alias",
+   "alias_with": "ALLYEAR",
+   "dimension": 1,
+   "domain": [
+    "*"
+   ],
+   "description": "",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "ALL_TS",
+   "kind": "set",
+   "type": "",
+   "dimension": 1,
+   "domain": [
+    "*"
+   ],
+   "description": "",
+   "records": 3,
+   "file": "ALL_TS.arrow"
+  },
+  {
+   "name": "TS",
+   "kind": "alias",
+   "alias_with": "ALL_TS",
+   "dimension": 1,
+   "domain": [
+    "*"
+   ],
+   "description": "",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "S",
+   "kind": "alias",
+   "alias_with": "ALL_TS",
+   "dimension": 1,
+   "domain": [
+    "*"
+   ],
+   "description": "",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "RTS",
+   "kind": "alias",
+   "alias_with": "ALL_TS",
+   "dimension": 1,
+   "domain": [
+    "*"
+   ],
+   "description": "",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "ANNUAL",
+   "kind": "set",
+   "type": "",
+   "dimension": 1,
+   "domain": [
+    "TS"
+   ],
+   "description": "",
+   "records": 1,
+   "file": "ANNUAL.arrow"
+  },
+  {
+   "name": "ALL_REG",
+   "kind": "set",
+   "type": "",
+   "dimension": 1,
+   "domain": [
+    "*"
+   ],
+   "description": "",
+   "records": 3,
+   "file": "ALL_REG.arrow"
+  },
+  {
+   "name": "ALL_R",
+   "kind": "alias",
+   "alias_with": "ALL_REG",
+   "dimension": 1,
+   "domain": [
+    "*"
+   ],
+   "description": "",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "REG",
+   "kind": "set",
+   "type": "",
+   "dimension": 1,
+   "domain": [
+    "ALL_REG"
+   ],
+   "description": "",
+   "records": 3,
+   "file": "REG.arrow"
+  },
+  {
+   "name": "R",
+   "kind": "alias",
+   "alias_with": "REG",
+   "dimension": 1,
+   "domain": [
+    "ALL_REG"
+   ],
+   "description": "",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "COM_GRP",
+   "kind": "set",
+   "type": "",
+   "dimension": 1,
+   "domain": [
+    "*"
+   ],
+   "description": "",
+   "records": 4,
+   "file": "COM_GRP.arrow"
+  },
+  {
+   "name": "CG",
+   "kind": "alias",
+   "alias_with": "COM_GRP",
+   "dimension": 1,
+   "domain": [
+    "*"
+   ],
+   "description": "",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "COM",
+   "kind": "set",
+   "type": "",
+   "dimension": 1,
+   "domain": [
+    "COM_GRP"
+   ],
+   "description": "",
+   "records": 3,
+   "file": "COM.arrow"
+  },
+  {
+   "name": "C",
+   "kind": "alias",
+   "alias_with": "COM",
+   "dimension": 1,
+   "domain": [
+    "COM_GRP"
+   ],
+   "description": "",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "COM1",
+   "kind": "alias",
+   "alias_with": "COM",
+   "dimension": 1,
+   "domain": [
+    "COM_GRP"
+   ],
+   "description": "",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "COM2",
+   "kind": "alias",
+   "alias_with": "COM",
+   "dimension": 1,
+   "domain": [
+    "COM_GRP"
+   ],
+   "description": "",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "ACTCG",
+   "kind": "set",
+   "type": "",
+   "dimension": 1,
+   "domain": [
+    "CG"
+   ],
+   "description": "",
+   "records": 1,
+   "file": "ACTCG.arrow"
+  },
+  {
+   "name": "NRG_GRID",
+   "kind": "set",
+   "type": "",
+   "dimension": 1,
+   "domain": [
+    "*"
+   ],
+   "description": "",
+   "records": 1,
+   "file": "NRG_GRID.arrow"
+  },
+  {
+   "name": "PRC",
+   "kind": "set",
+   "type": "",
+   "dimension": 1,
+   "domain": [
+    "*"
+   ],
+   "description": "",
+   "records": 9,
+   "file": "PRC.arrow"
+  },
+  {
+   "name": "P",
+   "kind": "alias",
+   "alias_with": "PRC",
+   "dimension": 1,
+   "domain": [
+    "*"
+   ],
+   "description": "",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "J",
+   "kind": "set",
+   "type": "",
+   "dimension": 1,
+   "domain": [
+    "*"
+   ],
+   "description": "",
+   "records": 120,
+   "file": "J.arrow"
+  },
+  {
+   "name": "LIM",
+   "kind": "set",
+   "type": "",
+   "dimension": 1,
+   "domain": [
+    "*"
+   ],
+   "description": "",
+   "records": 4,
+   "file": "LIM.arrow"
+  },
+  {
+   "name": "L",
+   "kind": "alias",
+   "alias_with": "LIM",
+   "dimension": 1,
+   "domain": [
+    "*"
+   ],
+   "description": "",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "BD",
+   "kind": "set",
+   "type": "",
+   "dimension": 1,
+   "domain": [
+    "LIM"
+   ],
+   "description": "",
+   "records": 3,
+   "file": "BD.arrow"
+  },
+  {
+   "name": "LNX",
+   "kind": "set",
+   "type": "",
+   "dimension": 1,
+   "domain": [
+    "L"
+   ],
+   "description": "",
+   "records": 2,
+   "file": "LNX.arrow"
+  },
+  {
+   "name": "IPS",
+   "kind": "set",
+   "type": "",
+   "dimension": 1,
+   "domain": [
+    "*"
+   ],
+   "description": "",
+   "records": 2,
+   "file": "IPS.arrow"
+  },
+  {
+   "name": "BDUPX",
+   "kind": "set",
+   "type": "",
+   "dimension": 1,
+   "domain": [
+    "BD"
+   ],
+   "description": "",
+   "records": 2,
+   "file": "BDUPX.arrow"
+  },
+  {
+   "name": "BDLOX",
+   "kind": "set",
+   "type": "",
+   "dimension": 1,
+   "domain": [
+    "BD"
+   ],
+   "description": "",
+   "records": 2,
+   "file": "BDLOX.arrow"
+  },
+  {
+   "name": "BDNEQ",
+   "kind": "set",
+   "type": "",
+   "dimension": 1,
+   "domain": [
+    "BD"
+   ],
+   "description": "",
+   "records": 2,
+   "file": "BDNEQ.arrow"
+  },
+  {
+   "name": "IMPEXP",
+   "kind": "set",
+   "type": "",
+   "dimension": 1,
+   "domain": [
+    "*"
+   ],
+   "description": "",
+   "records": 2,
+   "file": "IMPEXP.arrow"
+  },
+  {
+   "name": "IE",
+   "kind": "alias",
+   "alias_with": "IMPEXP",
+   "dimension": 1,
+   "domain": [
+    "*"
+   ],
+   "description": "",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "XPT",
+   "kind": "set",
+   "type": "",
+   "dimension": 1,
+   "domain": [
+    "IE"
+   ],
+   "description": "",
+   "records": 1,
+   "file": "XPT.arrow"
+  },
+  {
+   "name": "IN_OUT",
+   "kind": "set",
+   "type": "",
+   "dimension": 1,
+   "domain": [
+    "*"
+   ],
+   "description": "",
+   "records": 2,
+   "file": "IN_OUT.arrow"
+  },
+  {
+   "name": "IO",
+   "kind": "alias",
+   "alias_with": "IN_OUT",
+   "dimension": 1,
+   "domain": [
+    "*"
+   ],
+   "description": "",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "MILESTONYR",
+   "kind": "set",
+   "type": "",
+   "dimension": 1,
+   "domain": [
+    "ALLYEAR"
+   ],
+   "description": "",
+   "records": 3,
+   "file": "MILESTONYR.arrow"
+  },
+  {
+   "name": "T",
+   "kind": "alias",
+   "alias_with": "MILESTONYR",
+   "dimension": 1,
+   "domain": [
+    "ALLYEAR"
+   ],
+   "description": "",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "MODLYEAR",
+   "kind": "set",
+   "type": "",
+   "dimension": 1,
+   "domain": [
+    "ALLYEAR"
+   ],
+   "description": "",
+   "records": 3,
+   "file": "MODLYEAR.arrow"
+  },
+  {
+   "name": "V",
+   "kind": "alias",
+   "alias_with": "MODLYEAR",
+   "dimension": 1,
+   "domain": [
+    "ALLYEAR"
+   ],
+   "description": "",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "MIYR_1",
+   "kind": "set",
+   "type": "",
+   "dimension": 1,
+   "domain": [
+    "ALLYEAR"
+   ],
+   "description": "",
+   "records": 1,
+   "file": "MIYR_1.arrow"
+  },
+  {
+   "name": "DATAYEAR",
+   "kind": "set",
+   "type": "",
+   "dimension": 1,
+   "domain": [
+    "ALLYEAR"
+   ],
+   "description": "",
+   "records": 5,
+   "file": "DATAYEAR.arrow"
+  },
+  {
+   "name": "DM_YEAR",
+   "kind": "set",
+   "type": "",
+   "dimension": 1,
+   "domain": [
+    "ALLYEAR"
+   ],
+   "description": "",
+   "records": 4,
+   "file": "DM_YEAR.arrow"
+  },
+  {
+   "name": "YEARVAL",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 1,
+   "domain": [
+    "ALLYEAR"
+   ],
+   "description": "",
+   "records": 4,
+   "file": "YEARVAL.arrow"
+  },
+  {
+   "name": "UNCD7",
+   "kind": "set",
+   "type": "",
+   "dimension": 7,
+   "domain": [
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*"
+   ],
+   "description": "",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "MY_ARRAY",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 1,
+   "domain": [
+    "ALLYEAR"
+   ],
+   "description": "",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "MY_FIL2",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 1,
+   "domain": [
+    "ALLYEAR"
+   ],
+   "description": "",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "G_NOINTERP",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 0,
+   "domain": [],
+   "description": "",
+   "records": 1,
+   "file": "G_NOINTERP.arrow"
+  },
+  {
+   "name": "CNT",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 0,
+   "domain": [],
+   "description": "",
+   "records": 1,
+   "file": "CNT.arrow"
+  },
+  {
+   "name": "DFUNC",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 0,
+   "domain": [],
+   "description": "",
+   "records": 1,
+   "file": "DFUNC.arrow"
+  },
+  {
+   "name": "MY_F",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 0,
+   "domain": [],
+   "description": "",
+   "records": 1,
+   "file": "MY_F.arrow"
+  },
+  {
+   "name": "F",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 0,
+   "domain": [],
+   "description": "",
+   "records": 1,
+   "file": "F.arrow"
+  },
+  {
+   "name": "Z",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 0,
+   "domain": [],
+   "description": "",
+   "records": 1,
+   "file": "Z.arrow"
+  },
+  {
+   "name": "DONE",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 0,
+   "domain": [],
+   "description": "",
+   "records": 1,
+   "file": "DONE.arrow"
+  },
+  {
+   "name": "LAST_VAL",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 0,
+   "domain": [],
+   "description": "",
+   "records": 1,
+   "file": "LAST_VAL.arrow"
+  },
+  {
+   "name": "FIRST_VAL",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 0,
+   "domain": [],
+   "description": "",
+   "records": 1,
+   "file": "FIRST_VAL.arrow"
+  },
+  {
+   "name": "MY_FYEAR",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 0,
+   "domain": [],
+   "description": "",
+   "records": 1,
+   "file": "MY_FYEAR.arrow"
+  },
+  {
+   "name": "RC",
+   "kind": "set",
+   "type": "",
+   "dimension": 2,
+   "domain": [
+    "R",
+    "C"
+   ],
+   "description": "",
+   "records": 6,
+   "file": "RC.arrow"
+  },
+  {
+   "name": "RTC",
+   "kind": "set",
+   "type": "",
+   "dimension": 3,
+   "domain": [
+    "R",
+    "ALLYEAR",
+    "C"
+   ],
+   "description": "",
+   "records": 18,
+   "file": "RTC.arrow"
+  },
+  {
+   "name": "NRG_GMAP",
+   "kind": "set",
+   "type": "",
+   "dimension": 3,
+   "domain": [
+    "R",
+    "NRG_GRID",
+    "C"
+   ],
+   "description": "",
+   "records": 6,
+   "file": "NRG_GMAP.arrow"
+  },
+  {
+   "name": "COM_GMAP",
+   "kind": "set",
+   "type": "",
+   "dimension": 3,
+   "domain": [
+    "R",
+    "CG",
+    "C"
+   ],
+   "description": "",
+   "records": 9,
+   "file": "COM_GMAP.arrow"
+  },
+  {
+   "name": "TRACKC",
+   "kind": "set",
+   "type": "",
+   "dimension": 2,
+   "domain": [
+    "R",
+    "C"
+   ],
+   "description": "",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "TRACKP",
+   "kind": "set",
+   "type": "",
+   "dimension": 2,
+   "domain": [
+    "R",
+    "P"
+   ],
+   "description": "",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "TRACKPC",
+   "kind": "set",
+   "type": "",
+   "dimension": 3,
+   "domain": [
+    "R",
+    "P",
+    "C"
+   ],
+   "description": "",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "TOP_IRE",
+   "kind": "set",
+   "type": "",
+   "dimension": 5,
+   "domain": [
+    "ALL_REG",
+    "COM",
+    "ALL_R",
+    "C",
+    "P"
+   ],
+   "description": "",
+   "records": 20,
+   "file": "TOP_IRE.arrow"
+  },
+  {
+   "name": "GR_TOP",
+   "kind": "set",
+   "type": "",
+   "dimension": 5,
+   "domain": [
+    "ALL_REG",
+    "C",
+    "ALL_REG",
+    "C",
+    "P"
+   ],
+   "description": "",
+   "records": 13,
+   "file": "GR_TOP.arrow"
+  },
+  {
+   "name": "GR_ARC",
+   "kind": "set",
+   "type": "",
+   "dimension": 4,
+   "domain": [
+    "ALL_REG",
+    "C",
+    "ALL_REG",
+    "C"
+   ],
+   "description": "",
+   "records": 12,
+   "file": "GR_ARC.arrow"
+  },
+  {
+   "name": "RPC_IRE",
+   "kind": "set",
+   "type": "",
+   "dimension": 4,
+   "domain": [
+    "R",
+    "P",
+    "C",
+    "IE"
+   ],
+   "description": "",
+   "records": 34,
+   "file": "RPC_IRE.arrow"
+  },
+  {
+   "name": "RP_IRE",
+   "kind": "set",
+   "type": "",
+   "dimension": 2,
+   "domain": [
+    "R",
+    "P"
+   ],
+   "description": "",
+   "records": 19,
+   "file": "RP_IRE.arrow"
+  },
+  {
+   "name": "RTP",
+   "kind": "set",
+   "type": "",
+   "dimension": 3,
+   "domain": [
+    "R",
+    "ALLYEAR",
+    "P"
+   ],
+   "description": "",
+   "records": 57,
+   "file": "RTP.arrow"
+  },
+  {
+   "name": "RTPC",
+   "kind": "set",
+   "type": "",
+   "dimension": 4,
+   "domain": [
+    "R",
+    "ALLYEAR",
+    "P",
+    "C"
+   ],
+   "description": "",
+   "records": 64,
+   "file": "RTPC.arrow"
+  },
+  {
+   "name": "PRC_TS",
+   "kind": "set",
+   "type": "",
+   "dimension": 3,
+   "domain": [
+    "R",
+    "P",
+    "TS"
+   ],
+   "description": "",
+   "records": 30,
+   "file": "PRC_TS.arrow"
+  },
+  {
+   "name": "RTPCS_VARF",
+   "kind": "set",
+   "type": "",
+   "dimension": 5,
+   "domain": [
+    "R",
+    "ALLYEAR",
+    "P",
+    "C",
+    "TS"
+   ],
+   "description": "",
+   "records": 98,
+   "file": "RTPCS_VARF.arrow"
+  },
+  {
+   "name": "RTP_VINTYR",
+   "kind": "set",
+   "type": "",
+   "dimension": 4,
+   "domain": [
+    "R",
+    "ALLYEAR",
+    "ALLYEAR",
+    "P"
+   ],
+   "description": "",
+   "records": 57,
+   "file": "RTP_VINTYR.arrow"
+  },
+  {
+   "name": "RPC_AIRE",
+   "kind": "set",
+   "type": "",
+   "dimension": 3,
+   "domain": [
+    "R",
+    "P",
+    "C"
+   ],
+   "description": "",
+   "records": 9,
+   "file": "RPC_AIRE.arrow"
+  },
+  {
+   "name": "RPC_PG",
+   "kind": "set",
+   "type": "",
+   "dimension": 3,
+   "domain": [
+    "R",
+    "P",
+    "CG"
+   ],
+   "description": "",
+   "records": 22,
+   "file": "RPC_PG.arrow"
+  },
+  {
+   "name": "RPC_EQIRE",
+   "kind": "set",
+   "type": "",
+   "dimension": 4,
+   "domain": [
+    "R",
+    "P",
+    "C",
+    "IE"
+   ],
+   "description": "",
+   "records": 18,
+   "file": "RPC_EQIRE.arrow"
+  },
+  {
+   "name": "RC_GRID",
+   "kind": "set",
+   "type": "",
+   "dimension": 3,
+   "domain": [
+    "R",
+    "T",
+    "C"
+   ],
+   "description": "",
+   "records": 16,
+   "file": "RC_GRID.arrow"
+  },
+  {
+   "name": "GR_GRID",
+   "kind": "set",
+   "type": "",
+   "dimension": 3,
+   "domain": [
+    "J",
+    "R",
+    "COM"
+   ],
+   "description": "",
+   "records": 6,
+   "file": "GR_GRID.arrow"
+  },
+  {
+   "name": "RS_PREV",
+   "kind": "set",
+   "type": "",
+   "dimension": 3,
+   "domain": [
+    "R",
+    "TS",
+    "TS"
+   ],
+   "description": "",
+   "records": 9,
+   "file": "RS_PREV.arrow"
+  },
+  {
+   "name": "RS_STG",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 2,
+   "domain": [
+    "R",
+    "TS"
+   ],
+   "description": "",
+   "records": 6,
+   "file": "RS_STG.arrow"
+  },
+  {
+   "name": "RS_STGPRD",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 2,
+   "domain": [
+    "R",
+    "TS"
+   ],
+   "description": "",
+   "records": 9,
+   "file": "RS_STGPRD.arrow"
+  },
+  {
+   "name": "G_YRFR",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 2,
+   "domain": [
+    "R",
+    "TS"
+   ],
+   "description": "",
+   "records": 9,
+   "file": "G_YRFR.arrow"
+  },
+  {
+   "name": "GR_FLOW",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 3,
+   "domain": [
+    "R",
+    "P",
+    "C"
+   ],
+   "description": "",
+   "records": 22,
+   "file": "GR_FLOW.arrow"
+  },
+  {
+   "name": "PRC_ACTFLO",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 4,
+   "domain": [
+    "R",
+    "ALLYEAR",
+    "P",
+    "C"
+   ],
+   "description": "",
+   "records": 36,
+   "file": "PRC_ACTFLO.arrow"
+  },
+  {
+   "name": "GG_DENS",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 2,
+   "domain": [
+    "R",
+    "C"
+   ],
+   "description": "",
+   "records": 5,
+   "file": "GG_DENS.arrow"
+  },
+  {
+   "name": "GG_GAMMA",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 4,
+   "domain": [
+    "R",
+    "YEAR",
+    "P",
+    "C"
+   ],
+   "description": "",
+   "records": 34,
+   "file": "GG_GAMMA.arrow"
+  },
+  {
+   "name": "GG_KGF",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 4,
+   "domain": [
+    "R",
+    "YEAR",
+    "P",
+    "C"
+   ],
+   "description": "",
+   "records": 44,
+   "file": "GG_KGF.arrow"
+  },
+  {
+   "name": "GG_KLP",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 4,
+   "domain": [
+    "R",
+    "YEAR",
+    "P",
+    "C"
+   ],
+   "description": "",
+   "records": 32,
+   "file": "GG_KLP.arrow"
+  },
+  {
+   "name": "GG_PRBD",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 4,
+   "domain": [
+    "R",
+    "YEAR",
+    "C",
+    "LIM"
+   ],
+   "description": "",
+   "records": 33,
+   "file": "GG_PRBD.arrow"
+  },
+  {
+   "name": "GG_PP",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 6,
+   "domain": [
+    "R",
+    "YEAR",
+    "P",
+    "C",
+    "L",
+    "J"
+   ],
+   "description": "",
+   "records": 462,
+   "file": "GG_PP.arrow"
+  },
+  {
+   "name": "IRE_FLOSUM",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 8,
+   "domain": [
+    "R",
+    "YEAR",
+    "P",
+    "C",
+    "TS",
+    "IE",
+    "C",
+    "IO"
+   ],
+   "description": "",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "VAR_IRE",
+   "kind": "variable",
+   "type": "positive",
+   "dimension": 7,
+   "domain": [
+    "R",
+    "YEAR",
+    "YEAR",
+    "P",
+    "C",
+    "TS",
+    "IE"
+   ],
+   "description": "",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "VAR_ACT",
+   "kind": "variable",
+   "type": "positive",
+   "dimension": 5,
+   "domain": [
+    "R",
+    "YEAR",
+    "YEAR",
+    "P",
+    "TS"
+   ],
+   "description": "",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "OBJZ",
+   "kind": "variable",
+   "type": "free",
+   "dimension": 0,
+   "domain": [],
+   "description": "",
+   "records": 1,
+   "file": "OBJZ.arrow"
+  },
+  {
+   "name": "GG_ARC",
+   "kind": "set",
+   "type": "",
+   "dimension": 4,
+   "domain": [
+    "ALL_REG",
+    "C",
+    "ALL_REG",
+    "C"
+   ],
+   "description": "Undirected grid edges",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "GG_TOP",
+   "kind": "set",
+   "type": "",
+   "dimension": 5,
+   "domain": [
+    "ALL_R",
+    "C",
+    "ALL_R",
+    "C",
+    "P"
+   ],
+   "description": "Undirected grid pipeline topology",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "GG_LINK",
+   "kind": "set",
+   "type": "",
+   "dimension": 5,
+   "domain": [
+    "ALL_R",
+    "P",
+    "C",
+    "ALL_R",
+    "C"
+   ],
+   "description": "Directed grid pipeline topology",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "GG_EDGE",
+   "kind": "set",
+   "type": "",
+   "dimension": 3,
+   "domain": [
+    "ALL_R",
+    "P",
+    "ALL_R"
+   ],
+   "description": "Undirected grid pipeline topology",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "GG_WINK",
+   "kind": "set",
+   "type": "",
+   "dimension": 5,
+   "domain": [
+    "ALL_R",
+    "P",
+    "C",
+    "ALL_R",
+    "C"
+   ],
+   "description": "Alternate Weymouth topology",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "GG_RTC",
+   "kind": "set",
+   "type": "",
+   "dimension": 3,
+   "domain": [
+    "R",
+    "YEAR",
+    "C"
+   ],
+   "description": "Grid nodes by period",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "GG_RTPC",
+   "kind": "set",
+   "type": "",
+   "dimension": 4,
+   "domain": [
+    "R",
+    "MILESTONYR",
+    "P",
+    "C"
+   ],
+   "description": "Grid pipelines by period",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "GG_WTX",
+   "kind": "set",
+   "type": "",
+   "dimension": 3,
+   "domain": [
+    "R",
+    "P",
+    "C"
+   ],
+   "description": "Pipelines with Taylor expansion",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "OMG",
+   "kind": "set",
+   "type": "",
+   "dimension": 1,
+   "domain": [
+    "J"
+   ],
+   "description": "",
+   "records": 51,
+   "file": "OMG.arrow"
+  },
+  {
+   "name": "GG_O",
+   "kind": "set",
+   "type": "",
+   "dimension": 1,
+   "domain": [
+    "J"
+   ],
+   "description": "",
+   "records": 19,
+   "file": "GG_O.arrow"
+  },
+  {
+   "name": "GG_VI",
+   "kind": "set",
+   "type": "",
+   "dimension": 1,
+   "domain": [
+    "J"
+   ],
+   "description": "",
+   "records": 3,
+   "file": "GG_VI.arrow"
+  },
+  {
+   "name": "GG_M1",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 0,
+   "domain": [],
+   "description": "",
+   "records": 1,
+   "file": "GG_M1.arrow"
+  },
+  {
+   "name": "GG_MM",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 4,
+   "domain": [
+    "R",
+    "T",
+    "P",
+    "C"
+   ],
+   "description": "Big-M estimates",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "GG_PPM",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 7,
+   "domain": [
+    "R",
+    "YEAR",
+    "P",
+    "C",
+    "R",
+    "C",
+    "J"
+   ],
+   "description": "Alternate pressure points",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "GG_PPW",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 7,
+   "domain": [
+    "R",
+    "YEAR",
+    "P",
+    "C",
+    "R",
+    "C",
+    "J"
+   ],
+   "description": "Alternate Weymouth points",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "VAR_GG_PR",
+   "kind": "variable",
+   "type": "positive",
+   "dimension": 4,
+   "domain": [
+    "R",
+    "T",
+    "C",
+    "S"
+   ],
+   "description": "Nodal pressures",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "VAR_GG_MF",
+   "kind": "variable",
+   "type": "positive",
+   "dimension": 7,
+   "domain": [
+    "R",
+    "T",
+    "P",
+    "C",
+    "R",
+    "C",
+    "S"
+   ],
+   "description": "Mass flows of gases",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "VAR_GG_PDIF",
+   "kind": "variable",
+   "type": "positive",
+   "dimension": 7,
+   "domain": [
+    "R",
+    "T",
+    "P",
+    "C",
+    "R",
+    "C",
+    "S"
+   ],
+   "description": "Pressure differences over pipeline",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "VAR_GG_PADD",
+   "kind": "variable",
+   "type": "positive",
+   "dimension": 5,
+   "domain": [
+    "R",
+    "T",
+    "P",
+    "C",
+    "S"
+   ],
+   "description": "Pressure boost due to compressor at input node",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "VAR_GG_STEP",
+   "kind": "variable",
+   "type": "positive",
+   "dimension": 6,
+   "domain": [
+    "R",
+    "T",
+    "P",
+    "C",
+    "S",
+    "J"
+   ],
+   "description": "Alternate step variables",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "VAR_GG_Y",
+   "kind": "variable",
+   "type": "binary",
+   "dimension": 5,
+   "domain": [
+    "R",
+    "T",
+    "P",
+    "C",
+    "S"
+   ],
+   "description": "",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "EQ_GG_GAMA",
+   "kind": "equation",
+   "type": "leq",
+   "dimension": 7,
+   "domain": [
+    "R",
+    "T",
+    "P",
+    "C",
+    "R",
+    "C",
+    "TS"
+   ],
+   "description": "Maximum pressure increase due to compressor",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "EQ_GG_MFLO",
+   "kind": "equation",
+   "type": "eq",
+   "dimension": 7,
+   "domain": [
+    "R",
+    "T",
+    "P",
+    "C",
+    "R",
+    "C",
+    "TS"
+   ],
+   "description": "Standard IRE flows to mass flows (2-way)",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "EQ_GG_MBND",
+   "kind": "equation",
+   "type": "leq",
+   "dimension": 8,
+   "domain": [
+    "R",
+    "T",
+    "P",
+    "C",
+    "R",
+    "C",
+    "L",
+    "TS"
+   ],
+   "description": "Mass flow bound by pressure difference (2-way)",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "EQ_GG_HLIP",
+   "kind": "equation",
+   "type": "eq",
+   "dimension": 7,
+   "domain": [
+    "R",
+    "T",
+    "P",
+    "C",
+    "R",
+    "C",
+    "TS"
+   ],
+   "description": "Linepack storage balance (1-way)",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "EQ_GG_HLEV",
+   "kind": "equation",
+   "type": "eq",
+   "dimension": 7,
+   "domain": [
+    "R",
+    "T",
+    "P",
+    "C",
+    "R",
+    "C",
+    "TS"
+   ],
+   "description": "Linepack as a funtion of average pressure (1-way)",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "EQ_GG_STEP",
+   "kind": "equation",
+   "type": "leq",
+   "dimension": 7,
+   "domain": [
+    "R",
+    "T",
+    "P",
+    "C",
+    "R",
+    "C",
+    "TS"
+   ],
+   "description": "Stepped linearization (1-way)",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "EQ_GG_PRIO",
+   "kind": "equation",
+   "type": "eq",
+   "dimension": 8,
+   "domain": [
+    "R",
+    "T",
+    "P",
+    "C",
+    "R",
+    "C",
+    "L",
+    "TS"
+   ],
+   "description": "Pressures at input and output node (2-way)",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "EQ_GG_PDIF1",
+   "kind": "equation",
+   "type": "leq",
+   "dimension": 8,
+   "domain": [
+    "R",
+    "T",
+    "P",
+    "C",
+    "R",
+    "C",
+    "J",
+    "TS"
+   ],
+   "description": "Maximum pressure differences (2-way)",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "EQ_GG_PDIF2",
+   "kind": "equation",
+   "type": "eq",
+   "dimension": 7,
+   "domain": [
+    "R",
+    "T",
+    "P",
+    "C",
+    "R",
+    "C",
+    "TS"
+   ],
+   "description": "Unsigned pressure differences",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "EQ_GG_WEYMST",
+   "kind": "equation",
+   "type": "eq",
+   "dimension": 8,
+   "domain": [
+    "R",
+    "T",
+    "P",
+    "C",
+    "R",
+    "C",
+    "L",
+    "TS"
+   ],
+   "description": "Weymouth stepped linearization (2-way)",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "EQ_GG_WEYMTX",
+   "kind": "equation",
+   "type": "leq",
+   "dimension": 8,
+   "domain": [
+    "R",
+    "T",
+    "P",
+    "C",
+    "R",
+    "C",
+    "S",
+    "J"
+   ],
+   "description": "Weymouth Taylor expansion formulation (2-way)",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "EQ_OBJ",
+   "kind": "equation",
+   "type": "eq",
+   "dimension": 0,
+   "domain": [],
+   "description": "",
+   "records": 1,
+   "file": "EQ_OBJ.arrow"
+  }
+ ]
+}

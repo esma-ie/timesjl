@@ -283,6 +283,7 @@ function data_switches!(tm)
     any(n -> !isempty(gparam_opt(tm.data, n[1], n[2])), (("PRC_REACT", 3), ("GR_PTDF", 6), ("GG_KGF", 4))) &&
         (tm.switches["POWERFLO"] = "YES")
     dsc_data_switches!(tm)              # init_ext.dsc L19: SOLMIP YES with RCAP_BLK data (src/ext/dsc/init_ext.jl)
+    gasgrid_switches!(tm)               # gasgrids.vda L30: SOLMIP YES with GG_PP data (src/ext/vda/gasgrids.jl)
     return tm
 end
 

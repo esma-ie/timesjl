@@ -2299,3 +2299,20 @@ redistribute = "public"
 kind = "run"
 run_file = "{crafted}/demo12_rptucn/demo12_rptucn.run"
 idirs = ["{times_demo}/model", "{crafted}/demo12_rptucn"]
+
+# TIMES_Demo demo12_gg2 + demo12_ggpp/ggpp.dd (2 Jan 2027): a gas grid with pressure points (GG_PP; gasgrids.vda L30-32,
+# L62-81, L88-93, L163-187), a mixed-integer model: three two-way pipelines, one with points by UP and LO, one with an
+# 'N' count, one without points. 72 binary columns (VAR_GG_Y), and the relaxation is cheaper. Solve its references to
+# a zero gap (optcr=0, plan-q38). M1.7 change 3.
+[[model]]
+name = "TIMES_Demo-demo12_ggpp"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_ggpp/demo12_ggpp.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_gg", "{crafted}/demo12_gg2", "{crafted}/demo12_ggpp"]

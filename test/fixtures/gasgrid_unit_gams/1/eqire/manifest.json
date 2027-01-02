@@ -1,0 +1,23 @@
+{
+ "format": "timesjl-dump",
+ "format_version": 1,
+ "source": "<scripts/make_gasgrid_unit.jl>",
+ "uels": "uels.arrow",
+ "symbols": [
+  {
+   "name": "RPC_EQIRE",
+   "kind": "set",
+   "type": "",
+   "dimension": 4,
+   "domain": [
+    "R",
+    "P",
+    "C",
+    "IE"
+   ],
+   "description": "",
+   "records": 8,
+   "file": "RPC_EQIRE.arrow"
+  }
+ ]
+}
