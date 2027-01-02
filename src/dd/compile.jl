@@ -72,6 +72,7 @@ mutable struct GamsCompile
     later::Bool                       # past `$BATINCLUDE maindrv.mod`: executable statements are not queued
     pending::String                   # a statement of TIMES code still open at a dollar line
     pendline::Int
+    pendsegs::Vector{Tuple{Int,String,Int}}   # where its lines stand: for each block, lines of `pending` before it, file, first line
     eolcom::String                    # $EOLCOM marker ("" when off)
     trace::Vector{Tuple{Int,String}}  # the files included: level, name (the listing's Include File Summary)
     macros::Set{String}               # $MACRO names (upper case): DECLARED and DEFINED hold for them (VNRET)
@@ -85,7 +86,7 @@ end
 function GamsCompile(; dirs=String[], licencelevel::Int=0, full::Bool=false)
     GamsCompile(Dict{String,String}(), GLevel[], Dict{String,GSym}(), 0, LabelTable(),
         false, false, false, false, 0, String[], Tuple{GSym,Vector{String}}[], Tuple{String,Int,String}[], String.(dirs), false, licencelevel,
-        full, false, "", 0, "", Tuple{Int,String}[], Set{String}(), Set{String}(), "", 0, Dict{String,Bool}(), nothing)
+        full, false, "", 0, Tuple{Int,String,Int}[], "", Tuple{Int,String}[], Set{String}(), Set{String}(), "", 0, Dict{String,Bool}(), nothing)
 end
 
 compile_error(file, line, msg) = throw(DDSyntaxError(file, line, msg))
@@ -107,24 +108,53 @@ gisset(g::GamsCompile, name) = gvar(g, name) !== nothing
 
 const G_SYSTEM = Dict("SYSTEM.TITLE" => "TIMES", "SYSTEM.INCPARENT" => "")
 
-# Substitute %name% (defined names only; an undefined one stays as written) and %1, %2, ..., %12
-# (arguments of the current include level, any number of digits: uc_flo.mod L27 has %11 and %12; a
-# missing argument is empty, as in GAMS)
+# what may follow a `%`: digits, a `$`, a name and its closing `%`, or a name with a dot of one of GAMS's own tables
+const G_PERCENT = r"%(?:([0-9]+)|(\$)|([A-Za-z][A-Za-z0-9_]*)%|((?:system|gams|sysenv|solvelink|solprint|modelstat|solvestat|handlestatus)\.[A-Za-z0-9_.]+)%)"i
+
+"""
+    gsubst(g, s) -> String
+
+The line `s` with its compile-time variables and arguments replaced, as GAMS does it: one pass from left to
+right over the line as written, before anything else on the line is read, and what is put in is not read again
+(G183; GAMS 54.6.1, compile only, 2 Jan 2027). At each `%`, the first of these that fits:
+
+- digits: the argument of that number of the current include level, all digits taken, leading zeros allowed
+  (`%12`, `%01`); empty when there is no such argument. `%0` is the file's own path. So `%3%SOLVEDA%%3`
+  (rptlite.rpt L134) is `%3`, `%SOLVEDA%`, `%3`, and `%1A%` is `%1` and the text `A%`;
+- `\$`: the `%` is dropped;
+- a name between two `%`: its value. When the name is not set, `%NAME` stays and its closing `%` may open the
+  next one: `%NOPE%A%` is `%NOPE` and the value of A;
+- otherwise the `%` is text.
+
+`%SYSTEM.TITLE%`, `%SYSTEM.INCPARENT%` and `%SYSTEM.LICENSELEVEL%` have the values TIMES.jl gives them; the other
+names with a dot of GAMS's own tables (`%SYSTEM.FILESYS%`, `%gams.idir1%`, `%solvelink.AsyncGrid%`) stay as
+written, whole.
+
+# GAMS: every line with a `%`; where the order decides: rptlite.rpt L134, v4.9.8
+"""
 function gsubst(g::GamsCompile, s::AbstractString)
     occursin('%', s) || return String(s)
-    s = replace(s, r"%([A-Za-z_][A-Za-z0-9_.]*)%" => function (m)
-        n = m[2:end-1]
-        u = uppercase(n)
-        u == "SYSTEM.LICENSELEVEL" && return string(g.licencelevel)
-        haskey(G_SYSTEM, u) && return G_SYSTEM[u]
-        v = gvar(g, n)
-        v === nothing ? m : v
-    end)
-    replace(s, r"%([1-9][0-9]*)" => function (m)
-        i = parse(Int, m[2:end])
-        args = isempty(g.stack) ? String[] : g.stack[end].args
-        i <= length(args) ? args[i] : ""
-    end)
+    out = IOBuffer()
+    i = firstindex(s)
+    while (m = match(G_PERCENT, s, i)) !== nothing
+        write(out, SubString(s, i, prevind(s, m.offset)))
+        i = m.offset + ncodeunits(m.match)
+        if m[1] !== nothing
+            k = something(tryparse(Int, m[1]), typemax(Int))
+            lv = isempty(g.stack) ? nothing : g.stack[end]
+            lv === nothing || write(out, k == 0 ? lv.file : k <= length(lv.args) ? lv.args[k] : "")
+        elseif m[2] !== nothing
+            write(out, '$')
+        elseif m[3] !== nothing
+            v = gvar(g, m[3])
+            v === nothing ? (i -= 1; write(out, '%', m[3])) : write(out, v)
+        else
+            u = uppercase(m[4])
+            write(out, u == "SYSTEM.LICENSELEVEL" ? string(g.licencelevel) : get(G_SYSTEM, u, m.match))
+        end
+    end
+    write(out, SubString(s, i))
+    String(take!(out))
 end
 
 # the value of $SET name value: a quoted value loses its quotes, and what follows it on the line is
@@ -332,13 +362,35 @@ function gdomain_filter!(g::GamsCompile, file, line)
     return nothing
 end
 
+# One block of lines, already substituted, from line `firstline` of `file`. An error names the file and the line the
+# text stands on, also where the statement began in another file or before a dollar line (`g.pendsegs`).
 function gstatements!(g::GamsCompile, text::AbstractString, file, firstline; source::Bool, final::Bool=false)
+    segs = [(0, String(file), Int(firstline))]
     # TIMES code: a statement still open at the end (it goes on after a dollar line) waits in g.pending
-    if source
+    if source && !isempty(g.pending)
+        segs = [g.pendsegs; (count('\n', g.pending), String(file), Int(firstline))]
         text = g.pending * text
-        firstline = isempty(g.pending) ? firstline : g.pendline
+        firstline = g.pendline
         g.pending = ""
     end
+    try
+        gstatements1!(g, text, file, firstline; source, final)
+    catch e
+        e isa DDSyntaxError || rethrow()
+        o = e.line - firstline
+        k = findlast(x -> x[1] <= o, segs)
+        k === nothing && rethrow()
+        throw(DDSyntaxError(segs[k][2], segs[k][3] + o - segs[k][1], e.msg))
+    end
+    if !isempty(g.pending) && source
+        o = g.pendline - firstline            # the lines before the open statement are done
+        k = something(findlast(x -> x[1] <= o, segs), 1)
+        g.pendsegs = [(0, segs[k][2], segs[k][3] + o - segs[k][1]); [(a - o, f, l) for (a, f, l) in segs[k+1:end]]]
+    end
+    nothing
+end
+
+function gstatements1!(g::GamsCompile, text::AbstractString, file, firstline; source::Bool, final::Bool)
     rest = source && !final ? Ref(("", 0)) : nothing
     items = parse_dd(text; file, source, firstline, rest)
     if source && !isempty(first(rest[]))
@@ -444,12 +496,12 @@ function ginclude!(g::GamsCompile, path::AbstractString, args::Vector{String})
     flush!() = begin
         t = String(take!(block))
         # after maindrv.mod the run file is TIMES code too (the harness's TJL_SOLVEINFO statements)
-        isempty(strip(t)) || gstatements!(g, gsubst(g, t), path, bstart; source=gsource(path) || g.later)
+        isempty(strip(t)) || gstatements!(g, t, path, bstart; source=gsource(path) || g.later)
     end
     while i <= n && !g.done
-        l = lines[i]
-        # a line that starts with %1 (err_stat.mod L41) may become a dollar line once substituted
-        startswith(l, '%') && (l = gsubst(g, l))
+        # the end-of-line comment goes from the line as written, also on a dollar line, and then the line is
+        # substituted, once (G183). One that starts with %1 (err_stat.mod L52) may become a dollar line by it
+        l = gsubst(g, isempty(g.eolcom) ? lines[i] : gstripeol(lines[i], g.eolcom))
         if startswith(l, '$')
             flush!()
             # options without arguments may share a line ($ onlisting ontext, initsys.mod L5);
@@ -470,7 +522,7 @@ function ginclude!(g::GamsCompile, path::AbstractString, args::Vector{String})
                 bstart = i
                 continue
             end
-            jump = gdollar!(g, gsubst(g, rest), path, i)
+            jump = gdollar!(g, rest, path, i)
             jump === :exit && break       # $EXIT: the rest of this file is not read
             occursin(r"^\s*macro\b.*\\\s*$"i, rest) && (mcont = i + 1)
             if jump isa Tuple && i == mcont
@@ -484,7 +536,7 @@ function ginclude!(g::GamsCompile, path::AbstractString, args::Vector{String})
                 # code from a $IF line: the start of the next block
                 i += 1
                 bstart = i - 1
-                write(block, isempty(g.eolcom) ? jump[2] : gstripeol(jump[2], g.eolcom), '\n')
+                write(block, jump[2], '\n')
                 continue
             end
             if jump === :skipnext
@@ -509,7 +561,7 @@ function ginclude!(g::GamsCompile, path::AbstractString, args::Vector{String})
             i += 1
             bstart = i
         else
-            write(block, isempty(g.eolcom) ? l : gstripeol(l, g.eolcom), '\n')
+            write(block, l, '\n')
             i += 1
         end
     end
@@ -639,7 +691,11 @@ function gdollar!(g::GamsCompile, s::AbstractString, file, line)
     elseif cmd == "EOLCOM"
         # one marker; more dollar commands may follow (`$SHIFT SHIFT EOLCOM %P2% GOTO %1`, solsysd.v3 L7)
         m2 = match(r"^(\S+)\s*(.*)$"s, strip(rest))
-        m2 === nothing && compile_error(file, line, "\$EOLCOM without a marker")
+        if m2 === nothing
+            # the marker in use given again is cut as a comment (GAMS: error 286); it stays in use, as before
+            isempty(g.eolcom) && compile_error(file, line, "\$EOLCOM without a marker")
+            return nothing
+        end
         g.eolcom = String(m2[1])
         isempty(m2[2]) || return gdollar!(g, m2[2], file, line)
     elseif cmd == "LABEL"
