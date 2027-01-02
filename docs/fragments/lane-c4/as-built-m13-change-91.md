@@ -91,4 +91,7 @@ names of GAMS's own tables stay as written, where GAMS has a value.
 `%SYSTEM.INCPARENT%` is empty here; GAMS gives the including file. After
 `$SETARGS X1 X2` with more than two arguments GAMS gives X2 all the rest; the
 reader gives it the second only. In the source the names cover the
-arguments, or the last one is `*` (solsysd.v3 L6).
+arguments, or the last one is `*` (solsysd.v3 L6). `$ONEOLCOM`, `$OFFEOLCOM`,
+`$INLINECOM` and `$ONINLINE`, which the source does not use, stop with a message
+as before. A comment behind a `$LABEL` line, and a second `$EOLCOM` with the sign
+already in use, are accepted; GAMS stops on both.
