@@ -12,13 +12,14 @@ and `<run>.vds`, as GAMS's tool `gdx2veda` does from the run's GDX file.
 - **The definition is data.** `TIMES2VEDA` is times2veda.vdd as a table in
   Julia, each item with its line; the file itself is not copied. A unit
   test compares the table with the file when `TIMESJL_TIMES_SOURCE` names
-  a clone of the source. Nothing else in TIMES names `gdx2veda`: no run file,
-  no `.mod` or `.rpt` file, and there is no `.vdt`. The harness runs it
-  (`keep_vd`).
+  a clone of the source; without it, in CI, the test holds the table by its
+  counts per section and per dimension and by a SHA-256 checksum. Nothing
+  else in TIMES names `gdx2veda`: no run file, no `.mod` or `.rpt` file, and
+  there is no `.vdt`. The harness runs it (`keep_vd`).
 - **What the tool does with it** is not in the TIMES source. Each rule (V1 to
   V12 at the head of `vdwrite.jl`) comes from the tool's help text and
   manual page, from the references' files, or from small GDX files of our own
-  put through `gdx2veda` 54.6.1 on 1 Jan 2027:
+  put through `gdx2veda` 54.6.1 on 1 and 2 Jan 2027:
 
 | times2veda.vdd | What it does to the files | Where | Shown by |
 | --- | --- | --- | --- |
@@ -48,13 +49,28 @@ and `<run>.vds`, as GAMS's tool `gdx2veda` does from the run's GDX file.
   is not doubled, so the line cannot be split again with certainty: `read_veda`
   misreads or refuses it. No open reference has one. The text of a
   `...SET` line with a `"` in it stands between `'`.
-- **Errors.** With a symbol of [DataEntries] or of the text sections missing,
-  or one of another dimension or kind, `gdx2veda` ends with code 1 and writes
-  no file. `write_veda` writes none either and returns the reasons
-  (`errors`); it does not stop the run. A missing subset symbol is no error.
-  A subset symbol that is not of two indexes makes `gdx2veda` stop half-way
-  with cut-off files and return code 0; `write_veda` treats it as an error
-  too. TIMES declares all of them with two.
+- **Errors.** With a symbol of [DataEntries] or [DimensionTextAll] missing or
+  of another dimension, or a variable or equation named without a suffix,
+  `gdx2veda` ends with code 1 and writes no file. `write_veda` writes none
+  either and returns the reasons (`errors`); it does not stop the run. For a
+  [ParentDimensionTextAll] set `gdx2veda` ends with code 1 too, but it has
+  already written the `.vd`; `write_veda` writes nothing. TIMES always
+  declares these sets with two indexes, so no TIMES run reaches it. A missing
+  subset symbol is no error.
+- **Where `write_veda` refuses and `gdx2veda` does not** (or not before it has
+  written something): the four shapes found.
+  1. a [DataEntries] symbol without a suffix that is a set: `gdx2veda` writes
+     the `.vd` and returns 0. No TIMES run has one.
+  2. a [ParentDimensionTextAll] set that is missing or has one index: the
+     `.vd` is written, then code 1 (above). No TIMES run has one.
+  3. a [ParentSubSets] symbol that is a parameter of two indexes: `gdx2veda`
+     writes its members and returns 0. No TIMES run has one.
+  4. a [ParentSubSets] symbol that is not of two indexes: cut-off `.vde` and
+     `.vds` files and return code 0. No TIMES run has one.
+- **Three more differences** (rules V2, V8 and "Aliases" in `vdwrite.jl`): a
+  literal label that is nowhere in the GDX file and a parent called `-`, which
+  no TIMES run reaches, and a symbol of the definition that is an alias, which
+  no reference of the open models has.
 - **Order.** `.vd`: GAMS's, line for line. `.vde` and `.vds`: the blocks in
   GAMS's order; inside a block GAMS's order is that of a hash table in
   the tool, and TIMES.jl writes GAMS's label order. `compare_veda` goes by key.
@@ -76,7 +92,9 @@ and `<run>.vds`, as GAMS's tool `gdx2veda` does from the run's GDX file.
   (PAR_EOUT, RPT_OPT('FLO','5')), PAR_Top (PAR_TOP, RPT_TOP YES), VAR_Climate,
   Dual_clic and VAR_Macro (climate and MACRO runs, both refused), and the
   second sources of two attributes the first source does fill: PAR_COMBALGM
-  of EQ_CombalM (L53; rptmisc.rpt L65, only with a run file's SOLVEDA 1) and
+  of EQ_CombalM (L53; filled only by rptmain.rpt L245, the full report of
+  SOLVEDA YES, rptmain.mod L25; rptmisc.rpt L65 fills the stochastic
+  SPAR_COMBALGM, which this definition does not read) and
   PAR_UCMRK of User_conFXM (L91; rptmisc.rpt L159-162, RPT_OPT('COMPRD','4')). The rarest of the
   others are PAR_NCAPR, PAR_CUMRET and VAL_FLO, each in one crafted case.
 - **Left for change 18.** The proof starts from GAMS's `final/`, not from
@@ -88,3 +106,10 @@ and `<run>.vds`, as GAMS's tool `gdx2veda` does from the run's GDX file.
   (m16-q10): `write_veda` does not check that. And a record of EQ_PEAK at
   GAMS's defaults, which layer 4 takes as equal to no record, would give a
   line with 0 here (the other equations are under `not-0`).
+- **Also for change 18: no cut-off files.** `write_veda` opens the final file
+  names directly, so an exception part-way leaves a cut-off `.vd` beside the
+  `.vde` and `.vds` of an earlier run (seen with a NaN that has no
+  special-value code, which no report gives today). Before `run_model` calls
+  it: write the three files under another name and rename them at the end,
+  and decide what happens to the files of an earlier run after an error
+  (today they stay, as `gdx2veda` leaves them).

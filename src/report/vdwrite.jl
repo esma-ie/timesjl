@@ -9,14 +9,16 @@
 #
 # What `gdx2veda` does with a definition is not in the TIMES source. Its rules, as numbered here, are
 # from its help text ("doc": `gdx2veda --help`, the page "GDX2VEDA" of the GAMS documentation), from
-# the references' files ("ref"), and from small GDX files of our own ("small"; GAMS 54.6.1, 1 Jan
+# the references' files ("ref"), and from small GDX files of our own ("small"; GAMS 54.6.1, 1 and 2 Jan
 # 2027; the table of docs/m16-plan.md, "Change 17 as built", says which shows what):
 #
 #  V1. One `.vd` line per record of each [DataEntries] line, the lines of the section in its order, the
 #      records in the symbol's own order: every stored record, a zero too (ref, small).
 #  V2. Index i of the record goes to the dimension the entry names i-th; a dimension the entry does
 #      not name is `-`. `/LO/` is a literal: only the records with that label there, compared
-#      without case, and the label itself is not written (doc, ref, small).
+#      without case, and the label itself is not written (doc, ref, small). When no symbol of the GDX
+#      file has the label, `gdx2veda` ignores the literal and writes every record; here none is written
+#      (small). No TIMES run reaches this: LO and UP are always there.
 #  V3. `not-0` (L25): a record of the attributes named there is left out when its value is written as
 #      0: a zero or EPS (doc, ref, small).
 #  V4. EPS is 0; NA, the marginals of a mixed-integer run, is 9999999999 (ref, small); +INF is +1e30,
@@ -29,7 +31,9 @@
 #  V8. `.vde`: one line for each (dimension, parent, element) of the sets of [DimensionTextAll] (parent
 #      `-`) and [ParentDimensionTextAll], in the data or not; the text is the one of the last set that
 #      has the element, and the element itself when that set gives it no text, even if an earlier
-#      set does (small; ref cannot tell it from "the first text").
+#      set does (small; ref cannot tell it from "the first text"). A parent that is itself called `-`
+#      gets a line of its own from `gdx2veda`, beside that of the one-index set; here the two are one
+#      (small). No TIMES run reaches this: no region is called `-`.
 #  V9. `.vde`, after the elements: `<Dimension>SET` lines, one for each subset name of [ParentSubSets]
 #      that is also the name of a symbol of any kind: that symbol's explanatory text, or the name as
 #      the definition writes it when it has none. So `STG` has the text of STG, not of RP_STG, and
@@ -38,11 +42,27 @@
 #      one set, a shared member written once. A subset whose symbol is missing has no line (small).
 # V11. Labels and texts stand between `"` as they are: a `"` inside one is not doubled. Only the text of
 #      a `<Dimension>SET` line that has a `"` stands between `'` (small).
-# V12. A missing symbol of [DataEntries] or of the two text sections, one of another dimension, or a
-#      variable or equation named without a suffix is an error: no file is written (small).
-#      A subset symbol that is not of two indexes makes `gdx2veda` stop half-way, with cut-off `.vde` and
-#      `.vds` files and return code 0 (small); here it is an error like the others. TIMES declares
-#      every one of them with two.
+# V12. A missing symbol of [DataEntries] or [DimensionTextAll], one of another dimension, or a variable or
+#      equation named without a suffix is an error: return code 1, no file is written (small). For a
+#      [ParentDimensionTextAll] set the return code is 1 too, but `gdx2veda` has already written the
+#      `.vd` by then, not the `.vde` and `.vds` (small); here no file is written. TIMES always declares
+#      these sets with two indexes, so no TIMES run reaches this.
+#
+# Aliases: `gdx2veda` ends with code 1 on a [DimensionTextAll] symbol that is an alias, and writes no
+# members for a subset symbol that is one, with the text "Aliased with ..." (small); here the alias is
+# followed to its set and the files are written. No symbol of the definition is an alias in any reference
+# of the open models.
+#
+# Where `write_veda` refuses, with no file, and `gdx2veda` does not, or not before it has written
+# something: the four shapes found (small).
+#  - a [DataEntries] symbol without a suffix that is a set: return code 0, the `.vd` is written.
+#    No TIMES run has one.
+#  - a [ParentDimensionTextAll] set that is missing or has one index: the `.vd` is written, then return
+#    code 1 (V12). No TIMES run has one.
+#  - a [ParentSubSets] symbol that is a parameter of two indexes: return code 0, its members are written.
+#    No TIMES run has one.
+#  - a [ParentSubSets] symbol that is not of two indexes: return code 0, with cut-off `.vde` and `.vds`
+#    files. No TIMES run has one.
 #
 # Not reproduced, and not compared (`compare_veda` goes by key): the order of the elements within a
 # dimension of `.vde` and of the members within a subset of `.vds`, which is that of a hash table
@@ -99,7 +119,7 @@ end
 """
 GAMS: times2veda.vdd L1-163, v4.9.8, as a table (the lines' own numbers in each item): the definition
 of the `.vd` files of a deterministic TIMES run. `test/unit/test_rpt_vdwrite.jl` compares it with the
-file itself when ENV["TIMESJL_TIMES_SOURCE"] gives the source.
+file itself when ENV["TIMESJL_TIMES_SOURCE"] gives the source, and with a checksum always.
 """
 const TIMES2VEDA = VddDef(
         database="TIMES",                                                                    # L5-6
@@ -253,9 +273,11 @@ _veda_rank(d::Reference.ReferenceDump) = Dict{String,Int}(label_key(u) => i for 
 """
     veda_errors(src; vdd=TIMES2VEDA) -> Vector{String}
 
-Why `gdx2veda` would write no file from these symbols (rule V12 at the head of
-src/report/vdwrite.jl): a symbol of [DataEntries] or of a text section that is missing or has another
-dimension, a variable or equation named without a suffix. Empty when the files can be written.
+Why `write_veda` writes no file from these symbols: a symbol of [DataEntries] or of a text section that
+is missing, a symbol of any section that has another dimension or kind than the definition needs. Empty
+when the files can be written. `gdx2veda` writes no file either, but for the four shapes found, listed
+at the head of src/report/vdwrite.jl (after rule V12), which no TIMES run has: for a
+[ParentDimensionTextAll] set, for one, it has already written the `.vd` when it ends with code 1.
 """
 function veda_errors(src; vdd::VddDef=TIMES2VEDA)
     out = String[]
@@ -488,8 +510,9 @@ end
     VedaWritten
 
 What [`write_veda`](@ref) did: the folder, the run's name, the records per attribute (`attrs`, in
-`.vd`), the lines of each file (`lines`), and `errors` (`veda_errors`): when there is one, no file was
-written, as `gdx2veda` writes none.
+`.vd`), the lines of each file (`lines`), and `errors` ([`veda_errors`](@ref)): when there is one, no
+file was written. `gdx2veda` writes none either, but for the shapes `veda_errors` names: it has already
+written the `.vd` when a [ParentDimensionTextAll] set is the error.
 """
 struct VedaWritten
     dir::String

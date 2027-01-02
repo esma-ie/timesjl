@@ -7,13 +7,14 @@
 #    definition is there and empty, but NRG and ELE, which are missing. Each record is there for a rule
 #    (V1 to V12 at the head of src/report/vdwrite.jl).
 # 2. The number format, on values around its limits, against what gdx2veda wrote for them.
-# 3. With ENV["TIMESJL_TIMES_SOURCE"] (a clone of TIMES_model v4.9.8): the table `TIMES2VEDA` against the
-#    file itself.
+# 3. The table `TIMES2VEDA`: its counts per section and per dimension and a checksum of its text, always;
+#    with ENV["TIMESJL_TIMES_SOURCE"] (a clone of TIMES_model v4.9.8), against the file itself.
 # 4. With ENV["TIMESJL_LAYER4_REFERENCE"] (reference run folders, `;` between them), not in CI: the files
 #    written from GAMS's `final/` and `final_highs/` against `vd/` and `vd_highs/`: no difference at
 #    1e-6, the `.vd` file byte for byte, the other two line by line in any order.
 
 using Test
+using SHA: sha256
 using TIMES: TIMES, TIMES2VEDA, VddDef, VddEntry, VddText, VddSubset, ReportState, write_veda, veda_errors, veda_number,
              compare_veda, read_veda, ndiffs
 using TIMES.Reference: SymbolInfo, SymbolRecords, SpecialValue, SV_NONE, SV_EPS, SV_NA, SV_UNDEF, load_dump, ispass
@@ -272,18 +273,69 @@ function vdw_parse(path)
                   subsets=[VddSubset(n, t...) for (n, t) in items["[ParentSubSets]"]])
 end
 
+# The table as text, for the checksum: a line per item, its section, line number and fields with a tab
+# between them. Only strings and integers, joined by hand: no `repr`, `show` or `hash`, whose result may
+# differ between Julia versions.
+function vdw_text(d::VddDef)
+    rows = [["database", d.database]]
+    append!(rows, [["dim", l, s] for (l, s) in d.dims])
+    append!(rows, [["parent"; p; cs] for (p, cs) in d.parents])
+    push!(rows, ["sets_allowed"; d.sets_allowed], ["not0"; d.not0])
+    append!(rows, [["entry"; string(e.line); e.attr; e.symbol; e.column; e.index] for e in d.entries])
+    append!(rows, [["text", string(t.line), t.symbol, t.parent, t.dim] for t in d.texts])
+    append!(rows, [["subset", string(s.line), s.name, s.symbol, s.parent, s.dim] for s in d.subsets])
+    return join((join(r, '\t') * "\n" for r in rows))
+end
+
+# How many entries, text sets and subsets name each dimension
+vdw_counts(d::VddDef) = Dict(s => (count(e -> s in e.index, d.entries), count(t -> t.dim == s, d.texts),
+                                   count(x -> x.dim == s, d.subsets)) for s in last.(d.dims))
+
+# SHA-256 of `vdw_text(TIMES2VEDA)`, taken when the table was equal to times2veda.vdd of v4.9.8 (the
+# comparison below, 2 Jan 2027). After a change of the table: first that comparison, then this line.
+const VDW_SHA256 = "34f2c7657e2214feaf9e0bec90ccbdd8cd0c72d4365873964e2ab37783999938"
+
+vdw_held(d::VddDef) = bytes2hex(sha256(vdw_text(d))) == VDW_SHA256
+
 @testset "the table TIMES2VEDA" begin
     same(a, b) = all(f -> repr(getfield(a, f)) == repr(getfield(b, f)), fieldnames(VddDef))
     @test length(TIMES2VEDA.entries) == 64 && length(TIMES2VEDA.texts) == 18 && length(TIMES2VEDA.subsets) == 37
     shorts = last.(TIMES2VEDA.dims)
     @test all(e -> all(x -> x in shorts || startswith(x, "/"), e.index), TIMES2VEDA.entries)
     @test issubset(TIMES2VEDA.not0, lowercase.(e.attr for e in TIMES2VEDA.entries))
+    # without the source: the number of entries, text sets and subsets of each dimension, and the checksum
+    @test length(TIMES2VEDA.dims) == 8 && length(TIMES2VEDA.not0) == 11
+    @test vdw_counts(TIMES2VEDA) == Dict("attr" => (0, 1, 0), "c" => (37, 4, 15), "p" => (34, 1, 18), "t" => (56, 2, 0),
+                                           "r" => (61, 0, 0), "v" => (22, 2, 0), "s" => (22, 2, 0), "uc_n" => (19, 6, 4))
+    @test vdw_held(TIMES2VEDA)
     src = get(ENV, "TIMESJL_TIMES_SOURCE", "")
     if isempty(src)
         @info "TIMESJL_TIMES_SOURCE is not set: TIMES2VEDA is not compared with times2veda.vdd"
     else
         @test same(vdw_parse(joinpath(src, "times2veda.vdd")), TIMES2VEDA)
     end
+end
+
+@testset "a changed table does not pass the checksum" begin
+    with(; kw...) = VddDef(; (f => get(kw, f, getfield(TIMES2VEDA, f)) for f in fieldnames(VddDef))...)
+    put(v, i, x) = (w = copy(v); w[i] = x; w)
+    (; entries, texts, subsets, not0) = TIMES2VEDA
+    @test vdw_held(with())
+    # every two neighbouring indexes of every entry swapped; every symbol and attribute renamed
+    swap(x, i) = put(put(x, i, x[i+1]), i + 1, x[i])
+    swapped = [with(entries=put(entries, n, VddEntry(e.line, e.attr, e.symbol, e.column, swap(e.index, i))))
+               for (n, e) in enumerate(entries) for i in 1:length(e.index)-1]
+    @test length(swapped) == sum(e -> max(length(e.index) - 1, 0), entries) && !any(vdw_held, swapped)
+    @test !any(vdw_held(with(entries=put(entries, n, VddEntry(e.line, e.attr, e.symbol * "x", e.column, e.index))))
+               for (n, e) in enumerate(entries))
+    @test !any(vdw_held(with(entries=put(entries, n, VddEntry(e.line, e.attr * "x", e.symbol, e.column, e.index))))
+               for (n, e) in enumerate(entries))
+    @test !any(vdw_held(with(texts=put(texts, n, VddText(t.line, t.symbol * "x", t.parent, t.dim))))
+               for (n, t) in enumerate(texts))
+    @test !any(vdw_held(with(subsets=put(subsets, n, VddSubset(s.line, s.name, s.symbol * "x", s.parent, s.dim))))
+               for (n, s) in enumerate(subsets))
+    # a not-0 name dropped: the first, the last, any other
+    @test !any(vdw_held(with(not0=deleteat!(copy(not0), i))) for i in eachindex(not0))
 end
 
 @testset "GAMS's own report parameters: gdx2veda's files" begin
