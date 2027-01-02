@@ -5,7 +5,7 @@
 # The states are demo12's (CC BY 4.0; reference/dd/demo12_cli compiled from its DD files) with climate data made up here.
 # Every expected value is worked out by hand, and where the code follows a yearly recurrence, from another form of the
 # same quantity: a geometric sum, a matrix power, the mass that is conserved, the chord of the logarithm.
-using Test, LinearAlgebra
+using Test
 using TIMES: TIMES, TimesModel, UnportedError, PRESOLVE_STEPS, compile_run, write_dump, maindrv_switches, times_demo_dir, gput!,
              gput_scalar!, gvalues, gmembers, register_uel!, ppm_ext_cli!, coef_ext_cli!, cli_yes, cli_exact, cli_unported,
              uc_cli_attr!, parse_dd, DDSymbol
@@ -321,7 +321,7 @@ end
     A = [val(m, "CM_AA", "FORCING", "2030", "1", i, j) for i in ("ATM", "LO"), j in ("ATM", "LO")]
     @test A ≈ S^10
     # the sums by the inverse: of S^i over 0:9 it is (I-S^10)/(I-S)
-    allsum = s1 * ((I - S^10) / (I - S))[:, 1]
+    allsum = s1 * ((one(S) - S^10) / (one(S) - S))[:, 1]
     bb, cc = ([val(m, n, "FORCING", "2030", "1", i) for i in ("ATM", "LO")] for n in ("CM_BB", "CM_CC"))
     @test bb + cc ≈ allsum && cc ≈ s1 * sum(i / 10 * S^i for i in 0:9)[:, 1]
     # OBJ LIN (ALTOBJ 3): the emissions are on a line too; the first period has its own alone
