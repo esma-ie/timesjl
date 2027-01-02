@@ -85,13 +85,8 @@ Whether the annualised objective is on: `%OBJANN%` is YES in any case
 GAMS: maindrv.mod L33-36; eqobj.mod L70; mod_equa.mod L31, L49, v4.9.8.
 """
 function objann_on(tm::TimesModel)
-    yes(name) = uppercase(gswitch(tm, name, "")) == "YES"
-    yes("OBJANN") || return false
-    stages = gswitch(tm, "STAGES", "")
-    yes("STAGES") && (stages = "YES")      # L33
-    yes("SENSIS") && (stages = "Yes")      # L34
-    yes("SPINES") && (stages = "YES")      # L35
-    return stages != "YES"                 # L36
+    uppercase(gswitch(tm, "OBJANN", "")) == "YES" || return false
+    return stages_switch(tm.switches) != "YES"                 # L33-35 (sow_tags.jl), then L36
 end
 
 """
@@ -141,7 +136,7 @@ function objann_unported(tm::TimesModel)
     out = String[]
     objann_on(tm) || return out
     d = tm.data
-    uppercase(gswitch(tm, "SENSIS", "")) == "YES" &&
+    switch_yes(tm.switches, "SENSIS") &&                       # maindrv.mod L34: `$IFI`, no quotes
         push!(out, "OBJANN YES with SENSIS YES (maindrv.mod L34 sets STAGES to 'Yes', which L36 does not read as YES, so OBJANN stays on in a sensitivity run: eqobj.mod L70, eqobjann.tm)")
     # early retirement on as `rcap_ctx` reads it (VNRET defined: RP_RTF in the data), or a PRC_RCAP member
     stepped(tm) && (Reference.has_symbol(d.dump, "RP_RTF") || !isempty(gset_opt(d, "PRC_RCAP", 2))) &&

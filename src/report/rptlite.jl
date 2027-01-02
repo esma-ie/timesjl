@@ -131,7 +131,7 @@ after the include, %CTST% is empty in GAMS and `**0` here; with `\$SET OBJ MOD` 
 function rpt_ctst(st::ReportState)
     obj = uppercase(get(st.switches, "OBJ", ""))
     # %OBLONG% at L429: the run file's scoped value if it has one, else the global of L427
-    oblong = haskey(st.switches, "OBLONG") ? uppercase(st.switches["OBLONG"]) == "YES" : obj == "MOD"
+    oblong = haskey(st.switches, "OBLONG") ? switch_yes(st.switches, "OBLONG") : obj == "MOD"
     c = ""                                                                         # L426
     obj == "ALT" && (c = "**EPS")                                                  # L428
     oblong && (c = "**0")                                                          # L429
@@ -155,12 +155,13 @@ L36  \$   IF  %STAGES% == YES \$SET SENSIS 'NO' SET OBJANN NO
 L36 is a `\$IF`, which compares as written: after L34 STAGES is `Yes` and L36 does not apply,
 so SENSIS stays YES; under SPINES YES L35 writes `YES` after it and L36 sets SENSIS to NO (a
 `\$SET` in maindrv.mod, seen by the files it includes and read there before the run file's:
-G62). So: SENSIS YES and SPINES not YES, both from the run file's switches.
+G62). So: SENSIS YES and SPINES not YES, both from the run file's switches, which is when L33-35
+leave `Yes` (`stages_switch`, src/model/sow_tags.jl: any case, blanks dropped).
 
 # GAMS: maindrv.mod L33-36, v4.9.8
 """
 function rpt_sensis(st::ReportState)
-    return uppercase(get(st.switches, "SENSIS", "")) == "YES" && uppercase(get(st.switches, "SPINES", "")) != "YES"
+    return stages_switch(st.switches) == "Yes"
 end
 
 """

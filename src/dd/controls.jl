@@ -291,9 +291,10 @@ read: so before the file's own `\$SET` when a `\$SETGLOBAL` of the same name fol
 stops the run when the value at the maindrv.mod line is another one; its message names that first line, which
 need not be the one that changed the value. That covers a `\$SET` in a file that
 itself includes maindrv.mod (the value is still there at that line) and leaves alone a `\$SET` in a DD
-file that has ended (the value went with the file, G62). Not noted, so not stopped: a value that changes
-with no such line after the init file, as when a file of the run sets a control with `\$SET`, includes
-initmty.mod itself and then ends.
+file that has ended (the value went with the file, G62). Not noted: a value that changes with no such line
+after the init file, as when a file of the run sets a control with `\$SET`, includes initmty.mod itself and
+then ends. For STAGES, SENSIS, SPINES, FIXBOH and TIMESTEP such a run is refused all the same, through the
+global the source set from the control (`SOURCE_GLOBALS`, M1.5 change 26); for ECB and PGPRIM it goes on.
 
 # GAMS: the lines of `INIT_READ`, v4.9.8
 """
@@ -319,6 +320,18 @@ one side of a comparison (a blank inside it).
 """
 gif_equal(text::AbstractString, v::AbstractString; ci::Bool=false) =
     (r = gcompare(string(text, "==", v), ci); r !== nothing && first(r))
+
+"""
+    yes_ifi(switches, name) -> Bool
+
+`%name%==YES` in any case of letters on a table of controls (upper-case names; `maindrv_switches`, `tm.switches`), as
+GAMS's `\$IFI` compares it (`gif_equal`): also true for a value with blanks or tabs around it (`\$SET STAGES "YES "`; G119), which `uppercase(value) == "YES"`
+is not. Only for a test the source writes with `\$IFI` and without quotes: `'%name%'==YES` is false for such a value, and a
+`\$IF` (init_ext.vda L129, CLI) takes YES in capitals alone: `gif_equal` without `ci`.
+
+# GAMS: maindrv.mod L33-35 (STAGES, SENSIS, SPINES); solve.stp L149, clearsol.stp L26 (CLI), v4.9.8
+"""
+yes_ifi(switches::AbstractDict, name::AbstractString) = gif_equal(get(switches, name, "%$name%"), "YES"; ci=true)
 
 """
     gif_quoted(x) -> String
@@ -827,28 +840,41 @@ end
     SOURCE_GLOBALS
 
 The names whose `\$SETGLOBAL` by the TIMES source, made before maindrv.mod, `maindrv_switches` keeps, with
-the lines (v4.9.8). Each carries a choice of the run to the files that read the name, and the translated
-code reads it with GAMS's meaning:
+the lines (v4.9.8). Each carries a choice of the run to the files that read the name. The translated code
+reads the first six with GAMS's meaning:
 - VDA: initmty.vda L8 (YES in every run; the extended QA checks, pp_qack.mod L213);
 - OBLONG: initmty.mod L427 (YES under OBJ MOD); VARCOST: L431 (LIN under OBLONG with OBJ ALT);
 - VAR_UC: initmty.mod L447 (a stepped run), L448 (a GAMS licence of level 2);
 - DSC: initmty.mod L453 (DSCAUTO exactly YES), initmty.dsc L8 (the extension is loaded);
 - DATAGDX: initmty.mod L489 (DATAGDXI YES).
+The other five say that a feature is on which TIMES.jl refuses, so that its refusals see it also when the run
+loads the extension's file by hand (`\$BATINCLUDE initmty.stc`, `\$BATINCLUDE main_ext.mod initmty STC`),
+or takes its own control away again after initmty.mod (`\$DROP STAGES`, or a `\$SET` in a file that includes
+initmty.mod and ends); M1.5 change 26:
+- STAGES: initmty.stc L10. Also under SENSIS and SPINES (initmty.mod L435-437): YES is the value GAMS has at
+  the include of maindrv.mod; what its L33-36 make of it (`Yes` under SENSIS) the readers work out (`stages_stc`,
+  `maindrv_controls`);
+- ABS: initmty.abs L8; CLI: initmty.cli L10 (the DD reader stops at the TABLE of its L120 before any table is made);
+- SPOINT: initmty.tm L8, which the DD reader reads only when the run loads it through main_ext.mod (it stops at an
+  `\$INCLUDE` or `\$BATINCLUDE` of initmty.tm, as in initmty.mod L486 and initmty.mlf L8, so that initmty.mlf L10 is
+  never reached);
+- STEPPED: initmty.mod L445-446, kept only when neither TIMESTEP nor FIXBOH is visible at the include of
+  maindrv.mod (`switch_table`): with one of them the translated code works STEPPED out (`stepped`) or refuses the run.
 Every other global the source sets before maindrv.mod is left out of the table, as before M1.5 change 18:
 the translated code has it as a constant or works it out itself, and some readers test whether a name is
-set at all (STEPPED and RPOINT in src/model/bndmain.jl L136-139; MACRO, `N` from initmty.mod L485, in
-src/ext/vda/prep_ext.jl L41 and src/coef/coef_ext.jl L57). They are: initsys.mod L35-36 BOTIME and
+set at all (RPOINT in src/model/bndmain.jl L139; MACRO, `N` from initmty.mod L485, in
+src/ext/vda/prep_ext.jl L41 and src/coef/coef_ext.jl L58). They are: initsys.mod L35-36 BOTIME and
 EOTIME (the readers' defaults), L107 MAXSOW (96), initmty.mod L20-22 G2X6 and OBMAC, L138 PGPRIM (the readers' default), L367
 DFLBL, L415-417 GDXPATH, SYSPREFIX and PRF, L426-430 CTST (`ctst`, src/coef/coef_cpt.jl), L441 RPOINT,
-L445-446 STEPPED (`stepped`), L454 RETIRE and DSCAUTO (`retire_switch`, src/ext/dsc/prepret.jl), L458-473
-EXTEND, L485 MACRO; and the globals the extension files set when they are named as arguments of
-`\$BATINCLUDE initmty.mod` or loaded by a switch: initmty.stc L10 STAGES (also under SENSIS and SPINES,
-initmty.mod L435-437, where the translated code works STAGES out from the run's three values as maindrv.mod
-L33-35 do), initmty.mlf L9-10 and initmty.tm L8 MACRO and SPOINT, initmty.abs L8 ABS, initmty.cli L10 CLI.
-Checked against GAMS 54.6.1 on 31 Dec 2026: the table equals GAMS's values at the maindrv.mod line on 62
-run files (G119).
+L454 RETIRE and DSCAUTO (`retire_switch`, src/ext/dsc/prepret.jl), L458-473 EXTEND, L485 MACRO, and
+initmty.mlf L9 MACRO (never reached, as above). The remaining extension files set no global: initmty.etl (its L12
+is a `\$SET`, gone with the file), initmty.ier, initmty.msa; loaded by hand they declare the symbols on which
+`untranslated_families` (src/model/generate.jl) stops.
+Checked against GAMS 54.6.1, compile only: the table equals GAMS's values at the maindrv.mod line on 62
+run files (31 Dec 2026, G119); the values of STAGES, ABS, SPOINT and STEPPED on 62 forms of demo12 (1 Jan 2027, change 26).
 
-# GAMS: initmty.vda L8; initmty.mod L427, L431, L447-448, L453, L489; initmty.dsc L8; the lines named above, v4.9.8
+# GAMS: initmty.vda L8; initmty.mod L427, L431, L445-448, L453, L489; initmty.dsc L8; initmty.stc L10; initmty.abs L8;
+# initmty.cli L10; initmty.tm L8; initmty.mlf L10; the lines named above, v4.9.8
 """
 const SOURCE_GLOBALS = Dict{String,Vector{Pair{String,Int}}}(
     "VDA" => ["initmty.vda" => 8],
@@ -857,6 +883,11 @@ const SOURCE_GLOBALS = Dict{String,Vector{Pair{String,Int}}}(
     "VAR_UC" => ["initmty.mod" => 447, "initmty.mod" => 448],
     "DSC" => ["initmty.mod" => 453, "initmty.dsc" => 8],
     "DATAGDX" => ["initmty.mod" => 489],
+    "STAGES" => ["initmty.stc" => 10],                      # M1.5 change 26, this line and the next four
+    "ABS" => ["initmty.abs" => 8],
+    "CLI" => ["initmty.cli" => 10],
+    "SPOINT" => ["initmty.tm" => 8, "initmty.mlf" => 10],
+    "STEPPED" => ["initmty.mod" => 445, "initmty.mod" => 446],
 )
 
 """
@@ -876,10 +907,10 @@ files initmty.* and the DD files to that line as GAMS does, so (G62, G93, G94):
   leaves the run file's `\$SET` in place; `\$DROPGLOBAL` takes the global away, from any file, and
   `\$DROPLOCAL` the file's own `\$SETLOCAL` (G120).
 
-Of the globals the TIMES source sets itself, the table holds the six of `SOURCE_GLOBALS`, and any other
+Of the globals the TIMES source sets itself, the table holds the eleven of `SOURCE_GLOBALS` (STEPPED only
+when neither TIMESTEP nor FIXBOH is visible), and any other
 name the run also set with `\$SETGLOBAL` before the source set it again, with the source's value, which is
-the one GAMS reads (a run's `\$SETGLOBAL ABS YES`, CLI or STAGES before initmty.mod, set again by initmty.abs
-L8, initmty.cli L10, initmty.stc L10; its RPOINT, set to NO by initmty.mod L441); unless a `\$SET` of the run
+the one GAMS reads (a run's RPOINT, set to NO by initmty.mod L441); unless a `\$SET` of the run
 file hides them. TIMESED: setglobs.gms L339 (`\$SETGLOBAL TIMESED 0`), in the first file
 maindrv.mod includes (L23), sets the global again, so a global TIMESED of the run never reaches a file
 that reads it: the value is the run file's own `\$SET`, else 0 (G94). A name given to the compile from
@@ -893,8 +924,7 @@ The lines of maindrv.mod after L23 are not applied here: the translated steps ap
 L71 where they read the names, and make the source's later settings themselves (init_ext.dsc L23,
 init_ext.vda L134-135, stages.stc L20). `maindrv_controls` applies L25-26 and L33-36 for the report code.
 
-# GAMS: initmty.mod L427, L431, L447-448, L453, L489, initmty.dsc L8, initmty.vda L8, setglobs.gms L339,
-# maindrv.mod L23, v4.9.8
+# GAMS: the lines of `SOURCE_GLOBALS`; setglobs.gms L339, maindrv.mod L23, v4.9.8
 """
 function maindrv_switches(g)
     s = gsnap(g)
@@ -912,16 +942,18 @@ end
 
 The table of `maindrv_switches` from the names visible at a line (`at`, as `gvisible_all` gives them) and
 the globals the run set (`runset`, `ControlSnap.runset`): a name the run set, one of `SOURCE_GLOBALS`, or a
-global the run set and the source set again; TIMESED from a global is 0 (setglobs.gms L339). With VAR_UC goes
-`VAR_UC_SCOPE`, "SET" for a `\$SET` and "SETGLOBAL" for a global. Also used by `controls_unported` on the names
-visible where the run reaches maindrv.mod.
+global the run set and the source set again; TIMESED from a global is 0 (setglobs.gms L339). The source's
+STEPPED (initmty.mod L445-446) is left out when TIMESTEP or FIXBOH, from which it follows, is visible too. With
+VAR_UC goes `VAR_UC_SCOPE`, "SET" for a `\$SET` and "SETGLOBAL" for a global. Also used by `controls_unported` on
+the names visible where the run reaches maindrv.mod.
 
-# GAMS: initmty.mod L427, L431, L447-448, L453, L489, initmty.dsc L8, initmty.vda L8, setglobs.gms L339, v4.9.8
+# GAMS: the lines of `SOURCE_GLOBALS`; setglobs.gms L339, v4.9.8
 """
 function switch_table(at, runset)
     sw = Dict{String,String}()
+    source(k) = haskey(SOURCE_GLOBALS, k) && !(k == "STEPPED" && (haskey(at, "TIMESTEP") || haskey(at, "FIXBOH")))
     for (k, (v, origin, scoped)) in at
-        (origin === :run || (origin === :times && (haskey(SOURCE_GLOBALS, k) || k in runset))) || continue
+        (origin === :run || (origin === :times && (source(k) || k in runset))) || continue
         k == "TIMESED" && !scoped && (v = "0")                                     # setglobs.gms L339
         sw[k] = v
     end
@@ -1034,15 +1066,15 @@ function gcontrol_include!(g, parts, file, line)
     elseif f == "err_stat.mod" && lowercase(basename(file)) == "maindrv.mod" && s.at !== nothing && s.l45 === nothing
         s.l45 = Dict(k => first(v) for (k, v) in gvisible_all(g))      # maindrv.mod L45: after setglobs.gms and L24-41
     elseif s.only
-        # the table only: no refusal. But an extension named as an argument of initmty.mod sets globals the table
-        # leaves out (`SOURCE_GLOBALS`: initmty.stc L10 STAGES, initmty.mlf L9-10 MACRO and SPOINT, initmty.abs L8,
-        # initmty.cli L10), so the table would not say what the run chose: stop
+        # the table only: no refusal. But an extension named as an argument of initmty.mod joins %EXTEND% (L473),
+        # which the table leaves out (`SOURCE_GLOBALS`), and its files are then included at every stage, so the table
+        # would not say what the run chose: stop
         if f in ("initmty.mod", "initmty")
             bad = [a for a in parts[2:end] if !isempty(a) && !(uppercase(a) in INITMTY_ARGS) &&
                    gfind(g, "initmty.$(lowercase(a))", file) !== nothing]
             isempty(bad) || throw(ArgumentError("run_switches: $(basename(file)) L$line names the extension $(join(bad, ", ")) as an " *
-                "argument of \$BATINCLUDE initmty.mod; initmty.$(lowercase(bad[1])) sets controls with \$SETGLOBAL that the table of " *
-                "switches does not hold (initmty.mod L473, L476). Set the extension's switch in the run file instead"))
+                "argument of \$BATINCLUDE initmty.mod; it joins %EXTEND%, whose files GAMS includes at every stage, and the table of " *
+                "switches does not hold %EXTEND% (initmty.mod L473, L476). Set the extension's switch in the run file instead"))
         end
     elseif f in ("initmty.mod", "initmty")
         # initmty.mod L453 ($IF, case-exact) and L467 ($IFI): the DSC extension is loaded by the switches

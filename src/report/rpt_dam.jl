@@ -322,7 +322,9 @@ function rpt_dam!(st::ReportState; prefix::AbstractString="", index2::Union{Noth
     rpt_dam_on(st) || return st
     rpt_stages(st) &&
         throw(ArgumentError("rpt_dam.mod with %STAGES% YES (L12, L27, L41-42, L56: the stochastic and sensitivity runs) is not translated"))
-    uppercase(strip(get(st.switches, "CLI", ""), [' ', '\'', '"'])) == "YES" &&
+    # L19-20 are `$IF %CLI%==YES` without quotes: YES in capitals alone, blanks dropped (G119), as at init_ext.vda L129.
+    # "yes " loads no extension (initmty.mod L466 has quotes): GAMS writes the ordinary damage report for it
+    gif_equal(get(st.switches, "CLI", "%CLI%"), "YES") &&
         throw(ArgumentError("rpt_dam.mod L19-20 (%CLI% YES: damages of the climate extension) is not translated"))
     sw = index2 === nothing ? () : (rpt_spelling(st, index2),)
     rpt_dam_cost!(st; prefix, sw)
