@@ -6,8 +6,8 @@
 # In CI: demo12_stcmx from its input fixture through TIMES.jl's own steps, without its S_FLO_FUNC (ppm_ext.vda
 # L76-83 stops on it until change 71b), then stages.stc and the SOW tags; RTP_FFCS, the elastic demand and the
 # damage costs by hand. The damage part is demo12_dam's pre-solve state with a tree by hand.
-# Against GAMS, with TIMESJL_STC_REFERENCE set (folders separated by `:`): the whole LP of demo12_stcdat, stcmx and
-# the four other cases in test_stc_bounds.jl (TIMESJL_STC_WHOLE_LP), which takes the data from GAMS's pre-solve dump;
+# Against GAMS, with TIMESJL_STC_REFERENCE set (folders separated by `:`): the whole LP of demo12_stcdat, stcmx, stczfr
+# (with the 32 residues of 1+RTCS_FR that GAMS's matrix has in each variant) and the four other cases in test_stc_bounds.jl (TIMESJL_STC_WHOLE_LP), which takes the data from GAMS's pre-solve dump;
 # and, last testset below, what eqdamage.mod leaves in that dump, from GAMS's coef dump, on demo12_stcdat.
 
 using TIMES: TimesModel, PRESOLVE_STEPS, stages_stc!, sow_tags, set_sow!, gvalues, gmembers, gput!, gset, gparam, gparam_opt, gv, GNum,

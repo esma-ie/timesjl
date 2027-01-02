@@ -371,7 +371,7 @@ if haskey(ENV, "TIMESJL_STC_REFERENCE")
     bst_cases = [(c, var) for c in ("stc", "stc3", "stcext", "stclam", "stcmx", "stcdat", "stczfr", "spines", "tradeoff") for var in ("reduce_off", "as_run")]
     @testset "a root holds GAMS's matrix of $c/$var" for (c, var) in bst_cases
         found = any(r -> isdir(joinpath(bst_dir(r, c, var), "presolve")) && isdir(joinpath(bst_dir(r, c, var), "matrix")), roots)
-        # demo12_stczfr (change 74e, 2 Jan 2027) is checked as soon as a root has its reference; until then it shows as broken
+        # demo12_stczfr (change 74e): its reference was made on 2 Jan 2027, and the whole LP is equal in both variants; where no root given has it, it shows as broken
         if c == "stczfr" && !found
             println("   NOT CHECKED, no reference yet: ", c, "/", var); @test_skip found
         else

@@ -90,8 +90,8 @@ v4.9.8 files are written `(1+RTCS_FR(..))`, none without the `1+`. So GAMS adds
 RTCS_FRMX and the SUM and then the 1. The two differ in the last digit, and
 that decides whether a coefficient exists when the share of a timeslice is 0 in one
 period of stage 2 and the SOW has a multiplier in a later one (an S_COM_FR of 0,
-then one of 1.3): 1+RTCS_FR is then 0 or a residue of about 1E-16. A residue is a coefficient for the $-conditions
-(that GAMS's matrix keeps it is not seen yet: the reference of demo12_stczfr). `gv` of the macro now gives the two summands
+then one of 1.3): 1+RTCS_FR is then 0 or a residue of about 1E-16. A residue is a coefficient for the $-conditions,
+and GAMS's matrix keeps it: 32 in each variant of demo12_stczfr (below). `gv` of the macro now gives the two summands
 (`RtcsFrVal`), and `1 + gv(..)` in the equation files adds them in GAMS's order. Any other use
 of the value is an error. Where RTCS_FRMX is -1 (no COM_FR in the slice) the two
 records of RCS_SSFR (year '0' and T, stages.stc L270) cancel, and the sum is exactly 0 in both orders.
@@ -100,8 +100,8 @@ The other macros and settings of this change, looked at for the same fault:
 
 | Text | In the line | Julia |
 | --- | --- | --- |
-| COEF_AFMX (recurrin.stc L46), no brackets: `COEF_AF*(1+RTP_SAFS)` | after a factor in eqcapact.mod L36 and eqcaflac.vda L31: (COEF_CPT*COEF_AF)*(1+RTP_SAFS). First in the product in eqcapact.mod L44, eqcaflac.vda L32 and eqactups.vda L45 | COEF_AF*(1+RTP_SAFS) first. The last digit can differ, a zero cannot: a product is zero by its factors alone. Left |
-| COM_FRMX (L49), no brackets: `COM_FR*(1+S_COM_FR)` | after a factor in eqcombal.mod L110, eqpeak.mod L82, bnd_elas.mod L24 and, inside the brackets of a divisor, eqobjels.mod L50 | the same answer. No line divides by the macro outside brackets. Left |
+| COEF_AFMX (recurrin.stc L46), no brackets: `COEF_AF*(1+RTP_SAFS)` | after a factor in eqcapact.mod L36 and eqcaflac.vda L31: (COEF_CPT*COEF_AF)*(1+RTP_SAFS). First in the product in eqcapact.mod L44, eqcaflac.vda L32 and eqactups.vda L45 | COEF_AF*(1+RTP_SAFS) first. The last digit can differ, a zero cannot: a product is zero by its factors alone. Left, as accepted (below) |
+| COM_FRMX (L49), no brackets: `COM_FR*(1+S_COM_FR)` | after a factor in eqcombal.mod L110, eqpeak.mod L82, bnd_elas.mod L24 and, inside the brackets of a divisor, eqobjels.mod L50 | the same answer. No line divides by the macro outside brackets. Left, as accepted (below) |
 | the factors 1+RTP_SAFS, 1+S_COM_FR | in brackets in the macro, two summands | the same order |
 | `%SHFF%S`, `%SHFF%X` (setglobs.gms L353): `1+RTP_FFC` | every `$SET` that uses them puts brackets around the sum | the same order; its place in the product as for COEF_AFMX |
 | S_DAM_COST (eqdamage.mod L107) | one factor | no sum |
@@ -159,11 +159,18 @@ Checks:
 - The products, same runs: a factor times COM_FRMX, 41,458 of 246,960 values
   differ in the last digits (at most 2 units), a factor times COEF_AFMX, 55,550 of 444,528; a
   zero or EPS on one side only: none. Multiplied in GAMS's order all are equal.
+  Accepted as it is: for both macros the order of the products moves a value by at most 2 units in the
+  last digit, far inside 1e-9, and never makes it zero on one side only.
 - demo12_stczfr, a new crafted case with such shares: TIMES.jl, from
   the DD files, has 32 residue coefficients in each variant, in ESG_COMBAL and, with REDUCE
   off, ES_PTRANS. The first version's order had 8. GAMS, given the same numbers in a small program, leaves the same
-  five residues of 1+RTCS_FR. HiGHS solves the TIMES.jl model (2.4255E7 in both variants). Its
-  GAMS reference is still to be made.
+  five residues of 1+RTCS_FR. HiGHS solves the TIMES.jl model (2.4255E7 in both variants).
+  Against its GAMS 54 reference (v4.9.8, CPLEX and HiGHS, both variants, made on Linux, 2 Jan 2027) the
+  whole LP is equal, the residues too, which the comparison tests relative to their own size: 17,378 rows,
+  19,329 columns and 67,058 coefficients with REDUCE off, 6,556, 9,065 and 40,422 with REDUCE. Counted in
+  GAMS's matrix (coefficients below 1E-12): 32 with REDUCE off, 28 in ESG_COMBAL and 4 in ES_PTRANS, and 32 with
+  REDUCE, all in ESG_COMBAL; they are between 3.0E-17 and 7.2E-17, and the next smallest coefficient is 5.7E-4. So
+  CONVERT writes them out. Here too the data come from GAMS's pre-solve dump.
 - A deterministic model: all 67 order fingerprints are the same.
 - `test/unit/test_stc_eq_ext.jl`, without GAMS. The five residues are held by a
   test that is red with the other order, and the plain COEF_AF of EQG_CAPACT by

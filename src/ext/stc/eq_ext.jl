@@ -41,11 +41,12 @@ GAMS puts the text of the macro into the line. L48 has no brackets around it, so
 `a + x` does the same. It is the only thing that can be done with this value: every reader of RTCS_FR in v4.9.8 writes
 `1+` in front of it, and a use without one would need its own look at the text, so it is an error here.
 
-The order is not a matter of the last digit alone. Where the share of a timeslice is 0 in one period of stage 2 and not in a
-later one (an S_COM_FR of 0 there, or no COM_FR), the sum is 0 or a residue of about 1E-16, a coefficient in GAMS's
-matrix, and which of the two it is depends on the order.
+The order is not a matter of the last digit alone. Where the share of a timeslice is 0 in one period of stage 2 by an
+S_COM_FR of 0 and not in a later one, the sum is 0 or a residue of about 1E-16, a coefficient in GAMS's matrix, and
+which of the two it is depends on the order. Where the share is 0 for want of a COM_FR (RTCS_FRMX is -1), the two
+records of RCS_SSFR cancel (stages.stc L267, L270), and the sum is exactly 0 in both orders.
 
-GAMS: recurrin.stc L48, v4.9.8.
+GAMS: recurrin.stc L48; stages.stc L267-271, v4.9.8.
 """
 struct RtcsFrVal
     frmx::GNum

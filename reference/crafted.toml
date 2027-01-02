@@ -2163,7 +2163,7 @@ idirs = ["{times_demo}/model", "{crafted}/demo12_dam", "{crafted}/demo12_stc", "
 # demo12_stc's tree and data + demo12_stczfr/stczfr.dd, %STAGES% YES (2 Jan 2027; M1.3 change 74e): a commodity
 # fraction of 0 in one period of stage 2 (S_COM_FR 0) and a multiplier in a later one. 1+RTCS_FR (recurrin.stc L48) is
 # then 0 or a residue of about 1E-16, by the order in which GAMS adds the text of the macro: a coefficient of the
-# matrix or none. No other case has such a share.
+# matrix or none. No other case has such a share. GAMS's matrix keeps 32 such residues in each variant (2 Jan 2027).
 [[model]]
 name = "TIMES_Demo-demo12_stczfr"
 threads = 6
