@@ -2,12 +2,17 @@
 # `$BATINCLUDE %cal_red% ...` that eqptrans.mod, eqcombal.mod and others use.
 #
 # %cal_red% is chosen in pp_reduce.red: cal_nored.red by default (L13) and
-# cal_red.red only when REDUCE is YES (L58-59). With REDUCE NO the
-# reduction is skipped (L15), so RPC_EMIS and FS_EMIT stay empty and the
-# expression is the flow variable itself; with REDUCE neither YES nor NO the
-# emission substitution of cal_nored.red applies to what pp_reduce.red
-# computed. Under REDUCE YES cal_red.red replaces flows by activities
-# (`cal_red!`, M1.3 change 17b); `cal_nored!` hands over to it.
+# cal_red.red only when REDUCE is YES (L58-59). Under REDUCE YES cal_red.red
+# replaces flows by activities (`cal_red!`, M1.3 change 17b); `cal_nored!`
+# hands over to it.
+#
+# cal_nored.red substitutes one kind of flow, the emission flows of RPC_EMIS,
+# and RPC_EMIS has members whatever REDUCE is. init_ext.vda L105 fills it from
+# FLO_EMIS and pp_prelv.vda L88 clears it again. pp_reduce.red L48-56 fills it
+# only when REDUCE is not NO (L15). ppm_ext.vda L97 then adds the emissions
+# given as a factor on a source flow (FLO_EMIS, VDA_EMCB, or FLO_SUM with the
+# emission as its own group: L19-31, where FS_EMIT is made too), whatever
+# REDUCE is. So with REDUCE NO the members are those of ppm_ext.vda.
 
 """
     cal_nored!(expr, tm, coef, r, v, t, p, c, ts; mode="") -> expr
@@ -22,17 +27,17 @@ Add `coef` times the flow of commodity `c` in timeslice `ts` of process `p`
       )\$RPC_EMIS(R,%4,%1) )
 
 with %1 = c, %3 = ts, %4 = p, %5 = t and `mode` = %7:
-- `""` (general case): %VNT% = V (here `v`), and the factor
-  `*(1+RTP_FFCX(R,V,T,P,CG3,C)\$PRC_VINT(R,P))` of L19;
-- `"V"`: as above without `\$PRC_VINT(R,P)`;
-- `"T"`: %VNT% = %5 (pass `v = t`) and no factor.
+- `""` (general case) and `"V"`: %VNT% = V (here `v`);
+- `"T"`: %VNT% = %5 (pass `v = t`).
 
-No factor 1+RTP_FFCS here, although L18 writes one when RTP_FFCS is DEFINED: %SHP3% is empty in this file. L15 opens
-with `\$SETLOCAL SHP3 ""`, L18 and L19 set SHP3 with `\$SET`, and `%SHP3%` takes the local value before the one of
-`\$SET` (G62). cal_red.red sets all its names with `\$SET` and has the factor (`cal_red!`). Found with the GAMS matrix
-of demo12_stcdat with REDUCE off and confirmed with a small program of L15-19 in GAMS 54 (M1.3 change 74e). By the
-same lines the RTP_FFCX factor of L19 is not applied in GAMS either; it still stands below: no TIMES_Demo reference with REDUCE
-off has such a factor on an emission flow, and it concerns deterministic runs, outside change 74e.
+%SHP3% is empty in every mode, so the term has no shape factor: neither 1+RTP_FFCX (FLO_FUNCX) nor 1+RTP_FFCS
+(S_FLO_FUNC), although L18 and L19 write them. L15 opens with `\$SETLOCAL SHP3 ""`, L18 and L19 set SHP3 with `\$SET`,
+and `%SHP3%` takes the local value before the one of `\$SET` (G62; D87). cal_red.red sets its names with `\$SET` alone
+and has both factors (`cal_red!`). With REDUCE off the rows that take the flow from cal_fflo.mod L16-30 and not from
+this file have them too: the commodity balance (eqcombal.mod L27, L72) and the peak equation (eqpeak.mod L44, L65),
+both through `cal_fflo!` (eqcombal.jl). Confirmed with the GAMS matrices, REDUCE off, of demo12_stcdat (RTP_FFCS, M1.3
+change 74e) and demo12_ffcx (RTP_FFCX, change 88), and with a small program that includes cal_nored.red and
+cal_red.red in the three modes (GAMS 54.6.1, change 88).
 %8/%9 (a SUM over vintages wrapped around the whole term, used only by
 cal_fflo.mod) are not supported here.
 
@@ -45,7 +50,7 @@ has the same SOW as the variable beside it (`ffcs_at`), while the macro RTCS_FR
 always has the row's (`rtcs_fr_stc`; M1.3 change 74e).
 
 GAMS: cal_nored.red L15-30, v4.9.8 (macro defaults from setglobs.gms
-L348-353: %VAR% -> VAR, %SOW% -> '', %SHFF% -> 1+RTP_FFC).
+L348: %VAR% -> VAR, %SOW% -> '').
 """
 function cal_nored!(expr::JuMP.AffExpr, tm::TimesModel, coef::GNum,
                     r::String, v::String, t::String, p::String, c::String, ts::String;
@@ -67,18 +72,12 @@ function cal_nored!(expr::JuMP.AffExpr, tm::TimesModel, coef::GNum,
     rtpcs_varf = gset(tm, "RTPCS_VARF")
     coef_ptran = gparam(tm, "COEF_PTRAN")
     rtcs_fr = gparam(tm, "RTCS_FR")
-    rtp_ffcx = gparam(tm, "RTP_FFCX")
-    prc_vint = gset(tm, "PRC_VINT")
     for (_, _, _, cg3, com2) in get(fs_emit_by_rpc, (r, p, c), NTuple{5,String}[])
         for (_, _, all_ts) in get(rs_fr_by_rs, (r, ts), NTuple{3,String}[])
             # $(RS_FR(R,%3,ALL_TS)*RTPCS_VARF(R,%5,%4,COM2,ALL_TS)): RS_FR present, VARF member.
             (r, t, p, com2, all_ts) in rtpcs_varf || continue
-            shp3 = GNum(1.0)            # no 1+RTP_FFCS: %SHP3% of L18 is hidden by the $SETLOCAL of L15 (docstring)
-            if mode != "T"
-                ffcx = gv(rtp_ffcx, (r, v, t, p, cg3, c))
-                shp3 = 1 + (mode == "V" ? ffcx : gif(ffcx, (r, p) in prc_vint))
-            end
-            k = coef * (gv(coef_ptran, (r, vnt, p, cg3, com2, c, all_ts)) * shp3 *
+            # no %SHP3%: the $SETLOCAL of L15 hides what L18 and L19 set (docstring)
+            k = coef * (gv(coef_ptran, (r, vnt, p, cg3, com2, c, all_ts)) *
                         gv(rs_fr, (r, ts, all_ts)) * (1 + gv(rtcs_fr, (r, t, com2, ts, all_ts))))
             addterm!(expr, k, tm, "VAR_FLO", r, vnt, t, p, com2, all_ts; at)
         end

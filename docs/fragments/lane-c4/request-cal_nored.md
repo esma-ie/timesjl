@@ -1,21 +1,3 @@
-kind: request
-target: docs/discrepancies.md
+kind: discrepancy
 ---
-A row for the discrepancies, whose number the managing session gives. Text:
-"`cal_nored.red` L15, L18-19 (v4.9.8; the same in v4.9.7): the shape factors of
-an emission flow are never applied when REDUCE is not YES. L15 makes SHP3 a
-local name (`$SETLOCAL SHP3 ""`), L18 and L19 set it with `$SET`, and `%SHP3%` in L27
-takes the local one (G62), which is empty. So 1+RTP_FFCX and 1+RTP_FFCS are
-missing there, while cal_red.red (REDUCE YES) has them: the LP with REDUCE
-off is not equivalent to the one with REDUCE when such a factor is on an emission flow of a
-cumulative or an objective row. Seen in the GAMS matrix of demo12_stcdat (RTP_FFCS) and in a small
-program of L15-19, GAMS 54.6.1, 1 Jan 2027, for both factors. Followed: RTP_FFCS
-(M1.3 change 74e). Not yet: RTP_FFCX in `cal_nored!`, a deterministic case. It looks
-unintended; a candidate to report to ETSAP."
-
-The RTP_FFCX factor is a change of a deterministic line outside change 74e. It
-needs an owner, and a crafted case: an FLO_EMIS with an age-dependent shape (FLO_FUNCX)
-on a vintaged process, with a cost or a cumulative limit on the emission, REDUCE off.
-
-The header of `src/model/cal_red.jl` says that RPC_EMIS stays empty with REDUCE NO.
-It does not: init_ext.vda L105 fills it from FLO_EMIS.
++ | D87 | `cal_nored.red` L15, L18-19, L27 (v4.9.8; the same file in v4.9.7) | None looked up; the difference is between two GAMS files | With REDUCE not YES, the shape factors of an emission or other auxiliary flow in RPC_EMIS are missing wherever the flow comes in through `%cal_red%` (costs, cumulative limits, user constraints, flow bounds and shares). L15 makes SHP3 a local name (`$SETLOCAL SHP3 ""`), L18 and L19 set it with `$SET`, and `%SHP3%` in L27 takes the local one (G62), which is empty in every mode of `%7`. So 1+RTP_FFCX (FLO_FUNCX) and 1+RTP_FFCS (S_FLO_FUNC) are not applied, while cal_red.red L18-25 (REDUCE YES) applies both, and so do, with REDUCE off, the rows that take the flow from `cal_fflo.mod` (L16-18, `$SET` only; L28-32): the commodity balance (`eqcombal.mod` L27, L72) and the peak equation (`eqpeak.mod` L44, L65). The LP with REDUCE off is then not equivalent to the one with REDUCE, nor its costs to its balance: on demo12_ffcx GAMS/HiGHS gives 23,968,513.4585 with REDUCE off and 23,969,562.5056 with REDUCE YES, and TIMES.jl the same. Seen in the GAMS matrices, REDUCE off, of demo12_stcdat (RTP_FFCS) and demo12_ffcx (RTP_FFCX), and in small programs that include the two files, GAMS 54.6.1, 1 and 2 Jan 2027 (both factors, the three modes). Followed (M1.3 changes 74e and 88). It looks unintended: a candidate to report to ETSAP | M1.3 change 74e; change 88 | no |

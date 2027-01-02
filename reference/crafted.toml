@@ -2335,3 +2335,20 @@ redistribute = "public"
 kind = "run"
 run_file = "{crafted}/demo12_stczfr/demo12_stczfr.run"
 idirs = ["{times_demo}/model", "{crafted}/demo12_stc", "{crafted}/demo12_stczfr"]
+
+# demo12 with ffcx.dd (2 Jan 2027; M1.3 change 88): an emission factor with an age-dependent shape (FLO_EMIS, FLO_FUNCX)
+# on the vintaged ELCTNGAS01 of REG1, with a cost and a cumulative limit on the emission. With REDUCE off the rows of
+# the cost and of the limit have no factor 1+RTP_FFCX (cal_nored.red L15, L19, v4.9.8; D87), with REDUCE YES they have
+# it (cal_red.red L25). The two variants have different optima, in GAMS too: that is the point of the case.
+[[model]]
+name = "TIMES_Demo-demo12_ffcx"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_ffcx/demo12_ffcx.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_ffcx"]
