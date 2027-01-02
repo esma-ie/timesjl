@@ -1,3 +1,0 @@
-kind: gams-semantics
----
-+ | G180 | `$ IF %STAGES%==YES $CLEAR GG_KGF` (init_ext.vda L133) empties GG_KGF when GAMS compiles the line, whatever its data, and `CARD(GG_KGF)` is then 0 at each of the three includes of gasgrids.vda, which leaves at its L8. So a run with STAGES YES or SPINES YES has no gas grid: no row and no variable of gasgrids.vda. Compile-only programs that include maindrv.mod, GAMS 54.6.1, 2 Jan 2027: 0 at the three includes with STAGES YES, positive without it. A SENSIS run has %STAGES% `Yes`, which the `$IF` does not take as YES, and keeps its gas grid (seen in the DD reader, not run in GAMS). | init_ext.vda L133, gasgrids.vda L8 (`src/dd/compile.jl`; `test/unit/test_stc_grid.jl`; crafted case demo12_stcgrid; M1.3 change 74f) |

@@ -1,3 +1,0 @@
-kind: discrepancy
----
-+ | D88 | `uc_cli.mod` L27-28 (`equserco.mod` L101), v4.9.8 | Part II: not compared | The climate term of a user constraint on a concentration limits nothing. The sum runs over CM_BOXMAP(CM_EMIS,CM_HISTS,CM_BOX), but its column is VAR_CLIBOX(CM_VAR,CM_BOX,..), with CM_VAR the name given in UC_CLI. For UC_CLI of CO2-PPM that is VAR_CLIBOX(CO2-PPM,ATM,T), which no climate equation holds, and not the reservoir VAR_CLIBOX(CO2-ATM,ATM,T). UC_CLI of CO2-ATM, a mass, works. Seen in GAMS's matrix of demo12_cliuc: the columns of CO2-PPM in 2010 and 2030 stand in the row EQE_UCSU(UC_CLIPP) alone. Translated as written (`uc_cli!`) | M1.7 change 8 (2 Jan 2027) | no |

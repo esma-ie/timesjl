@@ -96,7 +96,8 @@ Any mismatch blocks the merge. Record known, justified differences in
   15 Nov 2026 (docs/decisions.md): the stochastic extension, ETL, MACRO
   with MSA and damage costs are translated before the M1.3 gate, the
   smaller ones first; the other extensions (ECB, CLI, ABS, IER, MLF, MCA,
-  ...) after M1.7. Until 15 Nov 2026: MACRO, stochastic, ETL, climate,
+  ...) after M1.7 (ECB, CLI, ABS and IER in Phase 1 since 15 Dec 2026,
+  plan-q11). Until 15 Nov 2026: MACRO, stochastic, ETL, climate,
   damage after M1.7. Narrowed by James on 17 Nov 2026: the M1.3 gate
   covers the linear features only. The stochastic extension and damage
   costs stay before the gate; ETL (a MIP: binary variables), the DSC
@@ -277,7 +278,7 @@ those checks, their figures and their crafted cases are not published
   demo12 states replayed through coef_ext.vda by GAMS (eqlducs.vda and
   eqashar.vda included). The whole stage now matches demo12's coef dump on
   126 symbols with nothing excluded (CI). Refused: WAVER (translated
-  since, M1.5 change 13), the ETL/CLI/ABS/MACRO extensions (ABS translated since, M1.7 change 7), reduced flows, unit-commitment preprocessing, FLO_ASHAR,
+  since, M1.5 change 13), the ETL/CLI/ABS/MACRO extensions (ABS and CLI translated since, M1.7 changes 7 and 8), reduced flows, unit-commitment preprocessing, FLO_ASHAR,
   COM_CSTBAL. G35. The M1.2 gate waits on James: TIM locally and the stage
   timing against GAMS.
 - 29 Oct 2026: the TIM figures of 20-21 Oct (row and column counts, timings,
@@ -1764,3 +1765,67 @@ those checks, their figures and their crafted cases are not published
   Against their GAMS references (v4.9.8, made on Linux) layers 1 to 3 pass on
   all five, in both variants, from the DD files and from the dump, and the QA
   logs are equal.
+- 1 Jan 2027: M1.3 change 74e, the uncertain data of the equation files in a
+  stochastic model (STAGES YES): the macros COEF_AFMX, COM_FRMX and RTCS_FR
+  (recurrin.stc L46-49), the SOW index of the shape factor RTP_FFCS, and the
+  uncertain damage cost (eqdamage.mod L29, L69, L95, L107, v4.9.8), in
+  `src/ext/stc/eq_ext.jl`. The whole LP of demo12_stcmx and
+  of the new crafted case demo12_stcdat equals GAMS's in both variants, as those of demo12_stc, stc3, stcext and stclam did before; a random comparison
+  of the statements with GAMS 54 has no difference. The second reader found the
+  order of addition in 1+RTCS_FR wrong where a share is 0 in one period and not in
+  a later one; corrected on 2 Jan 2027, bit for bit equal to GAMS 54 on 352,800
+  random values, with a new crafted case, demo12_stczfr: its whole LP equals GAMS's
+  in both variants, with the 32 coefficients below 1E-16 that the order leaves in each. demo12_stcdat found
+  that cal_nored.red (REDUCE not YES) applies no shape factor to an emission
+  flow. A STAGES run stays refused.
+- 2 Jan 2027: M1.3 change 74f, the grids in a stochastic model (STAGES YES):
+  the variables of powerflo.vda are declared with the SOW index (L209-211,
+  v4.9.8), which the rows, the bounds and the costs of the power-flow grid
+  needed. The gas grid of gasgrids.vda has no rows in such a run: GAMS clears
+  GG_KGF (init_ext.vda L133), confirmed with GAMS 54. New crafted
+  cases: demo12_stcgrid (the phase-angle rows) and demo12_stcptdf (the PTDF
+  rows); the whole LP of each equals GAMS's in both variants at 1e-9. Some terms
+  are in no case (U60). A STAGES run stays refused.
+- 2 Jan 2027: M1.3 change 88, no shape factor on an emission flow with REDUCE
+  not YES (cal_nored.red L15-19, v4.9.8; D87). `cal_nored!` multiplied by
+  1+RTP_FFCX, which GAMS's own text leaves out. New crafted case demo12_ffcx:
+  from the DD files and from GAMS's input dump, every step and the whole LP
+  equal GAMS's in both variants. GAMS/HiGHS gives 23,968,513.4585 with REDUCE
+  off and 23,969,562.5056 with REDUCE YES, and TIMES.jl the same.
+- 2 Jan 2027: M1.3 change 91, `%name%` and `%1` put in as GAMS does, in one
+  pass from left to right (G183). A STAGES or SPINES run file with its report
+  files now compiles to the end, and a SENSIS one no longer compiles reports
+  that GAMS skips (rptlite.rpt L134, v4.9.8). Every other run file under
+  `reference/dd` compiles to the same data as before. A syntax error in an
+  included file now names that file, not the run file.
+- 2 Jan 2027: M1.6 change 24: the reports of a mixed-integer run. GAMS 54 gives
+  NA for every marginal of a MIP, and the reports made from them are NA; the
+  report steps, which stopped there, now give the same records (`src/report/rpt_state.jl`).
+  Equal at layer 4 on `demo12_rcapblk` in both variants and with both solvers, and on
+  3,000 small random states run through the GAMS lines. New crafted case
+  `demo12_rptmip`: its GAMS reference (both variants, both solvers) agrees at layer 4 too, in 11,676 NA
+  records of as_run, and in 10,936 (CPLEX) and 10,932 (HiGHS) of reduce_off.
+- 2 Jan 2027: M1.7 change 3: gas grids with pressure points (GG_PP;
+  gasgrids.vda L30-32, L62-81, L88-93, L106-108, L126, L145-206, v4.9.8), a
+  mixed-integer model: the direction of flow VAR_GG_Y is binary, and a
+  pipeline with points has the rows EQ_GG_WEYMTX in place of the stepped ones.
+  A gas grid in a run that is mixed-integer without points (retirement
+  blocks, RCAP_BLK, or GG_PP options alone) is translated too. gasgrids.vda
+  itself was run by GAMS on 680 random grids: every data statement agrees at
+  1e-12, and every row, column, bound and type at 1e-11 on the 656 grids
+  GAMS makes a matrix for. Three faults of change 61 are corrected with it
+  (M1.3 change 90). The crafted case demo12_ggpp passes layer 2 at 1e-9, both
+  variants, from its DD files. The 67 order fingerprints are unchanged.
+- M1.7 change 8 (2 Jan 2027, lane B2): the climate extension, run option CLI
+  YES, refused before: its data (ppm_ext.cli, coef_ext.cli), variables, bounds and
+  equations (mod_vars.cli, equ_ext.cli) and the climate terms of user constraints
+  (uc_cli.mod), v4.9.8, in `src/ext/cli/`. The DD reader now reads a two-index
+  TABLE. Checked by running the GAMS statements themselves on 320 made-up states
+  (1,359,184 records) and, after the first reading, on 300 more with values that cancel
+  (638,104 records), no difference at 1e-12, by rows worked out by hand, and by
+  a year-by-year simulation of the climate beside the optimum of demo12_cli.
+  demo12_cli, demo12_clifor and demo12_cliuc passed layers 1 to 3 against GAMS in both
+  variants, from the dump and from the DD files, before the join with the ABS
+  extension and M1.5 changes 26 and 27. On the joined code the six gates give the same result. Still
+  refused: CLI with a stochastic or a stepped run, and a damage
+  quantity of a climate variable in a run with a damage cost; the climate reports belong to M1.6.

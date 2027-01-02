@@ -32,7 +32,7 @@ the later stages read.
 
 Refused (UnportedError), as in M1.1 and M1.2: TIMES-MICRO / TIMESED
 (`pp_micro.mod`), MACRO (`ppmain.tm`), stochastics (`prep_ext.stc`,
-`recurrin.stc`), the ETL, CLI, ABS (translated since, M1.7 change 7), ECB and MLF extensions, `INTEXT_ONLY` and
+`recurrin.stc`), the ETL, CLI and ABS (both translated since, M1.7 changes 8 and 7), ECB and MLF extensions, `INTEXT_ONLY` and
 `DATAGDX`, and blending (ppmain.mod L1230-1336) unless a suite model needs it
 (blending is translated since change 37, 14 Nov 2026, on the crafted case
 demo12_blnd).
@@ -162,7 +162,8 @@ GAMS 54.6.1):
 | 57 | The PTDF formulation of powerflo.vda (GR_PTDF data), refused since M1.3 (27a): in the main block RP_PRC and DFUNC from GR_PTDF (L43-44), the PTDF of a line's two end nodes made opposite (L59-64; `IF(NOT SAMEAS(C,COM)$F, ...)` binds `$` before NOT, so this runs for lines between regions too), no reactance on lines at PTDF nodes (L70), the reactance nodes (L86), RP_GRID for the PTDF grids (L98-99) and the PTDF branch (L172-177: GR_PTDF cleared at the importing end, below 1E-5 and rounded to 2^-32; the candidate lines GR_CANDID; NCAP_BND UP EPS for lines with past investments); in DECL the candidate lines (L229-247: GR_CAPUP, CAP_BND UP, RTP_VARP, the free virtual flow VAR_IRE(..,'ACT',..,'EXP')); EQ_GR_PTDFLO, EQ_GR_VIRTCAP and EQ_GR_VIRTBND (L262-287). Still refused: the discrete candidate lines (%DSC% and %SOLMIP% YES: GR_DUNIT, GR_DNCAP, VAR_PTDNCAP) | powerflo.vda 43-99, 165-177, 227-287 | layers 1 to 3 on the crafted case demo12_ptdf (demo12_pfd with PTDF on both lines, a candidate line with CAP_BND UP, an existing line with NCAP_PASTI), both variants, from the DD files; objective 23,941,260.27 (CI: demo12_ptdf public fixture) |
 | 58 | Capacity-related flows in user constraints (UC_ATTR CAPFLO, so UC_CAPFLO), refused since M1.1: the term of uc_flo.mod L50-59 with cal_caps.mod (the investment and decommissioning flows COEF_ICOM/COEF_OCOM and the lifetime flows NCAP_COM, with COEF_CIO and the early retirements VAR_SCAP), and its attribute factors (GROWTH in dynamic rows, PERIOD, NEWFLO, COST/DELIV/TAX/SUB) | uc_flo.mod 50-59, cal_caps.mod 16-28 | layers 1 to 3 on the crafted case demo12_uccf (demo12_capflo and demo12_capcom with user constraints on the new gas plant's capacity-related ELCCO2 and diesel, with PERIOD and COST), both variants, from the DD files; objective 24,020,747.77 (CI: demo12_uccf public fixture) |
 | 59 | The capacity transfer of decommissioning flows, refused since M1.2: for NCAP_OCOM on a commodity with FLO_FUNCX(R,'0',P,'CAPFLO',C) = 3 (RPC_CONLY), the flows follow the decline of the capacity by its shape NCAP_CPX: PASTSUM and RVPRL, FIL2 and the remaining levelized capacity COEF_CAP per region and currency, then COEF_OCOM overridden and COEF_RCOM for early retirements (coef_shp.mod L77-94) | coef_shp.mod 77-94 | layers 1 to 3 on the crafted case demo12_ctrn (demo12_capcom with capacity shape 3 on every vintage of ELCTNGAS01 and the transfer on its ELCCO2 in both regions; early retirement in REG1), both variants, from the DD files: 30 COEF_OCOM and 9 COEF_RCOM; objective 23,969,134.31 (CI: demo12_ctrn public fixture) |
-| 61 | The gas grids of powerflo.vda (gasgrids.vda, GG_KGF data), refused since M1.3 (27a), in the LP formulation: PREP (the GG_* parameters interpolated, powerflo.vda L215-219), the main block (gas-grid nodes and pipelines, the Weymouth and linepack constants synchronised, pressure bounds, compression factors, the stepped Weymouth linearization generated from the pressure bounds GG_PPM/GG_PPW, IRE_FLOSUM at the importing end, big-M GG_MM: L28-95), DECL (the variables, EQ_IRE deleted at the far end of pipelines with linepack, the bounds: L98-127) and the rows of one-way pipelines EQ_GG_MFLO, EQ_GG_GAMA, EQ_GG_MBND, EQ_GG_HLIP, EQ_GG_HLEV, EQ_GG_PRIO, EQ_GG_WEYMST (L141-205). pp_prelv.vda's Z is now left as powerflo.vda sets it (L114 after L15-18). The DD reader takes a variable type from a $IF line before the dollar lines that follow (gasgrids.vda L106-108). Still refused: pressure points as data (GG_PP) and %SOLMIP% YES (a MIP), and two-way pipelines (EQ_GG_PDIF1, EQ_GG_PDIF2, EQ_GG_STEP, the FX rows of EQ_GG_MBND), for a case of their own | gasgrids.vda 8-205; powerflo.vda 183, 215-219, 249, 360 | layers 1 to 3 on the crafted case demo12_gg (a one-way gas pipeline from REG1 to REG2 with Weymouth, linepack and compressor data), both variants, from the DD files; objective 23,960,685.74 (CI: demo12_gg public fixture); demo12_pf, pfa, pfd, pfx and ptdf unchanged |
+| 61 | The gas grids of powerflo.vda (gasgrids.vda, GG_KGF data), refused since M1.3 (27a), in the LP formulation: PREP (the GG_* parameters interpolated, powerflo.vda L199-203), the main block (gas-grid nodes and pipelines, the Weymouth and linepack constants synchronised, pressure bounds, compression factors, the stepped Weymouth linearization generated from the pressure bounds GG_PPM/GG_PPW, IRE_FLOSUM at the importing end, big-M GG_MM: L28-95), DECL (the variables, EQ_IRE deleted at the far end of pipelines with linepack, the bounds: L98-127) and the rows of one-way pipelines EQ_GG_MFLO, EQ_GG_GAMA, EQ_GG_MBND, EQ_GG_HLIP, EQ_GG_HLEV, EQ_GG_PRIO, EQ_GG_WEYMST (L141-205). pp_prelv.vda's Z is now left as powerflo.vda sets it (L114 after L15-18). The DD reader takes a variable type from a $IF line before the dollar lines that follow (gasgrids.vda L106-108). Still refused: pressure points as data (GG_PP) and %SOLMIP% YES (a MIP), and two-way pipelines (EQ_GG_PDIF1, EQ_GG_PDIF2, EQ_GG_STEP, the FX rows of EQ_GG_MBND), for a case of their own | gasgrids.vda 8-205; powerflo.vda 183, 215-219, 249, 360 | layers 1 to 3 on the crafted case demo12_gg (a one-way gas pipeline from REG1 to REG2 with Weymouth, linepack and compressor data), both variants, from the DD files; objective 23,960,685.74 (CI: demo12_gg public fixture); demo12_pf, pfa, pfd, pfx and ptdf unchanged |
+| 90 | Two faults of change 61 in the gas grids, built with M1.7 change 3: a grid node without GG_DENS takes the density of the first node of its grid that has one (L35, read before as changing nothing), and explicit zeros (EPS) in the GG_* data stay where GAMS keeps them. With them, the compile-time count of GG_KGF (L8): the block runs also when GG_KGF is emptied later | gasgrids.vda 8, 35, 46-94 | gasgrids.vda itself run by GAMS on random grids (test/unit/test_gasgrids_mip.jl); demo12_gg and demo12_gg2 unchanged ("Change 90 as built") |
 | 62 | Two-way gas pipelines (GG_LINK both ways), refused with change 61: the rows EQ_GG_PDIF1, EQ_GG_PDIF2, EQ_GG_STEP, the FX rows of EQ_GG_MBND (with the flow-direction variable VAR_GG_Y, continuous in the LP formulation) and the second term of VAR_GG_WSLAC | gasgrids.vda 141-205 | layers 1 to 3 on the crafted case demo12_gg2 (demo12_gg's pipeline made two-way), both variants, from the DD files; objective 23,960,157.73 (CI: demo12_gg2 public fixture); demo12_gg unchanged |
 | 63 | Dynamic timeslice trees (%DYNTS% YES with TS_OFF data: %RTS% is S+NORTS(R,T,S)), refused since M1.3 (8b): dynslite.vda PRELEV with its CLEAR block (pp_prelv.vda L125: the season storage leads RS_STG and RS_STGAV, the QA check, the data of timeslices turned off removed), REDUCE (pp_reduce.red L188), POSTLEV (ppm_ext.vda L169; its re-interpolation of vintaged ANNUAL-level data refused) and BOUNDS (bndmain.mod L87: RTC_NET, RTC_PRD, UC_RHSMAP, the variables of timeslices turned off fixed at 0, and HOLDFIXED: every fixed variable held as a constant, EPS bounds not counted as fixed); ppmain.mod L742; the RTS(S) rows of EQ_PEAK, EQ_PTRANS and EQE_ACTEFF. The bound table records EPS bounds. Still refused with timeslices turned off: the other RTS(S) families (storage, dispatching, ASHAR, CAFLAC, unit commitment by start-up type, residual load, power-flow grids) | dynslite.vda 8-121; pp_prelv.vda 125; pp_reduce.red 188; ppm_ext.vda 169; bndmain.mod 87; ppmain.mod 742 | layers 1 to 3 on the crafted case demo12_tsoff (an alternative timeslice tree in REG1: one season A up to 2015, S and W from 2020), both variants, from the DD files; objective 23,960,685.74 (CI: demo12_tsoff public fixture) |
 | 64 | Two fixes found by the nightly on a local model (layer 1 at presolve, unchanged since 15 Nov 2026), reproduced on open data: prepret.dsc L49 `PRC_RCAP(PRC_RCAP(RP)) = PRC_CAP(RP)` leaves a record outside RP (TIMES.jl dropped it); eqobjinv.mod L219-229, the interest during construction, takes the `IF(Z, ...)` branch for an EPS COEF_ILED too (an EPS lead time is half a year's interest; TIMES.jl gave OBJ_DIVI 1, so OBJ_DIVI and OBJSCC and the investment and salvage costs of such vintages were off) | prepret.dsc 49; eqobjinv.mod 219-229 | layers 1 to 3 on the crafted case demo12_iled (an EPS NCAP_ILED and PRC_RCAP on ELCTNGAS01 in REG1, PRC_RCAP on a process of no region in REG2), both variants, from the DD files; without the fixes the case fails like the local model; objective 23,961,179.22 (CI: demo12_iled public fixture) |
@@ -301,7 +302,7 @@ Every refusal left in `src/` was listed (`UnportedError`, the `*_unported` lists
 | Damage costs from a base run (DAM_ELAST 'N'; wrtbprice.mod L21-25, readbprice.mod L24-25 and L37-45), refused since change 69 and not listed on 18 Nov 2026 | after the gate, before Phase 1 closes (James, 22 Nov 2026, #192 d1) |
 | DSC lumpy investments and block retirements, the discrete unit commitment, ETL, TIMES-Micro (RD_NLP, MICRO), %DAMAGE% NLP, gas-grid pressure points and %SOLMIP%, the PTDF candidate lines | after the gate, Phase 1 (17 Nov 2026) |
 | MACRO (with MSA) | after the gate, checked with IPOPT (17 Nov 2026) |
-| The ECB, CLI, ABS, MCA and IER extensions | after M1.7 (15 Nov 2026); in Phase 1 since 15 Dec 2026 but for MCA (plan-q11); ABS translated (M1.7 change 7) |
+| The ECB, CLI, ABS, MCA and IER extensions | after M1.7 (15 Nov 2026); in Phase 1 since 15 Dec 2026 but for MCA (plan-q11); ABS and CLI translated (M1.7 changes 7 and 8) |
 
 The M1.4 gate's own criteria still pass; it waits for this gate (CLAUDE.md), and elastic demand adds `$GDXIN`/`$LOAD` of a GDX file to the reader before it closes.
 
@@ -3333,13 +3334,439 @@ in these cases: the storage bound of demo12_stcext (STGOUT_BND LO) sets none.
 `bnd_ucw_stc!` with SUC_L and the S_ tables empty gives the same table as the
 statements of change 73 it replaces, on hand-made data of the six families.
 
+### Change 74e as built (1 and 2 Jan 2027)
+
+The uncertain data that reach the plain equation files through a text macro,
+and eqdamage.mod under STAGES: `src/ext/stc/eq_ext.jl` (v4.9.8).
+
+A term of a stochastic row can have two different SOWs:
+
+- The macros of recurrin.stc L46-49 use the name SOW itself: the row's SOW,
+  also where the file has set %SOW% to `,WW` (eqcumflo.mod L16, L26;
+  eqobjvar.mod L24). They are COEF_AFMX, COM_FRMX and RTCS_FR.
+- `%SHFF%S(..%SOW%)` is `1+RTP_FFCS(..%SOW%)` with the line's own %SOW%: the
+  node's SOW where the variable beside it has the node's (`at` of `addterm!`).
+
+What each line becomes, by kind of run. "Plain" is the deterministic text.
+SENSIS has %STAGES% `Yes` (maindrv.mod L34): `$IFI %STAGES%==YES` holds,
+`$IF %STAGES%==YES` does not. SPINES has %STAGES% YES and, but for the last
+rows, the same text as STAGES.
+
+| GAMS (v4.9.8) | Deterministic | STAGES and SPINES | SENSIS (refused; change 76) | Change |
+| --- | --- | --- | --- | --- |
+| maindrv.mod L28-36, setglobs.gms L345-370, stages.stc L12-16: the tags | `EQ`, `VAR`, %SWX% `,'1'` | `ES`, `VAS`, `,SOW`, `,WW`; %SWX% `,SOW`, %SWTX% `SW_T(T,SOW)$` | plain; %SWD% set to nothing again (L16) | 73 |
+| stages.stc L20-21, L185-202 | not compiled | %VAR_UC% YES, SUC_L; fillsow.stc for each attribute | the same | 72 |
+| stages.stc L214-232: RTP_FFCS | not declared | six indexes, the last a SOW | five indexes, filled by sensis.stc L30-35 | 72; the readers here |
+| stages.stc L238-271: RTP_SAFS, S_COM_FR, RCS_SSFR | not declared | as `stages.jl` | the same | 72; the readers here |
+| eqmain.mod L64-65 (eqcapact.mod L36, L44), equ_ext.vda L88-89 (eqcaflac.vda L31-32), L90 (eqactups.vda L45): COEF_AF%MX% | COEF_AF | COEF_AF*(1+RTP_SAFS(R,T,P,S,SOW)) | COEF_AF*SUM(SOW,1+RTP_SAFS(..)) | here |
+| eqmain.mod L66 (EQG_CAPACT): no %MX% | COEF_AF | COEF_AF | COEF_AF | 73 |
+| eqcombal.mod L110, eqpeak.mod L82, eqobjels.mod L50, bnd_elas.mod L24: COM_FR%MX% | COM_FR | COM_FR*(1+S_COM_FR(..,'1',SOW)) | COM_FR*SUM(SOW,..) | here |
+| ppmain.mod L742: RTCS_FR%MX% | RTCS_FR | RTCS_FRMX, when S_COM_FR is DEFINED | the same | 71 |
+| `RTCS_FR(..)` in every equation file (list below) | the parameter | with S_COM_FR: RTCS_FRMX+SUM(SW_T2W(SOW,T,W,T0),RCS_SSFR(..,W,T0)) | the same text | here |
+| `%SHFF%S`: cal_fflo.mod L17, cal_ire.mod L16 (L37), cal_red.red L21-22, eqptrans.mod L15, pp_actef.vda L52, eqobjvar.mod L83 (L85); in the reports sol_flo.red L14 and sol_ire.rpt L18 (not translated for a stochastic run) | not compiled | 1+RTP_FFCS(.. and the SOW of the line) | 1+RTP_FFCS(..) | here |
+| `%SHFF%S` in cal_nored.red L18 | not compiled | the line is there, but %SHP3% is empty: no factor (below) | the same | here |
+| eqobjvar.mod L24-25, cal_caps.mod and the cost lines | plain | SUM(SW_TSW(SOW,T,WW), ..) | plain | 73, 74c |
+| bnd_elas.mod L21, L26 | no loop | LOOP(SW_T(T,SOW), ..): a bound for each SOW, now each with its COM_FRMX | no loop | 73; here |
+| eqdamage.mod L29: S_DAM_COST puts an EPS into DAM_COST | not compiled | yes | yes (`$IFI`) | here |
+| eqdamage.mod L69: RTDAM | (R,T,C,'1') | (R,T,C,SOW) for SW_T(T,SOW), and every SOW of DELTA-ATM | (R,T,C,'1') | here |
+| eqdamage.mod L95, L106-107: EQ_OBJDAM | DAM_COST | SUM over the nodes WW, S_DAM_COST(..,'1',WW) | L95 and L107 too, beside variables without a SOW | here |
+| eqdamage.mod L118, L132: the same in the non-linear form | refused | refused | refused | after M1.7 |
+| eqdamage.mod L141-146: the bounds of VAR_DAM | RTDAM(..,'1') | for the SOWs with RTDAM | RTDAM(..,'1') | here |
+| eqcombal.mod L109, eqpeak.mod L81: %SWS% | nothing | the product of S_COM_PROJ | the same | 74b |
+| equcrtp.vda L75: PRC_DYNUC%MX% | PRC_DYNUC | PRC_DYNUC; in SPINES with $UCRTPSW1(grp,SOW) | PRC_DYNUC | 73; SPINES 75 |
+| eqactups.vda L54, L70, L104, L124, cal_ire.mod L37, eqobjvar.mod L85, timslice.mod L36-38, powerflo.vda L367-369 | `MX` is a macro of the file's own (`$SET MX`), not the stochastic one | the same | the same | no work; the gas grid is 74f |
+| equ_ext.abs, eqmrkcom.ier | extensions not translated | COEF_AF%MX%, RTCS_FR | the same | their own changes |
+
+A plain COEF_AF stays plain in a stochastic run: AFS (eqcapact.mod L20),
+EQG_CAPACT (eqmain.mod L66), EQ(l)_CAPVAC (eqcapvac.mod L27), eqlducs.vda L103
+(the 'UP' of EQ_SUDLOAD) and resloadc.vda.
+
+**Who reads RTCS_FR, and what each gets.** `gparam(tm, "RTCS_FR")` gives the
+macro when `tm.tags.stochastic` (a flag, tested before the name), so a builder
+of rows needs no line of its own. Without S_COM_FR it is the parameter.
+
+| GAMS | Julia | Gets |
+| --- | --- | --- |
+| cal_fflo.mod L25, L32, L42, L49; cal_ire.mod L27, L40; eqcombal.mod L31, L46, L76, L79; eqstgflo.mod L25; eqstgaux.mod L37, L40 and eqstgaux.lin L36, L39; eqstgtss.mod L29 | the contexts of `eqcombal.jl` and `eqstgtss.jl` | macro |
+| cal_nored.red L28; cal_red.red L44, L47, L57 | `cal_red.jl` (2) | macro |
+| eqptrans.mod L25, L35; eqire.mod L27, L36, L48; eqirebnd.mod L28, L50; eqfloshr.mod L24, L31; eqflomrk.mod L79, L88, L95; eqpeak.mod L78 | `eqptrans.jl`, `eqire.jl`, `eqirebnd.jl`, `eqfloshr.jl`, `eqflomrk.jl`, `eqpeak.jl` | macro |
+| uc_flo.mod L34, uc_ire.mod L33, uc_com.mod L31 | `equserco.jl` | macro |
+| pp_actef.vda L70, L76; eqcaflac.vda L24, L44, L50; eqashar.vda L48, L53, L75; eqactups.vda L139, L142; resloadc.vda L78, L86, L97 | `pp_actef.jl`, `eqcaflac.jl` (2), `eqashar.jl`, `eqslsift.jl`, `resloadc.jl` | macro |
+| powerflo.vda L297, L323 | `powerflo.jl` (2) | macro; not checked (74f) |
+| ppmain.mod L742 (writes) | `src/prep/ppmain_tsattr.jl` | RTCS_FRMX or RTCS_FR by the symbol table (`rtcs_fr_target_stc`), through `gvalues` |
+| stages.stc L267 (RTCS_FRMX) | `src/ext/stc/stages.jl` | the parameter, through `gvalues` |
+| sol_flo.red L36, L42; rptmisc.rpt L57, L121, L126 | `src/report/sol_flo.jl`, `rptmisc.jl` (2) | the parameter, through `rpt_param`; the reports of a stochastic run are not translated |
+
+No file of coefmain.mod or coef_ext.vda reads it, nor does `src/coef/`. RTP_FFCS is
+written by stages.stc L215-230 (`stages.jl`, through `gput!`) and read by the
+equation files of the table above through `rtp_ffcs_stc`; `sol_flo.jl` stops on it.
+A run that starts from a GAMS dump is the same: RTCS_FRMX is there what GAMS
+wrote, the symbol table shows no RTCS_FR, and the macro is put together in
+TIMES.jl. That is how the whole-LP checks run.
+
+**cal_nored.red applies no shape factor.** L15 opens with `$SETLOCAL SHP3 ""`;
+L18 and L19 then give SHP3 its text with `$SET`. `%SHP3%` takes the local value
+first (G62), so it is empty in L27, and a run without REDUCE YES multiplies an emission
+flow by neither 1+RTP_FFCS nor 1+RTP_FFCX. cal_red.red (REDUCE YES) uses `$SET`
+throughout and has both. TIMES.jl had the RTP_FFCS factor in both; the matrix of
+demo12_stcdat with REDUCE off showed 99 coefficients too many (45 in
+ES_CUMFLO, 54 in ES_OBJVAR), and a small GAMS program of L15-19 confirmed the
+reason. `cal_nored!` now has no RTP_FFCS. Its RTP_FFCX factor, wrong by the
+same lines, is left: it concerns deterministic runs, and no TIMES_Demo
+reference with REDUCE off has such a factor on an emission flow (request-cal_nored).
+
+**The order of addition in RTCS_FR.** GAMS puts a macro into the line as text, and
+L48 has no brackets around its two summands. All 63 uses of RTCS_FR in the
+v4.9.8 files are written `(1+RTCS_FR(..))`, none without the `1+`. So GAMS adds
+1 and RTCS_FRMX first, then the SUM, which is added up by itself. The first version added
+RTCS_FRMX and the SUM and then the 1. The two differ in the last digit, and
+that decides whether a coefficient exists when the share of a timeslice is 0 in one
+period of stage 2 and the SOW has a multiplier in a later one (an S_COM_FR of 0,
+then one of 1.3): 1+RTCS_FR is then 0 or a residue of about 1E-16. A residue is a coefficient for the $-conditions,
+and GAMS's matrix keeps it: 32 in each variant of demo12_stczfr (below). `gv` of the macro now gives the two summands
+(`RtcsFrVal`), and `1 + gv(..)` in the equation files adds them in GAMS's order. Any other use
+of the value is an error. Where RTCS_FRMX is -1 (no COM_FR in the slice) the two
+records of RCS_SSFR (year '0' and T, stages.stc L270) cancel, and the sum is exactly 0 in both orders.
+
+The other macros and settings of this change, looked at for the same fault:
+
+| Text | In the line | Julia |
+| --- | --- | --- |
+| COEF_AFMX (recurrin.stc L46), no brackets: `COEF_AF*(1+RTP_SAFS)` | after a factor in eqcapact.mod L36 and eqcaflac.vda L31: (COEF_CPT*COEF_AF)*(1+RTP_SAFS). First in the product in eqcapact.mod L44, eqcaflac.vda L32 and eqactups.vda L45 | COEF_AF*(1+RTP_SAFS) first. The last digit can differ, a zero cannot: a product is zero by its factors alone. Left, as accepted (below) |
+| COM_FRMX (L49), no brackets: `COM_FR*(1+S_COM_FR)` | after a factor in eqcombal.mod L110, eqpeak.mod L82, bnd_elas.mod L24 and, inside the brackets of a divisor, eqobjels.mod L50 | the same answer. No line divides by the macro outside brackets. Left, as accepted (below) |
+| the factors 1+RTP_SAFS, 1+S_COM_FR | in brackets in the macro, two summands | the same order |
+| `%SHFF%S`, `%SHFF%X` (setglobs.gms L353): `1+RTP_FFC` | every `$SET` that uses them puts brackets around the sum | the same order; its place in the product as for COEF_AFMX |
+| S_DAM_COST (eqdamage.mod L107) | one factor | no sum |
+| %SWS% (eqcombal.mod L109, eqpeak.mod L81; 74b) | a product in front of COM_PROJ | no sum |
+| PRC_DYNUCMX, the Q_ and Z_ macros (L69-175; SPINES, change 75) | a condition, or a name | no arithmetic |
+| `SUM(SOW,1+..)` of L37 (SENSIS, change 76) | not built | for change 76 |
+
+`dam_prep!` is entered under STAGES for a DAM_COST without a record too, which
+prep_ext.stc L39 makes DEFINED (U11), and the stand-in for L29 is gone. The
+test of M1.5 change 23 that held the earlier entry (`test_m15_damage_no.jl`) now
+asks for L68 and L29 there.
+
+Checks:
+
+- The whole LP (rows, columns, coefficients, right-hand sides, bounds and
+  objective, by name, at 1e-9) against GAMS's matrix, v4.9.8 references made
+  under Windows. demo12_stc, stc3, stcext and stclam, both variants, were
+  equal before this change and are equal after it. demo12_stcmx stopped
+  before it (no RTCS_FR in its dump) and is equal now: 17,307 rows and 66,535
+  coefficients with REDUCE off, 6,485 and 39,899 with REDUCE. From its DD file, past
+  the refusals, it gives GAMS's matrix too (with REDUCE).
+- demo12_stcdat, the new crafted case, against its GAMS 54 reference (v4.9.8,
+  made on Linux, 1 Jan 2027): the whole LP is equal too, 17,127 rows and 66,701
+  coefficients with REDUCE off, 6,557 and 40,569 with REDUCE. All data come from
+  GAMS's pre-solve dump, none from a stand-in, so this tests the equations
+  and the bounds. What eqdamage.mod's data statements leave (DAM_COST with the
+  EPS of L29, SWW, RTDAM and the DAM_ parameters) was compared apart, from GAMS's
+  `coef/` dump to its pre-solve dump: no difference. Of all symbols of that step only the
+  scratch scalars DUR_MAX and F differ, which solve.stc (L114-133)
+  sets again before the dump. The term of eqobjinv.mod L296 still
+  stops a STAGES run in that step; the check goes past it, and it writes none of
+  these symbols. So were the steps from `init/` to
+  `prelv/` and from `ppm/` to `coef/`, all symbols. Not compared: `input/` to
+  `init/` (init_ext.vda L133) and `prelv/` to `ppm/` (ppm_ext.vda L76-83) stop.
+  GAMS records the bound 0 of VAS_DAM(..,'FX','2') also for TRACO2, which
+  has one FX step (L67), so that its rows hold only '1' (L140). TIMES.jl bounds only
+  the columns it makes; the test takes these from `dam_ub`.
+- The statements against GAMS 54 on random data: recurrin.stc L46-49 through
+  the file itself, `%SHFF%S` at the row's SOW and at the node's, and
+  eqdamage.mod L28-31, L69 and the nodes of L95, copied word for word, on
+  small sets with two to six SOWs, missing records, SOWs that die, a year that
+  is no milestone, and EPS records (not in RCS_SSFR, where stages.stc L268
+  leaves none). 59 runs, 309,944 values compared, none different. These runs
+  did not see the order of addition above: none had a share of 0 in one
+  period and a multiplier in a later one.
+- 2 Jan 2027, GAMS 54.6.1 on random data with such shares: ppmain.mod
+  L720-721, L723, L731, L741-743, fillsow.stc, stages.stc L251-271 and recurrin.stc,
+  as they stand, on demo12's sets (year '0' last) with the event trees of demo12_stcmx and demo12_stc3; 12
+  runs, 134,553 random S_COM_FR records, 22,141 of them EPS. Bit for bit: 1+RTCS_FR,
+  352,800 values, 0 different. From TIMES.jl's own stages.stc step on the same data: RCS_SSFR,
+  244,192 records, 0 different, and S_COM_FR, 126,144, 0 different. Of 15,993 zero shares with
+  both records, 823 leave a residue in GAMS and the same 823 in TIMES.jl. The
+  first version's order on the same data: 30,749 values different, 339 of them zero
+  on one side only. Of the zero shares 5,997 have RTCS_FRMX -1; none of these leaves a residue.
+- The products, same runs: a factor times COM_FRMX, 41,458 of 246,960 values
+  differ in the last digits (at most 2 units), a factor times COEF_AFMX, 55,550 of 444,528; a
+  zero or EPS on one side only: none. Multiplied in GAMS's order all are equal.
+  Accepted as it is: for both macros the order of the products moves a value by at most 2 units in the
+  last digit, far inside 1e-9, and never makes it zero on one side only.
+- demo12_stczfr, a new crafted case with such shares: TIMES.jl, from
+  the DD files, has 32 residue coefficients in each variant, in ESG_COMBAL and, with REDUCE
+  off, ES_PTRANS. The first version's order had 8. GAMS, given the same numbers in a small program, leaves the same
+  five residues of 1+RTCS_FR. HiGHS solves the TIMES.jl model (2.4255E7 in both variants).
+  Against its GAMS 54 reference (v4.9.8, CPLEX and HiGHS, both variants, made on Linux, 2 Jan 2027) the
+  whole LP is equal, the residues too, which the comparison tests relative to their own size: 17,378 rows,
+  19,329 columns and 67,058 coefficients with REDUCE off, 6,556, 9,065 and 40,422 with REDUCE. Counted in
+  GAMS's matrix (coefficients below 1E-12): 32 with REDUCE off, 28 in ESG_COMBAL and 4 in ES_PTRANS, and 32 with
+  REDUCE, all in ESG_COMBAL; they are between 3.0E-17 and 7.2E-17, and the next smallest coefficient is 5.7E-4. So
+  CONVERT writes them out. Here too the data come from GAMS's pre-solve dump.
+- A deterministic model: all 67 order fingerprints are the same.
+- `test/unit/test_stc_eq_ext.jl`, without GAMS. The five residues are held by a
+  test that is red with the other order, and the plain COEF_AF of EQG_CAPACT by
+  one that is red with COEF_AFMX there. One test holds the two halves
+  of S_COM_FR together: RS_FR(S,TS)*(1+RTCS_FR(S,TS)) is
+  COM_FRMX(S)/COM_FRMX(TS) for each SOW.
+
+What the cases reach. Each uncertain parameter was taken out of the data, and
+the coefficients and right-hand sides that change were counted:
+
+- demo12_stcmx: RCS_SSFR (12 coefficients of ES_PTRANS with REDUCE off, 12 of
+  ESG_COMBAL with REDUCE) and RTP_SAFS (one right-hand side of ESL_CAPACT).
+  Not COM_FRMX (its demand is balanced at ANNUAL, where the factor is 1) nor
+  RTP_FFCS (its records are on a flow that takes no shape factor), nor a damage cost.
+- demo12_stcdat: RTP_FFCS in ESE_ACTEFF and ESE_COMBAL (15 and 63); in
+  ES_CUMFLO and ES_OBJVAR 45 and 57 with REDUCE, none and 3 (the gas trade)
+  with REDUCE off; and 3 in ESG_COMBAL with REDUCE, in ES_PTRANS without. RTP_SAFS in ES_CAPLOAD, ESL_CAFLAC and ESL_CAPACT (26, 6, 2);
+  RCS_SSFR in ESE_COMPRD, ESG_COMBAL, ES_PEAK and ES_PTRANS; COM_FRMX in the
+  right-hand sides of ESG_COMBAL and ES_PEAK (12 each); S_DAM_COST in ES_OBJDAM (without it 237
+  coefficients and its 3 rows change).
+  With REDUCE its record of stage 1 tells the node's SOW from the row's in
+  RTP_FFCS: with the row's, 12 coefficients of ES_CUMFLO and 18 of ES_OBJVAR
+  change. With REDUCE off nothing does, and the gas
+  trade's term of eqobjvar.mod L83 is the same with either SOW (U57).
+- No case reaches: COM_FR%MX% of bnd_elas.mod L24 and eqobjels.mod L50 (they need
+  an elastic demand beside S_COM_FR); DELTA-ATM (the climate module);
+  EQE_CAPACT and EQE_CAFLAC with RTP_SAFS.
+
+Left (the unconfirmed cases are in U57): `damage_unported` stops a run with %DAMAGE% NLP when
+DAM_COST has records before L28; with S_DAM_COST alone it would not stop, and
+the linear form would be built. Nothing wrong can run today, since a STAGES run is refused;
+it belongs with the refusals of 74g. ppm_ext.vda L76-83 (RP_FFSGG, 71b) still
+stops a run from DD files with S_FLO_FUNC. No refusal is new, gone or
+reworded.
+
+### Change 74f as built (2 Jan 2027)
+
+The power-flow grid and the gas grid in a run with STAGES YES, v4.9.8. Change
+73 had already put the tags on every row and term of powerflo.vda. One function
+was wrong, `powerflo_vars!`, and the gas grid does not exist in such a run.
+
+Two things hold for SPINES YES too, which sets STAGES YES (maindrv.mod L35):
+the declarations of L209-219 and the clear of GG_KGF. The rows do not: there
+equ_ext.vda L74 makes %VAR% the macros `Z_` of recurrin.stc L127-175, and those
+of the capacities read SOW 1 alone (L147-154), so L279, L285-287 and L351-358
+take VAS_XCAP, VAS_CAP and VAS_NCAP at SOW 1. That is change 75 and is not in
+TIMES.jl. The table is for STAGES YES.
+
+The texts of L209, L211, L229, L231, L254, L283, L349 and of the tags in L407
+are what GAMS 54 makes of them at the place of the line: compile-only programs
+that include maindrv.mod and write the expanded text with `$ECHO` (2 Jan
+2027). The other lines follow from the same values of the tags.
+
+| powerflo.vda (v4.9.8) | Text under STAGES YES | TIMES.jl | Before this change |
+| --- | --- | --- | --- |
+| L209-211: GRIDIO, XCAP (positive), COMAUX (free); L401: GRIDIO again | `VAS_GRIDIO(R,YEAR,C,C,S,IO,WW)`, `VAS_XCAP(R,YEAR,ITEM,WW)`, `VAS_COMAUX(R,T,C,S,WW)` | `powerflo_vars!` | **wrong**: the VAR_ names whatever the tags, so every builder stopped with a `KeyError` |
+| L213-219: the row declarations | `ES_GR_x(..,T,WW)` | `eqtag`, `swt` | right |
+| L224: the reference node's angle | `VAS_COMAUX.FX(R,T,C,S,SOW)=EPS`: every T, S and SOW | `bnd_powerflo!` | right on the columns the rows made, once they are declared |
+| L229: the discrete candidate lines | `SUM(SW_TSW(SOW,V,W),VAS_DNCAP(r,v,p,W),unit)`: one bracket pair holds both the sum and `,unit`, so by the text it does not compile (not tried) | refused in every run (`ptdf_mip`) | not reached |
+| L231: VAR_GRVIRT | `SUM(IE(XPT),VAS_IRE(r,t,t,p,'ACT',s,ie,SOW))` | `grvirt!` | right |
+| L234-246: GR_CAPUP, CAP_BND, RTP_VARP of a candidate line | no tag: the deterministic CAP_BND alone. An S_CAP_BND bounds VAS_CAP (bnd_set.mod L31-33) and does not change GR_CAPUP | `ptdf_candidates!` | right |
+| L247: the virtual flow is free | `VAS_IRE.LO(..,'EXP',SOW)=-INF`, every SOW | `bnd_powerflo!` | right |
+| L254-340: POWFLO, PTDFLO, VIRTCAP, VIRTBND, GENALL, DEMALL | the row at `SW_T(T,SOW)`, every variable at `,SOW` | `eq_gr_powflo!` to `eq_gr_demall!` | right |
+| L343-358: XBND | the capacity as `SUM(SW_TSW(SOW,V,W),VAS_NCAP(R,V,P ,W))`: the SOW alive in the vintage's period | `eq_gr_xbnd!` (`at = v`) | right |
+| L363-370: IREAUX in EQ_COMBAL and EQ_PEAK | `,SOW` | `ireaux!` | right |
+| L402-433: OBJBAL | `EQ_OBJBAL(RDCUR(R,CUR),SOW)`; L407-408 set %SOW% to `,WW` inside `SUM(SW_TSW(SOW,T,WW),..)` | `eq_objbal!` (`at = t`) | right |
+| L437-459: RPTB | the reports of a stochastic run | not translated | not reached |
+
+**gasgrids.vda.** It has no tag: its rows name `VAR_IRE` and `VAR_ACT`, which
+a stochastic run has not declared when they are compiled. It is never
+compiled there: init_ext.vda L133 (`$ IF %STAGES%==YES $CLEAR GG_KGF`) empties
+GG_KGF at compile time, and L8 exits at each of the three includes. Seen in
+GAMS 54: with GG_KGF data, CARD(GG_KGF) is 0 at all three under STAGES YES and
+positive without it. So a gas pipeline is an ordinary trade process in a
+stochastic run. Nothing is refused and nothing was to be translated; the DD
+reader already does the clear. A SENSIS run has %STAGES% `Yes`, is not
+cleared, and keeps its gas grid (change 76). Only GG_KGF is cleared: GG_PRBD
+still makes the gas nodes grid nodes (L42-51).
+
+Two crafted cases reach the lines above: demo12_stcgrid the phase-angle rows,
+the trade bound and the costs, demo12_stcptdf the PTDF rows (L70 takes the
+reactance off each node with PTDF data, so one grid cannot have both). Some
+terms are in neither, and were checked by reading only (U60):
+
+- ES_GR_GENALL: the imports (L298-303) and the net storage output (L304-306);
+- ES_GR_DEMALL: the exports (L325-331) and the withdrawals (L336-338);
+- EQ_OBJBAL: the cost on VAS_COMPRD (L409-410);
+- an uncertain coefficient: no case has S_COM_FR (RTCS_FR, L297 and L323) or
+  S_FLO_FUNC (RTP_FFCS, in the flow term of L296, L322 and L415). What differs
+  by SOW is the investment cost (S_NCAP_COST) and the bound of VAS_CAP
+  (S_CAP_BND), so no row of powerflo.vda has another coefficient in another SOW.
+
+The two variants of demo12_stcgrid have different optima, 24,279,472.94 with
+REDUCE YES and 24,239,930.26 with REDUCE off, in TIMES.jl (HiGHS) and in GAMS (D99):
+ES_GR_XBND counts the capacity of a line only where PRC_CAP holds (L349-358).
+With REDUCE off REG1 has PRC_CAP for the line and for IMPELC1, both without a
+cost, so its trade bound costs nothing to widen; REDUCE YES takes PRC_CAP away
+(pp_reduce.red L20-43), and REG1's bound then reads the line's capacity in
+REG2, which has a cost. Without `pfx.dd` the optima are equal. The whole LP
+equals GAMS's in both variants (layer 2 at 1e-9, 2 Jan 2027).
+
+The crafted case demo12_stcptdf has the PTDF rows, with a candidate line whose
+cost and capacity bound differ by SOW. TIMES.jl makes 7,243 rows and 9,803
+columns with REDUCE YES, 17,969 and 20,007 with REDUCE off, among them 96 rows
+ES_GR_PTDFLO, 184 ES_GR_VIRTCAP and 23 ES_GR_VIRTBND in each, and the optimum
+24,236,117.74 in both (HiGHS). Its GAMS reference was made on 2 Jan 2027, and
+the whole LP equals GAMS's in both variants (layer 2 at 1e-9). Both cases have
+rows worked out by hand in `test/unit/test_stc_grid.jl`.
+
+### Change 88 as built (2 Jan 2027)
+
+With REDUCE not YES an emission flow (any auxiliary flow in RPC_EMIS) has no factor 1+RTP_FFCX in the rows that
+take it through `%cal_red%` (cal_nored.red L15-19 and L27, v4.9.8; D87). Change
+74e had taken out the other factor, 1+RTP_FFCS.
+
+**Shown in GAMS.** A small program (GAMS 54.6.1, no TIMES data) includes
+cal_nored.red and cal_red.red themselves, with a vintaged and a non-vintaged
+process and RTP_FFCX 0.5:
+
+| `%7` | cal_nored.red, vintaged / not | cal_red.red, vintaged / not |
+| --- | --- | --- |
+| empty | 1 / 1 | 1.5 / 1 |
+| V | 1 / 1 | 1.5 / 1.5 |
+| T | 1 / 1 | 1 / 1 |
+
+**The balance and the peak keep the factor.** cal_fflo.mod L16-18 sets its own
+SHP1 with `$SET` alone. So with REDUCE off the rows that take the flow from it,
+the commodity balance (eqcombal.mod L27, L72) and the peak equation
+(eqpeak.mod L44, L65), have 1+RTP_FFCX, and the cost of the same emission has
+not.
+
+**Where RPC_EMIS comes from.** The header of `src/model/cal_red.jl` said it
+stays empty with REDUCE NO. It does not. init_ext.vda L105 fills it from
+FLO_EMIS, pp_prelv.vda L88 clears it, and ppm_ext.vda L97 fills it again
+whatever REDUCE is. None of the three asks for an emission commodity (ENV):
+L24-31 and L97 take any auxiliary flow given as a factor on a source flow, by
+FLO_EMIS, FLO_EFF (init_ext.vda L96 adds it to FLO_EMIS), VDA_EMCB (emissions
+only, init_ext.vda L100) or FLO_SUM with the commodity as its own group. With
+REDUCE unset, pp_reduce.red L48-56 adds the emissions given by FLO_SUM on input
+flows.
+
+**The same pattern elsewhere.** A search of every file of v4.9.8 for a
+`$SETLOCAL` followed by a `$SET` of the same name finds two: this one, and
+eqcumflo.mod L15-16 (SW1 and SW2), which `eqcumflo.jl` already follows.
+
+**demo12_ffcx against GAMS.** From the DD files and from GAMS's input dump,
+every step, the matrix (8,700 rows with REDUCE off, 3,238 with REDUCE YES) and
+the objective pass in both variants. GAMS/HiGHS gives 23,968,513.4585 with
+REDUCE off and 23,969,562.5056 with REDUCE YES.
+
+**demo12_ffcx, TIMES.jl with HiGHS, before and after.** Coefficients are those
+of the gas flow of vintage 2015 in 2030 (RTP_FFCX 0.4). The rows of EQ_CUMFLO
+and VAR_CUMFLO are in scaled units: the emission divided by 10 (`%CUFSCAL%`,
+eqmain.mod L16; eqcumflo.mod L39). The limit of 1,000,000 in `ffcx.dd` is so an
+upper bound of 100,000 on VAR_CUMFLO (bnd_cum.mod L24).
+
+| | Old, REDUCE off | New, REDUCE off | REDUCE YES |
+| --- | --- | --- | --- |
+| EQ_CUMFLO (scaled) | 126 | 90 | 126, as 242.3 on the activity |
+| EQ_OBJVAR | 6.572 | 4.694 | on the activity |
+| EQE_COMBAL of ELCCO2 | 84 | 84 | 84, as 161.5 on the activity |
+| VAR_CUMFLO, the cumulative emission (scaled; limit 100,000) | 100,000 | 79,349 | 100,000 |
+| Objective | 23,969,562.5 | 23,968,513.5 | 23,969,562.5 |
+
+### Change 91 as built (2 Jan 2027)
+
+The DD reader put in the `%name%` of a line first and its arguments `%1`, `%2`,
+... in a second pass. GAMS makes one pass (G183). `gsubst`
+(`src/dd/compile.jl`) now does the same.
+
+**GAMS's rule.** Small programs without TIMES data, GAMS 54.6.1, compile only.
+Here A is `aa`, B is `bb`, ONE is `1`, PCT is `%`, NOPE is not set, argument 1
+is `first`, argument 3 is empty, argument 10 is `tenth`, argument 11 is
+`eleven`, and there is no argument 12.
+
+| Written | GAMS, and TIMES.jl now | TIMES.jl before |
+| --- | --- | --- |
+| `x%1y` | `xfirsty` | the same |
+| `%10`; `%12` | `tenth`; nothing | the same |
+| `%01`; `%0` | `first`; the file's path | as written |
+| `%3%ONE%%3` | `1` | nothing |
+| `%1%ONE%` | `first1` | `eleven` |
+| `%1%`; `%1A%` | `first%`; `firstA%` | the same |
+| `%A%B%`; `%A%%B%`; `%%A%%` | `aaB%`; `aabb`; `%aa%` | the same |
+| `%NOPE%`; `%NOPE%1%` | `%NOPE%`; `%NOPEfirst%` | the same |
+| `%NOPE%A%` | `%NOPEaa` | as written |
+| `%`; `% A%`; `%*` | as written | the same |
+| `%$X`; `%NOPE%$X` | `$X`; `%NOPE$X` | as written |
+| `%PCT%A%PCT%` | `%A%`, not read again | the same, but `aa` in code after a `$IF` and on a line that starts with `%` |
+| `%PCT%1` | `%1`, not read again | `first` |
+
+The rule is the same on every kind of line tried: data, `$SET`, `$SETGLOBAL`,
+`$SETLOCAL`, `$EVAL`, `$IFE`, `$IF` with the code after it, `$BATINCLUDE`
+arguments (the quotes are read after the substitution), `$GOTO` and `$LABEL`, `$ECHO`, and a line that becomes a dollar
+line or a comment by it. The whole line is done first: in
+`$SHIFT SET X '%1'` the `%1` is the argument before the shift, and in
+`$SET A 'x' SET B '%A%'` B takes the old A. In a comment line nothing shows.
+
+**Once for each line.** The reader substituted some lines twice: the code after
+a `$IF`, and a line that starts with `%`. Now `ginclude!` does it once, where the
+line is read.
+
+**End-of-line comments.** GAMS takes the `$EOLCOM` comment off the line as
+written, before the substitution, on dollar lines too, and not inside quotes.
+The reader did not do so on dollar lines. Now it does. GAMS stops (error 286)
+when the sign in use is set again; TIMES.jl goes on with it, as before.
+
+**The source, v4.9.8.** All 4,193 lines with a `%` were searched. On 71 places an
+argument stands right before a `%name%`. The two rules differ there only when
+the name's value starts with a digit, and that is possible on two lines:
+
+| Line | What the old rule did | What follows |
+| --- | --- | --- |
+| rptlite.rpt L134, `$IF "%3%SOLVEDA%%3"=="1" $EXIT` | read argument 31, so the `$EXIT` was missed when there is no third argument | STAGES and SPINES: the compile of the report files stopped. SENSIS: it went on into reports GAMS skips |
+| prepxtra.mod L85, `%G2X6%%1%X2%==YESSAVE5` | read argument 15 when X2 is 5 | nothing: L84 empties X2 whenever `%G2X6%%1` is YESSAVE, so L85 is false under both rules |
+
+The code after a name that is not set differs on coef_alt.lin L44
+(`'%OBLONG%%LINFLO%'==YES1`, OBLONG not set), false under both rules. No other line
+of the source gives another text in any run file of the repository.
+
+A run with v27.0.0 does not reach rptlite.rpt: `run_model` sets SOLVE_NOW NO in
+its copy of the run file, and the tag refuses STAGES and SENSIS.
+
+**The file in an error message.** A statement still open at the end was reported
+under the run file's name with the line number of another file. An error
+now names the file and the line the text stands on, also when the statement
+began in one file and the fault is in the next (`gstatements!`).
+
+**Proof.**
+
+- 75 lines of the unit test, 4,000 random lines on `$ECHO` and 895 random set
+  elements were compiled by GAMS. All equal, except nine that hold `%SYSTEM.NOPE%`, a name
+  GAMS does not know (its error 449). The old rule was wrong on 183 and 14 of
+  the random ones.
+- All 191 run files (143 under `reference/dd`, demo12 and 47 fixtures), each
+  compiled whole and up to maindrv.mod. Before, 373 of the 382 compiled. Of
+  these, 371 give the same globals, symbols, records, labels, include list and
+  queued statements. The other two are demo12_sensis and its fixture: 14 included files
+  fewer, and four report parameters no longer marked as assigned. The nine that
+  stopped (demo12_stc, stc3, stcdat, stcext, stclam, stcmx, stczfr, spines and
+  tradeoff) now compile to the end.
+- GAMS's own input dumps and include lists (`scripts/m14_probe.jl`): for
+  the 142 crafted cases that have a v4.9.8 reference, both variants, 284 of 284 agree in
+  every set and parameter, the label order and the include list.
+- The solve runs with GAMS/HiGHS, whose listings hold the report files too: the
+  include list equals GAMS's in all 26 compared (the nine cases above, sensis, uc,
+  lin and alt, both variants).
+
+**Left as it was.** `%SYSTEM.FILESYS%`, `%gams.idir1%`, `%sysEnv.X%` and the other
+names of GAMS's own tables stay as written, where GAMS has a value.
+`%SYSTEM.INCPARENT%` is empty here; GAMS gives the including file. After
+`$SETARGS X1 X2` with more than two arguments GAMS gives X2 all the rest; the
+reader gives it the second only. In the source the names cover the
+arguments, or the last one is `*` (solsysd.v3 L6). `$ONEOLCOM`, `$OFFEOLCOM`,
+`$INLINECOM` and `$ONINLINE`, which the source does not use, stop with a message
+as before. A comment behind a `$LABEL` line, and a second `$EOLCOM` with the sign
+already in use, are accepted; GAMS stops on both.
+
 ### Left open by changes 74a and 74b (1 Jan 2027)
 
 Found by lane C and its second readers. None lets a stochastic model through: the run is refused elsewhere.
 
 | For | What | Where |
 | --- | --- | --- |
-| 74f | `powerflo_vars!` declares VAR_GRIDIO, VAR_XCAP and VAR_COMAUX whatever the tags; `bnd_powerflo!` returns without a bound when VAS_COMAUX is not declared; `gg_ire!` names VAR_ACT and VAR_IRE with `tagged=false` | `src/ext/vda/powerflo.jl`, `src/ext/vda/gasgrids.jl` |
 | 74g, before the refusal of STAGES goes | The tags are built once, when the model object is made, from SW_T, SW_TSW and SOW as the data then holds them. From the DD files or an early checkpoint these are empty until `stages_stc!` has built them (maindrv.mod L65, the tags at L66), so the tags need filling again after it, before the model is generated | `src/model/sow_tags.jl` |
 | 74g | Six places read STAGES, SPINES or SENSIS in their own way and could read `switch_yes`, `stages_switch` or `stages_yes`: `stp_unported` (solve_stp.jl) and `eqobjinv_prep_unported` (eqobjinv_prep.jl) do not list quoted values, the second nor SPINES or SENSIS alone; `objann_on` and `objann_unported` (eqobjann.jl); coef_ext.vda L75 (coef_ext.jl); `stages_at_init_ext` (`src/dd/controls.jl`). Two of them change data on the way to the refusal: `eqobjann_prep!` called on a coef dump writes OBVANN with OBJANN YES and a quoted STAGES, and coef_ext.vda L75 keeps RPCG_PTRAN with SPINES YES and SENSIS YES, where GAMS does neither | as named |
 | 75 | `stp_model`, the model of one step of a TIMESTEP run, builds its object with the inner constructor and does not call `mod_vars_stc!(tm)`. When SPINES with TIMESTEP is translated it must, after its tags are made: without it a term written with `tagged=false` finds the VAR_ family still declared and makes a VAR_ column, with no error | `src/model/bnd_stp.jl` |
@@ -3743,6 +4170,57 @@ cases demo12_step, demo12_step2, demo12_step3 and demo12_steplin against GAMS's
 dumps and matrices, and of OBJANN, pass. The gate of demo12_absstp
 passes with this change: layers 1 and 2 and the solves in all three steps (GAMS 54, both
 variants, from the dump and from the DD files).
+
+## Change 90 as built (2 Jan 2027)
+
+Corrections of change 61 (gas grids, gasgrids.vda v4.9.8), found while M1.7
+change 3 compared `gasgrids_main!` with gasgrids.vda run by GAMS itself on random
+grids. They are in the code of M1.7 change 3.
+
+1. **L35, the density of a node.**
+   `LOOP(GR_GRID(J,TRACKC), GG_DENS(R,C)$((NOT GG_DENS(R,C))$GR_GRID(J,R,C)) = GG_DENS(TRACKC))`.
+   Change 61 read it as changing nothing. TRACKC is named whole, so it does not
+   control R and C (G179): every node of the grid without a density takes that
+   of the first node that has one. Without it the node is no gas-grid node
+   (L36-44), and its end of each pipeline has no EQ_GG_MFLO, EQ_GG_MBND,
+   EQ_GG_PDIF1, EQ_GG_PDIF2, EQ_GG_HLEV, EQ_GG_STEP, EQ_GG_PRIO or EQ_GG_WEYMST.
+2. **Explicit zeros.** An EPS in GG_KGF, GG_KLP, GG_GAMMA, GG_PRBD or GG_DENS is a
+   record: it counts in `$GG_KGF(..)` and `NOT` (L47-50, L86), in `$=` (L53-54)
+   and in the products of L80-92. Change 61 dropped some of them.
+
+A third one came with the first reading of M1.7 change 3. L8,
+`$IFE NOT CARD(GG_KGF) $EXIT`, counts the data of the run when GAMS compiles it,
+in each of the three includes. `gasgrids_main!` and `gasgrids_decl!` asked for GG_KGF as it was by
+then, which is empty when fillparm.gms has reset an option that stands
+alone, or L94 has cleared every pipeline. DECL then kept the EQ_IRE rows that
+L111-113 delete. Now `gasgrid_on` answers for every such test:
+
+| Test | Where | Answer |
+| --- | --- | --- |
+| `CARD(GR_PTDF)+CARD(GG_KGF)` | init_ext.vda L135 | `data_switches!`, with `gasgrid_on` |
+| `DEFINED PRC_REACT` | init_ext.vda L134; mod_vars.mod L95 | the switch POWERFLO. In a dump made after powerflo.vda has emptied the data, GR_TOP is declared (powerflo.vda L16), which tells the same |
+| `CARD(GG_KGF)=0` | powerflo.vda L198 | `gasgrid_on` (`powerflo_prep!`) |
+| `NOT CARD(GG_KGF)` | gasgrids.vda L8 | `gasgrid_on` (`gasgrids_main!`, `gasgrids_decl!`; `eq_gg!` through POWERFLO and GG_RTPC) |
+| `CARD(GG_PP)` | gasgrids.vda L30 | `gasgrid_switches!`: the switch SOLMIP |
+| `DEFINED GG_MM` | mod_ext.vda L54 | the same as L8 (GG_MM is declared at L26): the rows `eq_gg!` makes |
+
+The input and init states show the fact by the records. Later the switch is
+carried along. A dump shows it at every checkpoint: GG_M1 is declared only past
+L8, and a GAMS dump gives VAR_GG_Y the type binary under SOLMIP YES (L106). With
+STAGES YES init_ext.vda L133 clears GG_KGF first, so the answer is no, as in
+change 74f.
+
+What the random grids show. gasgrids.vda run by GAMS on 680 grids: the data
+statements agree at 1e-12, and every row, column, bound and type at 1e-11 on the
+656 grids for which GAMS makes a matrix. With the code of v27.0.0 the second
+reader found 48 of 61 linear grids different in the data and 38 of 51 in the
+matrix. On demo12_ggpp's data without GG_PP and without REG2's density the
+objective of v27.0.0 is 0.17 % low. demo12_gg and demo12_gg2 give a density for
+both nodes, so they are unchanged.
+
+The docstring of `bnd_gasgrids!` (gasgrids.vda L115-126) still cites v4.9.7. It is
+left so on purpose: M1.3 change 87, on another branch, rewrites that function and
+cites v4.9.8 there.
 
 ## Open items
 

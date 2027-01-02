@@ -203,7 +203,7 @@ const PIPELINE = [
   ["Equations","powerflo DECL, POWFLO",165,"after","PTDF candidate lines (MIP): after Phase 1"],
   ["Bounds","bndmain + bnd_*",547,"wip","trade bounds from an earlier run: M1.5"],
   ["Solve","solve.mod, solve.stp",377,"wip","stepped solve done; other run options: M1.5"],
-  ["Reporting","rpt*",1013,"todo","M1.6: changes 1, 2, 4 to 7, 10 and 12 merged; 8, 9, 13, 16, 17 and 20 in review; not yet written by a run"],
+  ["Reporting","rpt*",1013,"todo","M1.6: changes 1, 2, 4 to 7, 10 and 12 merged; 8, 9, 13, 16, 17, 20 and 24 in review; not yet written by a run"],
 ];
 // cuOpt lane (scripts/cuopt/README.md), the last slide: what the embedded reports cannot say. Written by hand; check it
 // against `gh run list --workflow nightly-gpu.yml` when the gpu-cuopt-* blocks are refreshed.
@@ -229,7 +229,7 @@ const MILESTONES = [
   ["M1.3","preprocessing","active","open: 74 to 76, 77c"],
   ["M1.4","DD-file reader","done","gate 25 Nov"],
   ["M1.5","run options","active","1-11, 21-23 done; 8 in review"],
-  ["M1.6","reporting: Arrow, .vd","active","8 merged; 6 in review"],
+  ["M1.6","reporting: Arrow, .vd","active","8 merged; 7 in review"],
   ["M1.7","release","todo","preview v27.0.0: 1 Jan"],
   ["Phase 2","performance","active","on branch phase2-speed"],
 ];
@@ -339,7 +339,7 @@ const M13_CHANGES = [
   ["71",null,"prep_ext.stc, recurrin.stc L18-50: preprocessing of the uncertain attributes and the MX macros","","done","stochastic: prep"],
   ["72",null,"stages.stc, fillsow.stc: the event tree and the uncertain attributes copied down it","","done","stochastic: tree"],
   ["73",null,"setglobs.gms L348, stages.stc L12-15: the SOW tags of the stochastic extension; every deterministic LP stays identical","","done","SOW tags"],
-  ["74",null,"the stochastic model: the ES_ and VAS_ rows and columns, the uncertain data in the equations and bounds, the stochastic objective (parts a to d in review; e to g next)","","review","stochastic: model"],
+  ["74",null,"the stochastic model: the ES_ and VAS_ rows and columns, the uncertain data in the equations and bounds, the stochastic objective (parts a to f in review; g, whole runs, being read)","","review","stochastic: model"],
   ["75",null,"recurrin.stc L52-182, eqmain.mod L30-37, mod_equa.mod L213: SPINES","","todo","SPINES"],
   ["76",null,"the solve loops: decomposed deterministic runs, the tradeoff phases, SENSIS","","todo","stochastic: solves"],
   ["v4.9.8",null,"the TIMES v4.9.8 diff: ppmain.mod, pp_qack.mod, pp_chp.mod, coef_obj.mod, prepret.dsc (pull request #210)","","done","v4.9.8 diff"],
@@ -354,7 +354,7 @@ const M13_CHANGES = [
   ["85",null,"dynslite.vda L85-86: the 'N' records of a timeslice turned off","","review","dynamic TS: N records"],
   ["86",null,"solve.stp L115: a step's dispatching costs take only the plants of that step","","review","stepped: vintages"],
 ];
-const M13_NOTE = "docs/m13-plan.md · merged to main up to #230 (1 Jan) · gate passed 25 Nov, scope narrowed · 74 (in part), 81, 83, 85 and 86 in review; 74 to 76, 77c: before Phase 1 closes";
+const M13_NOTE = "docs/m13-plan.md · merged to main up to #230 (1 Jan) · gate passed 25 Nov, scope narrowed · 74 (in part), 81, 83, 85, 86, 88, 90 and 91 in review; 74 to 76, 77c: before Phase 1 closes";
 // scripts/m13_gate.jl on James's workstation: the chain from GAMS's input dump through every checkpoint to the
 // pre-solve dump, every symbol at 1e-9. TIMES.jl seconds for the whole chain.
 const M13_GATE = {
