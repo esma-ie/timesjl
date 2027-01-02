@@ -314,7 +314,7 @@ end
     for s in (Dict{NTuple{6,String},Float64}(), Dict(("REG1", "2020", "TOTCO2", "MEuro05", "1", "1") => 0.01))
         tm = dno_state(Dict("STAGES" => "YES"))
         gput!(tm, "DAM_COST", Dict{NTuple{4,String},Float64}())
-        gput!(tm, "SOW", Set([("1",)])); gput!(tm, "SW_T", Set([("2020", "1")])); gput!(tm, "S_DAM_COST", s)
+        gput!(tm, "SOW", Set([("1",)])); gput!(tm, "SW_T", Set([("2020", "1")])); gput!(tm, "SW_TSW", Set([("1", "2020", "1")])); gput!(tm, "S_DAM_COST", s)
         @test !damage_on(tm) && dam_included(tm)
         gput!(tm, "JSUBJ", Set{NTuple{2,String}}())
         dam_prep!(tm)
