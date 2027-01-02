@@ -48,3 +48,7 @@ reader found 48 of 61 linear grids different in the data and 38 of 51 in the
 matrix. On demo12_ggpp's data without GG_PP and without REG2's density the
 objective of v27.0.0 is 0.17 % low. demo12_gg and demo12_gg2 give a density for
 both nodes, so they are unchanged.
+
+The docstring of `bnd_gasgrids!` (gasgrids.vda L115-126) still cites v4.9.7. It is
+left so on purpose: M1.3 change 87, on another branch, rewrites that function and
+cites v4.9.8 there.

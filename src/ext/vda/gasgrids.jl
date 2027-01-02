@@ -778,6 +778,9 @@ function eq_gg!(tm)
                     put("EQ_GG_PDIF1", (r, t, p, c, reg, com, j, s), "L", lhs, JuMP.AffExpr(0.0))
                 end
                 # EQ_GG_PDIF2(GG_RTPC(R,T,P,C),REG,COM,S)$(GG_LINK(REG,P,COM,R,C)$PRC_TS(R,P,S)$GG_TOP(R,C,REG,COM,P))
+                #   L189 (v4.9.8) asks for the reverse link and GG_TOP, not for the forward link GG_LINK(R,P,C,REG,COM), which this
+                #   loop runs over. They differ only for a traded process without RP_IRE(R,P) (L39, L42), which
+                #   ppmain.mod L47 rules out: it gives RP_IRE to every process with an RPC_IRE.
                 if (r, c, reg, com, p) in x.top
                     lhs = JuMP.AffExpr(0.0); addterm!(lhs, one, tm, "VAR_GG_PDIF", reg, t, p, com, r, c, s; tagged=false)
                     rhs = JuMP.AffExpr(0.0)

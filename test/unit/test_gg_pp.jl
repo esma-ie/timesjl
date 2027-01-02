@@ -249,6 +249,19 @@ end
     @test !haskey(input("STAGES"), "POWERFLO") && input("SENSIS")["POWERFLO"] == input("REDUCE")["POWERFLO"] == "YES"
 end
 
+@testset "GR_TOP declared and no grid data left: POWERFLO is YES (powerflo.vda L16, pp_prelv.vda L114)" begin
+    # a dump made after powerflo.vda has emptied PRC_REACT, GR_PTDF and GG_KGF: that GR_TOP is declared is the one sign left
+    function emptied(gone...)
+        dd = DumpData(GG.out)
+        foreach(n -> delete!(dd.dump.symbols, n), ("PRC_REACT", "GR_PTDF", "GG_KGF", "GG_M1", gone...))
+        return TimesModel(dd; switches=Dict("REDUCE" => "YES"))
+    end
+    tm = emptied()
+    @test !gasgrid_on(tm) && isempty(TIMES.gparam_opt(tm.data, "PRC_REACT", 3)) && isempty(TIMES.gparam_opt(tm.data, "GR_PTDF", 6))
+    @test TIMES.declared(tm.data, "GR_TOP") && get(tm.switches, "POWERFLO", "") == "YES"
+    @test !haskey(emptied("GR_TOP").switches, "POWERFLO")
+end
+
 @testset "demo12_gg and demo12_gg2 from their DD files: GAMS's matrix (no points, the main block run here)" begin
     for c in ("demo12_gg", "demo12_gg2")
         dd = [times_demo_dir(), joinpath(DD, "demo12_gg"), joinpath(DD, c)]

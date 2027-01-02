@@ -1,0 +1,66 @@
+* TIMES.jl crafted case demo12_ggemp (reference/crafted.toml, 2 Jan 2027): demo12_gg (a one-way gas pipeline from REG1
+* to REG2 with linepack, GG_KLP) whose GG_KGF has records when GAMS compiles the run (gasgrids.vda L8) and none after the
+* main block. Every pressure point (GG_PP) has the same pressure at both ends, so L88 removes it, L93 counts none and
+* L94 clears GG_KGF. DECL (L111-113) still deletes the EQ_IRE rows at the far end of TU_GAS_PIPE.
+* - TU_GAS_PIPE: no Weymouth row is left, and the big-M rows (GG_MM, L92, made before L94) alone limit the flow;
+* - TU_GAS_PIP2: a second pipeline, two-way, without linepack: its flow is 0 (L167 with no GG_KGF), and its direction
+*   VAR_GG_Y is binary (L30, L106).
+* Imported gas costs more in REG2 than in REG1, so gas flows through TU_GAS_PIPE. The numbers are made up.
+$ONEMPTY
+$ONEPS
+$ONWARNING
+SET PRC
+/
+TU_GAS_PIP2
+/
+
+SET PRC_MAP
+/
+REG1.IRE.TU_GAS_PIP2
+REG2.IRE.TU_GAS_PIP2
+/
+
+SET PRC_TSL
+/
+REG1.TU_GAS_PIP2.DAYNITE
+REG2.TU_GAS_PIP2.DAYNITE
+/
+
+SET PRC_ACTUNT
+/
+REG1.TU_GAS_PIP2.NRG.PJ
+REG2.TU_GAS_PIP2.NRG.PJ
+/
+
+SET TOP_IRE
+/
+ REG1.GAS.REG2.GAS.TU_GAS_PIP2
+ REG2.GAS.REG1.GAS.TU_GAS_PIP2
+/
+
+SET PRC_DESC
+/
+ REG1.TU_GAS_PIP2 'Crafted: two-way gas pipeline between REG1 and REG2 (TIMES.jl demo12_ggemp)'
+ REG2.TU_GAS_PIP2 'Crafted: two-way gas pipeline between REG1 and REG2 (TIMES.jl demo12_ggemp)'
+/
+
+PARAMETER GG_KGF
+/
+REG1.2005.TU_GAS_PIPE.GAS 0.003
+REG1.2005.TU_GAS_PIP2.GAS 0.003
+/;
+
+PARAMETER GG_PP
+/
+REG1.2005.TU_GAS_PIPE.GAS.UP.1 50
+REG2.2005.TU_GAS_PIPE.GAS.LO.1 50
+REG1.2005.TU_GAS_PIP2.GAS.UP.1 50
+REG2.2005.TU_GAS_PIP2.GAS.LO.1 50
+REG2.2005.TU_GAS_PIP2.GAS.UP.1 40
+REG1.2005.TU_GAS_PIP2.GAS.LO.1 40
+/;
+
+PARAMETER IRE_PRICE
+/
+REG2.2005.IMPGAS1.GAS.ANNUAL.REG2.IMP.MEURO05 7
+/;
