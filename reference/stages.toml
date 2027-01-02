@@ -67,7 +67,7 @@ every_stage = [
     "src/model/eqstgtss.jl",         # stg_prev, var_sts!: ext only
     "src/prep/fillvint.jl",          # vintopt1, fillvint!: ext only
     "src/coef/fillwave.jl",          # waver_yes: ext only
-    "src/dd/controls.jl",            # gsnap: ext only (src/ext/dsc/init_ext.jl, M1.7 change 2)
+    "src/dd/controls.jl",            # gsnap, gif_equal, yes_ifi: ext and model (M1.7 change 2, M1.5 change 26)
 ]
 # Not checked: src/model/bndmain.jl has its own `gassign!` (for tables of any type; the state writer's is
 # for tables of numbers). Whether a call in src/prep/ or src/coef/ ever reaches it depends on the types
