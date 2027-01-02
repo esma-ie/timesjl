@@ -8,8 +8,9 @@ kind: status
   (1,359,184 records) and, after the first reading, on 300 more with values that cancel
   (638,104 records), no difference at 1e-12, by rows worked out by hand, and by
   a year-by-year simulation of the climate beside the optimum of demo12_cli.
-  demo12_cli, demo12_clifor and demo12_cliuc pass layers 1 to 3 against GAMS in both
-  variants, from the dump and from the DD files (before the join with the ABS
-  extension and M1.5 changes 26 and 27; the gates run again after it). Still
+  demo12_cli, demo12_clifor and demo12_cliuc passed layers 1 to 3 against GAMS in both
+  variants, from the dump and from the DD files, before the join with the ABS
+  extension and M1.5 changes 26 and 27. Gate results on the joined code: to be added
+  by the managing session. Still
   refused: CLI with a stochastic or a stepped run, and a damage
   quantity of a climate variable in a run with a damage cost; the climate reports belong to M1.6.

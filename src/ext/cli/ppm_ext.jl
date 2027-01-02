@@ -42,7 +42,8 @@ itself until M1.7 change 8:
   commodity of the region), in a run with a DAM_COST: eqdamage.mod L25 puts the variable in RTC, and with a cost of its
   own L84 takes its level into EQ_DAMAGE. Without such a cost, and with DAMAGE NO, there is no term, but L25
   stands above the `\$GOTO FINISH` of L75 and asks for no cost: RTC still gets the variable, which pp_qack.mod L333
-  reports with XTQA YES or DEBUG YES, and with DAMAGE NO and a cost L30-69 write RTDAM, DAM_STEP and DAM_SIZE for it.
+  reports with XTQA YES or DEBUG YES. With DAMAGE NO and a cost that is not zero, L30-69 write RTDAM and DAM_STEP for
+  the variable, DAM_SIZE only where the quantity is not EPS, and DAM_ELAST only where the user gives one.
   `dam_prep!` has no L25, so these runs stop too. A variable already in RTC (a dump after L25) counts as one with a
   quantity: L38 may have removed the quantity itself.
 
@@ -77,14 +78,26 @@ end
 
 init_ext.vda L129: a user constraint with a climate term is a dynamic one of the kind 'CLI', for the regions of its
 data. CM_VAR holds only the names initmty.cli gives CM_HISTS here (ppm_ext.cli L18 adds the user's own later).
-The mark turns the constraint to the RHS direction, the only one with a climate term (equserco.mod L101), when it has no
-UC_T_SUCC of the user (ppmain.mod L1167-1168). GAMS leaves the term out with UC_T_SUCC, unless a GROWTH on the RHS side
-(L1160) or an attribute of UC_DYNT (L1169) sets the direction, and with a GROWTH on the LHS side always, also with
-UC_T_EACH: L1160 then sets the LHS direction and L1172 removes the RHS one.
+The mark turns the constraint to the RHS direction (ppmain.mod L1167-1168), the only one with a climate term
+(equserco.mod L101). GAMS leaves the term out, without a message, in five forms (D90):
+
+1. UC_T_SUCC of the user (L1168 takes the mark away), unless a GROWTH on the RHS side (L1160), an attribute of UC_DYNT
+   on either side (L1169) or ANNUL of NCAP (L1163) sets the direction, each for any kind of term;
+2. a GROWTH on the LHS side, for any kind of term, with UC_T_EACH or UC_T_SUCC, also beside a GROWTH on the RHS side:
+   L1160 sets the LHS direction and L1172 removes the RHS one;
+3. a constraint summed over the periods (UC_T_SUM, or by default with a UC_RHSR or UC_RHS, L1147-1148): equserco.mod
+   L27-50 has no climate term (equcwrap.mod L22, L24). A UC_T_EACH beside it has rows of its own, with the term;
+4. a constraint with a timeslice level (UC_TSL): L1173 clears the direction (equcwrap.mod L42). With UC_T_SUCC the level
+   is dropped (L1110), and 1 and 2 decide;
+5. UC_T_EACH and UC_CLI only for gases of the user's own, which are not in CM_HISTS yet, so that there is no mark;
+   an attribute on the RHS side, or a predefined name in the same constraint, brings the term back.
+
+In a constraint summed over regions, one region with the RHS direction is enough for all.
 
     \$IF %CLI%==YES LOOP((UC_N,SIDE,R,LL,CM_VAR)\$UC_CLI(UC_N,SIDE,R,LL,CM_VAR),UC_ATTR(R,UC_N,'RHS','CLI','YES')=YES);
 
-# GAMS: init_ext.vda L129; ppmain.mod L1160-1173, v4.9.8
+# GAMS: init_ext.vda L129; ppmain.mod L1110, L1147-1149, L1160-1173; equcwrap.mod L22-42; equserco.mod L27-50,
+# L101, v4.9.8
 """
 function uc_cli_attr!(tm)
     (cli_exact(tm) && !isempty(gparam_opt(tm.data, "UC_CLI", 5))) || return tm

@@ -56,7 +56,8 @@ The statements, when they run, and what holds them:
   between them, and a limit in the first period has no term on a concentration.
 - **As GAMS has it, worth knowing.** Three places where a term counts for less than a
   reader would expect: UC_CLI on a concentration (D88),
-  CH4-MT or N2O-MT as the agent of CM_COUPLE (D89), UC_CLI with UC_T_SUCC (D90).
+  CH4-MT or N2O-MT as the agent of CM_COUPLE (D89), and five forms of a user constraint that lose
+  the term of UC_CLI, UC_T_SUCC alone among them (D90).
 - **What still stops a run** (`cli_unported`; each was part of the stop on CLI YES):
   CLI with STAGES, SENSIS, SPINES or TIMESTEP, and a
   damage quantity of a climate variable in a run with a DAM_COST. A stepped run needs more than solve.stp L91 and L149: clearsol.stp L26
@@ -89,7 +90,8 @@ simulation year by year from its emissions, and without its limits the objective
 demo12's own. Against GAMS 54.6.1 with CPLEX (references of
 2 Jan 2027, `as_run` and `reduce_off`), layers 1 to 3 pass on the three cases: in each of the
 six gates 24 checks of 24 from the DD files and 22 of 22 from the dump, the objectives equal to
-1e-14 (relative). Those gates ran on the change before the join below.
+1e-14 (relative). Those gates ran on the change before the join below. Gate results on the
+joined code: to be added by the managing session.
 
 ### After the first reading (2 Jan 2027): conditions on a sum
 
@@ -122,9 +124,11 @@ eqdamage.mod L25 puts a climate variable in RTC only with a quantity, and L30, L
 A quantity still stops the run, also without a cost of the same variable and with DAMAGE NO, where GAMS makes no term.
 GAMS does not ignore it there: L25 asks for no cost and stands above the `$GOTO FINISH` of L75, so RTC has the
 variable afterwards (pp_qack.mod L333 then writes a line of the QA log for each period, when the run sets XTQA or DEBUG
-to YES), and with DAMAGE NO and a cost L30-69 write RTDAM, DAM_STEP, DAM_SIZE and DAM_ELAST for it. `dam_prep!` has
-no L25. With that one statement between its L22 and L28 the stop can shrink to the runs in which GAMS makes the term: a cost
-that is not zero and a quantity, without DAMAGE NO.
+to YES). With DAMAGE NO and a cost that is not zero, L30-69 write RTDAM and DAM_STEP for the variable, DAM_SIZE only
+where the quantity is not EPS, and DAM_ELAST only where the user gives one. (The second reader saw this in a GAMS run of
+eqdamage.mod without DAM_ELAST data, which wrote no DAM_ELAST; that it is written where the user gives one is read from
+L46-47.) `dam_prep!` has no L25. With that one statement between its L22 and L28 the stop can shrink to the runs in
+which GAMS makes the term: a cost that is not zero and a quantity, without DAMAGE NO.
 
 Proof: ppm_ext.cli and coef_ext.cli, included whole in a small GAMS 54.6.1 program (not in the repository), on 300 new
 made-up states, with values that cancel, EPS and absent values in each parameter that is tested through a sum:
