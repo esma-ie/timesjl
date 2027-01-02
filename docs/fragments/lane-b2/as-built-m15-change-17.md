@@ -12,7 +12,7 @@ references are still to run.
 
 | Option | GAMS lines that read it | TIMES.jl | Data that make it visible | Case; taken out |
 | --- | --- | --- | --- | --- |
-| OBJ STD | initmty.mod L421 (ALTOBJ 0); through ALTOBJ: ppmain.mod L146-165, L498-506, eqobjinv.mod L265, eqobjfix.mod L172. The other tests of %OBJ% ask for MOD, ALT or LIN | the DD reader sets ALTOBJ; `src/prep/ppmain.jl`, `ppmain_life.jl`, `src/model/eqobjinv_prep.jl`, `eqobjfix_prep.jl` | periods whose middle year is not the milestone year | demo12_optstd; 1,208 EQL_CAPACT rows, the objective's rows, EQ_PEAK, EQ_CUMFLO, and 24 rows more with it |
+| OBJ STD | initmty.mod L421 (ALTOBJ 0); L426 leaves %CTST% empty. Read through ALTOBJ: ppmain.mod L146, L150, L164, L498, L506, eqobjinv.mod L265, eqobjfix.mod L172; also initmty.mod L424-425 (MACRO, VALIDATE), solve.stp L104, coef_alt.lin L49 and coef_ext.cli L144-154, which this case does not reach. The other tests of %OBJ% ask for MOD, ALT or LIN: initmty.mod L422-423, L427-432, ppmain.mod L145, L1043, L1047, eqobj.mod L59, eqobjvar.mod L15-16, eqcumflo.mod L20-35, eqcumcom.mod L19-23, eqbndcst.mod L84-87, rpt_obj.rpt L123-124, coef_alt.lin L41-56, equ_ext.cli L98-99. eqmain.mod L33 and L169-170 use it in file names and as an argument | the DD reader sets ALTOBJ; `src/prep/ppmain.jl`, `ppmain_life.jl`, `src/model/eqobjinv_prep.jl`, `eqobjfix_prep.jl` | periods whose middle year is not the milestone year | demo12_optstd; 1,174 EQL_CAPACT rows, the objective's rows, EQ_PEAK, EQ_CUMFLO, and 24 rows more with it |
 | DISCSHIFT | maindrv.mod L71; eqobjinv.mod L19, L76-80; rpt_obj.rpt L23, L34-35 | `discshift` | NCAP_DRATE, NCAP_ILED (demo12_objinv) | demo12_optstd (0.3); EQ_OBJINV and EQ_OBJSALV of both regions |
 | MID_YEAR | maindrv.mod L71 | `discshift` | any investment | none needed: TIMES-NZ and OTUS9r set it |
 | VARCOST LIN | coef_obj.mod L136; eqobjvar.mod L17; eqobj.mod L59; eqbndcst.mod L86-87; dynslite.vda L29; coef_alt.lin L43; rpt_obj.rpt L125 | `src/coef/coef_obj.jl`, `src/model/eqobj.jl` | any variable cost; cost bounds for eqbndcst.mod | none needed: TIMES-NZ and OTUS9r set it (no cost bounds there) |
@@ -34,11 +34,17 @@ references are still to run.
 - **Checked and right as it was.** The folder `gamssave` (initmty.mod L416) has no
   effect on Linux. MAXSOW's label order and size of ALLSOW.
 - **What the gates do not see.** Layer 2 matches rows and columns by name, so
-  MAXSOW's order shows in the input dump (ALLSOW, the label order) and not in
-  the matrix check. GDXPATH changes no model: the file name is looked at by hand.
+  MAXSOW's order shows at the gate's first step, "DD files -> input", which
+  compares ALLSOW and the whole label list (`dd_input`, scripts/m13_gate.jl), and
+  not in the matrix check. EOTIME's cut of NCAP_BND N 2300 (init_ext.vda L120)
+  shows in the sets and parameters, not in the matrix. GDXPATH changes no model: the file name is looked at by hand.
 - **Not reached by a case.** The read side of GDXPATH (readbprice.mod L14: U44);
   the word Runtime (from the source alone); GDXPATH's uses in init_ext.vda and
   spoint.mod, which are refused.
-- **Solves.** Every case is optimal with HiGHS, and REDUCE YES and NO agree to
-  1e-9 or better. demo12_optstd keeps 2005 a period of one year: with 2005 to
-  2007 the demands of 2005 were met by the dummy imports.
+- **Solves** (TIMES.jl, not compared with GAMS). Every case is optimal with HiGHS,
+  and REDUCE YES and NO give the same objective. demo12_optstd keeps 2005 a
+  period of two years. With 2005 to 2007 its middle year is 2006, when the
+  residual capacity of the demand devices has fallen on its way to 0 in 2010
+  (prep_ext.vda L53-57: 0.8 of the 2005 value for RAPEELC, as in TIMES.jl), and
+  the dummy imports meet the rest. So no case has a first period under OBJ STD whose
+  middle year is not its milestone year.
