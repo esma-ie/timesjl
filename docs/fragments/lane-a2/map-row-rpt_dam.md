@@ -1,3 +1,0 @@
-kind: map-row
----
-+ | `rpt_dam.mod` | L10-54 (rptmain.mod L38, `$IF DEFINED DAM_COST`), with `%SWP%` and `%SW1%` empty, or S and `'1',` (a run file with SOLVEDA 1): the damage costs by commodity and period, their annual and discounted sums, the damage items of the objective by region | `src/report/rpt_dam.jl` (`rpt_dam!`, `rpt_dam_cost!`, `rpt_dam_sums!`, `rpt_dam_on`, `RPT_DAM_STEP`) | M1.6 (16) | built, not yet in `RPT_STEPS`; the forms of %STAGES% YES (L12, L27, L41-42, L56) and the climate lines (L19-20) are refused | layer 4 at 1e-6 and at 1e-14 relative on the 20 runs of ten damage cases of demo12, the crafted case `demo12_rptdam` among them (workstation, not CI); hand-made dump (CI) |

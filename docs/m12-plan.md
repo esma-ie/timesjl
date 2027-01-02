@@ -155,8 +155,7 @@ No new GAMS runs are needed: every reference zip already has ppm/ and coef/.
   COEF_PTRAN records) and L81-82; two crafted demo12 states cover the rest
   (scripts/make_coef_ext_unit.jl). With the stage complete the layer-1 chain
   on demo12 compares 126 symbols with nothing excluded; `later_overwrites`
-  stays for the per-file steps of scripts/m12_probe.jl. Refused: WAVER YES
-  (fillwave.gms), the ETL/CLI/ABS/MACRO extensions, reduced flows
+  stays for the per-file steps of scripts/m12_probe.jl. Refused: WAVER YES (fillwave.gms; translated since, M1.5 change 13), the ETL/CLI/ABS/MACRO extensions, reduced flows
   (RPC_FFUNC, RPCG_PTRAN: L62-69, refused by coef_ptr too), unit-commitment
   data (eqlducs.vda L12-41), FLO_ASHAR (eqashar.vda L16-33, pp_lvlfc.mod),
   COM_CSTBAL (powerflo.vda L372-396).

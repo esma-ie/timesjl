@@ -1,3 +1,0 @@
-kind: gams-semantics
----
-+ | G144 | A BS_MAINT longer than the cycle of its timeslice means off-line all the time (EPS), and the test passes through the timeslice tree. 300 h given at ANNUAL is less than a year, but equ_ext.abs L28-30 tests the levelled values at S and W, where the cycle is a day; they are longer than 24 h, RS_TREE of S holds ANNUAL, and so the ANNUAL value becomes EPS too. Read from the source and worked out by hand; the statements gave the same values in the second reader's random test of the .abs files in GAMS 54.6.1 (1 Jan 2027), and the rows that read BS_MAINT are GAMS's own in demo12_abs (ELCTNGAS01; layer 2, both variants). (M1.7 change 7) | equ_ext.abs L28-30 (`equ_ext_abs!`, src/ext/abs/equ_ext.jl; test/unit/test_abs_prep.jl) |
