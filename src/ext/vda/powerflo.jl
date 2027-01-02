@@ -3,19 +3,19 @@
 # has data): its PREP block (prep_ext.vda L37) and its main block
 # (pp_prelv.vda L114).
 #
-# GAMS (v4.9.7): powerflo.vda L206-218 (PREP), L11-204 (main block).
+# GAMS (v4.9.8): powerflo.vda L190-204 (PREP), L11-188 (main block).
 #
-# Refused: GG_KGF data (the gas grids of gasgrids.vda and the GG_* parameters
-# of PREP L213-218; no test model has any).
+# The gas grids (GG_KGF data) are in gasgrids.jl: gasgrids.vda, and `gasgrids_unported`, which names what is refused.
+# Their GG_* parameters are interpolated here (PREP L198-203).
 #
-# M1.3 (57): the PTDF formulation (GR_PTDF data): main block L43-44, L59-64,
-# L70, L86, L98-99, L172-177; DECL L229-247; EQ_GR_PTDFLO, EQ_GR_VIRTCAP,
-# EQ_GR_VIRTBND (L262-287). Its discrete path (%DSC% and %SOLMIP% YES) is refused.
+# M1.3 (57): the PTDF formulation (GR_PTDF data): main block L44-45, L61-64,
+# L70, L85, L97-98, L172-181; DECL L228-248; EQ_GR_PTDFLO, EQ_GR_VIRTCAP,
+# EQ_GR_VIRTBND (L263-288). Its discrete path (%DSC% and %SOLMIP% YES) is refused.
 
 "The powerflo.vda paths this model would take that are not translated."
 function powerflo_unported(tm)
     out = String[]
-    append!(out, gasgrids_unported(tm))      # gas grids: the LP formulation is translated (M1.3 change 61)
+    append!(out, gasgrids_unported(tm))      # gas grids (M1.3 change 61; with pressure points M1.7 change 3)
     return out
 end
 
@@ -27,7 +27,7 @@ and GR_GENFR interpolated over the milestones by fillparm.gms (option test
 `GE 0`, no condition), GR_XBND by filparam.gms from the data years. The
 interpolation scratch carries on in `st` (`InterpState`).
 
-GAMS: powerflo.vda L206-218, v4.9.7.
+GAMS: powerflo.vda L190-204, v4.9.8.
 """
 function powerflo_prep!(st)
     tm = st.tm
@@ -36,23 +36,23 @@ function powerflo_prep!(st)
     T = [k[1] for k in gset(tm, "MILESTONYR").keys]
     one = k -> true
     ge0 = (x, k) -> x >= 0                                                   # 'GE 0'
-    # L207: $IF NOT DEFINED PRC_REACT $CLEAR PRC_REACT   (compile time: nothing to do)
-    fillparm!(st, "PRC_REACT", "R", "P", pd(",'0','0','0','0','0'"), T, one, ge0)            # L208
-    fillparm!(st, "GR_PTDF", "R", "P,C,REG,COM", pd(",'0','0'"), T, one, ge0)                 # L209
-    fillparm!(st, "GR_DEMFR", "R", "C,S", pd(",'0','0','0','0'"), T, one, ge0)                # L210
-    fillparm!(st, "GR_ENDFR", "R", "C,COM", pd(",'0','0','0','0'"), T, one, ge0)              # L211
-    fillparm!(st, "GR_GENFR", "R", "C,ITEM", pd(",'0','0','0','0'"), T, one, ge0)             # L212
-    # L213: $BATINCLUDE filparam GR_XBND 'R,' '' ",'0','0','0','0','0'" DATAYEAR T
+    # L191: $IF NOT DEFINED PRC_REACT $CLEAR PRC_REACT   (compile time: nothing to do)
+    fillparm!(st, "PRC_REACT", "R", "P", pd(",'0','0','0','0','0'"), T, one, ge0)            # L192
+    fillparm!(st, "GR_PTDF", "R", "P,C,REG,COM", pd(",'0','0'"), T, one, ge0)                 # L193
+    fillparm!(st, "GR_DEMFR", "R", "C,S", pd(",'0','0','0','0'"), T, one, ge0)                # L194
+    fillparm!(st, "GR_ENDFR", "R", "C,COM", pd(",'0','0','0','0'"), T, one, ge0)              # L195
+    fillparm!(st, "GR_GENFR", "R", "C,ITEM", pd(",'0','0','0','0'"), T, one, ge0)             # L196
+    # L197: $BATINCLUDE filparam GR_XBND 'R,' '' ",'0','0','0','0','0'" DATAYEAR T
     filparam!(st, "GR_XBND", "R,", "", pd(",'0','0','0','0','0'"), [y for y in st.ax.years if y in st.datayear], T)
-    # L214: $IFE CARD(GG_KGF)=0 $EXIT
-    hasdata(tm, "GG_KGF", 4) || return st
+    # L198: $IFE CARD(GG_KGF)=0 $EXIT   (the compile-time count: none under STAGES YES, init_ext.vda L133)
+    gasgrid_on(tm) || return st
     rtp = gset(tm, "RTP").members
     onrtp = k -> (k[1], k[2], k[3]) in rtp                                   # 'RTP(R,T,P)'
-    fillparm!(st, "GG_GAMMA", "R", "P,C", pd(",'0','0','0','0'"), T, onrtp, ge0)              # L215
-    fillparm!(st, "GG_KGF", "R", "P,C", pd(",'0','0','0','0'"), T, onrtp, ge0)                # L216
-    fillparm!(st, "GG_KLP", "R", "P,C", pd(",'0','0','0','0'"), T, onrtp, ge0)                # L217
-    fillparm!(st, "GG_PP", "R", "P,C,BD,J", pd(",'0','0'"), T, onrtp, ge0)                    # L218 (no data: refused)
-    fillparm!(st, "GG_PRBD", "R", "C,L", pd(",'0','0','0','0'"), T, one, ge0)                 # L219
+    fillparm!(st, "GG_GAMMA", "R", "P,C", pd(",'0','0','0','0'"), T, onrtp, ge0)              # L199
+    fillparm!(st, "GG_KGF", "R", "P,C", pd(",'0','0','0','0'"), T, onrtp, ge0)                # L200
+    fillparm!(st, "GG_KLP", "R", "P,C", pd(",'0','0','0','0'"), T, onrtp, ge0)                # L201
+    fillparm!(st, "GG_PP", "R", "P,C,BD,J", pd(",'0','0'"), T, onrtp, ge0)                    # L202
+    fillparm!(st, "GG_PRBD", "R", "C,L", pd(",'0','0','0','0'"), T, one, ge0)                 # L203
     return st
 end
 
@@ -60,7 +60,7 @@ end
     ptdf_mip(tm) -> Bool
 
 Whether the PTDF formulation would take its discrete-capacity path: with
-%DSC% and %SOLMIP% both YES, powerflo.vda L165-170 define GR_DUNIT and
+%DSC% and %SOLMIP% both YES, powerflo.vda L164-169 define GR_DUNIT and
 GR_DNCAP from NCAP_DISC and PRC_DSCNCAP (a MIP), which is not translated.
 """
 ptdf_mip(tm) = hasdata(tm, "GR_PTDF", 6) &&
@@ -71,15 +71,15 @@ ptdf_mip(tm) = hasdata(tm, "GR_PTDF", 6) &&
 
 The powerflo.vda main-block paths this model would take that are not
 translated: the PTDF formulation's discrete-capacity path (`ptdf_mip`),
-besides the gas grids. Total demand fractions given as data (GR_DEMFR: L40,
+besides the gas grids. Total demand fractions given as data (GR_DEMFR: L41,
 the levelization of L107 and L131) are translated since M1.3 change 65. The allocation of generation and
 sectoral demand to grid nodes (GR_ENDFR, GR_GENFR, GR_GENMAP, GR_GENLEV:
-L40-47, L109-162) is translated (M1.3 change 27a-2), and so is the PTDF
-formulation (GR_PTDF: L43-44, L59-64, L70, L86, L98-99, L172-177; change 57).
+L41-48, L109-162) is translated (M1.3 change 27a-2), and so is the PTDF
+formulation (GR_PTDF: L44-45, L61-64, L70, L85, L97-98, L172-181; change 57).
 """
 function powerflo_main_unported(tm)
     out = powerflo_unported(tm)
-    ptdf_mip(tm) && push!(out, "powerflo.vda L165-170, L177 (GR_PTDF with %DSC% and %SOLMIP% YES: discrete candidate lines)")
+    ptdf_mip(tm) && push!(out, "powerflo.vda L164-169, L181 (GR_PTDF with %DSC% and %SOLMIP% YES: discrete candidate lines)")
     return out
 end
 
@@ -88,16 +88,16 @@ end
 
 The powerflo.vda paths of the model (DECL and the equations) this model would take that are not
 translated: the gas grids, and the PTDF formulation's discrete-capacity path (`ptdf_mip`: the
-macros GR_DUNIT, GR_DNCAP and VAR_PTDNCAP, L165-170, L227). The allocation of supply and demand
+macros GR_DUNIT, GR_DNCAP and VAR_PTDNCAP, L164-169, L228-230). The allocation of supply and demand
 to grid nodes (EQ_GR_GENALL, EQ_GR_DEMALL and the IREAUX terms of the balance and peak rows) is
-translated since M1.3 change 27b-2, and the PTDF formulation (the candidate lines of L229-247,
+translated since M1.3 change 27b-2, and the PTDF formulation (the candidate lines of L232-248,
 EQ_GR_PTDFLO, EQ_GR_VIRTCAP, EQ_GR_VIRTBND) since change 57. GR_DEMFR is not tested here: at
 this stage it holds the fractions the main block computed from the sectoral ones (L133-162)
 or levelled from input data (L107, L131), which the equations read.
 """
 function powerflo_model_unported(tm)
     out = powerflo_unported(tm)
-    ptdf_mip(tm) && push!(out, "powerflo.vda L227, L230-246, L281-286 (GR_PTDF with %DSC% and %SOLMIP% YES: discrete candidate lines)")
+    ptdf_mip(tm) && push!(out, "powerflo.vda L228-230, L232-248, L282-288 (GR_PTDF with %DSC% and %SOLMIP% YES: discrete candidate lines)")
     foreach(w -> w in out || push!(out, w), gasgrids_model_unported(tm))   # two-way gas pipelines
     return out
 end
@@ -105,7 +105,7 @@ end
 """
     ptdf_sync!(ptdf, r, c, reg, com, p, tset)
 
-powerflo.vda L59-64, for a line P from node C of region R to node COM of
+powerflo.vda L61-64, for a line P from node C of region R to node COM of
 region REG (GR_TOP(R,C,REG,COM,P)), unless R and REG are the same and so are
 C and COM (`IF(NOT SAMEAS(C,COM)\$F, ...)`: `\$` binds before NOT, G46; F is 0
 for a line between regions): in each period T, where the COM end has a PTDF
@@ -118,17 +118,17 @@ the opposite of the C end's, for every node:
       SIGN(2*SIGN(GR_PTDF(R,T,P,C,ALL_R,COM2)-SIGN(GR_PTDF(REG,T,P,COM,ALL_R,COM2))));
     GR_PTDF(REG,T,P,COM,ALL_R,COM2) = -GR_PTDF(R,T,P,C,ALL_R,COM2)
 
-GAMS: powerflo.vda L59-64, v4.9.7.
+GAMS: powerflo.vda L61-64, v4.9.8.
 """
 function ptdf_sync!(ptdf, r, c, reg, com, p, tset)
     for t in tset
         ends2 = [(k[5], k[6]) for k in keys(ptdf) if k[1] == reg && k[2] == t && k[3] == p && k[4] == com]
-        for (ar, c3) in ends2                                            # L60-62 (independent entries)
+        for (ar, c3) in ends2                                            # L62-63 (independent entries)
             a, b = get(ptdf, (r, t, p, c, ar, c3), 0.0), ptdf[(reg, t, p, com, ar, c3)]
             x = max(abs(a), abs(b)) * sign(2 * sign(a - sign(b)))
             x == 0 ? delete!(ptdf, (r, t, p, c, ar, c3)) : (ptdf[(r, t, p, c, ar, c3)] = x)
         end
-        foreach(ac -> delete!(ptdf, (reg, t, p, com, ac...)), ends2)    # L63, for every node: first clear
+        foreach(ac -> delete!(ptdf, (reg, t, p, com, ac...)), ends2)    # L64, for every node: first clear
         for k in [k for k in keys(ptdf) if k[1] == r && k[2] == t && k[3] == p && k[4] == c]
             x = -ptdf[k]
             x == 0 || (ptdf[(reg, t, p, com, k[5], k[6])] = x)
@@ -140,45 +140,45 @@ end
 """
     ptdf_complete!(tm, ptdf, rp_grid, rp_prc, algmap, tset) -> (trackc, dfunc)
 
-powerflo.vda L172-177, the PTDF branch of the main block (`IF(DFUNC, ...)`,
+powerflo.vda L172-181, the PTDF branch of the main block (`IF(DFUNC, ...)`,
 GR_PTDF has data): GR_PTDF cleared at the importing end of lines between
-regions (RP_PRC, L174), below the tolerance %PDTOL% 1E-5 (L175), and rounded
-to multiples of 2^-32 in regions without GR_ALGMAP(R,'NRG','NRG') (L176);
+regions (RP_PRC, L173), below the tolerance %PDTOL% 1E-5 (L174), and rounded
+to multiples of 2^-32 in regions without GR_ALGMAP(R,'NRG','NRG') (L175);
 every PTDF line of RP_GRID is a candidate line GR_CANDID in every period
-(L179), and a line with past investments (NCAP_PASTI) gets NCAP_BND UP of at
-most EPS (L181). Returns TRACKC (`OPTION TRACKC < GR_PTDF`, which L184 reads)
+(L178), and a line with past investments (NCAP_PASTI) gets NCAP_BND UP of at
+most EPS (L180). Returns TRACKC (`OPTION TRACKC < GR_PTDF`, which L185 reads)
 and DFUNC, set to %TMP%: 0, as %DSC%%SOLMIP% is not YESYES (refused,
 `powerflo_main_unported`).
 
-GAMS: powerflo.vda L172-177, v4.9.7.
+GAMS: powerflo.vda L172-181, v4.9.8.
 """
 function ptdf_complete!(tm, ptdf, rp_grid, rp_prc, algmap, tset)
-    # L173: OPTION GR_ARC <= GR_TOP (GR_ARC already holds GR_TOP's arcs, L66), CLEAR=GR_CANDID
+    # L172: OPTION GR_ARC <= GR_TOP (GR_ARC already holds GR_TOP's arcs, L66), CLEAR=GR_CANDID
     candid = Set{NTuple{3,String}}()
-    # L174: GR_PTDF(R,T,P,C,ALL_R,COM)$RP_PRC(R,P)=0
+    # L173: GR_PTDF(R,T,P,C,ALL_R,COM)$RP_PRC(R,P)=0
     filter!(((k, _),) -> !(k[2] in tset && (k[1], k[3]) in rp_prc), ptdf)
-    # L175: GR_PTDF(R,T,P,C,ALL_R,COM)$((ABS(GR_PTDF(R,T,P,C,ALL_R,COM))<%PDTOL%)$GR_PTDF(R,T,P,C,ALL_R,COM)) = 0
+    # L174: GR_PTDF(R,T,P,C,ALL_R,COM)$((ABS(GR_PTDF(R,T,P,C,ALL_R,COM))<%PDTOL%)$GR_PTDF(R,T,P,C,ALL_R,COM)) = 0
     filter!(((k, x),) -> !(k[2] in tset && abs(x) < 1e-5), ptdf)
-    # L176: GR_PTDF(...)$((NOT GR_ALGMAP(R,'NRG','NRG'))$GR_PTDF(...)) = ROUND(GR_PTDF(...)/POWER(2,-32))*POWER(2,-32)
+    # L175: GR_PTDF(...)$((NOT GR_ALGMAP(R,'NRG','NRG'))$GR_PTDF(...)) = ROUND(GR_PTDF(...)/POWER(2,-32))*POWER(2,-32)
     for (k, x) in collect(ptdf)
         (k[2] in tset && x != 0 && !((k[1], "NRG", "NRG") in algmap)) || continue
         y = round(x / 2.0^-32, RoundNearestTiesAway) * 2.0^-32
         y == 0 ? delete!(ptdf, k) : (ptdf[k] = y)
     end
-    # L177: OPTION TRACKP < GR_PTDF, PRC_YMAX < NCAP_PASTI, TRACKC < GR_PTDF (C from the right: position 6)
+    # L176: OPTION TRACKP < GR_PTDF, PRC_YMAX < NCAP_PASTI, TRACKC < GR_PTDF (C from the right: position 6)
     trackp = Set((k[1], k[3]) for k in keys(ptdf))
     ymax = Set((k[1], k[3]) for k in keys(gvalues(tm, "NCAP_PASTI", 3)))
     trackc = Set{NTuple{2,String}}((k[1], k[6]) for k in keys(ptdf))
-    # L179: GR_CANDID(R,T,P)$(RP_GRID(R,P)$TRACKP(R,P)) = YES
+    # L178: GR_CANDID(R,T,P)$(RP_GRID(R,P)$TRACKP(R,P)) = YES
     foreach(((r, p),) -> (r, p) in trackp && foreach(t -> push!(candid, (r, t, p)), tset), rp_grid)
-    # L181: NCAP_BND(GR_CANDID(R,T,P),'UP')$PRC_YMAX(R,P) = MAX(EPS,NCAP_BND(R,T,P,'UP'))   (a stored 0 is EPS)
+    # L180: NCAP_BND(GR_CANDID(R,T,P),'UP')$PRC_YMAX(R,P) = MAX(EPS,NCAP_BND(R,T,P,'UP'))   (a stored 0 is EPS)
     nbnd = gvalues(tm, "NCAP_BND", 4)
     for (r, t, p) in candid
         (r, p) in ymax && (nbnd[(r, t, p, "UP")] = max(0.0, get(nbnd, (r, t, p, "UP"), 0.0)))
     end
     gput!(tm, "NCAP_BND", nbnd)
     gput!(tm, "GR_CANDID", candid)
-    # L182: DFUNC = %TMP% (0); OPTION CLEAR=PRC_YMAX (already empty, L148), CLEAR=TRACKP
+    # L181: DFUNC = %TMP% (0); OPTION CLEAR=PRC_YMAX (already empty, L148), CLEAR=TRACKP
     return trackc, 0.0
 end
 
@@ -200,13 +200,13 @@ GR_ADO, and COM_LIM FX on the grid nodes. Loops run in GAMS order; the scratch (
 MY_F, DONE) is left as GAMS leaves it.
 
 With GR_PTDF data (the PTDF formulation, M1.3 change 57), RP_PRC and DFUNC
-come from GR_PTDF (L43-44), the PTDF of a line within a region are made
-opposite at its two ends (L59-64, `ptdf_sync!`), the lines at PTDF nodes lose
+come from GR_PTDF (L44-45), the PTDF of a line within a region are made
+opposite at its two ends (L61-64, `ptdf_sync!`), the lines at PTDF nodes lose
 their reactance (L70), the reactance nodes are the grid nodes without PTDF
-(L86), RP_GRID holds the lines of the PTDF grids (L98-99) and the PTDF branch
-L172-177 runs (`ptdf_complete!`).
+(L85), RP_GRID holds the lines of the PTDF grids (L97-98) and the PTDF branch
+L172-181 runs (`ptdf_complete!`).
 
-GAMS: powerflo.vda L11-204, v4.9.7.
+GAMS: powerflo.vda L11-188, v4.9.8.
 """
 function powerflo_main!(tm)
     u = powerflo_main_unported(tm)
@@ -219,45 +219,45 @@ function powerflo_main!(tm)
     reg = Set(regs)
     T = [k[1] for k in Sk("MILESTONYR", 1)]
     tset = Set(T)
-    # L37: NRGELC(RC(R,C))$COM_TMAP(R,'NRG',C) $= NRG_TMAP(R,'ELC',C)
+    # L38: NRGELC(RC(R,C))$COM_TMAP(R,'NRG',C) $= NRG_TMAP(R,'ELC',C)
     nrgelc = gmembers(tm, "NRGELC", 2)
     tnrg = Set((k[1], k[3]) for k in Sk("COM_TMAP", 3) if k[2] == "NRG")
     telc = Set((k[1], k[3]) for k in Sk("NRG_TMAP", 3) if k[2] == "ELC")
     foreach(k -> (k[1] in reg && k in tnrg && k in telc) && push!(nrgelc, k), Sk("RC", 2))
     gput!(tm, "NRGELC", nrgelc)
-    # L38-39: TRACKP(R,P) $= SUM(RPC_IRE(R,P,C,IE)$NRGELC(R,C),1); PRC_REACT(R,LL,P)$(NOT TRACKP(R,P)) = 0
+    # L39-40: TRACKP(R,P) $= SUM(RPC_IRE(R,P,C,IE)$NRGELC(R,C),1); PRC_REACT(R,LL,P)$(NOT TRACKP(R,P)) = 0
     trackp = gmembers(tm, "TRACKP", 2)
     rpc_ire = Sk("RPC_IRE", 4)
     foreach(k -> (k[1] in reg && (k[1], k[3]) in nrgelc) && push!(trackp, (k[1], k[2])), rpc_ire)
     react = gvalues(tm, "PRC_REACT", 3)
     filter!(((k, _),) -> !(k[1] in reg && !((k[1], k[3]) in trackp)), react)
-    # L40: OPTION TRACKC <= GR_DEMFR, GR_GID <= GR_ENDFR, which project GR_DEMFR(R,ALLYEAR,C,S) and
+    # L41: OPTION TRACKC <= GR_DEMFR, GR_GID <= GR_ENDFR, which project GR_DEMFR(R,ALLYEAR,C,S) and
     #   GR_ENDFR(R,ALLYEAR,C,CG) on R and C (positions 1 and 3, from the left; an EPS record counts;
     #   only nonzero matters until L70 resets GR_GID)
     gid_add = Set{NTuple{2,String}}((k[1], k[3]) for k in keys(gvalues(tm, "GR_ENDFR", 4)))
-    # L41: GR_GID(TRACKC)=1 (TRACKC from GR_DEMFR); OPTION TRACKC < GG_PRBD (R,YEAR,C,LIM: positions 1 and 3); GR_GID(TRACKC)=1
+    # L42: GR_GID(TRACKC)=1 (TRACKC from GR_DEMFR); OPTION TRACKC < GG_PRBD (R,YEAR,C,LIM: positions 1 and 3); GR_GID(TRACKC)=1
     foreach(k -> push!(gid_add, (k[1], k[3])), keys(gvalues(tm, "GR_DEMFR", 4)))
     foreach(k -> push!(gid_add, (k[1], k[3])), keys(gparam_opt(d, "GG_PRBD", 4).values))
-    # L42: LOOP((R,LL,C,ITEM)$GR_GENFR(R,LL,C,ITEM),GR_GID(R,C)=1)
+    # L43: LOOP((R,LL,C,ITEM)$GR_GENFR(R,LL,C,ITEM),GR_GID(R,C)=1)
     foreach(k -> push!(gid_add, (k[1], k[3])), keys(gvalues(tm, "GR_GENFR", 4)))
-    # L43-44: OPTION CLEAR=TRACKC, TRACKP < PRC_REACT, RP_PRC < GR_PTDF; DFUNC=CARD(RP_PRC); TRACKP(RP_PRC)=YES
+    # L44-45: OPTION CLEAR=TRACKC, TRACKP < PRC_REACT, RP_PRC < GR_PTDF; DFUNC=CARD(RP_PRC); TRACKP(RP_PRC)=YES
     trackp = Set{NTuple{2,String}}((k[1], k[3]) for k in keys(react))
     ptdf = gvalues(tm, "GR_PTDF", 6)                                     # GR_PTDF(R,YEAR,P,C,ALL_R,C)
     rp_prc = Set{NTuple{2,String}}((k[1], k[3]) for k in keys(ptdf))
     dfunc = Float64(length(rp_prc))
     union!(trackp, rp_prc)
-    # L45: TRACKC(R,C) $= SUM(NRG_GMAP(R,NRG_GRID,C),1)
+    # L46: TRACKC(R,C) $= SUM(NRG_GMAP(R,NRG_GRID,C),1)
     grids = S("NRG_GRID", 1)
     trackc = Set{NTuple{2,String}}((k[1], k[3]) for k in Sk("NRG_GMAP", 3) if k[1] in reg && (k[2],) in grids)
-    # L47: LOOP(RPC_IRE(R,P,C,IE)$GR_GID(R,C),TRACKP(R,P)=YES): IRE between the add-on nodes of L40-42
+    # L48: LOOP(RPC_IRE(R,P,C,IE)$GR_GID(R,C),TRACKP(R,P)=YES): IRE between the add-on nodes of L41-43
     foreach(k -> (k[1] in reg && (k[1], k[3]) in gid_add) && push!(trackp, (k[1], k[2])), rpc_ire)
-    # L48-49: GR_TOP from TOP_IRE between nodes of TRACKC, the line in TRACKP at the exporting or importing end
+    # L49-50: GR_TOP from TOP_IRE between nodes of TRACKC, the line in TRACKP at the exporting or importing end
     gr_top = gmembers(tm, "GR_TOP", 5)
     for (r, c, r2, c2, p) in Sk("TOP_IRE", 5)
         ((r, c) in trackc && (r2, c2) in trackc) || continue
         ((r, p) in trackp || (r2, p) in trackp) && push!(gr_top, (r, c, r2, c2, p))
     end
-    # L50: LOOP(GR_TOP(R,C,REG,COM,P),GR_FLOW(R,P,C)=GR_FLOW(R,P,C)*2+1; GR_FLOW(REG,P,COM)=GR_FLOW(REG,P,COM)*2-1)
+    # L51: LOOP(GR_TOP(R,C,REG,COM,P),GR_FLOW(R,P,C)=GR_FLOW(R,P,C)*2+1; GR_FLOW(REG,P,COM)=GR_FLOW(REG,P,COM)*2-1)
     flow = gvalues(tm, "GR_FLOW", 3)
     setf!(k, x) = iszero(x) ? delete!(flow, k) : (flow[k] = x)
     for (r, c, r2, c2, p) in sorted(gr_top)
@@ -265,12 +265,12 @@ function powerflo_main!(tm)
         setf!((r2, p, c2), get(flow, (r2, p, c2), 0.0) * 2 - 1)
     end
     gput!(tm, "GR_FLOW", flow)
-    # L51: OPTION CLEAR=TRACKP, CLEAR=RP_PRC, RP_GRID < GR_FLOW
+    # L52: OPTION CLEAR=TRACKP, CLEAR=RP_PRC, RP_GRID < GR_FLOW
     empty!(trackp); empty!(rp_prc)
     rp_grid = Set{NTuple{2,String}}((k[1], k[2]) for k in keys(flow))
-    # L52-53: GR_TOP(R,C,REG,COM,P)$(GR_FLOW(R,P,C) < 0) = NO; GR_TOP(R,C,R,C,P) = NO
+    # L53-54: GR_TOP(R,C,REG,COM,P)$(GR_FLOW(R,P,C) < 0) = NO; GR_TOP(R,C,R,C,P) = NO
     filter!(k -> !(get(flow, (k[1], k[5], k[2]), 0.0) < 0) && !(k[1] == k[3] && k[2] == k[4]), gr_top)
-    # L54: LOOP(GR_TOP(R,C,R,COM,P)$SUM(RPC_IRE(RPC_PG(R,P,C),IE),RPC_PG(R,P,COM)),PRC_MAP(R,'DISTR',P)=YES)
+    # L55: LOOP(GR_TOP(R,C,R,COM,P)$SUM(RPC_IRE(RPC_PG(R,P,C),IE),RPC_PG(R,P,COM)),PRC_MAP(R,'DISTR',P)=YES)
     rpc_pg = S("RPC_PG", 3)
     ire_rpc = Set((k[1], k[2], k[3]) for k in rpc_ire)
     prc_map = gmembers(tm, "PRC_MAP", 3)
@@ -278,7 +278,7 @@ function powerflo_main!(tm)
         (r == r2 && (r, p, c) in rpc_pg && (r, p, c) in ire_rpc && (r, p, c2) in rpc_pg) && push!(prc_map, (r, "DISTR", p))
     end
     gput!(tm, "PRC_MAP", prc_map)
-    # L56-64: lines between regions: RP_PRC, RTP_VARA only where both ends have it, the larger reactance at both
+    # L57-64: lines between regions: RP_PRC, RTP_VARA only where both ends have it, the larger reactance at both
     #   ends; then the PTDF of the line's two end nodes made opposite
     vara = gmembers(tm, "RTP_VARA", 3)
     rtp = S("RTP", 3)
@@ -294,7 +294,7 @@ function powerflo_main!(tm)
                 x == 0 ? delete!(react, (r, t, p)) : (react[(r, t, p)] = x)
             end
         end
-        # L59: IF(NOT SAMEAS(C,COM)$F, ...): `$` binds before NOT (G46), so all but a line within a region
+        # L61: IF(NOT SAMEAS(C,COM)$F, ...): `$` binds before NOT (G46), so all but a line within a region
         #   between nodes of one commodity
         (c == c2 && F != 0) || ptdf_sync!(ptdf, r, c, r2, c2, p, tset)
     end
@@ -326,7 +326,7 @@ function powerflo_main!(tm)
     # L72: OPTION RREG <= GR_ARC
     rreg = Set{NTuple{2,String}}((k[1], k[3]) for k in gr_arc)
     gput!(tm, "RREG", rreg)
-    # L75-82: the disjoint grids: an ID per connected set of nodes, the first EPS
+    # L75-81: the disjoint grids: an ID per connected set of nodes, the first EPS
     gid = Dict{NTuple{2,String},GNum}()
     gget(k) = get(gid, k, GZERO)
     cnt = GEPS
@@ -351,7 +351,7 @@ function powerflo_main!(tm)
             end
         end
     end
-    # L84: LOOP(SAMEAS('1',J),GR_GRID(J+GR_GID(R,C),TRACKC(R,C)) = YES)
+    # L83: LOOP(SAMEAS('1',J),GR_GRID(J+GR_GID(R,C),TRACKC(R,C)) = YES)
     js = [k[1] for k in Sk("J", 1)]
     gr_grid = gmembers(tm, "GR_GRID", 3)
     for (r, c) in trackc
@@ -359,13 +359,13 @@ function powerflo_main!(tm)
         1 <= i <= length(js) && push!(gr_grid, (js[i], r, c))
     end
     gput!(tm, "GR_GRID", gr_grid)
-    # L86: OPTION GR_GID <= GR_PTDF; GR_GID(TRACKC) = NOT GR_GID(TRACKC): the reactance nodes of the grids, and any
+    # L85: OPTION GR_GID <= GR_PTDF; GR_GID(TRACKC) = NOT GR_GID(TRACKC): the reactance nodes of the grids, and any
     #   PTDF node outside them, are 1
     gid = Dict{NTuple{2,String},GNum}(k => GNum(1.0) for k in symdiff(ptdf_nodes, trackc))
-    # L89: TRACKPC(RP_GRID(R,P),C)$GR_FLOW(R,P,C) $= GR_GID(R,C)
+    # L88: TRACKPC(RP_GRID(R,P),C)$GR_FLOW(R,P,C) $= GR_GID(R,C)
     trackpc = gmembers(tm, "TRACKPC", 3)
     foreach(k -> ((k[1], k[2]) in rp_grid && haskey(gid, (k[1], k[3]))) && push!(trackpc, k), keys(flow))
-    # L90-95: LOOP((R,TSL('DAYNITE')), ...): nodes dropped where processes or linked regions are not at DAYNITE alike
+    # L89-94: LOOP((R,TSL('DAYNITE')), ...): nodes dropped where processes or linked regions are not at DAYNITE alike
     if ("DAYNITE",) in S("TSLVL", 1)
         ptsl, ctsl = S("PRC_TSL", 3), S("COM_TSL", 3)
         tsg = Dict{String,Set{String}}()
@@ -382,24 +382,24 @@ function powerflo_main!(tm)
             Z = GNum(z)
         end
     end
-    # L96: RC_GRID(RTC(R,T,C))$TRACKC(R,C) = YES
+    # L95: RC_GRID(RTC(R,T,C))$TRACKC(R,C) = YES
     rc_grid = gmembers(tm, "RC_GRID", 3)
     foreach(k -> (k[2] in tset && (k[1], k[3]) in trackc) && push!(rc_grid, k), Sk("RTC", 3))
     gput!(tm, "RC_GRID", rc_grid)
-    # L98-99: OPTION TRACKPC <= GR_PTDF (R, P and C from the left: positions 1, 3 and 4); TRACKPC(R,P,C)$GR_GID(R,C) = NO;
+    # L97-98: OPTION TRACKPC <= GR_PTDF (R, P and C from the left: positions 1, 3 and 4); TRACKPC(R,P,C)$GR_GID(R,C) = NO;
     #   OPTION RP_GRID < TRACKPC, CLEAR=TRACKPC, CLEAR=TRACKP: RP_GRID holds the lines of the PTDF grids
     rp_grid = Set{NTuple{2,String}}((k[1], k[3]) for k in keys(ptdf) if !haskey(gid, (k[1], k[4])))
     empty!(trackpc); empty!(trackp)
-    # L102: option gr_sus < gr_admit: the same domains twice, filled from the right (G52), so the transpose
+    # L101: option gr_sus < gr_admit: the same domains twice, filled from the right (G52), so the transpose
     sus = Dict{NTuple{5,String},Float64}((k[4], k[2], k[5], k[1], k[3]) => x for (k, x) in admit)
-    # L103: gr_sus(rc_grid,rc) $= gr_admit(rc_grid,rc)*(-1)   (the two index groups run independently)
+    # L102: gr_sus(rc_grid,rc) $= gr_admit(rc_grid,rc)*(-1)   (the two index groups run independently)
     rc = Sk("RC", 2)
     rcset = Set(rc)
     for (r, t, c) in rc_grid, (r2, c2) in rc
         x = get(admit, (r, t, c, r2, c2), 0.0)
         x == 0 || (sus[(r, t, c, r2, c2)] = -x)
     end
-    # L104: gr_sus(rc_grid(r,t,c),r,c) = -sum(trackc(rc),gr_sus(rc_grid,rc))
+    # L103: gr_sus(rc_grid(r,t,c),r,c) = -sum(trackc(rc),gr_sus(rc_grid,rc))
     for (r, t, c) in sorted(rc_grid)
         x = -sum((get(sus, (r, t, c, k[1], k[2]), 0.0) for k in trackc if k in rcset); init=0.0)
         x == 0 ? delete!(sus, (r, t, c, r, c)) : (sus[(r, t, c, r, c)] = x)
@@ -436,7 +436,7 @@ function powerflo_main!(tm)
     genfr = gvalues(tm, "GR_GENFR", 4)
     lastll = Sk("ALLYEAR", 1)[end][1]
     foreach(k -> (genfr[(k[1], lastll, k[3], k[4])] = 1.0), collect(keys(genfr)))
-    # L112: LOOP((RC(R,C),RP(R,P))$GR_GENFR(R,'0',C,P),TRACKP(RP)=YES)   (TRACKP empty since L98-99)
+    # L112: LOOP((RC(R,C),RP(R,P))$GR_GENFR(R,'0',C,P),TRACKP(RP)=YES)   (TRACKP empty since L98)
     rp = S("RP", 2)
     foreach(k -> (k[2] == "0" && (k[1], k[3]) in rcset && (k[1], k[4]) in rp) && push!(trackp, (k[1], k[4])), keys(genfr))
     # L113: GR_GENMAP(TRACKP(R,P),P)$(NOT SUM(PRC$GR_GENMAP(R,PRC,P),1))=YES
@@ -460,7 +460,7 @@ function powerflo_main!(tm)
         y = round(x, RoundNearestTiesAway)
         y == 0 ? delete!(genlev, k) : (genlev[k] = y)
     end
-    # L118: TRACKPC(RPC(GR_GENP(R,P),C))$GR_GENLEV(R,C)=YES   (TRACKPC empty since L98-99)
+    # L118: TRACKPC(RPC(GR_GENP(R,P),C))$GR_GENLEV(R,C)=YES   (TRACKPC empty since L98)
     trackpc = Set{NTuple{3,String}}(k for k in Sk("RPC", 3) if (k[1], k[2]) in genp && haskey(genlev, (k[1], k[3])))
     # L119-120: GR_PRCMAP(TRACKPC(R,P,C),ITEM)$(TOP(R,P,C,'OUT')$GR_GENMAP(R,P,ITEM))=YES, and the same for RP_IRE
     items_of = Dict{NTuple{2,String},Vector{String}}()
@@ -652,16 +652,16 @@ function powerflo_main!(tm)
         gput!(tm, n, v)
     end
     gput!(tm, "GR_CMAP", Set{NTuple{3,String}}())
-    # L172-178: IF(DFUNC, ... (PTDF) ELSE OPTION CLEAR=RP_GRID)
+    # L172-182: IF(DFUNC, ... (PTDF) ELSE OPTION CLEAR=RP_GRID)
     if dfunc != 0
         trackc, dfunc = ptdf_complete!(tm, ptdf, rp_grid, rp_prc, algmap, tset)
-        empty!(trackp)                                                   # L177: OPTION CLEAR=TRACKP
+        empty!(trackp)                                                   # L181: OPTION CLEAR=TRACKP
     else
         empty!(rp_grid)
     end
     gput!(tm, "RP_GRID", rp_grid)
     gput!(tm, "GR_PTDF", ptdf)
-    # L181: COM_LIM(TRACKC(RC),'FX')$((NOT SUM(COM_LIM(RC,L),1))$GR_GID(RC)) = YES
+    # L185: COM_LIM(TRACKC(RC),'FX')$((NOT SUM(COM_LIM(RC,L),1))$GR_GID(RC)) = YES
     lim = gmembers(tm, "COM_LIM", 3)
     for (r, c) in sorted(trackc)
         ((r, c) in rcset && haskey(gid, (r, c)) && !any(k -> k[1] == r && k[2] == c, lim)) && push!(lim, (r, c, "FX"))
@@ -670,10 +670,10 @@ function powerflo_main!(tm)
     gput!(tm, "GR_GID", Dict{NTuple{2,String},Float64}(k => (x.eps ? 0.0 : x.v) for (k, x) in gid))
     gput!(tm, "GR_TOP", gr_top)
     gput!(tm, "GR_ARC", gr_arc)
-    # L182: OPTION CLEAR=TRACKC,CLEAR=RP_PRC,CLEAR=TRACKPC; L183: gasgrids.vda exits without GG_KGF
+    # L186: OPTION CLEAR=TRACKC,CLEAR=RP_PRC,CLEAR=TRACKPC; L187: gasgrids.vda exits without GG_KGF
     gput!(tm, "TRACKC", Set{NTuple{2,String}}()); gput!(tm, "RP_PRC", Set{NTuple{2,String}}())
     gput!(tm, "TRACKPC", Set{NTuple{3,String}}())
-    gput!(tm, "TRACKP", trackp)                      # L112's, unless the PTDF branch cleared it (L177)
+    gput!(tm, "TRACKP", trackp)                      # L112's, unless the PTDF branch cleared it (L181)
     # the scratch as the block leaves it
     F === nothing || gput_scalar!(tm, "F", F isa GNum ? F : GNum(F))
     Z === nothing || gput_scalar!(tm, "Z", Z)
@@ -681,26 +681,43 @@ function powerflo_main!(tm)
     gput_scalar!(tm, "DFUNC", dfunc)
     my_f === nothing || gput_scalar!(tm, "MY_F", my_f)
     done === nothing || gput_scalar!(tm, "DONE", done)
-    gasgrids_main!(tm)                               # L183: $BATINCLUDE gasgrids.vda (with GG_KGF data)
+    gasgrids_main!(tm)                               # L187: $BATINCLUDE gasgrids.vda (with GG_KGF data)
     return tm
 end
 
 # --- M1.3 (27b): DECL (mod_vars.mod L95) and POWFLO (equ_ext.vda L101) ---------------------------
 
 """
-The variables powerflo.vda DECL declares (L196-199), only under %POWERFLO% (as
+The variables powerflo.vda DECL declares (L208-211, v4.9.8), only under %POWERFLO% (as
 `\$IF DEFINED PRC_REACT` at mod_vars.mod L95): VAR_GRIDIO and VAR_XCAP
 positive, the phase angle VAR_COMAUX free.
 """
 const POWERFLO_VARS = VariableSpec[
-    VariableSpec("VAR_GRIDIO", ["R", "YEAR", "C", "C", "S", "IO"], true, "Flows between grid nodes and their commodity (powerflo.vda L197)", 95),
-    VariableSpec("VAR_XCAP", ["R", "YEAR", "ITEM"], true, "Virtual capacity of a candidate line (powerflo.vda L198)", 95),
-    VariableSpec("VAR_COMAUX", ["R", "T", "C", "S"], false, "Phase angle of a grid node (powerflo.vda L199)", 95),
+    VariableSpec("VAR_GRIDIO", ["R", "YEAR", "C", "C", "S", "IO"], true, "Flows between grid nodes and their commodity (powerflo.vda L209)", 95),
+    VariableSpec("VAR_XCAP", ["R", "YEAR", "ITEM"], true, "Virtual capacity of a candidate line (powerflo.vda L210)", 95),
+    VariableSpec("VAR_COMAUX", ["R", "T", "C", "S"], false, "Phase angle of a grid node (powerflo.vda L211)", 95),
 ]
 
-"Declare powerflo.vda's variables in the model's variable store (once)."
+"""
+    powerflo_vars!(tm) -> tm
+
+Declare powerflo.vda's variables in the model's variable store (once):
+
+    POSITIVE VARIABLES
+     %VAR%_GRIDIO(R,YEAR,C,C,S,IO%SWD%)
+     %VAR%_XCAP(R,YEAR,ITEM%SWD%) //;
+    VARIABLES %VAR%_COMAUX(R,T,C,S%SWD%);
+
+With the SOW tags (M1.3 change 74f; stages.stc L12: %VAR% is VAS, %SWD% is `,WW`) each is
+VAS_X with the SOW as its last index, and no VAR_X is declared; VAS_COMAUX is free as VAR_COMAUX is.
+L401 (OBJBAL) declares %VAR%_GRIDIO again with the same text, which adds nothing.
+
+GAMS: powerflo.vda L208-211, L401; mod_vars.mod L95; stages.stc L12, v4.9.8.
+"""
 function powerflo_vars!(tm)
-    for spec in POWERFLO_VARS
+    for det in POWERFLO_VARS
+        spec = tm.tags.stochastic ? VariableSpec("VAS_" * det.name[5:end], vcat(det.domain, ["WW"]), det.positive,
+                                                 det.description, det.line) : det
         n = uppercase(spec.name)
         haskey(tm.vars.families, n) && continue
         tm.vars.families[n] = VarFamily(spec)
@@ -712,7 +729,7 @@ end
 """
     powerflo_reference_nodes(tm) -> Set{NTuple{2,String}}
 
-powerflo.vda L222-223: in each disjoint grid J (GR_GRID with GR_GID), the
+powerflo.vda L223-224: in each disjoint grid J (GR_GRID with GR_GID), the
 first node (GAMS order) with the most lines (GR_FLOW records) is the
 reference node, whose phase angle VAR_COMAUX is fixed at 0 (EPS).
 """
@@ -740,27 +757,27 @@ end
 
 powerflo.vda DECL (mod_vars.mod L95) on the state after the coefficient
 stage: the variables (`powerflo_vars!`), the scratch Z of the reference-node
-loop (L222-223; the fixed phase angles are bounds, `bnd_powerflo!`) and
-GR_GRID(J,R,'ACT') for every grid with an electricity node (L224). The
-candidate lines of the PTDF formulation (L229-247, `ptdf_candidates!`).
+loop (L223-224; the fixed phase angles are bounds, `bnd_powerflo!`) and
+GR_GRID(J,R,'ACT') for every grid with an electricity node (L225). The
+candidate lines of the PTDF formulation (L232-248, `ptdf_candidates!`).
 
-GAMS: powerflo.vda L194-247, v4.9.7.
+GAMS: powerflo.vda L206-250, v4.9.8.
 """
 function powerflo_decl!(tm)
     u = powerflo_model_unported(tm)
     isempty(u) || throw(UnportedError(join(u, "; ")))
     powerflo_vars!(tm)
     d = tm.data
-    # L222-223: Z = SMAX(...) per grid, set to 0 at its reference node
+    # L223-224: Z = SMAX(...) per grid, set to 0 at its reference node
     grid = gset_opt(d, "GR_GRID", 3).keys
     gid = gparam_opt(d, "GR_GID", 2)
     any(k -> haskey(gid, (k[2], k[3])), grid) && gput_scalar!(tm, "Z", 0.0)
-    # L224: GR_GRID(J,R,'ACT') $= SUM(GR_GRID(J,NRGELC(R,C)),1)
+    # L225: GR_GRID(J,R,'ACT') $= SUM(GR_GRID(J,NRGELC(R,C)),1)
     nrgelc = gset_opt(d, "NRGELC", 2).members
     g = gmembers(tm, "GR_GRID", 3)
     foreach(k -> (k[2], k[3]) in nrgelc && push!(g, (k[1], k[2], "ACT")), collect(g))
     gput!(tm, "GR_GRID", g)
-    # L225: $IF DEFINED VAR_GRVIRT $EXIT (the macro is defined below, so not on this first and only pass)
+    # L226: $IF DEFINED VAR_GRVIRT $EXIT (the macro is defined below, so not on this first and only pass)
     ptdf_candidates!(tm)
     gasgrids_decl!(tm)                               # L249: $BATINCLUDE gasgrids.vda DECL
     return tm
@@ -769,8 +786,8 @@ end
 """
     ptdf_candidates!(tm) -> tm
 
-powerflo.vda DECL L229-247, `IF(CARD(GR_CANDID), ...)`: the candidate lines
-of the PTDF grids (GR_CANDID, from the main block's L179).
+powerflo.vda DECL L232-248, `IF(CARD(GR_CANDID), ...)`: the candidate lines
+of the PTDF grids (GR_CANDID, from the main block's L178).
 
     GR_CAPUP(GR_CANDID(R,T,P)) = SUM(PYR(V)\$COEF_CPT(R,V,T,P),NCAP_PASTI(R,V,P)*ROUND(COEF_CPT(R,V,T,P)));
     GR_CANDID(R,T,P)\$SUM(RP_GRID(REG,P)\$GR_CAPUP(REG,T,P),1) = NO;
@@ -795,7 +812,7 @@ the virtual flow VAR_IRE(R,T,T,P,'ACT',S,'EXP') is set where the columns
 are made, by `bnd_powerflo!`: it needs only the final GR_CANDID, as no other
 RVP line has the column.
 
-GAMS: powerflo.vda L229-247, v4.9.7.
+GAMS: powerflo.vda L232-248, v4.9.8.
 """
 function ptdf_candidates!(tm)
     d = tm.data
@@ -825,14 +842,14 @@ function ptdf_candidates!(tm)
     union!(rvp, candid)
     cbnd = gvalues(tm, "CAP_BND", 4)
     cup(r, t, p) = get(cbnd, (r, t, p, "UP"), 0.0)
-    # L238: LOOP(T,GR_CAPUP(RVP(R,TT(MIYR_1),P))$(NOT GR_CAPUP(RVP)) = MAX(CAP_BND(R,T,P,'UP'),GR_CAPUP(R,T,P))+1-1)
+    # L239: LOOP(T,GR_CAPUP(RVP(R,TT(MIYR_1),P))$(NOT GR_CAPUP(RVP)) = MAX(CAP_BND(R,T,P,'UP'),GR_CAPUP(R,T,P))+1-1)
     miyr1 = Set(k[1] for k in gset(tm, "MIYR_1").keys)
     first = [k for k in gams_sort!(collect(rvp), d) if k[2] in miyr1]
     for t in T, (r, tt, p) in first
         haskey(capup, (r, tt, p)) && continue
         put!((r, tt, p), max(cup(r, t, p), get(capup, (r, t, p), 0.0)) + 1 - 1)
     end
-    # L239: LOOP(TT(T+1),GR_CAPUP(RVP(R,TT,P))$(NOT GR_CAPUP(RVP)) =
+    # L240: LOOP(TT(T+1),GR_CAPUP(RVP(R,TT,P))$(NOT GR_CAPUP(RVP)) =
     #   GR_CAPUP(R,T,P)+(CAP_BND(RVP,'UP')-GR_CAPUP(R,T,P))$(CAP_BND(RVP,'UP')>0))
     rvp_of = Dict{String,Vector{NTuple{3,String}}}()
     foreach(k -> push!(get!(() -> NTuple{3,String}[], rvp_of, k[2]), k), gams_sort!(collect(rvp), d))
@@ -844,7 +861,7 @@ function ptdf_candidates!(tm)
             put!((r, tt, p), prev + (cb > 0 ? cb - prev : 0.0))
         end
     end
-    # L241-242: LOOP(GR_TOP(R,C,REG,COM,P), the importing end's GR_CAPUP caps the exporting end's, then is cleared)
+    # L242-243: LOOP(GR_TOP(R,C,REG,COM,P), the importing end's GR_CAPUP caps the exporting end's, then is cleared)
     for (r, c, reg, com, p) in gams_sort!(collect(gset(tm, "GR_TOP").keys), d), t in T
         x2 = get(capup, (reg, t, p), 0.0)
         x2 == 0 || put!((r, t, p), min(x2, haskey(capup, (r, t, p)) ? capup[(r, t, p)] : Inf))
@@ -869,14 +886,14 @@ end
 """
     bnd_powerflo!(bt, tm) -> bt
 
-powerflo.vda L223: `VAR_COMAUX.FX(R,T,C,S) = EPS` at each grid's reference
+powerflo.vda L224: `VAR_COMAUX.FX(R,T,C,S) = EPS` at each grid's reference
 node (`powerflo_reference_nodes`), for the columns the equations created.
 
 The SOW tags (sow_tags.jl): `%VAR%_COMAUX.FX(R,T,C,S%SOW%)` (L224) and
 `%VAR%_IRE.LO(R,T,T,P,C,S,'EXP'%SOW%)` (L247) are assigned for every SOW; here
 on the columns the rows created (`vartag`).
 
-GAMS: powerflo.vda L222-223, v4.9.7.
+GAMS: powerflo.vda L223-224, L247, v4.9.8.
 """
 function bnd_powerflo!(bt, tm)
     # %VAR%_COMAUX.FX(R,T,C,S%SOW%) (L224) and %VAR%_IRE.LO(..,'EXP'%SOW%) (L247): every SOW, on the columns made
@@ -914,7 +931,7 @@ number of rows.
 The SOW tags (sow_tags.jl): the row is `%EQ%_GR_POWFLO(... %SWT%)` (L254); the
 terms are `%VAR%_IRE(... %SOW%)` and `%VAR%_COMAUX(... %SOW%)` (L257, L259).
 
-GAMS: powerflo.vda L250-258, v4.9.7.
+GAMS: powerflo.vda L252-259, v4.9.8.
 """
 function eq_gr_powflo!(tm)
     off = rts_off(tm)                    # RTS(S): S+NORTS(R,T,S) with dynamic timeslices (M1.3 change 67)
@@ -957,9 +974,9 @@ function eq_gr_powflo!(tm)
     return n
 end
 
-# --- M1.3 (57): the PTDF formulation (POWFLO L262-287) ------------------------------------------------
+# --- M1.3 (57): the PTDF formulation (POWFLO L263-288) ------------------------------------------------
 
-"VAR_GRVIRT(r,t,p,n,s), the virtual flow over a candidate line (powerflo.vda L228): VAR_IRE of the
+"VAR_GRVIRT(r,t,p,n,s), the virtual flow over a candidate line (powerflo.vda L231): VAR_IRE of the
 commodity %PGPRIM% ('ACT') exported, SUM(IE(XPT),%VAR%_IRE(r,t,t,p,%PGPRIM%,s,ie))."
 grvirt!(expr, k::GNum, tm, r, t, p, s) = addterm!(expr, k, tm, "VAR_IRE", r, t, t, p, "ACT", s, "EXP")
 
@@ -985,7 +1002,7 @@ The SOW tags (sow_tags.jl): the row is `%EQ%_GR_PTDFLO(... %SWT%)` (L264); the
 terms are `%VAR%_IRE(... %SOW%)`, `%VAR%_COMAUX(... %SOW%)` and the macro
 VAR_GRVIRT, `%VAR%_IRE(r,t,t,p,%PGPRIM%,s,ie%sow%)` (L231, L266-271).
 
-GAMS: powerflo.vda L262-274, v4.9.7.
+GAMS: powerflo.vda L263-275, v4.9.8.
 """
 function eq_gr_ptdflo!(tm)
     off = rts_off(tm)                    # RTS(S): S+NORTS(R,T,S) with dynamic timeslices (M1.3 change 67)
@@ -1053,7 +1070,7 @@ Returns the number of rows.
 The SOW tags (sow_tags.jl): the row is `%EQ%_GR_VIRTCAP(... %SWT%)` (L278);
 the terms are VAR_GRVIRT (L231) and `%VAR%_XCAP(R,T,P%SOW%)` (L279).
 
-GAMS: powerflo.vda L276-279, v4.9.7.
+GAMS: powerflo.vda L277-280, v4.9.8.
 """
 function eq_gr_virtcap!(tm)
     off = rts_off(tm)                    # RTS(S): S+NORTS(R,T,S) with dynamic timeslices (M1.3 change 67)
@@ -1107,7 +1124,7 @@ The SOW tags (sow_tags.jl): the row is
 `%EQ%_GR_VIRTBND(GR_CANDID(%R_T%,P)%SWT%)` (L283); the terms are
 `%VAR%_XCAP(R,T,P%SOW%)` and `%VAR%_CAP(R,T,P%SOW%)` (L285-287).
 
-GAMS: powerflo.vda L281-287, v4.9.7.
+GAMS: powerflo.vda L282-288, v4.9.8.
 """
 function eq_gr_virtbnd!(tm)
     powerflo_on(tm) || return 0
@@ -1197,7 +1214,7 @@ file (L461-462), so those calls add nothing. The terms (L366-369):
 The SOW tags (sow_tags.jl): the terms are `%VAR%_GRIDIO(... %SOW%)` (L367,
 L369), the SOW of the row that includes them.
 
-GAMS: powerflo.vda L11, L221, L363-370, L461-462; cal_ire.mod L30, v4.9.7.
+GAMS: powerflo.vda L11, L221, L363-370, L461-462; cal_ire.mod L30, v4.9.8.
 """
 function ireaux!(expr::JuMP.AffExpr, tm, mult::GNum, r::String, t::String, c::String, s::String)
     powerflo_on(tm) || return expr
@@ -1227,7 +1244,7 @@ The SOW tags (sow_tags.jl): both are `%VAR%_X(... %SOW%)`. `at` is for
 EQ_OBJBAL (L430), where L407-408 set %SOW% to `,WW` inside a sum over
 SW_TSW(SOW,T,WW) (`at = t`, `eq_objbal!`).
 
-GAMS: powerflo.vda L302-303, L330-331, L430, v4.9.7.
+GAMS: powerflo.vda L302-303, L330-331, L430, v4.9.8.
 """
 function gr_trade!(expr, tm, k::GNum, r, v, t, p, c, ts, ie; at::Union{Nothing,AbstractString}=nothing)
     if (r, p, c) in gset(tm, "RPC_AIRE")
@@ -1267,7 +1284,7 @@ of rows.
 The SOW tags (sow_tags.jl): the row is `%EQ%_GR_GENALL(... %SWT%)` (L291);
 every term is `%VAR%_X(... %SOW%)` (L302-313, and %cal_red%).
 
-GAMS: powerflo.vda L290-313, v4.9.7.
+GAMS: powerflo.vda L290-313, v4.9.8.
 """
 function eq_gr_genall!(tm)
     off = rts_off(tm)                    # RTS(S): S+NORTS(R,T,S) with dynamic timeslices (M1.3 change 67)
@@ -1377,7 +1394,7 @@ Returns the number of rows.
 The SOW tags (sow_tags.jl): the row is `%EQ%_GR_DEMALL(... %SWT%)` (L316);
 every term is `%VAR%_X(... %SOW%)` (L330-338, and %cal_red%).
 
-GAMS: powerflo.vda L314-340, v4.9.7.
+GAMS: powerflo.vda L315-340, v4.9.8.
 """
 function eq_gr_demall!(tm)
     off = rts_off(tm)                    # RTS(S): S+NORTS(R,T,S) with dynamic timeslices (M1.3 change 67)
@@ -1469,7 +1486,7 @@ end
 
 EQ_GR_XBND, the bound on the net imports into or exports from grid J (equ_ext.vda L101), one row
 for each region R and period T with GR_XBND(R,T), each grid J with an electricity node in R
-(GR_GRID(J,R,'ACT'), powerflo.vda L224), each direction IE and each of R's finest timeslices S:
+(GR_GRID(J,R,'ACT'), powerflo.vda L225), each direction IE and each of R's finest timeslices S:
 
     EQ_GR_XBND(R,T,J,IE,RTS(S))\$(FINEST(R,S)\$GR_GRID(J,R,'ACT')\$GR_XBND(R,T))..
       SUM((GR_GRID(J,R,C),GR_DEMMAP(R,C,COM))\$(RTC(R,T,COM)\$RC_GRID(R,T,C)), PROD(XPT(IE),-1) *
@@ -1487,7 +1504,7 @@ The right-hand side is a share GR_XBND of the capacity of the lines that leave (
 (imports) R's grid nodes from another region: the line's capacity in R if it has one there
 (PRC_CAP(R,P)), else its capacity in the other region if that is an internal region (REG). TT is
 an alias of MILESTONYR (initmty.mod L94); a past investment (PASTYEAR) is a constant. RTS(S) is S
-(timslice.mod L31-39 without DYNTS). The capacity sums run once per TOP_IRE record, as GAMS sums
+(timslice.mod L31-40 without DYNTS). The capacity sums run once per TOP_IRE record, as GAMS sums
 them. In a stepped run %R_T% is `R,SUBT(T)` (`eq_periods`). The grid note's formulation (TIMES-Grid-Features
 §2.4) has only the line's capacity in R: docs/discrepancies.md D44. Returns the number of rows.
 
@@ -1495,7 +1512,7 @@ The SOW tags (sow_tags.jl): the row is `%EQ%_GR_XBND(... %SWT%)` (L343); the
 grid flows are `%VAR%_GRIDIO(... %SOW%)` (L346) and the capacity
 `%VARV%_NCAP(R,V,P %SWS%)` (L351-358, `at = v`).
 
-GAMS: powerflo.vda L341-359, v4.9.7.
+GAMS: powerflo.vda L342-359, v4.9.8.
 """
 function eq_gr_xbnd!(tm)
     off = rts_off(tm)                    # RTS(S): S+NORTS(R,T,S) with dynamic timeslices (M1.3 change 67)

@@ -18,7 +18,7 @@
 # (setglobs.gms L348); %R_T% -> 'R,T' (maindrv.mod L39); RTS(SL) -> SL
 # (timslice.mod L39; NORTS refused, see eqptrans.jl); %RCAPSUB% is the -VAR_SCAP
 # term of early retirement (prepret.dsc L87, `rcapsub!`; M1.3 change 20b-2); COM_FR%MX% -> COM_FR (the $SET MX of
-# cal_ire.mod L16 is scoped to that include). Index sets: T = MILESTONYR
+# cal_ire.mod L16 is scoped to that include), and COM_FRMX in a stochastic run (`com_frmx_stc`, M1.3 change 74e). Index sets: T = MILESTONYR
 # (initmty.mod L94), V = MODLYEAR (setglobs.gms L147), SL = ALL_TS
 # (initmty.mod L89), CG2 = COM_GRP (initsys.mod L96).
 #
@@ -78,8 +78,13 @@ Inside the cal_* terms the commodity is C and the balance timeslice is S
 The SOW tags (sow_tags.jl): the row is `%EQ%_PEAK(... %SWT%)` (L15); the
 capacity is `%VARV%_NCAP(R,V,P %SWS%)` (L24, `at = v`) with %RCAPSUB%; every
 other term is `%VAR%_X(... %SOW%)` (cal_fflo.mod, cal_ire.mod, cal_stgn.mod;
-L78, L82, L85). The uncertain demand (S_COM_PROJ through the local %SWS% of
-L81, COM_FR%MX% of L82) is change 74.
+L78, L82, L85). The uncertain demand: under %STAGES% YES in any case (`\$IFI`)
+the local %SWS% of L81 multiplies COM_PROJ(R,T,C) in L82 by
+`PROD(SW_MAP(T,SOW,J,WW)\$S_COM_PROJ(R,T,C,J,WW),S_COM_PROJ(R,T,C,J,WW))`
+(`com_proj_stc`, src/ext/stc/eq_data.jl; L81-82, v4.9.8; M1.3 change 74b). Here only under the
+stochastic tags. A SENSIS run is refused until change 76 (`init_ext_vda_unported`,
+`untranslated_families`); this builder called by itself gives the deterministic term there.
+COM_FR%MX% of L82 is that of the row's SOW (`com_frmx_stc`, M1.3 change 74e).
 
 GAMS: eqpeak.mod L15-87, v4.9.7.
 """
@@ -110,9 +115,10 @@ function eq_peak!(tm::TimesModel)
     rpc_pkf = gparam(tm, "RPC_PKF")
     flo_pkcoi = gparam(tm, "FLO_PKCOI")
     com_proj = gparam(tm, "COM_PROJ")
-    com_fr = gparam(tm, "COM_FR")
+    com_fr = com_frmx_stc(tm)            # COM_FR%MX% (L82)
     rd_nlp = gparam(tm, "RD_NLP")
     rd_shar = gparam(tm, "RD_SHAR")
+    sws = com_proj_stc(tm)   # L81 (v4.9.8): %SWS%, the product of S_COM_PROJ over SW_MAP(T,SOW,J,WW), under the stochastic tags; else nothing
     stg_eff = gparam(tm, "STG_EFF")
     # elastic demand (L85, %TIMESED% YES; M1.3 change 69)
     ted = timesed_on(tm)
@@ -223,7 +229,10 @@ function eq_peak!(tm::TimesModel)
                 # Demand projection (L82).
                 if (r, c) in dem
                     cfr = gv(com_fr, (r, t, c, s))
-                    haskey(rd_nlp, (r, c)) || addconst!(rhs, flx * (gv(com_proj, (r, t, c)) * cfr))
+                    if !haskey(rd_nlp, (r, c))
+                        # L81-82 (v4.9.8): (%SWS% COM_PROJ(R,T,C)$(NOT RD_NLP(R,C)) + ...) * COM_FR(R,T,C,S)
+                        addconst!(rhs, flx * ((sws === nothing ? gv(com_proj, (r, t, c)) : sws(r, t, c) * gv(com_proj, (r, t, c))) * cfr))
+                    end
                     for (_, cm) in get(agg_of_r, (r,), no2)
                         addterm!(rhs, flx * (gv(rd_shar, (r, t, cm, c)) * cfr), tm, "VAR_COMPRD", r, t, cm, "ANNUAL")
                     end

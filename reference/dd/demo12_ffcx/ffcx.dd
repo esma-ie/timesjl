@@ -1,0 +1,97 @@
+* TIMES.jl crafted case demo12_ffcx (reference/crafted.toml, 2 Jan 2027): an emission factor that grows with the
+* age of the plant, on an emission with a cost and a cumulative limit (M1.3 change 88), added to TIMES_Demo demo12
+* (etsap-TIMES/TIMES_Demo @ 962db86, CC BY 4.0). All on ELCTNGAS01 in REG1, a vintaged process:
+* - FLO_EMIS: 60 of ELCCO2 per unit of gas, in the place of demo12's 56.1 (VDA_EMCB).
+* - FLO_FUNCX on ELCCO2.ELCCO2: shape 2 for every vintage (option 3 in year 0: without it preshape.gms L17 gives the
+*   shape only within the period of 2006). SHAPE row 2 rises by 0.02 for each year of age, so RTP_FFCX is from
+*   0.04 to 0.57 (coef_shp.mod L22-32). demo12 itself has no FLO_FUNCX.
+* - ACT_BND LO: demo12 does not use the plant in REG1; with the bound the emission is not zero, for several vintages.
+* - FLO_COST and FLO_CUM UP on the emission: rows of eqobjvar.mod L70 and eqcumflo.mod L27, where the emission comes
+*   in through %cal_red%. cal_red.red (REDUCE YES) has the factor 1+RTP_FFCX; cal_nored.red (REDUCE off) has not,
+*   because its L15 hides what L19 sets. The commodity balance has it in both (cal_fflo.mod L18). The limit binds
+*   with the factor and not without it, so the optimum differs between REDUCE off and YES.
+$ONEMPTY
+$ONEPS
+$ONWARNING
+PARAMETER
+FLO_EMIS ' '/
+REG1.2006.ELCTNGAS01.ELCGAS.ELCCO2.ANNUAL 60
+/
+
+PARAMETER
+FLO_FUNCX ' '/
+REG1.0.ELCTNGAS01.ELCCO2.ELCCO2 3
+REG1.2006.ELCTNGAS01.ELCCO2.ELCCO2 2
+/
+
+PARAMETER
+ACT_BND ' '/
+REG1.2015.ELCTNGAS01.ANNUAL.LO 100
+REG1.2020.ELCTNGAS01.ANNUAL.LO 200
+REG1.2030.ELCTNGAS01.ANNUAL.LO 200
+REG1.2050.ELCTNGAS01.ANNUAL.LO 200
+/
+
+PARAMETER
+FLO_COST ' '/
+REG1.2005.ELCTNGAS01.ELCCO2.ANNUAL.MEURO05 0.02
+/
+
+PARAMETER
+FLO_CUM ' '/
+REG1.ELCTNGAS01.ELCCO2.2010.2050.UP 1000000
+/
+
+PARAMETER
+SHAPE ' '/
+2.1 1
+2.2 1.02
+2.3 1.04
+2.4 1.06
+2.5 1.08
+2.6 1.1
+2.7 1.12
+2.8 1.14
+2.9 1.16
+2.10 1.18
+2.11 1.2
+2.12 1.22
+2.13 1.24
+2.14 1.26
+2.15 1.28
+2.16 1.3
+2.17 1.32
+2.18 1.34
+2.19 1.36
+2.20 1.38
+2.21 1.4
+2.22 1.42
+2.23 1.44
+2.24 1.46
+2.25 1.48
+2.26 1.5
+2.27 1.52
+2.28 1.54
+2.29 1.56
+2.30 1.58
+2.31 1.6
+2.32 1.62
+2.33 1.64
+2.34 1.66
+2.35 1.68
+2.36 1.7
+2.37 1.72
+2.38 1.74
+2.39 1.76
+2.40 1.78
+2.41 1.8
+2.42 1.82
+2.43 1.84
+2.44 1.86
+2.45 1.88
+2.46 1.9
+2.47 1.92
+2.48 1.94
+2.49 1.96
+2.50 1.98
+/

@@ -97,6 +97,13 @@ def kill_tree(pid: int) -> None:
 
 # ---------------------------------------------------------------- the scheduler (tq serve)
 
+def disturbs(entry: dict) -> bool:
+    """Whether a run outside the queue (its entry in the run pool's ledger) is one a timing run waits for:
+    it holds more than 2 threads, or it is a GAMS run in its solve (phase ``solve``, set by GamsWatch).
+    A GAMS/HiGHS solve is charged 2 threads (tq-q11), so its threads alone do not tell."""
+    return int(entry.get("threads", 0)) > 2 or entry.get("phase") == "solve"
+
+
 class Daemon:
     """One look at the queue per ``tick``: close what ended, measure, serve the solve gates, start what fits."""
 
@@ -153,7 +160,7 @@ class Daemon:
         return Machine(cap=cfg.pool - cfg.keep_free, used=used, promised=promised,
                        free_measured=(ncpu - cfg.keep_free - busy) if self.measure else 1e6,
                        ram_total=total, ram_reserved=sum(sched.job_ram(j, hist) for j in own) + sum(float(r.get("ram_gb", 0)) for r in others),
-                       ram_avail=avail - still, others=sum(1 for r in others if int(r.get("threads", 0)) > 2), busy=busy,
+                       ram_avail=avail - still, others=sum(1 for r in others if disturbs(r)), busy=busy,
                        exclusive_running=any(j.get("exclusive") for j in running), running=len(running),
                        heavy=sum(1 for j in running if not j.get("light")),
                        earmarked=sum(max(0, int(r.get("earmark", 0)) - int(r.get("threads", 0))) for r in others))
@@ -170,7 +177,8 @@ class Daemon:
             a = min(1.0, dt / 30.0)
             rt["rate"] = r if rt["rate"] is None else (1 - a) * rt["rate"] + a * r
         rt["cpu"], rt["t"], rt["ram"] = cpu, now, ram
-        job["peak_ram_gb"] = round(max(job.get("peak_ram_gb", 0.0), ram), 2)
+        if round(ram, 3) > 0:          # 0.0: tree_stats could not measure; not a peak (runlimits.ram_known)
+            job["peak_ram_gb"] = round(max(job.get("peak_ram_gb") or 0.0, ram), 3)
 
     def _markers(self, job: dict, now: float) -> None:
         """Phase markers in the job's output lower its charge (TIMES.pool_phase)."""
@@ -258,7 +266,8 @@ class Daemon:
         except OSError:
             times, verdicts = {}, {}
         job["fail_lines"] = verdicts.get("FAIL", 0)             # exit code 0 with FAIL lines: done, not passed
-        if job.get("record") and job["state"] == DONE:           # a record of p2_timing.jl: seconds per stage, ratio to GAMS
+        # a record of p2_timing.jl: seconds per stage, ratio to GAMS
+        if job.get("record") and job["state"] == DONE and sched.timed({**job, "verdicts": verdicts}):
             rtimes, ratios, model = sched.record_metrics(Path(job["record"]))
             times.update(rtimes)
             if ratios and model:
@@ -268,7 +277,7 @@ class Daemon:
                          "data": sched.record_data_mode(Path(job["record"]))}
                 gaps[model] = sched.gap_entry(gaps.get(model), entry)
                 sched.write_json(self.q.dir / "gaps.json", gaps)
-        sched.record_history(self.hist, job)
+        sched.record_history(self.hist, job, verdicts)
         self.q.save_history(self.hist)
         with open(self.q.dir / "results.jsonl", "a", encoding="utf-8") as f:
             f.write(json.dumps(sched.result_line(job, times, verdicts)) + "\n")
@@ -727,7 +736,7 @@ def cmd_report(a) -> int:
               + f"  ({(g.get('commit') or '?')[:7]}, {g.get('date', '')[:10]}" + (f", data {g['data']}" if g.get("data") else "") + ")")
     if r["modes"]:
         print("\nthe data modes of each timing (all: the headline, every set and parameter held before the timer; "
-              "used and lazy beside it; the last run of each):")
+              "used and lazy beside it; the last whole run of each):")
     for t in r["modes"]:
         print(f"  {t['timing']}")
         for x in t["rows"]:

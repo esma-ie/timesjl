@@ -89,18 +89,42 @@ end
     fx = only(filter(f -> f["prefix"] == "demo12_off", TOML.parsefile(joinpath(FIXTURES, "public_fixtures.toml"))["fixture"]))
     tm = TimesModel(joinpath(FIXTURES, "demo12_off_init"); switches=fx["switches"])
     @test isempty(prep_ext_unported(tm))
-    for (sw, line) in (("WAVER", "L63"), ("ETL", "ETL"))   # STAGES: translated (M1.3 change 71, test_stc_prep_ext.jl)
+    for (sw, line) in (("ETL", "ETL"),)   # STAGES: translated (M1.3 change 71, test_stc_prep_ext.jl)
         t = TimesModel(joinpath(FIXTURES, "demo12_off_init"); switches=merge(fx["switches"], Dict(sw => "YES")))
         @test any(s -> occursin(line, s), prep_ext_unported(t))
     end
     # %POWERFLO% YES: powerflo.vda PREP is translated (M1.3 change 27a), with the gas grids in the LP formulation
-    # (GG_KGF data, change 61); pressure points (GG_PP data) are refused
+    # (GG_KGF data, change 61) and with pressure points (GG_PP data, M1.7 change 3: SOLMIP YES, set from the data)
     t = TimesModel(joinpath(FIXTURES, "demo12_off_init"); switches=merge(fx["switches"], Dict("POWERFLO" => "YES")))
     @test isempty(prep_ext_unported(t))
     TIMES.gput!(t, "GG_KGF", Dict{NTuple{4,String},Float64}(("REG1", "2005", "ELCTECOA00", "ELC") => 1.0))
     @test isempty(prep_ext_unported(t))
     TIMES.gput!(t, "GG_PP", Dict{NTuple{6,String},Float64}(("REG1", "2005", "ELCTECOA00", "ELC", "UP", "1") => 50.0))
-    @test any(s -> occursin("GG_PP", s), prep_ext_unported(t))
+    @test any(s -> occursin("GG_PP", s), prep_ext_unported(t))            # not without the switch
+    @test isempty(prep_ext_unported(TIMES.gasgrid_switches!(t))) && t.switches["SOLMIP"] == "YES"
+    # powerflo.vda L198-203: the GG_* parameters are interpolated where GG_KGF had records when GAMS compiled the run
+    # (`gasgrid_on`), not where it has some now. One data year, 2005: one record as given, one per milestone interpolated
+    pp = ("REG1", "2005", "ELCTECOA00", "ELC", "UP", "1")
+    function gg_prep(sw, kgf)
+        x = TimesModel(joinpath(FIXTURES, "demo12_off_init"); switches=merge(fx["switches"], Dict("POWERFLO" => "YES"), sw))
+        TIMES.gput!(x, "GG_KGF", Dict{NTuple{4,String},Float64}(kgf ? [("REG1", "2005", "ELCTECOA00", "ELC") => 1.0] : []))
+        TIMES.gput!(x, "GG_PP", Dict{NTuple{6,String},Float64}(pp => 50.0))
+        TIMES.gput!(x, "GG_PRBD", Dict{NTuple{4,String},Float64}(("REG1", "2005", "ELC", "UP") => 70.0))
+        foreach(f -> f(x), PREP_STEPS[1:5])
+        st = TIMES.InterpState(x)
+        TIMES.powerflo_prep!(st)
+        return length(gparam(x, "GG_KGF").keys), length(gparam(x, "GG_PP").keys), length(gparam(x, "GG_PRBD").keys)
+    end
+    nt = length(gset(t, "MILESTONYR").keys)
+    mip = Dict("SOLMIP" => "YES")
+    @test nt > 1 && gg_prep(mip, true)[3] == nt
+    @test gg_prep(merge(mip, Dict("STAGES" => "YES")), true) == (1, 1, 1)           # init_ext.vda L133 clears GG_KGF: L198 exits
+    @test gg_prep(merge(mip, Dict(TIMES.GG_KGF_CARD => "YES")), false)[3] == nt     # counted at compile time, empty now
+    @test gg_prep(mip, false) == (0, 1, 1)
+    # %VINTOPT% 1 is translated (M1.5 change 12, test_m15_vintopt.jl)
     t = TimesModel(joinpath(FIXTURES, "demo12_off_init"); switches=merge(fx["switches"], Dict("VINTOPT" => "1")))
-    @test any(s -> occursin("L42-43", s), prep_ext_unported(t))
+    @test isempty(prep_ext_unported(t))
+    # %WAVER% YES is translated (M1.5 change 13, test_m15_waver.jl)
+    t = TimesModel(joinpath(FIXTURES, "demo12_off_init"); switches=merge(fx["switches"], Dict("WAVER" => "YES")))
+    @test isempty(prep_ext_unported(t))
 end

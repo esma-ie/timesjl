@@ -69,7 +69,8 @@ end
 
 @testset "init_ext refusals" begin
     mk(sw) = TimesModel(joinpath(FIXTURES, "demo12_off_input"); switches=sw)
-    @test occursin("L129", only(init_ext_unported(mk(Dict("CLI" => "YES")))))
+    @test isempty(init_ext_unported(mk(Dict("CLI" => "YES"))))       # L129: M1.7 change 8 (test_m17_cli_data.jl)
+    @test occursin("L129", only(init_ext_unported(mk(Dict("CLI" => "YES ")))))      # no extension loaded (initmty.mod L466)
     @test occursin("GDX_IREBND", only(init_ext_unported(mk(Dict("GDX_IREBND" => "prev")))))
     @test_throws UnportedError init_ext!(mk(Dict("STAGES" => "YES")))
     # SPINES and SENSIS turn the stochastic extension on as well (maindrv.mod L33-36), in any case ($IFI)

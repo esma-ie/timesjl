@@ -1,0 +1,72 @@
+* TIMES.jl crafted cases demo12_ucnot and demo12_ucyes (reference/crafted.toml, 1 Jan 2027), with
+* demo12_ucn/ucn.dd, added to TIMES_Demo demo12 (etsap-TIMES/TIMES_Demo @ 962db86, CC BY 4.0), for
+* M1.5 change 25: the run file's own VAR_UC (NO or yes) against data of UC_TIME and UC_UCN, for which
+* eqmain.mod L197 sets the global VAR_UC YES that the scoped value hides.
+* - ucn.dd: the nested GASCAP (UC_UCN) in two dynamic constraints. With NO the nested terms drop out
+*   (UC_GMAP_U, pp_qack.mod L53); with yes they stay, and VAR_UCRT(GASCAP) has no row that defines it.
+* - here: UC_TIME terms in a static row (TIMG), in a dynamic row (GRW_GASN), in a row of several
+*   periods (TIMC) and in the sum over the regions (TIMS), with LO, UP and FX.
+$ONEMPTY
+$ONEPS
+$ONWARNING
+SET UC_N
+/
+TIMG 'Crafted: gas activity with a period-length term'
+TIMC 'Crafted: gas activity over several periods with a period-length term'
+TIMS 'Crafted: coal step 3 over both regions with a period-length term'
+/
+SET UC_R_EACH
+/
+REG1.TIMG
+REG2.TIMG
+REG1.TIMC
+/
+SET UC_R_SUM
+/
+REG1.TIMS
+REG2.TIMS
+/
+SET UC_T_SUM
+/
+REG1.TIMC.2010
+REG1.TIMC.2020
+/
+PARAMETER
+UC_ACT ' '/
+TIMG.LHS.REG1.2005.ELCTEGAS00.ANNUAL 1
+TIMG.LHS.REG1.2005.ELCTNGAS01.ANNUAL 1
+TIMG.LHS.REG2.2005.ELCTEGAS00.ANNUAL 1
+TIMG.LHS.REG2.2005.ELCTNGAS01.ANNUAL 1
+TIMC.LHS.REG1.2005.ELCTEGAS00.ANNUAL 1
+TIMC.LHS.REG1.2005.ELCTNGAS01.ANNUAL 1
+TIMS.LHS.REG1.2005.MINCOA3.ANNUAL 1
+TIMS.LHS.REG2.2005.MINCOA3.ANNUAL 1
+/
+PARAMETER
+UC_TIME ' '/
+TIMG.REG1.2010 2
+TIMG.REG2.2010 3
+TIMG.REG2.2020 4
+TIMC.REG1.2010 1.5
+TIMC.REG1.2020 2.5
+TIMS.REG1.2015 1
+TIMS.REG2.2015 2
+GRW_GASN.REG1.2005 0.5
+GRW_GASN.REG1.2020 0.7
+/
+PARAMETER
+UC_RHSR ' '/
+REG1.TIMC.LO 1
+REG1.TIMC.UP 150000
+/
+PARAMETER
+UC_RHST ' '/
+TIMS.2015.FX 10
+/
+PARAMETER
+UC_RHSRT ' '/
+REG1.TIMG.2010.LO 1
+REG1.TIMG.2010.UP 7000
+REG2.TIMG.2015.UP 8000
+REG2.TIMG.2020.LO 0
+/

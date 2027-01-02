@@ -13,7 +13,8 @@
 # by `eqobj.jl` from the state this leaves.
 #
 # Not translated (UnportedError): %VALIDATE% YES (L115, L144, L266, L270),
-# %ETL% YES (L55), %STAGES% (L296). %DISCSHIFT% is 0.5 when MID_YEAR is YES
+# %ETL% YES (L55). %STAGES% (L296) has no data statement in this file: its term of the equation is
+# `obj_sic_stc!` (src/ext/stc/eq_obj.jl, M1.3 change 74c), and the refusal below stays until change 74g. %DISCSHIFT% is 0.5 when MID_YEAR is YES
 # (maindrv.mod L70), else the run's DISCSHIFT, else 0 (L19).
 
 """
@@ -25,7 +26,7 @@ function eqobjinv_prep_unported(tm::TimesModel)
     out = String[]
     uppercase(gswitch(tm, "VALIDATE", "")) == "YES" && push!(out, "eqobjinv.mod L115, L144, L266: %VALIDATE% YES")
     uppercase(gswitch(tm, "ETL", "")) == "YES" && push!(out, "eqobjinv.mod L55: %ETL% YES")
-    uppercase(gswitch(tm, "STAGES", "")) == "YES" && push!(out, "eqobjinv.mod L296: %STAGES% YES")
+    stages_yes(tm) && push!(out, "eqobjinv.mod L296: %STAGES% YES")
     return out
 end
 
@@ -529,8 +530,9 @@ function eqobjinv_prep!(tm::TimesModel)
     gput!(tm, "UNCD7", uncd7)
     gput!(tm, "COR_SALVI", cor_salvi); gput!(tm, "OBJ_CRF", obj_crf); gput!(tm, "OBJ_PASTI", obj_pasti)
     gput!(tm, "OBJ_DIVI", obj_divi); gput!(tm, "OBJ_DIVIII", obj_diviii)
-    gput!(tm, "FIL2", Dict((v,) => x for (v, x) in fil2 if x != 0))            # L118-119, scratch
-    gput!(tm, "MY_ARRAY", Dict((v,) => x for (v, x) in my_array if x != 0))
+    # L118-119, scratch: assigned over V, so a year outside MODLYEAR keeps its value (fillwave.gms leaves some)
+    gput!(tm, "FIL2", foldl((d, (v, x)) -> gassign!(d, (v,), x), fil2; init=gvalues(tm, "FIL2", 1)))
+    gput!(tm, "MY_ARRAY", foldl((d, (v, x)) -> gassign!(d, (v,), x), my_array; init=gvalues(tm, "MY_ARRAY", 1)))
     foreach(((n, x),) -> gput_scalar!(tm, n, x isa GNum ? x : GNum(x)), scal)
     obj_divi_alt && gput!(tm, "OBJ_JD", obj_jd)
     return tm

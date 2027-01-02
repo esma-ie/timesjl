@@ -1,19 +1,22 @@
-# User constraints (the EQ(l)_UC* families) with VAR_UC = YES: eqmain.mod
-# L195-232, equcwrap.mod, equserco.mod and the uc_*.mod term files.
+# User constraints (the EQ(l)_UC* families): eqmain.mod L197, L205-232,
+# equcwrap.mod, equserco.mod and the uc_*.mod term files.
 #
 # GAMS: eqmain.mod L208-226 (the generation maps UC_TMAP, UC_RHSMAP, UC_UT,
 # UC_UTS, UC_RTSUC) and L229 (`$BATINCLUDE equcwrap.mod E BD '' SUM(BD$ ,1)
 # NOT`); equcwrap.mod L13-42; equserco.mod L23-120; uc_flo.mod, uc_ncap.mod,
 # uc_cap.mod, uc_act.mod, uc_com.mod, uc_ire.mod and uc_pasti.mod, v4.9.7.
 #
-# With VAR_UC = YES only the first equcwrap include runs (equcwrap.mod L13:
-# `$IF NOT YES==YES $EXIT` does not exit; the FX/LO/UP includes at eqmain.mod
-# L230-232 do). Every row is then `LHS =E= VAR_UC*(...) [+ UC_TIME term]`
-# and the right-hand-side bounds sit on the VAR_UC* slack variables
-# (bnd_ucw.mod, `bnd_ucw!` in bndmain.jl). VAR_UC is YES when the run sets
-# it, or when UC_TIME or UC_UCN has data (eqmain.mod L197); unset it is not
-# YES. (initmty.mod L447-448 also force it under STEPPED, refused with the
-# bounds, and under a GAMS licence of level 2.)
+# eqmain.mod L229-232 includes equcwrap.mod four times and %VAR_UC% picks which
+# act (equcwrap.mod L13, `uc_includes`; M1.5 change 25):
+# - VAR_UC YES, the slack form: the first only (`E BD`). Every row is then
+#   `LHS =E= VAR_UC*(...) [+ UC_TIME term]` and the right-hand-side bounds sit
+#   on the VAR_UC* slack variables (bnd_ucw.mod, `bnd_ucw!` in bndmain.jl);
+# - anything else, the typed form: the other three (`E 'FX'`, `G 'LO'`,
+#   `L 'UP'`). Every row is then `LHS =E=/=G=/=L= UC_RHS*(..,bd) [+ UC_TIME
+#   term]`, one per bound type with a record, with no slack variable; an 'N'
+#   right-hand side gives no row. The maps of eqmain.mod L207-210 then carry
+#   the bound type as one more index.
+# The left-hand sides are the same. `var_uc` decides as GAMS does.
 #
 # Translated: the four non-dynamic families whose equserco %8 is 0, with
 # HS = 'LHS' (equserco.mod L28) and the terms of uc_flo, uc_ncap, uc_cap,
@@ -48,11 +51,10 @@
 # drop out (%SWTD%, the dynamic families' %5, is then unused); %cal_red% is
 # cal_nored.red (cal_red.jl).
 #
-# Not translated; data that needs them raises UnportedError:
-# - VAR_UC not YES (the typed FX/LO/UP includes, eqmain.mod L230-232);
-# - the climate terms of the RHS direction (L101, uc_cli.mod; %CLI% is
-#   refused by the generation driver). (Nested constraints, L76 and L99:
-#   UC_GMAP_U/UC_UCN, came in M1.3 change 46, `uc_ucn!`.)
+# Nothing of the file is refused any more:
+# - the climate terms of the RHS direction (L101, uc_cli.mod) came in
+#   M1.7 change 8 (`uc_cli!`, src/ext/cli/equ_ext.jl); nested constraints,
+#   L76 and L99: UC_GMAP_U/UC_UCN, in M1.3 change 46 (`uc_ucn!`).
 # - (none of the UC_ATTR attributes: ONLINE, uc_cap.mod L36-42, came in
 #   M1.3 change 44; the others were translated before: PERIOD, NEWFLO, PERDISC, EFF, CAPACT,
 #   BUILDUP and COST/DELIV/TAX/SUB in M1.3 change 22; ANNUL with INVCOST,
@@ -66,21 +68,241 @@
 # read after those changes), LEAD, M, B, MIYR_1, RTP_CPTYR, COEF_CPT,
 # NCAP_PASTI.
 
-"VAR_UC as eqmain.mod L197 leaves it: the run's value, or YES if UC_TIME/UC_UCN has data; YES in a stepped run (initmty.mod L446-447)."
-function var_uc(tm::TimesModel)
-    uppercase(gswitch(tm, "VAR_UC", "")) == "YES" && return true
-    stepped(tm) && return true                                                  # $IF SET STEPPED $SETGLOBAL VAR_UC YES
-    return !isempty(gparam_opt(tm.data, "UC_TIME", 3)) || !isempty(gparam_opt(tm.data, "UC_UCN", 5))
+"""
+    var_uc_value(tm) -> Union{String,Nothing}
+
+The text %VAR_UC% holds in the files that read it from eqmain.mod L197 on (`nothing` when it is not
+set), which every test of it compares with YES. Three lines of the source set it before that:
+
+    \$IF SET STEPPED \$SETGLOBAL VAR_UC YES                                 (initmty.mod L447; a stepped run, L445-446)
+    \$IF %SYSTEM.LICENSELEVEL%==2 \$SETGLOBAL VAR_UC YES                    (initmty.mod L448; `licence_level2`)
+    \$IFE CARD(UC_TIME)+CARD(UC_UCN)>0 \$SETGLOBAL VAR_UC YES               (eqmain.mod L197)
+
+A table made from a run file (`maindrv_switches`: `run_model`, `run_switches`) holds VAR_UC as GAMS has it where
+the run reaches maindrv.mod, so L447 and L448 have acted in it already, each in its place among the run's own lines:
+a `\$SETGLOBAL VAR_UC NO` before `\$BATINCLUDE initmty.mod` is replaced by their YES, one after it replaces that
+YES. The table's `VAR_UC_SCOPE` says what the value is, and only L197 is left to apply:
+
+- "SET", a `\$SET` of the run file (scoped): it hides every global the source sets (G62), so the value stays;
+- "SETGLOBAL", a global of the run or of the source: YES with UC_TIME or UC_UCN data (L197), else the value;
+- "UNSET", no value there, in a run with TIMESTEP or at level 2 (a TIMESTEP set after initmty.mod, which L446
+  does not see; a `\$DROPGLOBAL VAR_UC` after initmty.mod): YES with the data, else not set.
+
+In a stochastic run a fourth line comes between maindrv.mod and L197: stages.stc L20, `\$SETGLOBAL VAR_UC YES`.
+`var_uc_stages!` applies it to the table, so this function then finds YES, or the run has stopped there (L21).
+
+A stepped run where the result is not YES stops, as GAMS does (solve.stp L14; in `run_model` the DD reader meets that
+line first and stops there). Checked against GAMS 54.6.1 on 990
+small programs (G132; the lines named here in their places).
+
+A table without `VAR_UC_SCOPE` is made by hand (a state that starts from a GAMS dump) or comes from an ordinary run
+below level 2 that leaves VAR_UC unset. It says nothing of the place of a line:
+- no VAR_UC: YES in a stepped run, at level 2 or with the data, else not set;
+- VAR_UC YES: YES; another value: kept where none of the three lines acts, and an error where one does, since
+  GAMS keeps it or takes YES by its scope and place, and either reading could be wrong.
+A table made by hand that gives the scope is read as one made from a run file: its VAR_UC is the value GAMS has at
+maindrv.mod, after L447 and L448.
+
+One pair of quotes is taken off, as `\$SET` and `\$IF` do. An empty value (`\$SET VAR_UC` with nothing after it, or
+`\$SET VAR_UC ''`) is read as not set; GAMS does not compile such a run file (equserco.mod L114, errors 597 and
+119), and TIMES.jl gives no message, but for the stop of a stepped run.
+
+The CARD of L197 is taken when GAMS compiles the line, so it counts the records of the data (EPS
+included, zeros not). `note_uc_card!` keeps it before the interpolation, which can empty UC_UCN:
+fillparm.gms L54 resets an interpolation option at year 0 to MIN(0,option), so a UC_UCN that holds
+nothing but positive options there (other than 2, 12, ..., which fill in EPS) has no record afterwards. filparam.gms
+empties no UC_TIME, but coef_ext.vda L57 can: it zeroes the milestone years of every constraint and region
+(of REG) in UC_TIME that is not in UC_ON (one with no right-hand side and no UC_DYNBND record, ppmain.mod
+L1122-1131 and L1209, or one L56 switched off for a -13 at year 0),
+so a UC_TIME with no other record than those is empty at the coef checkpoint. A state that starts from a
+GAMS dump made after the interpolation has no such note, and the state itself is read (U50).
+
+GAMS: initmty.mod L445-448, preppm.mod L174-175, fillparm.gms L54, coef_ext.vda L55-57, eqmain.mod L197, solve.stp L14, stages.stc L20-21, v4.9.8.
+"""
+function var_uc_value(tm::TimesModel)
+    v = _unquoted(gswitch(tm, "VAR_UC", ""))
+    v == "YES" && return v
+    scope = get(tm.switches, VAR_UC_SCOPE, "")
+    data = haskey(tm.switches, UC_CARD) || uc_card(tm)
+    if scope in ("SET", "SETGLOBAL", "UNSET")                      # the value at maindrv.mod, after initmty.mod L447-448
+        data && (scope != "SET" || isempty(v)) && return "YES"                                        # eqmain.mod L197
+    elseif stepped(tm) || licence_level2(tm) || data               # made by hand: no scope and no place
+        isempty(v) && return "YES"
+        throw(ArgumentError("VAR_UC is $v where the source sets it YES (initmty.mod L447-448 or eqmain.mod L197): GAMS keeps $v or takes " *
+                            "YES by the scope and the place of the run file's line; the switch table needs $VAR_UC_SCOPE = SET (a \$SET of the " *
+                            "run file) or SETGLOBAL (a global), with VAR_UC as GAMS has it where the run reaches maindrv.mod"))
+    end
+    if stepped(tm)
+        what = isempty(v) ? "not set or empty where the run reaches maindrv.mod" :
+               scope == "SET" ? "$v, set by the run file's own \$SET" : "$v, a global that initmty.mod L447 did not replace"
+        throw(ArgumentError("VAR_UC is $what, in a stepped run: GAMS stops (solve.stp L14: Invalid VAR_UC setting for stepped mode)"))
+    end
+    return isempty(v) ? nothing : v
+end
+
+"""
+The key of `tm.switches` that holds GAMS's `%SYSTEM.LICENSELEVEL%`, written by `maindrv_switches` (so by
+`run_model` and `run_switches`) when their `licence_level` is not 0. A table without it is level 0 (K3). No line
+of a run file gives this key: a control's name has no dot. `var_uc_value` reads it only in a table without
+`VAR_UC_SCOPE`.
+"""
+const LICENCE_LEVEL = "SYSTEM.LICENSELEVEL"
+
+"`\$IF %SYSTEM.LICENSELEVEL%==2`, a demo or community licence (initmty.mod L448, v4.9.8)."
+licence_level2(tm::TimesModel) = get(tm.switches, LICENCE_LEVEL, "0") == "2"
+
+"The value without one pair of quotes, as `\$SET` takes it off (G132)."
+_unquoted(v::AbstractString) = length(v) >= 2 && v[1] == v[end] && v[1] in ('\'', '"') ? v[nextind(v, 1):prevind(v, end)] : String(v)
+
+"CARD(UC_TIME)+CARD(UC_UCN) > 0 on the state (eqmain.mod L197)."
+uc_card(tm::TimesModel) = !isempty(gparam_opt(tm.data, "UC_TIME", 3)) || !isempty(gparam_opt(tm.data, "UC_UCN", 5))
+
+"The key of `tm.switches` that `note_uc_card!` sets when UC_TIME or UC_UCN came with data."
+const UC_CARD = "UC_TIME+UC_UCN"
+
+"""
+    note_uc_card!(tm) -> tm
+
+Keep `uc_card` of the data, before the interpolation: eqmain.mod L197 is a compile-time `\$IFE` (v4.9.8).
+It is kept with the switches, as the other compile-time facts of the data are (`data_switches!`), so that
+it goes along when a run's state is carried into another TimesModel (the gate's chain from the input dump
+does that at every checkpoint; the cache stays behind).
+"""
+function note_uc_card!(tm::TimesModel)
+    uc_card(tm) ? (tm.switches[UC_CARD] = "YES") : delete!(tm.switches, UC_CARD)
+    return tm
+end
+
+"""
+The key of `tm.switches` that says what VAR_UC is where the run reaches maindrv.mod (`var_uc_value`): "SET" (a
+`\$SET` of the run file), "SETGLOBAL" (a global, the run's or the source's) or "UNSET" (no value, written only in a
+run with TIMESTEP or at licence level 2). Written by `switch_table` and `maindrv_switches`.
+"""
+const VAR_UC_SCOPE = "VAR_UC_SCOPE"
+
+"""
+    var_uc_stages!(tm) -> tm
+
+stages.stc L20-21 (v4.9.8):
+
+    \$SETGLOBAL VAR_UC YES
+    \$IF NOT %VAR_UC%==YES \$ABORT Invalid VAR_UC setting in stochastic mode - abort.
+
+VAR_UC is YES from there on, unless a `\$SET` of the run file hides that with another value: GAMS stops
+(G132), and so does TIMES.jl. L20 comes after every line of the run file, so a global is replaced wherever it stands,
+and a VAR_UC that is not set gets a value. A switch table made by hand with such a value and no `VAR_UC_SCOPE` is read
+here as a `\$SETGLOBAL`: YES, without a message, where `var_uc_value` stops on the same table in a stepped run, at
+licence level 2 or with UC_TIME or UC_UCN data. No run file gives such a table: `switch_table` writes the scope
+with every VAR_UC.
+"""
+function var_uc_stages!(tm::TimesModel)
+    v = _unquoted(gswitch(tm, "VAR_UC", ""))
+    get(tm.switches, VAR_UC_SCOPE, "") == "SET" && v != "YES" &&
+        throw(ArgumentError("VAR_UC is $v, set by the run file's own \$SET, in a stochastic run: GAMS stops (stages.stc L21: Invalid VAR_UC setting in stochastic mode)"))
+    tm.switches["VAR_UC"] = "YES"
+    get(tm.switches, VAR_UC_SCOPE, "") == "UNSET" && (tm.switches[VAR_UC_SCOPE] = "SETGLOBAL")     # L20 has set it
+    return tm
+end
+
+"""
+    var_uc(tm) -> Bool
+
+Whether the user constraints take the slack form: `\$IF %VAR_UC%==YES`, case-exact (`yes` is not YES), on
+`var_uc_value`. Read so by eqmain.mod L206, equcwrap.mod L13, equserco.mod L112-114, bndmain.mod
+L69, dynslite.vda L126, mod_equa.mod L167 and solve.stp L14 (v4.9.8).
+"""
+var_uc(tm::TimesModel) = var_uc_value(tm) == "YES"
+
+"`\$IFI %VAR_UC%==YES`, blind to case: pp_qack.mod L53 alone (UC_GMAP_U, the nested constraints), v4.9.8."
+var_uc_anycase(tm::TimesModel) = uppercase(something(var_uc_value(tm), "")) == "YES"
+
+"""
+    uc_includes(tm) -> Tuple of (equation type, bound type or nothing)
+
+The equcwrap.mod includes of eqmain.mod L229-232 that act (equcwrap.mod L13, `\$IF %6 %VAR_UC%==YES
+\$EXIT`, %6 being NOT in the first):
+
+    \$BATINCLUDE equcwrap.mod E BD '' SUM(BD\$ ,1) NOT        VAR_UC YES
+    \$BATINCLUDE equcwrap.mod E "'FX'" ",'FX'"               VAR_UC not YES
+    \$BATINCLUDE equcwrap.mod G "'LO'" ",'LO'"
+    \$BATINCLUDE equcwrap.mod L "'UP'" ",'UP'"
+
+GAMS: eqmain.mod L229-232, equcwrap.mod L13, v4.9.8.
+"""
+uc_includes(tm::TimesModel) = var_uc(tm) ? (("E", nothing),) : (("E", "FX"), ("G", "LO"), ("L", "UP"))
+
+"""
+    uc_rhs!(rhs, tm, bd, var, varkey, par, parkey) -> rhs
+
+The head of a row's right side, equserco.mod L112-114:
+
+    \$IF %VAR_UC% == YES        %9                 the slack variable `var(varkey)` (`bd` nothing)
+    \$IF NOT %VAR_UC% == YES    %10\$(%10 NE 0)     the right-hand side `par(parkey,bd)`; an EPS adds nothing (G12)
+
+GAMS: equserco.mod L112-114, v4.9.8.
+"""
+function uc_rhs!(rhs::JuMP.AffExpr, tm::TimesModel, bd, var::String, varkey::Tuple, par::String, parkey::Tuple)
+    bd === nothing && return addterm!(rhs, GNum(1.0), tm, var, varkey...)
+    x = gv(gparam(tm, par), (parkey..., bd))
+    return iszero(x.v) ? rhs : addconst!(rhs, x)
+end
+
+"""
+    uc_time_const!(rhs, terms) -> rhs
+
+Add the UC_TIME constant of a row, equserco.mod L117-118: the sum of `terms` first, as GAMS evaluates the
+SUM, then that to the right-hand side already there. In GAMS +INF and -INF add to 0, within the SUM and
+between the two (54.6.1, G133), where floating point gives NaN.
+
+GAMS: equserco.mod L112-118, v4.9.8.
+"""
+function uc_time_const!(rhs::JuMP.AffExpr, terms)
+    add(a, b) = isinf(a) && b == -a ? 0.0 : a + b
+    rhs.constant = add(rhs.constant, foldl(add, (x.v for x in terms); init=0.0))
+    return rhs
+end
+
+"""
+    uc_row!(tm, name, key, eqtype, lhs, rhs) -> Union{ConstraintRef,Nothing}
+
+`gconstraint!` for a user-constraint row, whose right side can hold an infinite constant in the typed
+form (an INF in the data). What GAMS 54.6.1 does with one (G133):
+
+| right-hand side | =E= | =G= | =L= |
+| --- | --- | --- | --- |
+| +INF, with a variable | stop | stop | free row (=N=) |
+| -INF, with a variable | stop | free row | stop |
+| +INF, no variable | stop | stop | no row |
+| -INF, no variable | no row | no row | no row |
+
+So the check of a row with no variable lets every -INF pass, in =E= and =L= too. A term with an EPS
+coefficient is a variable here (G5). The free row has a zero right-hand side.
+
+GAMS: equserco.mod L23 (the row), L110-118 (its sense and right side), v4.9.8.
+"""
+function uc_row!(tm::TimesModel, name::AbstractString, key::Tuple, eqtype::String, lhs::JuMP.AffExpr, rhs::JuMP.AffExpr)
+    b = rhs.constant
+    isfinite(b) && return gconstraint!(tm, name, key, eqtype, lhs, rhs)
+    eps = _eps_exprs(tm)
+    empty = !(lhs in eps || rhs in eps) && _all_cancel(lhs, rhs)          # as `gconstraint!` decides it
+    (b == Inf && eqtype == "L") || (b == -Inf && (eqtype == "G" || empty)) ||
+        throw(ArgumentError("$(colname(uppercase(name), key)): a right-hand side of $b in an =$eqtype= row; GAMS stops (RHS value will cause infeasibility)"))
+    lhs.constant = 0.0
+    rhs.constant = 0.0
+    return gconstraint!(tm, name, key, "N", lhs, rhs)                     # no row when `empty`
 end
 
 _gset_from(name::String, keys::Vector{NTuple{N,String}}, d::DumpData) where {N} =
     (k = unique(keys); gams_sort!(k, d); GamsSet{N}(name, k, Set(k)))
 
+"BD (initsys.mod): the bound types of the typed user-constraint rows."
+const UC_BD = ("LO", "UP", "FX")
+
 """
     uc_setup(tm) -> NamedTuple (rhsmap, ut, uts, rtsuc)
 
 The user-constraint generation maps eqmain.mod computes before the UC
-equations, with VAR_UC = YES (%UCBD% = %TMP% = %TAKE% = ''):
+equations. With VAR_UC YES (%UCBD% = %TMP% = %TAKE% = '', L205):
 
     IF(CARD(UC_RHSRT), OPTION R_UCT < UC_RHSRT, R_UC < UC_TS_SUM;
       UC_RHSTMP(R_UCT(R_UC(R,UC_N),T),ANNUAL,'SEVERAL')\$UC_T_EACH(R,UC_N,T) = YES;
@@ -90,6 +312,16 @@ equations, with VAR_UC = YES (%UCBD% = %TMP% = %TAKE% = ''):
       UC_RHSTMP(RUCTS(UC_T_SUCC(UC_R_EACH(R,UC_N),T),S),'SUCC')\$UC_TS_EACH(R,UC_N,S) = YES;
       UC_RHSTMP(RUCTS(UC_T_EACH(UC_R_EACH(R,UC_N),T),S),UC_NUMBER(TSL))\$(TS_GROUP(R,TSL,S)\$UC_DS(R,UC_N,TSL)) = YES);
     OPTION UC_RTSUC < UC_T_SUCC, UC_RHSMAP < UC_RHSTMP, UC_UT < UC_RHST, UC_UTS < UC_RHSTS;
+
+With VAR_UC not YES (L206: %UCBD% = ',BD', %TMP% = ',LIM', %TAKE% = `UC_RHSRT(R,UC_N,T,BD)\$`) the
+maps carry the bound type as their last index: UC_RHSMAP(REG,T,UC_N,UC_NUMBER,S,BD),
+UC_UT(UC_N,ALLYEAR,LIM), UC_UTS(UC_N,ALLYEAR,TS,LIM) and RUCTS(ALL_REG,UC_N,ALLYEAR,TS,LIM). The
+first two lines read
+
+      UC_RHSTMP(R_UCT(R_UC(R,UC_N),T),ANNUAL,BD,'SEVERAL')\$(UC_RHSRT(R,UC_N,T,BD)\$UC_T_EACH(R,UC_N,T)) = YES;
+
+(and 'DYNAMIC' likewise), the others `RUCTS(..,T),S,BD)`. BD is {LO, UP, FX}, so an 'N' right-hand side
+enters UC_UT and UC_UTS (LIM holds N) but not UC_RHSMAP, and no equcwrap include reads it.
 
 `OPTION a < b` projects b onto a, matching indices by their domain sets:
 UC_RHSMAP(REG,T,UC_N,UC_NUMBER,S) from UC_RHSTMP(REG,UC_N,T,S,UC_NUMBER),
@@ -105,7 +337,7 @@ constraints' period sets as the data give them, and the loop of the steps
 changes only UC_RTSUC (solve.stp L195). The period sets a step cuts down
 (UC_T_EACH, UC_T_SUCC; L141-159) are not read again for them.
 
-GAMS: eqmain.mod L208-226; solve.stp L195, v4.9.7.
+GAMS: eqmain.mod L205-226; solve.stp L195, v4.9.8.
 """
 function uc_setup(tm::TimesModel)
     get!(tm.cache, "UC_SETUP") do
@@ -121,6 +353,30 @@ function uc_setup(tm::TimesModel)
         uc_ds = gset_opt(d, "UC_DS", 3)
         tsl_of_rn = indexby(uc_ds, (1, 2))                            # (r,n) -> UC_DS(r,n,tsl)
         ts_group = gset(tm, "TS_GROUP")
+        rtsuc = _gset_from("UC_RTSUC", [(k[1], k[3], k[2]) for k in t_succ], d)
+        if !var_uc(tm)                                                # L206: one more index, the bound type
+            tmp6 = NTuple{6,String}[]                                 # UC_RHSTMP(REG,UC_N,T,S,BD,UC_NUMBER)
+            r_uc = Set((k[1], k[2]) for k in ts_sum)
+            for (r, n, t, bd) in uc_rhsrt.keys                        # L216-220, %TAKE% = UC_RHSRT(R,UC_N,T,BD)$
+                (bd in UC_BD && (r,) in reg && (t,) in milestonyr && (r, n) in r_uc) || continue
+                (r, n, t) in t_each && push!(tmp6, (r, n, t, "ANNUAL", bd, "SEVERAL"))
+                (r, n, t) in t_succ && push!(tmp6, (r, n, t, "ANNUAL", bd, "DYNAMIC"))
+            end
+            for (r, n, t, s, bd) in uc_rhsrts.keys                    # L221-225, RUCTS(..,S,BD) < UC_RHSRTS
+                (bd in UC_BD && (r,) in reg && (t,) in milestonyr && (r, n) in r_each) || continue
+                if (r, n, s) in ts_each
+                    (r, n, t) in t_each && push!(tmp6, (r, n, t, s, bd, "EACH"))
+                    (r, n, t) in t_succ && push!(tmp6, (r, n, t, s, bd, "SUCC"))
+                end
+                (r, n, t) in t_each || continue
+                for (_, _, tsl) in get(tsl_of_rn, (r, n), _NO3)
+                    (r, tsl, s) in ts_group && push!(tmp6, (r, n, t, s, bd, tsl))
+                end
+            end
+            return (; rhsmap=_gset_from("UC_RHSMAP", [(r, t, n, num, s, bd) for (r, n, t, s, bd, num) in tmp6], d),
+                    ut=_gset_from("UC_UT", collect(gparam(tm, "UC_RHST").keys), d),
+                    uts=_gset_from("UC_UTS", collect(gparam(tm, "UC_RHSTS").keys), d), rtsuc)
+        end
         tmp = NTuple{5,String}[]                                      # UC_RHSTMP(REG,UC_N,T,S,UC_NUMBER)
         if !isempty(uc_rhsrt)                                         # L216-220
             r_uc = Set((k[1], k[2]) for k in ts_sum)                  # R_UC < UC_TS_SUM
@@ -148,7 +404,6 @@ function uc_setup(tm::TimesModel)
         rhsmap = _gset_from("UC_RHSMAP", [(r, t, n, num, s) for (r, n, t, s, num) in tmp], d)
         ut = _gset_from("UC_UT", [(k[1], k[2]) for k in gparam(tm, "UC_RHST").keys], d)
         uts = _gset_from("UC_UTS", [(k[1], k[2], k[3]) for k in gparam(tm, "UC_RHSTS").keys], d)
-        rtsuc = _gset_from("UC_RTSUC", [(k[1], k[3], k[2]) for k in t_succ], d)
         (; rhsmap, ut, uts, rtsuc)
     end
 end
@@ -166,15 +421,9 @@ attributes COST, DELIV, TAX and SUB (the uc_*.mod factors; change 22); NET
 and the old cost names FLO_COST ... NCAP_ISUB, which act only in
 preprocessing (preppm.mod L41-43, ppmain.mod L1157); CAPFLO, whose only
 effect is UC_CAPFLO (uc_flo.mod L50-59, M1.3 change 58); YES, set only under %CLI%
-(refused by the generation driver).
+(init_ext.vda L129, `uc_cli_attr!`), which marks a constraint with a climate term as dynamic.
 """
 const UC_ATTR_REFUSED = ()
-
-function uc_unported(tm::TimesModel, setup)
-    var_uc(tm) || throw(UnportedError("user constraints with VAR_UC not YES (eqmain.mod L230-232, equcwrap.mod L13)"))
-    d = tm.data
-    return nothing
-end
 
 """
     uc_context(tm) -> NamedTuple
@@ -565,7 +814,7 @@ end
         PROD(UC_ATTR(R,UC_N,SIDE,'CAP','CAPACT'),PRC_CAPACT(R,P)) * PROD(L('N'),1))
 
 GAMS: uc_cap.mod L3-34, v4.9.7 (L36-50, VDA ONLINE and ABS reserves, only
-for the RS family: ONLINE is `uc_cap_online!`, ABS is refused).
+for the RS family: ONLINE is `uc_cap_online!`, the reserves `uc_cap_reserve!`, src/ext/abs).
 """
 function uc_cap!(expr::JuMP.AffExpr, tm::TimesModel, n::String, r::String, t::String;
                  side::String="LHS", k0::GNum=GNum(1.0), lagt=nothing, tc::String=t, several::Bool=false, sws::Bool=false)
@@ -595,8 +844,9 @@ subtracted from its capacity term, for the slice S of a (SIDE, S) pair:
 
 with %UPSCAPS% (coef_ext.vda L30) `-SUM(TS_MAP(R,ALL_TS,S)\$RPS_UPS(R,P,ALL_TS),VAR_UPS(R,V,T,P,ALL_TS,'N'))`
 and %2 the RS family's sum over the (SIDE, S) pairs times UC_SIGN(SIDE)
-(`k0`). The EPS is a constant: it adds no column and keeps no row (every
-row of the family has its VAR_UCRTS variable, VAR_UC YES).
+(`k0`). The EPS is a constant: it adds no column and keeps no row. (With VAR_UC
+YES every row of the family has its VAR_UCRTS variable; with VAR_UC not YES a row
+with no variable drops out as in GAMS, `gconstraint!`.)
 
 GAMS: uc_cap.mod L36-43 (with coef_ext.vda L30), v4.9.7.
 """
@@ -969,7 +1219,7 @@ The dynamic body in the RHS direction, equserco.mod L80-106 (%8 = 1):
            the coefficients at LL, side SIDE, GROWTH exponent -LEAD(T)*UC_SIGN(SIDE)-1])
       + SUM((%7UC_GMAP_U(R,UC_N,UCN)), SUM(UC_TMAP(T,LL,TT,SIDE,UC_DYNT)\$(LIM(UC_DYNT) xor UC_ATTR(R,UC_N,SIDE,'UCN',UC_DYNT)),
             UC_SIGN(SIDE)*UC_UCN(UC_N,SIDE,R,LL,UCN)*VAR_UCRT(UCN,R,TT)\$UC_RHSRT(R,UCN,TT,'N')))
-      + [uc_cli.mod, %CLI% refused]
+      + [uc_cli.mod under %CLI%, L101: `uc_cli!`, src/ext/cli/equ_ext.jl, M1.7 change 8]
       - [uc_pasti.mod] )\$SUM(UC_DYNDIR(R,UC_N,'RHS'),1)
 
 grp is the name each include passes to the TSUM macro: FLO, NCAP, CAP, ACT,
@@ -1011,6 +1261,11 @@ function uc_dyn_rhs!(expr::JuMP.AffExpr, tm::TimesModel, n::String, regions, t::
     end
     for r in regions, ucn in uc_nested(tm, r, n), (ll, tt, side) in take(r, "UCN")   # L99 (M1.3 change 46)
         uc_ucn!(expr, tm, n, r, ucn, tt, side; tc=ll, sws=true)
+    end
+    if cli_exact(tm)                                 # L101: $IF %CLI%==YES (M1.7 change 8)
+        for r in regions, (ll, tt, side) in take(r, "CLI"), _ in ts_of(r)
+            uc_cli!(expr, tm, n, r, tt; side, k0=gv(x.uc_sign, (side,)), lagt=mlead, tc=ll)
+        end
     end
     return uc_pasti!(expr, tm, n, regions, t)
 end
@@ -1172,7 +1427,7 @@ The flow-type files (uc_flo L5, uc_act L15, uc_com L14, uc_ire L15) add the
 factor `1/G_YRFR(R,S)` for %6 = S; uc_ncap and uc_cap have none. uc_cap.mod
 L36-50 (VDA ONLINE and ABS reserve terms, compiled for %VDA%%5 = YESS): the
 ONLINE term is [`uc_cap_online!`](@ref), right after the CAP term (M1.3
-change 44); ABS is refused by the generation driver.
+change 44); the ABS terms are `uc_cap_reserve!` (src/ext/abs, M1.7 change 7).
 
 GAMS: equcwrap.mod L42 with equserco.mod L23-46, uc_flo.mod L5, uc_act.mod
 L15, uc_com.mod L14, uc_ire.mod L15, uc_cap.mod L15-27, v4.9.7.
@@ -1195,6 +1450,9 @@ function uc_rs_lhs!(expr::JuMP.AffExpr, tm::TimesModel, n::String, r::String, t:
         uc_cap_online!(expr, tm, n, r, t, s; side, k0=sgn(side))
     end
     for (side, s) in pairs
+        abs_on(tm) && uc_cap_reserve!(expr, tm, n, r, t, s; side, k0=sgn(side))     # uc_cap.mod L44-50 (src/ext/abs)
+    end
+    for (side, s) in pairs
         uc_act!(expr, tm, n, r, t, s; side, k0=per_s(side, s))
     end
     for kind in ("PRD", "NET"), (side, s) in pairs
@@ -1209,8 +1467,38 @@ end
 """
     eq_uc!(tm::TimesModel) -> Int
 
-Generate the EQE_UC, EQE_UCR, EQE_UCT, EQE_UCRT, EQE_UCTS and EQE_UCRTS rows
-(VAR_UC = YES):
+Generate the user-constraint rows: for each equcwrap.mod include that acts
+(`uc_includes`), the eleven families of `eq_uc_include!`. Returns the number
+of rows.
+
+GAMS: eqmain.mod L229-232, v4.9.8.
+"""
+function eq_uc!(tm::TimesModel)
+    setup = uc_setup(tm)
+    has_rhs = !isempty(setup.rhsmap) || !isempty(setup.ut) || !isempty(setup.uts) ||
+              !isempty(gparam(tm, "UC_RHS")) || !isempty(gparam(tm, "UC_RHSR"))
+    has_rhs || return 0
+    return sum(eq_uc_include!(tm, setup, eq, bd) for (eq, bd) in uc_includes(tm))
+end
+
+"""
+    eq_uc_include!(tm, setup, eq, bd) -> Int
+
+One include of equcwrap.mod (`eq`: its %1, the equation type; `bd`: its %2, the bound type, or `nothing`
+for the first, `E BD`), on the maps `setup` of `uc_setup`. The forms below are those of the first
+(VAR_UC YES). In the other three (VAR_UC not YES) the rows are EQE_, EQG_ or EQL_UC*, with these changes
+(equcwrap.mod %2 to %5, equserco.mod L112-114):
+
+- EQE_UC and EQE_UCR stand on `UC_RHS(UC_N,bd)` and `UC_RHSR(R,UC_N,bd)` in place of the SUM over BD;
+  the other nine on the maps' members with the bound type: `UC_UT(UC_N,T,bd)`, `UC_UTS(UC_N,T,S,bd)`,
+  `UC_RHSMAP(R,T,UC_N,..,..,bd)`;
+- the slack variable is replaced by the right-hand side, `UC_RHSRT(R,UC_N,T,bd)\$(UC_RHSRT(R,UC_N,T,bd) NE 0)`
+  for EQ(l)_UCRT and so on (`uc_rhs!`); the UC_TIME term stays.
+
+A typed row has no slack variable, so one whose terms all drop out is no row (an infeasible one stops
+the run, as in GAMS; `gconstraint!`, G22).
+
+The EQE_UC, EQE_UCR, EQE_UCT, EQE_UCRT, EQE_UCTS and EQE_UCRTS rows:
 
     EQE_UC(UC_N)\$(SUM(BD\$UC_RHS(UC_N,BD),1)\$(SUM(UC_TS_SUM(UC_R_SUM(R,UC_N),S),1)\$SUM(UC_T_SUM(R,UC_N,T),1))) ..
         [several-period LHS summed over UC_R_SUM(R,UC_N)] =E= VAR_UC(UC_N) +
@@ -1268,15 +1556,14 @@ of them uc_ncap.mod L29 and cal_caps.mod L21-26 read `%VARV%_NCAP` and
 `%VARM%_SCAP` (`at = v`, `at = t`). The %SCUM% forms (equcwrap.mod L17:
 SPINES) are change 75, S_UC_RHS and S_UCOBJ change 74.
 
-GAMS: equcwrap.mod L22-42 with equserco.mod L23-78, L108-120, v4.9.7.
+GAMS: equcwrap.mod L13-42 with equserco.mod L23-120, v4.9.8.
 """
-function eq_uc!(tm::TimesModel)
-    setup = uc_setup(tm)
-    has_rhs = !isempty(setup.rhsmap) || !isempty(setup.ut) || !isempty(setup.uts) ||
-              !isempty(gparam(tm, "UC_RHS")) || !isempty(gparam(tm, "UC_RHSR"))
-    has_rhs || return 0
-    uc_unported(tm, setup)
-
+function eq_uc_include!(tm::TimesModel, setup, eq::String, bd::Union{String,Nothing})
+    # The members of the maps for this include: %3 of equcwrap.mod (none, or the bound type).
+    rhsmap = bd === nothing ? setup.rhsmap : [k[1:5] for k in setup.rhsmap if k[6] == bd]
+    ut = bd === nothing ? setup.ut : [k[1:2] for k in setup.ut if k[3] == bd]
+    uts = bd === nothing ? setup.uts : [k[1:3] for k in setup.uts if k[4] == bd]
+    fam(x) = eqtag(tm, "EQ$(eq)_$x")                                  # %EQ%%2_UC%3 (equserco.mod L23)
     milestonyr, modlyear = gset(tm, "MILESTONYR"), gset(tm, "MODLYEAR")
     r_sum, t_each = gset(tm, "UC_R_SUM"), gset(tm, "UC_T_EACH")
     ts_each = gset(tm, "UC_TS_EACH")
@@ -1291,10 +1578,7 @@ function eq_uc!(tm::TimesModel)
     # SUM((%7V(T))$UC_TIME(UC_N,R,T), %5 UC_TIME(UC_N,R,T)*FPD(T))) over `regions`.
     function add_time!(rhs, n, regions, t)
         (t,) in modlyear || return rhs
-        for r in regions
-            haskey(uc_time, (n, r, t)) && addconst!(rhs, gv(uc_time, (n, r, t)) * gv(fpd, (t,)))
-        end
-        return rhs
+        return uc_time_const!(rhs, (gv(uc_time, (n, r, t)) * gv(fpd, (t,)) for r in regions if haskey(uc_time, (n, r, t))))
     end
 
     # L118, %8 = 1: SUM((%7V(T))$UC_TIME(UC_N,R,T), UC_TIME(UC_N,R,T)*(LEAD(T)$UC_DYNDIR(R,UC_N,'RHS')
@@ -1303,12 +1587,13 @@ function eq_uc!(tm::TimesModel)
     dyndir = gset(tm, "UC_DYNDIR")
     function add_time_dyn!(rhs, n, regions, t)
         (t,) in modlyear || return rhs
+        terms = GNum[]
         for r in regions
             haskey(uc_time, (n, r, t)) || continue
             rhsdir = (r, n, "RHS") in dyndir
-            addconst!(rhs, gv(uc_time, (n, r, t)) * (gif(gv(lead, (t,)), rhsdir) + gif(gv(lagt, (t,)), !rhsdir)))
+            push!(terms, gv(uc_time, (n, r, t)) * (gif(gv(lead, (t,)), rhsdir) + gif(gv(lagt, (t,)), !rhsdir)))
         end
-        return rhs
+        return uc_time_const!(rhs, terms)
     end
     t_succ, rtsuc = gset(tm, "UC_T_SUCC"), setup.rtsuc
     # The rows of the dynamic families: `%SOW%` with the local `%SWS%`, SW_UCT(UC_N,T,SOW) (equcwrap.mod L16, L34-40;
@@ -1326,20 +1611,21 @@ function eq_uc!(tm::TimesModel)
     # UC_TS_SUM(UC_R_SUM(R,UC_N),S) and some UC_T_SUM(R,UC_N,T).
     tsum_of_n = indexby(gset(tm, "UC_T_SUM"), (2,))                # n -> UC_T_SUM(r,n,t)
     tsum_of_rn = indexby(gset(tm, "UC_T_SUM"), (1, 2))             # (r,n) -> UC_T_SUM(r,n,t)
-    bds = ("LO", "UP", "FX")                                       # BD (initsys.mod)
+    bds = bd === nothing ? UC_BD : (bd,)                           # SUM(BD$UC_RHS(UC_N,BD),1), or UC_RHS(UC_N,%2)
     uc_rhs, uc_rhsr = gparam(tm, "UC_RHS"), gparam(tm, "UC_RHSR")
     # SUM((%7V(T))$UC_TIME(UC_N,R,T), SUM(UC_T_SUM(R,UC_N,T), UC_TIME(UC_N,R,T)*FPD(T))): the
     # inner SUM over an already-controlled T is a condition (G18).
     function add_time_several!(rhs, n, regions)
+        terms = GNum[]
         for r in regions, (_, _, t) in get(tsum_of_rn, (r, n), _NO3)
             ((t,) in milestonyr && (t,) in modlyear && haskey(uc_time, (n, r, t))) || continue
-            addconst!(rhs, gv(uc_time, (n, r, t)) * gv(fpd, (t,)))
+            push!(terms, gv(uc_time, (n, r, t)) * gv(fpd, (t,)))
         end
-        return rhs
+        return uc_time_const!(rhs, terms)
     end
     uc_n_order = [k[1] for k in gset(tm, "UC_N").keys]
     for n in uc_n_order
-        any(bd -> haskey(uc_rhs, (n, bd)), bds) || continue
+        any(b -> haskey(uc_rhs, (n, b)), bds) || continue
         regs = get(regs_of_n, n, String[])
         any(r -> !isempty(tssum(r, n)), regs) || continue
         isempty(get(tsum_of_n, (n,), _NO3)) && continue
@@ -1347,27 +1633,27 @@ function eq_uc!(tm::TimesModel)
             set_sow!(tm, sow)
             lhs = uc_several_lhs!(JuMP.AffExpr(0.0), tm, n, regs, r -> tssum(r, n))
             rhs = JuMP.AffExpr(0.0)
-            addterm!(rhs, GNum(1.0), tm, "VAR_UC", n)
+            uc_rhs!(rhs, tm, bd, "VAR_UC", (n,), "UC_RHS", (n,))
             add_time_several!(rhs, n, regs)
-            gconstraint!(tm, eqtag(tm, "EQE_UC"), sowkey(tm, (n,)), "E", lhs, rhs) === nothing || (n_rows += 1)
+            uc_row!(tm, fam("UC"), sowkey(tm, (n,)), eq, lhs, rhs) === nothing || (n_rows += 1)
         end
     end
     # EQE_UCR(R,UC_N), equcwrap L24, %8 = 2, over UC_R_EACH(R,UC_N).
     for (r, n) in gset(tm, "UC_R_EACH")
         (r,) in gset(tm, "REG") || continue
-        any(bd -> haskey(uc_rhsr, (r, n, bd)), bds) || continue
+        any(b -> haskey(uc_rhsr, (r, n, b)), bds) || continue
         (!isempty(tssum(r, n)) && !isempty(get(tsum_of_rn, (r, n), _NO3))) || continue
         for sow in sow_rows(tm)   # %SOW% (equcwrap.mod L24)
             set_sow!(tm, sow)
             lhs = uc_several_lhs!(JuMP.AffExpr(0.0), tm, n, (r,), rr -> tssum(rr, n))
             rhs = JuMP.AffExpr(0.0)
-            addterm!(rhs, GNum(1.0), tm, "VAR_UCR", n, r)
+            uc_rhs!(rhs, tm, bd, "VAR_UCR", (n, r), "UC_RHSR", (r, n))
             add_time_several!(rhs, n, (r,))
-            gconstraint!(tm, eqtag(tm, "EQE_UCR"), sowkey(tm, (r, n)), "E", lhs, rhs) === nothing || (n_rows += 1)
+            uc_row!(tm, fam("UCR"), sowkey(tm, (r, n)), eq, lhs, rhs) === nothing || (n_rows += 1)
         end
     end
     # EQE_UCT(UC_N,T), equcwrap L26.
-    for (n, t) in setup.ut
+    for (n, t) in ut
         (t,) in milestonyr || continue
         regs = get(regs_of_n, n, String[])
         any(r -> (r, n, t) in t_each && !isempty(tssum(r, n)), regs) || continue
@@ -1375,26 +1661,26 @@ function eq_uc!(tm::TimesModel)
             set_sow!(tm, sow)
             lhs = uc_lhs!(JuMP.AffExpr(0.0), tm, n, regs, t, r -> tssum(r, n))
             rhs = JuMP.AffExpr(0.0)
-            addterm!(rhs, GNum(1.0), tm, "VAR_UCT", n, t)
+            uc_rhs!(rhs, tm, bd, "VAR_UCT", (n, t), "UC_RHST", (n, t))
             add_time!(rhs, n, regs, t)
-            gconstraint!(tm, eqtag(tm, "EQE_UCT"), swt(tm, (n, t), t), "E", lhs, rhs) === nothing || (n_rows += 1)
+            uc_row!(tm, fam("UCT"), swt(tm, (n, t), t), eq, lhs, rhs) === nothing || (n_rows += 1)
         end
     end
     # EQE_UCRT(R,T,UC_N), equcwrap L28: RT(%R_T%,UC_N), SUBT in a stepped run (maindrv.mod L38-40).
     tx = eq_periods(tm)
-    for (r, t, n, num, s) in setup.rhsmap
+    for (r, t, n, num, s) in rhsmap
         (num == "SEVERAL" && s == "ANNUAL" && (t,) in tx) || continue
         for sow in sw_rows(tm, t)   # %SWT% (equcwrap.mod L28)
             set_sow!(tm, sow)
             lhs = uc_lhs!(JuMP.AffExpr(0.0), tm, n, (r,), t, rr -> tssum(rr, n))
             rhs = JuMP.AffExpr(0.0)
-            addterm!(rhs, GNum(1.0), tm, "VAR_UCRT", n, r, t)
+            uc_rhs!(rhs, tm, bd, "VAR_UCRT", (n, r, t), "UC_RHSRT", (r, n, t))
             add_time!(rhs, n, (r,), t)
-            gconstraint!(tm, eqtag(tm, "EQE_UCRT"), swt(tm, (r, t, n), t), "E", lhs, rhs) === nothing || (n_rows += 1)
+            uc_row!(tm, fam("UCRT"), swt(tm, (r, t, n), t), eq, lhs, rhs) === nothing || (n_rows += 1)
         end
     end
     # EQE_UCTS(UC_N,T,S), equcwrap L30.
-    for (n, t, s) in setup.uts
+    for (n, t, s) in uts
         (t,) in milestonyr || continue
         regs = get(regs_of_n, n, String[])
         any(r -> (r, n, t) in t_each && (r, n, s) in ts_each, regs) || continue
@@ -1402,43 +1688,41 @@ function eq_uc!(tm::TimesModel)
             set_sow!(tm, sow)
             lhs = uc_lhs!(JuMP.AffExpr(0.0), tm, n, regs, t, _ -> (s,))
             rhs = JuMP.AffExpr(0.0)
-            addterm!(rhs, GNum(1.0), tm, "VAR_UCTS", n, t, s)
+            uc_rhs!(rhs, tm, bd, "VAR_UCTS", (n, t, s), "UC_RHSTS", (n, t, s))
             add_time!(rhs, n, regs, t)
-            gconstraint!(tm, eqtag(tm, "EQE_UCTS"), swt(tm, (n, t, s), t), "E", lhs, rhs) === nothing || (n_rows += 1)
+            uc_row!(tm, fam("UCTS"), swt(tm, (n, t, s), t), eq, lhs, rhs) === nothing || (n_rows += 1)
         end
     end
     # EQE_UCRTS(R,T,UC_N,S), equcwrap L32: RTS(%R_T%,UC_N,RTS(S)).
-    for (r, t, n, num, s) in setup.rhsmap
+    for (r, t, n, num, s) in rhsmap
         (num == "EACH" && (t,) in tx) || continue
         for sow in sw_rows(tm, t)   # %SWT% (equcwrap.mod L32)
             set_sow!(tm, sow)
             lhs = uc_lhs!(JuMP.AffExpr(0.0), tm, n, (r,), t, _ -> (s,))
             rhs = JuMP.AffExpr(0.0)
-            addterm!(rhs, GNum(1.0), tm, "VAR_UCRTS", n, r, t, s)
+            uc_rhs!(rhs, tm, bd, "VAR_UCRTS", (n, r, t, s), "UC_RHSRTS", (r, n, t, s))
             add_time!(rhs, n, (r,), t)
-            gconstraint!(tm, eqtag(tm, "EQE_UCRTS"), swt(tm, (r, t, n, s), t), "E", lhs, rhs) === nothing || (n_rows += 1)
+            uc_row!(tm, fam("UCRTS"), swt(tm, (r, t, n, s), t), eq, lhs, rhs) === nothing || (n_rows += 1)
         end
     end
     # EQE_UCRS(R,T,UC_N,TSL,SL), equcwrap L42: RS(%R_T%,UC_N,TSL(UC_NUMBER),RTS(SL)).
     uc_ds = gset_opt(tm.data, "UC_DS", 3)
-    for (r, t, n, tsl, sl) in setup.rhsmap
+    for (r, t, n, tsl, sl) in rhsmap
         ((r, n, tsl) in uc_ds && (t,) in tx) || continue
         pairs = uc_rs_pairs(tm, r, n, tsl, sl)
         for sow in sw_rows(tm, t)   # %SWT% (equcwrap.mod L42)
             set_sow!(tm, sow)
             lhs = uc_rs_lhs!(JuMP.AffExpr(0.0), tm, n, r, t, pairs)
             rhs = JuMP.AffExpr(0.0)
-            addterm!(rhs, GNum(1.0), tm, "VAR_UCRTS", n, r, t, sl)
+            uc_rhs!(rhs, tm, bd, "VAR_UCRTS", (n, r, t, sl), "UC_RHSRTS", (r, n, t, sl))
             if (t,) in modlyear && haskey(uc_time, (n, r, t))      # L117 with %5 = the (SIDE, S) sum
-                for (side, _) in pairs
-                    addconst!(rhs, gv(gparam(tm, "UC_SIGN"), (side,)) * (gv(uc_time, (n, r, t)) * gv(fpd, (t,))))
-                end
+                uc_time_const!(rhs, (gv(gparam(tm, "UC_SIGN"), (side,)) * (gv(uc_time, (n, r, t)) * gv(fpd, (t,))) for (side, _) in pairs))
             end
-            gconstraint!(tm, eqtag(tm, "EQE_UCRS"), swt(tm, (r, t, n, tsl, sl), t), "E", lhs, rhs) === nothing || (n_rows += 1)
+            uc_row!(tm, fam("UCRS"), swt(tm, (r, t, n, tsl, sl), t), eq, lhs, rhs) === nothing || (n_rows += 1)
         end
     end
     # EQE_UCSU(UC_N,T), equcwrap L34.
-    for (n, t) in setup.ut
+    for (n, t) in ut
         (t,) in milestonyr || continue
         regs = get(regs_of_n, n, String[])
         any(r -> (r, n, t) in t_succ && !isempty(tssum(r, n)), regs) || continue
@@ -1446,37 +1730,37 @@ function eq_uc!(tm::TimesModel)
             set_sow!(tm, sow)
             lhs = dyn!(JuMP.AffExpr(0.0), n, nothing, regs, t, r -> tssum(r, n))
             rhs = JuMP.AffExpr(0.0)
-            addterm!(rhs, GNum(1.0), tm, "VAR_UCT", n, t)
+            uc_rhs!(rhs, tm, bd, "VAR_UCT", (n, t), "UC_RHST", (n, t))
             add_time_dyn!(rhs, n, regs, t)
-            gconstraint!(tm, eqtag(tm, "EQE_UCSU"), sowkey(tm, (n, t)), "E", lhs, rhs) === nothing || (n_rows += 1)
+            uc_row!(tm, fam("UCSU"), sowkey(tm, (n, t)), eq, lhs, rhs) === nothing || (n_rows += 1)
         end
     end
     # EQE_UCRSU(R,T,UC_N), equcwrap L36.
-    for (r, t, n, num, s) in setup.rhsmap
+    for (r, t, n, num, s) in rhsmap
         (num == "DYNAMIC" && s == "ANNUAL" && (r, t, n) in rtsuc) || continue
         for sow in uct_rows(n, t)   # %SOW% with SW_UCT(UC_N,T,SOW) (equcwrap.mod L16, L36)
             set_sow!(tm, sow)
             lhs = dyn!(JuMP.AffExpr(0.0), n, r, (r,), t, rr -> tssum(rr, n))
             rhs = JuMP.AffExpr(0.0)
-            addterm!(rhs, GNum(1.0), tm, "VAR_UCRT", n, r, t)
+            uc_rhs!(rhs, tm, bd, "VAR_UCRT", (n, r, t), "UC_RHSRT", (r, n, t))
             add_time_dyn!(rhs, n, (r,), t)
-            gconstraint!(tm, eqtag(tm, "EQE_UCRSU"), sowkey(tm, (r, t, n)), "E", lhs, rhs) === nothing || (n_rows += 1)
+            uc_row!(tm, fam("UCRSU"), sowkey(tm, (r, t, n)), eq, lhs, rhs) === nothing || (n_rows += 1)
         end
     end
     # EQE_UCRSUS(R,T,UC_N,S), equcwrap L38.
-    for (r, t, n, num, s) in setup.rhsmap
+    for (r, t, n, num, s) in rhsmap
         (num == "SUCC" && (r, t, n) in rtsuc) || continue
         for sow in uct_rows(n, t)   # %SOW% with SW_UCT(UC_N,T,SOW) (equcwrap.mod L16, L38)
             set_sow!(tm, sow)
             lhs = dyn!(JuMP.AffExpr(0.0), n, r, (r,), t, _ -> (s,))
             rhs = JuMP.AffExpr(0.0)
-            addterm!(rhs, GNum(1.0), tm, "VAR_UCRTS", n, r, t, s)
+            uc_rhs!(rhs, tm, bd, "VAR_UCRTS", (n, r, t, s), "UC_RHSRTS", (r, n, t, s))
             add_time_dyn!(rhs, n, (r,), t)
-            gconstraint!(tm, eqtag(tm, "EQE_UCRSUS"), sowkey(tm, (r, t, n, s)), "E", lhs, rhs) === nothing || (n_rows += 1)
+            uc_row!(tm, fam("UCRSUS"), sowkey(tm, (r, t, n, s)), eq, lhs, rhs) === nothing || (n_rows += 1)
         end
     end
     # EQE_UCSUS(UC_N,T,S), equcwrap L40.
-    for (n, t, s) in setup.uts
+    for (n, t, s) in uts
         (t,) in milestonyr || continue
         regs = get(regs_of_n, n, String[])
         any(r -> (r, n, t) in t_succ && (r, n, s) in ts_each, regs) || continue
@@ -1484,9 +1768,9 @@ function eq_uc!(tm::TimesModel)
             set_sow!(tm, sow)
             lhs = dyn!(JuMP.AffExpr(0.0), n, nothing, regs, t, _ -> (s,))
             rhs = JuMP.AffExpr(0.0)
-            addterm!(rhs, GNum(1.0), tm, "VAR_UCTS", n, t, s)
+            uc_rhs!(rhs, tm, bd, "VAR_UCTS", (n, t, s), "UC_RHSTS", (n, t, s))
             add_time_dyn!(rhs, n, regs, t)
-            gconstraint!(tm, eqtag(tm, "EQE_UCSUS"), sowkey(tm, (n, t, s)), "E", lhs, rhs) === nothing || (n_rows += 1)
+            uc_row!(tm, fam("UCSUS"), sowkey(tm, (n, t, s)), eq, lhs, rhs) === nothing || (n_rows += 1)
         end
     end
     return n_rows

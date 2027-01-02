@@ -1,0 +1,41 @@
+* TIMES.jl crafted case demo12_ggblk (reference/crafted.toml, 2 Jan 2027): demo12_gg2 (a two-way gas pipeline between
+* REG1 and REG2) with retirement blocks, RCAP_BLK, and no GG_PP. The blocks alone make the run a mixed-integer one
+* (init_ext.dsc L19 sets SOLMIP YES), so gasgrids.vda L62 sets GG_M1 to 1 and L106 makes VAR_GG_Y, the direction of the
+* flow, binary for a pipeline without pressure points.
+* - REG1 ELCTECOA00 retires in blocks of 20 GW and REG2 ELCTEGAS00 in blocks of 10 GW (or all of the rest); their fixed
+*   costs are raised so that retiring pays;
+* - imported gas costs more in REG2 than in REG1 up to 2015 and less from 2030, so gas flows both ways, and GG_KGF is
+*   small enough for the pipeline to be full.
+* The numbers are made up.
+$ONEMPTY
+$ONEPS
+$ONWARNING
+SET PRC_RCAP
+/
+REG1.ELCTECOA00
+REG2.ELCTEGAS00
+/
+
+PARAMETER RCAP_BLK
+/
+REG1.2005.ELCTECOA00 20
+REG2.2005.ELCTEGAS00 10
+/;
+
+PARAMETER NCAP_FOM
+/
+REG1.2005.ELCTECOA00.MEURO05 240
+REG2.2005.ELCTEGAS00.MEURO05 150
+/;
+
+PARAMETER GG_KGF
+/
+REG1.2005.TU_GAS_PIPE.GAS 0.003
+/;
+
+PARAMETER IRE_PRICE
+/
+REG2.2005.IMPGAS1.GAS.ANNUAL.REG2.IMP.MEURO05 7
+REG2.2015.IMPGAS1.GAS.ANNUAL.REG2.IMP.MEURO05 7
+REG2.2030.IMPGAS1.GAS.ANNUAL.REG2.IMP.MEURO05 3
+/;

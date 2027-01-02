@@ -17,7 +17,9 @@
 # DEFINED (G35): a data statement (an empty `//` list too), a `$MACRO` name, and an assignment compiled
 # before the `$IF` (gassigned!: preppm.mod L27-28, R_CUREX made DEFINED by an assignment that never
 # runs, `$NO`). The variants of issue #87 (an assignment in a branch not taken, to an attribute) are
-# still to be checked with GAMS.
+# still to be checked with GAMS. G141: `$CLEAR x`, and an OPTION statement with CLEAR=x or KILL=x compiled
+# before the `$IF` (gcleared!), give DEFINED; `$KILL x` takes it away, but gives it to a set that holds no
+# member (gkill!).
 #
 # GAMS rules followed (GAMS 54 manual: Dollar Control Options; Data Entry; Compile-Time Variables),
 # and the checks that confirm each against the input/ dumps are in docs/m14-plan.md. Behaviour not
@@ -33,7 +35,7 @@ mutable struct GSym
     alias::String                     # :alias: the set it names
     dim::Int                          # -1 until a domain or a record fixes it
     hasdata::Bool
-    assigned::Bool                    # an assignment to it has been compiled: DEFINED (G35)
+    assigned::Bool                    # DEFINED without a data statement: an assignment (G35), $CLEAR, OPTION CLEAR or KILL (G141) compiled
     members::Dict{Vector{String},String}                 # sets: member => element text
     vals::Dict{Vector{String},Tuple{Float64,Symbol}}     # parameters, scalars: value, special (:eps, ...)
 end
@@ -70,6 +72,7 @@ mutable struct GamsCompile
     later::Bool                       # past `$BATINCLUDE maindrv.mod`: executable statements are not queued
     pending::String                   # a statement of TIMES code still open at a dollar line
     pendline::Int
+    pendsegs::Vector{Tuple{Int,String,Int}}   # where its lines stand: for each block, lines of `pending` before it, file, first line
     eolcom::String                    # $EOLCOM marker ("" when off)
     trace::Vector{Tuple{Int,String}}  # the files included: level, name (the listing's Include File Summary)
     macros::Set{String}               # $MACRO names (upper case): DECLARED and DEFINED hold for them (VNRET)
@@ -77,12 +80,13 @@ mutable struct GamsCompile
     gdxin::String                     # readbprice.mod: the base-price folder $GDXIN opened ("" when none; q1, 19 Nov 2026)
     errors::Int                       # compile errors not yet cleared ($LOAD without a file; ERRORFREE, $CLEARERROR)
     setby::Dict{String,Bool}          # a global's last $SETGLOBAL: true when a file of the run's own set it (src/dd/controls.jl)
+    snap::Any                         # the controls kept where the run reaches maindrv.mod (ControlSnap, src/dd/controls.jl; M1.5 change 18)
 end
 
 function GamsCompile(; dirs=String[], licencelevel::Int=0, full::Bool=false)
     GamsCompile(Dict{String,String}(), GLevel[], Dict{String,GSym}(), 0, LabelTable(),
         false, false, false, false, 0, String[], Tuple{GSym,Vector{String}}[], Tuple{String,Int,String}[], String.(dirs), false, licencelevel,
-        full, false, "", 0, "", Tuple{Int,String}[], Set{String}(), Set{String}(), "", 0, Dict{String,Bool}())
+        full, false, "", 0, Tuple{Int,String,Int}[], "", Tuple{Int,String}[], Set{String}(), Set{String}(), "", 0, Dict{String,Bool}(), nothing)
 end
 
 compile_error(file, line, msg) = throw(DDSyntaxError(file, line, msg))
@@ -90,7 +94,8 @@ compile_error(file, line, msg) = throw(DDSyntaxError(file, line, msg))
 # ---- compile-time variables ---------------------------------------------------------------------
 
 # %name%: a local of the current level, then a scoped variable of this or an enclosing level, then a
-# global (GAMS manual, "Compile-Time Variables": local, scoped and global, searched in that order)
+# global (GAMS manual, "Compile-Time Variables": local, scoped and global, searched in that order; G119: a
+# $SET value is read before a global of the same name, whichever line comes last)
 function gvar(g::GamsCompile, name::AbstractString)
     k = uppercase(name)
     isempty(g.stack) || haskey(g.stack[end].locals, k) && return g.stack[end].locals[k]
@@ -103,24 +108,53 @@ gisset(g::GamsCompile, name) = gvar(g, name) !== nothing
 
 const G_SYSTEM = Dict("SYSTEM.TITLE" => "TIMES", "SYSTEM.INCPARENT" => "")
 
-# Substitute %name% (defined names only; an undefined one stays as written) and %1, %2, ..., %12
-# (arguments of the current include level, any number of digits: uc_flo.mod L27 has %11 and %12; a
-# missing argument is empty, as in GAMS)
+# what may follow a `%`: digits, a `$`, a name and its closing `%`, or a name with a dot of one of GAMS's own tables
+const G_PERCENT = r"%(?:([0-9]+)|(\$)|([A-Za-z][A-Za-z0-9_]*)%|((?:system|gams|sysenv|solvelink|solprint|modelstat|solvestat|handlestatus)\.[A-Za-z0-9_.]+)%)"i
+
+"""
+    gsubst(g, s) -> String
+
+The line `s` with its compile-time variables and arguments replaced, as GAMS does it: one pass from left to
+right over the line as written, before anything else on the line is read, and what is put in is not read again
+(G183; GAMS 54.6.1, compile only, 2 Jan 2027). At each `%`, the first of these that fits:
+
+- digits: the argument of that number of the current include level, all digits taken, leading zeros allowed
+  (`%12`, `%01`); empty when there is no such argument. `%0` is the file's own path. So `%3%SOLVEDA%%3`
+  (rptlite.rpt L134) is `%3`, `%SOLVEDA%`, `%3`, and `%1A%` is `%1` and the text `A%`;
+- `\$`: the `%` is dropped;
+- a name between two `%`: its value. When the name is not set, `%NAME` stays and its closing `%` may open the
+  next one: `%NOPE%A%` is `%NOPE` and the value of A;
+- otherwise the `%` is text.
+
+`%SYSTEM.TITLE%`, `%SYSTEM.INCPARENT%` and `%SYSTEM.LICENSELEVEL%` have the values TIMES.jl gives them; the other
+names with a dot of GAMS's own tables (`%SYSTEM.FILESYS%`, `%gams.idir1%`, `%solvelink.AsyncGrid%`) stay as
+written, whole.
+
+# GAMS: every line with a `%`; where the order decides: rptlite.rpt L134, v4.9.8
+"""
 function gsubst(g::GamsCompile, s::AbstractString)
     occursin('%', s) || return String(s)
-    s = replace(s, r"%([A-Za-z_][A-Za-z0-9_.]*)%" => function (m)
-        n = m[2:end-1]
-        u = uppercase(n)
-        u == "SYSTEM.LICENSELEVEL" && return string(g.licencelevel)
-        haskey(G_SYSTEM, u) && return G_SYSTEM[u]
-        v = gvar(g, n)
-        v === nothing ? m : v
-    end)
-    replace(s, r"%([1-9][0-9]*)" => function (m)
-        i = parse(Int, m[2:end])
-        args = isempty(g.stack) ? String[] : g.stack[end].args
-        i <= length(args) ? args[i] : ""
-    end)
+    out = IOBuffer()
+    i = firstindex(s)
+    while (m = match(G_PERCENT, s, i)) !== nothing
+        write(out, SubString(s, i, prevind(s, m.offset)))
+        i = m.offset + ncodeunits(m.match)
+        if m[1] !== nothing
+            k = something(tryparse(Int, m[1]), typemax(Int))
+            lv = isempty(g.stack) ? nothing : g.stack[end]
+            lv === nothing || write(out, k == 0 ? lv.file : k <= length(lv.args) ? lv.args[k] : "")
+        elseif m[2] !== nothing
+            write(out, '$')
+        elseif m[3] !== nothing
+            v = gvar(g, m[3])
+            v === nothing ? (i -= 1; write(out, '%', m[3])) : write(out, v)
+        else
+            u = uppercase(m[4])
+            write(out, u == "SYSTEM.LICENSELEVEL" ? string(g.licencelevel) : get(G_SYSTEM, u, m.match))
+        end
+    end
+    write(out, SubString(s, i))
+    String(take!(out))
 end
 
 # the value of $SET name value: a quoted value loses its quotes, and what follows it on the line is
@@ -312,7 +346,8 @@ end
 function gdomain_filter!(g::GamsCompile, file, line)
     isempty(g.outside) && return nothing
     n, first1 = length(g.outside), g.warnlog[1]
-    gvar(g, "DATAGDX") == "YES" || throw(UnportedError(
+    # setglobs.gms L13, `$IF NOT %DATAGDX%==YES` without quotes: capitals alone, blanks dropped (G119)
+    gif_equal(something(gvar(g, "DATAGDX"), "%DATAGDX%"), "YES") || throw(UnportedError(
         "$n records with a label outside its domain set, without \$SET DATAGDX YES: GAMS keeps them " *
         "(setglobs.gms L13: no GDX filter). First: $first1"))
     for (s, key) in g.outside
@@ -327,13 +362,35 @@ function gdomain_filter!(g::GamsCompile, file, line)
     return nothing
 end
 
+# One block of lines, already substituted, from line `firstline` of `file`. An error names the file and the line the
+# text stands on, also where the statement began in another file or before a dollar line (`g.pendsegs`).
 function gstatements!(g::GamsCompile, text::AbstractString, file, firstline; source::Bool, final::Bool=false)
+    segs = [(0, String(file), Int(firstline))]
     # TIMES code: a statement still open at the end (it goes on after a dollar line) waits in g.pending
-    if source
+    if source && !isempty(g.pending)
+        segs = [g.pendsegs; (count('\n', g.pending), String(file), Int(firstline))]
         text = g.pending * text
-        firstline = isempty(g.pending) ? firstline : g.pendline
+        firstline = g.pendline
         g.pending = ""
     end
+    try
+        gstatements1!(g, text, file, firstline; source, final)
+    catch e
+        e isa DDSyntaxError || rethrow()
+        o = e.line - firstline
+        k = findlast(x -> x[1] <= o, segs)
+        k === nothing && rethrow()
+        throw(DDSyntaxError(segs[k][2], segs[k][3] + o - segs[k][1], e.msg))
+    end
+    if !isempty(g.pending) && source
+        o = g.pendline - firstline            # the lines before the open statement are done
+        k = something(findlast(x -> x[1] <= o, segs), 1)
+        g.pendsegs = [(0, segs[k][2], segs[k][3] + o - segs[k][1]); [(a - o, f, l) for (a, f, l) in segs[k+1:end]]]
+    end
+    nothing
+end
+
+function gstatements1!(g::GamsCompile, text::AbstractString, file, firstline; source::Bool, final::Bool)
     rest = source && !final ? Ref(("", 0)) : nothing
     items = parse_dd(text; file, source, firstline, rest)
     if source && !isempty(first(rest[]))
@@ -360,7 +417,11 @@ function gstatements!(g::GamsCompile, text::AbstractString, file, firstline; sou
             # executable statements before maindrv.mod run after compilation (INIT_EXEC); those after it
             # run after the input checkpoint, in TIMES.jl's own translation (M1.1-M1.3), so are skipped
             it.keyword == "EXEC" && !g.later && push!(g.exec, (basename(it.file), it.line, it.text))
-            # OPTION, MODEL, FILE statements do not change data
+            # OPTION CLEAR=x and KILL=x make x DEFINED from here on, also inside an IF or a LOOP (G141). What they
+            # do to the data, when the program runs, is not followed; other OPTION, MODEL, FILE statements do not
+            # change data
+            it.keyword == "EXEC" ? gcleared!(g, it.text) :
+                uppercase(it.keyword) in ("OPTION", "OPTIONS") && gcleared!(g, "OPTION\n" * it.text)
         else
             compile_error(it.file, it.line, "a dollar line inside a statement block")   # not reached
         end
@@ -431,15 +492,16 @@ function ginclude!(g::GamsCompile, path::AbstractString, args::Vector{String})
     n = length(lines)
     block = IOBuffer()
     bstart = 1
+    mcont = 0                         # the line that continues a `$MACRO` ending with `\` (eqlducs.vda L60-61 SPRSV, ABS)
     flush!() = begin
         t = String(take!(block))
         # after maindrv.mod the run file is TIMES code too (the harness's TJL_SOLVEINFO statements)
-        isempty(strip(t)) || gstatements!(g, gsubst(g, t), path, bstart; source=gsource(path) || g.later)
+        isempty(strip(t)) || gstatements!(g, t, path, bstart; source=gsource(path) || g.later)
     end
     while i <= n && !g.done
-        l = lines[i]
-        # a line that starts with %1 (err_stat.mod L41) may become a dollar line once substituted
-        startswith(l, '%') && (l = gsubst(g, l))
+        # the end-of-line comment goes from the line as written, also on a dollar line, and then the line is
+        # substituted, once (G183). One that starts with %1 (err_stat.mod L52) may become a dollar line by it
+        l = gsubst(g, isempty(g.eolcom) ? lines[i] : gstripeol(lines[i], g.eolcom))
         if startswith(l, '$')
             flush!()
             # options without arguments may share a line ($ onlisting ontext, initsys.mod L5);
@@ -460,13 +522,21 @@ function ginclude!(g::GamsCompile, path::AbstractString, args::Vector{String})
                 bstart = i
                 continue
             end
-            jump = gdollar!(g, gsubst(g, rest), path, i)
+            jump = gdollar!(g, rest, path, i)
             jump === :exit && break       # $EXIT: the rest of this file is not read
+            occursin(r"^\s*macro\b.*\\\s*$"i, rest) && (mcont = i + 1)
+            if jump isa Tuple && i == mcont
+                # code from a $IF line that continues a macro: part of the macro's body, not a statement
+                gnoterefs!(g, jump[2])
+                i += 1
+                bstart = i
+                continue
+            end
             if jump isa Tuple
                 # code from a $IF line: the start of the next block
                 i += 1
                 bstart = i - 1
-                write(block, isempty(g.eolcom) ? jump[2] : gstripeol(jump[2], g.eolcom), '\n')
+                write(block, jump[2], '\n')
                 continue
             end
             if jump === :skipnext
@@ -491,7 +561,7 @@ function ginclude!(g::GamsCompile, path::AbstractString, args::Vector{String})
             i += 1
             bstart = i
         else
-            write(block, isempty(g.eolcom) ? l : gstripeol(l, g.eolcom), '\n')
+            write(block, l, '\n')
             i += 1
         end
     end
@@ -540,6 +610,26 @@ function gdollar!(g::GamsCompile, s::AbstractString, file, line)
         # then the global one; $SETGLOBAL clears neither of the others (discrepancies G62: STAGES under SENSIS,
         # initmty.mod L435, initmty.stc L10, maindrv.mod L34)
         isempty(more) || return gdollar!(g, more, file, line)
+    elseif cmd in ("DROP", "DROPGLOBAL", "DROPLOCAL")
+        # M1.5 change 18 (G120): $DROP name takes away the scoped value ($SET) of the file that holds the line,
+        # and no other: not the scoped value of a file that includes this one (in an included file the
+        # including file's $SET stays, for this file too), not a local and not a global. Where this file's own
+        # value goes, what was behind it shows again (an including file's $SET, else the global).
+        # $DROPGLOBAL takes away the global; $DROPLOCAL the local of this file (readbprice.mod L16). A name
+        # that is not set there is left as it is. Run in GAMS 54.6.1 on 31 Dec 2026 (G120).
+        nm = match(r"^(\S+)\s*(.*)$"s, rest)
+        nm === nothing && compile_error(file, line, "\$$cmd without a name")
+        k = uppercase(nm[1])
+        gcontrol_drop!(g, cmd, k, file, line)     # src/dd/controls.jl
+        if cmd == "DROPGLOBAL"
+            delete!(g.globals, k)
+            delete!(g.setby, k)
+        elseif cmd == "DROPLOCAL"
+            delete!(g.stack[end].locals, k)
+        else
+            delete!(g.stack[end].scoped, k)
+        end
+        isempty(strip(nm[2])) || return gdollar!(g, nm[2], file, line)
     elseif cmd in ("IF", "IFI")
         ok, tail = gcondition(g, rest, cmd == "IFI", file, line)
         return gtail!(g, ok, tail, file, line)
@@ -583,6 +673,9 @@ function gdollar!(g::GamsCompile, s::AbstractString, file, line)
         for n in split(rest, r"[\s,]+"; keepempty=false)
             x = gsym(g, n)
             x === nothing && continue
+            # DEFINED afterwards (G141): `$CLEAR` always gives it; `$KILL` gives it to a set without a member and
+            # takes it from every other symbol (RCAP_BLK, initmty.mod L455), until a later statement gives it back
+            cmd == "KILL" ? gkill!(x) : (x.assigned = true)
             empty!(x.members); empty!(x.vals)
         end
     elseif cmd in ("ONMULTI", "OFFMULTI")
@@ -598,7 +691,11 @@ function gdollar!(g::GamsCompile, s::AbstractString, file, line)
     elseif cmd == "EOLCOM"
         # one marker; more dollar commands may follow (`$SHIFT SHIFT EOLCOM %P2% GOTO %1`, solsysd.v3 L7)
         m2 = match(r"^(\S+)\s*(.*)$"s, strip(rest))
-        m2 === nothing && compile_error(file, line, "\$EOLCOM without a marker")
+        if m2 === nothing
+            # the marker in use given again is cut as a comment (GAMS: error 286); it stays in use, as before
+            isempty(g.eolcom) && compile_error(file, line, "\$EOLCOM without a marker")
+            return nothing
+        end
         g.eolcom = String(m2[1])
         isempty(m2[2]) || return gdollar!(g, m2[2], file, line)
     elseif cmd == "LABEL"
@@ -676,8 +773,8 @@ end
 const G_NOEFFECT = Set(["OFFLISTING", "ONLISTING", "TITLE", "STITLE", "PHANTOM", "ONSYMLIST", "OFFSYMLIST",
     "ONUELLIST", "OFFUELLIST", "ONMIXED", "USE999", "SETENV", "ECHO", "ECHON", "ONRECURSE",
     "OFFRECURSE", "ONUNI", "OFFUNI", "HIDDEN", "OFFINCLUDE", "ONINCLUDE", "OFFUPPER", "ONUPPER", "LOG", "SHOW",
-    "STARS", "SINGLE", "DOUBLE", "EJECT", "LINES", "ONDOLLAR", "OFFDOLLAR", "ONGLOBAL", "OFFGLOBAL", "DROP",
-    "DROPLOCAL", "DROPGLOBAL", "ONVERBATIM", "OFFVERBATIM", "ONECHO", "OFFECHO",
+    "STARS", "SINGLE", "DOUBLE", "EJECT", "LINES", "ONDOLLAR", "OFFDOLLAR", "ONGLOBAL", "OFFGLOBAL",
+    "ONVERBATIM", "OFFVERBATIM", "ONECHO", "OFFECHO",
     # error 141 on or off (the harness's SENSIS pre-solve run, runfile.py); the implied .L of variables in
     # executable code (the report writer that solve.stc L7 compiles under SENSIS, rptlite.rpt L171)
     "ONIMPLICITASSIGN", "OFFIMPLICITASSIGN", "ONDOTL", "OFFDOTL"])
@@ -873,14 +970,36 @@ function gcondition1(g::GamsCompile, s::AbstractString, ci::Bool, file, line)
     elseif (m = match(r"^errorfree\s*(.*)$"is, s)) !== nothing
         return (g.errors == 0, m[1])
     end
+    r = gcompare(s, ci)
+    r === nothing && compile_error(file, line, "a \$IF condition outside what TIMES.jl reads: $s")
+    return r
+end
+
+"""
+    gcompare(s, ci) -> (true/false, the rest of the line), or nothing
+
+The comparison of `\$IF a==b` (`ci`: `\$IFI`, any case) on the text `s` in which the `%name%` are already
+replaced: each side is a quoted text, which loses that one pair of quotes, or a run of non-blank
+characters. So `'ACT'==ACT` and `'YES' == YES` are true and `"'ACT'"==ACT` is false (the left side is then
+`'ACT'` with its single quotes). Blanks and tabs around a side go; no other character does: with a no-break
+space beside it `YES` is not YES in GAMS, and a form feed or a vertical tab is a compile error there. `nothing` when the text is not of that form. One limit: an unquoted left
+side cannot hold a `=` (`a=b==a=b` is true in GAMS and gives `nothing` here); no control the source tests
+has such a value. The one comparison of the DD
+reader, of `maindrv_controls`, of `controls_unported` and of the model's switches (`gif_equal`, `yes_ifi`,
+src/dd/controls.jl; `switch_yes`, src/model/sow_tags.jl). Checked with GAMS 54.6.1 on 31 Dec 2026 (G119) and, for
+tabs, on 2 Jan 2027: GAMS puts blanks up to the next tab stop where a line has a tab, so `'YES<tab>'==YES` is false.
+
+# GAMS: the `\$IF` and `\$IFI` lines of the source, e.g. maindrv.mod L25-26, L33-36, initmty.mod L454, v4.9.8
+"""
+function gcompare(s::AbstractString, ci::Bool)
     # a == b: each side quoted, or a run of non-blank characters
-    tok = r"^\s*('([^']*)'|\"([^\"]*)\"|([^\s=]*))\s*==\s*('([^']*)'|\"([^\"]*)\"|(\S*))\s*(.*)$"s
+    tok = r"^[ \t]*('([^']*)'|\"([^\"]*)\"|([^ \t=]*))[ \t]*==[ \t]*('([^']*)'|\"([^\"]*)\"|([^ \t]*))[ \t]*(.*)$"s
     m = match(tok, s)
-    m === nothing && compile_error(file, line, "a \$IF condition outside what TIMES.jl reads: $s")
+    m === nothing && return nothing
     a = something(m[2], m[3], m[4], "")
     b = something(m[6], m[7], m[8], "")
     ok = ci ? lowercase(a) == lowercase(b) : a == b
-    (ok, m[9])
+    return (ok, m[9])
 end
 
 # main_ext.mod L1-23: include `<stage>.<ext>` (when the file exists) for each extension named after the
@@ -1057,6 +1176,41 @@ end
 function gassigned!(g::GamsCompile, text::AbstractString)
     for n in gassignees(text)
         x = get(g.syms, uppercase(n), nothing)
+        x === nothing || (x.assigned = true)
+    end
+end
+
+"""
+    gkill!(x::GSym)
+
+DEFINED after `\$KILL x` (G141; GAMS 54.6.1, compile only): a set that holds no member, whether only declared,
+given an empty list or emptied before, becomes DEFINED; a set with members, and any parameter, scalar,
+variable or equation, is not DEFINED any more. Called before the records are removed.
+"""
+function gkill!(x::GSym)
+    x.assigned = x.kind === :set && isempty(x.members)
+    x.hasdata = false
+    return x
+end
+
+"""
+    gclearnames(text) -> Vector{String}
+
+The symbols that the OPTION statements in `text` name in a `CLEAR=` or `KILL=` item, in any letter case. The
+items of one OPTION are separated by commas, blanks or line ends; the OPTION may stand inside an IF or a LOOP.
+Comment lines and quoted strings do not count.
+"""
+function gclearnames(text::AbstractString)
+    occursin(r"option"i, text) || return String[]
+    t = replace(text, r"^\*.*$"m => "", r"'[^'\n]*'|\"[^\"\n]*\"" => "''")
+    return [String(i[1]) for o in eachmatch(r"\boptions?\b([^;)]*)"i, t)
+            for i in eachmatch(r"(?<![\w.])(?:clear|kill)\s*=\s*([a-z_]\w*)"i, o[1])]
+end
+
+"Mark the symbols an OPTION CLEAR or KILL names as DEFINED (G141)."
+function gcleared!(g::GamsCompile, text::AbstractString)
+    for n in gclearnames(text)
+        x = gsym(g, n)                 # through an alias: its set
         x === nothing || (x.assigned = true)
     end
 end

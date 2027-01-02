@@ -12,7 +12,7 @@
 # crafted case reaches are checked on states set by hand, against the GAMS text as read (U25).
 
 using TIMES: TimesModel, DumpData, layer1, gset, gparam, gvalues, gmembers, gput!, gswitch, GNum, PRESOLVE_STEPS,
-             stages_stc!, stages_stc_writes, sw_tree_stc!, suc_l_stc!, sensis_stc, fillsow_stc!, coef_cpt!
+             stages_stc!, stages_stc_writes, sw_tree_stc!, suc_l_stc!, sensis_stc, fillsow_stc!, coef_cpt!, VAR_UC_SCOPE
 using TIMES.Reference: ispass
 
 const STG_SWITCHES = Dict("OBJ" => "MOD", "VDA" => "YES", "DSCAUTO" => "YES", "REDUCE" => "YES", "VAR_UC" => "NO",
@@ -83,6 +83,20 @@ stg_scratch() = Dict{String,GNum}(n => GNum(0.0) for n in ("F", "Z", "CNT", "MY_
     t2 = coef_cpt!(stg_state("stc"))
     @test stg_m(t2, "SOW") == stg_m(tm, "SOW") && stg_m(t2, "SW_T") == stg_m(tm, "SW_T") && stg_v(t2, "SW_PROB") == stg_v(tm, "SW_PROB") &&
           stg_v(t2, "OBJ_SIC") == stg_v(tm, "OBJ_SIC") && gswitch(t2, "VAR_UC", "") == "YES"
+end
+
+# L20-21 through stages_stc!: a `$SET` of the run file hides the `$SETGLOBAL VAR_UC YES` of L20, so a value other than YES
+# stops the run; a `$SETGLOBAL` of the run file is replaced (G132; `var_uc_stages!`, M1.5 change 25)
+@testset "stages.stc L20-21: VAR_UC $var by \$$scope" for (var, scope, stops) in
+        (("NO", "SET", true), ("yes", "SET", true), ("YES", "SET", false), ("NO", "SETGLOBAL", false))
+    tm = stg_state("stc")
+    tm.switches["VAR_UC"] = var
+    tm.switches[VAR_UC_SCOPE] = scope
+    if stops
+        @test_throws "stages.stc L21" stages_stc!(tm)
+    else
+        @test stages_stc!(tm) === tm && gswitch(tm, "VAR_UC", "") == "YES"
+    end
 end
 
 @testset "stages.stc on demo12_stc3 (GAMS's coef values): three stages, children copied from the first parent" begin

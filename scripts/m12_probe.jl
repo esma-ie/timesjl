@@ -7,8 +7,12 @@
 # Switches as in m11_probe.jl. After each step, the symbols it writes are
 # compared, less the records a later coefficient file assigns
 # (TIMES.later_overwrites; docs/m12-plan.md).
+#
+# Exit code (1 Jan 2027): 0 every step compared passed, 1 one failed or the script ended in an error, 4 a step
+# is not translated, 5 nothing was compared, also for one model named on the command line (scripts/gate_exit.jl).
 
 include(joinpath(@__DIR__, "m11_probe.jl"))      # run_switches, runfile_of, suite_switches, parse_probe_args
+include(joinpath(@__DIR__, "gate_exit.jl"))      # GateTally, verdict!, gate_exit: the exit code
 using TIMES: DumpData, layer1, coef_cpt!, coef_nio!, coef_ptr!, coef_obj!, coef_alt!, coef_shp!, coef_ext!, ctst, later_overwrites
 using TIMES.Reference: ispass
 
@@ -48,11 +52,12 @@ const M12_STEPS = [
      tm -> String[]),
 ]
 
-function probe12(refdir, model; roots=Dict{String,String}(), variant="reduce_off")
+function probe12(refdir, model; roots=Dict{String,String}(), variant="reduce_off", tally::GateTally=GateTally())
     dir = joinpath(refdir, model, variant)
-    isfile(joinpath(dir, "manifest.json")) || return println("== ", model, ": no reference")
+    isfile(joinpath(dir, "manifest.json")) || (push!(tally.skipped, "$model/$variant"); return println("== ", model, ": no reference"))
     m = JSON.parsefile(joinpath(dir, "manifest.json"))
-    (isdir(joinpath(dir, "ppm")) && isdir(joinpath(dir, "coef"))) || return println("== ", model, ": no ppm/coef dump")
+    (isdir(joinpath(dir, "ppm")) && isdir(joinpath(dir, "coef"))) ||
+        (push!(tally.skipped, "$model/$variant"); return println("== ", model, ": no ppm/coef dump"))
     rf = runfile_of(refdir, model, variant)
     sw = rf === nothing ? suite_switches(model, m, roots) : run_switches(rf)
     tm = TimesModel(joinpath(dir, "ppm"); switches=sw)
@@ -64,6 +69,7 @@ function probe12(refdir, model; roots=Dict{String,String}(), variant="reduce_off
             later = later_overwrites(tm; after=name)
             r = layer1(tm, ref, names; exclude=later)
             bad = filter(!ispass, r)
+            verdict!(tally, isempty(bad))
             # GAMS records left out because a later file (not yet translated) assigns them
             nleft(n) = !haskey(later, n) ? 0 : ref.dump.symbols[n].kind == :set ?
                        count(later[n], TIMES.gset(ref, n).keys) : count(later[n], keys(TIMES.gparam(ref, n).values))
@@ -77,6 +83,7 @@ function probe12(refdir, model; roots=Dict{String,String}(), variant="reduce_off
             end
         catch e
             e isa TIMES.UnportedError || rethrow()
+            tally.refused += 1
             println("== ", model, " ", name, ": not translated: ", sprint(showerror, e))
             return
         end
@@ -84,8 +91,11 @@ function probe12(refdir, model; roots=Dict{String,String}(), variant="reduce_off
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__
+    named = !isempty(named_models(ARGS))
     refdir, roots, models = parse_probe_args(ARGS)
-    for model in models
-        probe12(refdir, model; roots)
+    gate_exit("m12_probe.jl") do tally
+        gate_runs(tally, models, ("reduce_off",); named) do model, variant
+            probe12(refdir, model; roots, variant, tally)
+        end
     end
 end

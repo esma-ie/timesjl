@@ -138,6 +138,15 @@ class SuiteTests(unittest.TestCase):
         self.assertEqual(model_threads(suite["models"]["TIMES_Demo-demo12"]), 6)
         self.assertEqual(model_threads(suite["models"]["OTUS9r-reference"]), 12)
 
+    def test_the_ram_of_a_first_run(self):
+        # reference/README.md, "Run limits": `ram_gb`, else by tier; runlimits.first_ram_gb refuses what is not a size.
+        from runlimits import first_ram_gb
+        for path in (SUITE, SUITE.parent / "crafted.toml"):
+            for model in tomllib.loads(path.read_text(encoding="utf-8"))["model"]:
+                with self.subTest(model=model["name"]):
+                    default = 4.0 if path != SUITE else 16.0
+                    self.assertEqual(first_ram_gb(model), model.get("ram_gb", default))
+
     def test_at_most_one_core_case_per_model(self):
         # The core tier is the everyday loop: one baseline case per model, where a
         # model is the source root its run file comes from.

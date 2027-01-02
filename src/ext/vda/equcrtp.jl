@@ -268,7 +268,8 @@ The SOW tags (sow_tags.jl): the row is `%EQ%%2_UCRTP(... %SWT%)` (L75) or
 `%VARV%_CAP`, `%VARV%_NCAP(R,V,P %SWS%)`, `%VARTT%_ACT(R,MODLYEAR,V,P,S
 %SWS%)` with V(TT), and `%VARTT%_COMNET/COMPRD(R,Y,C,S %SWS%)` with Y(TT)
 (L80-92, L108-114; `at` that period); those of T are `%VAR%_X(... %SOW%)`.
-PRC_DYNUC%MX% (L75) is change 71.
+PRC_DYNUC%MX% (L75) is PRC_DYNUC (recurrin.stc L44) but in a SPINES run (L69;
+M1.3 change 75).
 
 GAMS: equcrtp.vda L73-121, v4.9.7.
 """

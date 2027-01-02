@@ -1,0 +1,44 @@
+* TIMES.jl crafted case demo12_rcapblk (reference/crafted.toml, 1 Jan 2027): early retirement in
+* blocks, RCAP_BLK (M1.7 change 2; prepret.dsc L45-47, L92-95, L120-128, v4.9.8), on TIMES_Demo demo12
+* (etsap-TIMES/TIMES_Demo @ 962db86, CC BY 4.0). demo12.run's DSCAUTO YES loads the DSC extension;
+* init_ext.dsc L19 then sets SOLMIP YES, so GAMS solves the run as a mixed-integer model.
+* Retirement (PRC_RCAP) and blocks, in GW:
+* - REG1 ELCTECOA00, a residual capacity of 89.37: block 20, so at most 4 blocks or all of the rest;
+* - REG1 ELCREHYD00, vintages of 15 (1960) and 16 (1980): block 4. 15 is no multiple of it, 16 is, so
+*   the "all of the rest" column of the 1980 vintage has the upper bound 0 (L125);
+* - REG2 ELCREHYD00: 15 is 6 blocks of 2.5, 16 is no multiple of 6;
+* - REG1 ELCTNGAS01, a new technology: VAR_SCAP.UP is INF, so the bound is the 10 blocks of L127;
+* - REG2 ELCTEGAS00: retirement without a block, continuous;
+* - REG2 ELCTEOIL00: a block without early retirement (not in PRC_RCAP): EQ_DSCRET is generated all the
+*   same (L92 does not test PRC_RCAP), and L125 leaves the bound of the "all of the rest" column alone.
+* The fixed O&M costs of the coal plant in REG1 and of hydro in both regions are raised so that
+* retiring pays.
+$ONEMPTY
+$ONEPS
+$ONWARNING
+SET PRC_RCAP
+/
+REG1.ELCTECOA00
+REG1.ELCREHYD00
+REG1.ELCTNGAS01
+REG2.ELCREHYD00
+REG2.ELCTEGAS00
+/
+
+PARAMETER
+RCAP_BLK ' '/
+REG1.2005.ELCTECOA00 20
+REG1.1960.ELCREHYD00 4
+REG1.1980.ELCREHYD00 4
+REG1.2005.ELCTNGAS01 3
+REG2.1960.ELCREHYD00 2.5
+REG2.1980.ELCREHYD00 6
+REG2.2005.ELCTEOIL00 2
+/
+
+PARAMETER
+NCAP_FOM ' '/
+REG1.2005.ELCTECOA00.MEURO05 240
+REG1.2005.ELCREHYD00.MEURO05 285
+REG2.2005.ELCREHYD00.MEURO05 285
+/

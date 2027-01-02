@@ -2,12 +2,15 @@
 #
 # GAMS (v4.9.7): coef_ext.vda L12-83, as maindrv.mod L73 includes it through
 # main_ext.mod for the VDA extension (initmty.mod L458: VDA is always in
-# %EXTEND%). The other extensions' coef_ext files (coef_ext.etl, .cli, .abs
-# and the MACRO ones) are refused when their switch is set.
+# %EXTEND%). The other extensions' coef_ext files: coef_ext.abs is
+# `coef_ext_abs!` (src/ext/abs/coef_ext.jl, M1.7 change 7), coef_ext.cli `coef_ext_cli!`
+# (src/ext/cli/coef_ext.jl, M1.7 change 8); coef_ext.etl and the MACRO ones are refused
+# when their switch is set.
 #
 # Paths:
-# - L12-13: VDA_DISC declared and cleared; L14-17 (WAVER YES, refused): the
-#   weighted centred averaging of PRC_RESID and COM_PROJ.
+# - L12-13: VDA_DISC declared and cleared; L14-17 (WAVER YES): the weighted
+#   centred averaging of PRC_RESID and COM_PROJ, `fillwave!`
+#   (src/coef/fillwave.jl, M1.5 change 13).
 # - L21-27: residual capacities. TRACKP marks the processes with a positive
 #   PRC_RESID in some period; for the PYR_S vintage, PRC_RCAP processes get
 #   RTFORC (forced retirements) and a flat PRC_RESID, NCAP_PASTI(R,PYR_S,P)
@@ -43,7 +46,8 @@
 # - L81-83: COEF_PVT defaults to FPD; VDA_DISC; COEF_ILED of processes with
 #   an NCAP_BND 'N'.
 #
-# Refused: WAVER YES (fillwave.gms); the ETL, CLI, ABS and MACRO extensions;
+# CLI: coef_ext.cli runs before this file (`coef_ext_cli!`, src/ext/cli/coef_ext.jl, M1.7 change 8); ABS: coef_ext.abs
+# after it (`coef_ext_abs!`, src/ext/abs, M1.7 change 7). Refused: the ETL and MACRO extensions;
 # reduced flows (RPC_FFUNC or RPCG_PTRAN not empty: L62-69, which coef_ptr
 # also refuses through KEEP_FLOF).
 
@@ -51,8 +55,7 @@
 function coef_ext_unported(tm)
     out = String[]
     yes(n) = uppercase(gswitch(tm, n, "")) == "YES"
-    yes("WAVER") && push!(out, "coef_ext.vda L14-17 (WAVER YES: fillwave.gms)")
-    for n in ("ETL", "CLI", "ABS")
+    for n in ("ETL",)
         yes(n) && push!(out, "coef_ext.$(lowercase(n)) ($n YES)")
     end
     gswitch(tm, "MACRO", "") == "" || push!(out, "coef_ext.msa/mlf (MACRO set)")
@@ -78,6 +81,7 @@ GAMS: coef_ext.vda L12-83 (maindrv.mod L73), v4.9.7; L75 with maindrv.mod L33-36
 function coef_ext!(tm)
     u = coef_ext_unported(tm)
     isempty(u) || throw(UnportedError(join(u, "; ")))
+    cli_yes(tm) && coef_ext_cli!(tm)                 # main_ext.mod: coef_ext.cli before coef_ext.vda (%EXTEND% order)
     S1(n) = gset(tm, n)
     one = GNum(1)
     t_list = [k[1] for k in S1("MILESTONYR").keys]
@@ -91,6 +95,13 @@ function coef_ext!(tm)
 
     # L12-13: PARAMETER VDA_DISC(R,ALLYEAR); $CLEAR VDA_DISC
     vda_disc = Dict{NTuple{2,String},Float64}()
+    # L14-17: $IFI NOT %WAVER%==YES $GOTO RESID; $BATINCLUDE fillwave PRC_RESID PRC 0, fillwave COM_PROJ COM 1;
+    #   OPTION CLEAR=VDA_DISC   (src/coef/fillwave.jl; VDA_DISC lives from the first call to the second)
+    if waver_yes(tm)
+        fillwave!(tm, "PRC_RESID", "PRC", 0, vda_disc)
+        fillwave!(tm, "COM_PROJ", "COM", 1, vda_disc)
+        empty!(vda_disc)
+    end
 
     # L21: LOOP(T, TRACKP(R,P)$((PRC_RESID(R,T,P)>0)$PRC_RESID(R,T,P)) = YES)
     resid = gvalues(tm, "PRC_RESID", 3)
@@ -389,7 +400,8 @@ function coef_ext!(tm)
     # (maindrv.mod L72-73) and sets it to NO when %STAGES% is exactly YES by then (`stages_stc`: YES under SPINES
     # YES, L35, also beside SENSIS YES; `Yes` under SENSIS YES without SPINES, L34, also beside STAGES YES, so L36
     # does not fire there). The test itself is `$IFI`: any case of YES. The SENSIS value is compared as before
-    # this change (blanks dropped, quotes not): a value that still carries quotes is not YES here (M1.3 change 79; GAMS takes it as YES, G116: M1.5 change 18).
+    # this change (blanks dropped, quotes not): a value that still carries quotes is not YES here (M1.3 change 79; GAMS takes it as YES, G116).
+    # `run_switches` takes one pair off, and `run_model` stops a value that keeps quotes of its own (M1.5 change 18).
     (stages_stc(tm) != "YES" && uppercase(strip(gswitch(tm, "SENSIS", ""))) == "YES") ||
         gput!(tm, "RPCG_PTRAN", Set{NTuple{6,String}}())
     for (n, N) in (("TRACKPC", 3), ("RP_GRP", 3), ("CG_GRP", 4), ("RP_DCGG", 6), ("RTP_CAPYR", 4), ("RP_CGC", 4))
@@ -421,5 +433,6 @@ function coef_ext!(tm)
         gassign!(coef_iled, (r, t, p), m + gif(GEPS, haskey(ncap_iled, (r, t, p))))
     end
     gput!(tm, "COEF_ILED", coef_iled)
+    abs_on(tm) && coef_ext_abs!(tm)                          # coef_ext.abs (src/ext/abs, M1.7 change 7)
     return tm
 end

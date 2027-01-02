@@ -17,8 +17,9 @@ The rules (James, 2 Dec 2026, q1 to q8):
   the machine to itself (``exclusive``: the quiet window, q7). The queue's jobs are let to end first,
   but for the ``light`` ones (a solve on the GPU); runs outside the queue are waited for 2 hours.
   A solve whose time is compared with others' waits for all its threads (``full_grant``).
-* **A GAMS run outside the queue** holds 1 thread while GAMS generates and has its class earmarked
-  (runlimits.py): only a job of 1 thread that ends within 15 minutes may start on earmarked threads.
+* **A GAMS run outside the queue** holds 1 thread while GAMS generates and has its class, or 2 for a
+  GAMS/HiGHS solve (tq-q11), earmarked (runlimits.py): only a job of 1 thread that ends within 15
+  minutes may start on earmarked threads.
 * **What a finished job tells** is kept: its times per stage and commit, the ratio to GAMS per stage
   from a timing record (``record``; it sets ``gap`` for later jobs on the model), how much a timing
   varies (``spread``), and, for a slowdown, the job run again on the commits between
@@ -571,16 +572,27 @@ def unchanged_since(job: dict, hist: dict, repo: Path, table: dict | None = None
 _STEP = re.compile(r"^== (.+?): (.*)$")
 _TIMED = re.compile(r"(?:^|[(;,]\s*)([A-Za-z][A-Za-z0-9>. \-]*?) in ([0-9]+(?:\.[0-9]+)?) s\b")
 _WHOLE = re.compile(r"^whole run ([0-9]+(?:\.[0-9]+)?) s\b")
+# the last line of scripts/gate_exit.jl: the code the script is about to end with, why, and the job it ran in
+EXIT_LINE = re.compile(r"^\S+\.jl: exit code (\d+) \((.*?)\): \d+ comparisons passed, .*?(?: \[job (\S+)\])?$")
 
 
-def log_metrics(text: str) -> tuple[dict[str, float], dict[str, int]]:
+def log_metrics(text: str) -> tuple[dict[str, float], dict]:
     """The times and verdicts in a job's log: the lines ``== <step>: PASS (... generated in 651.0 s)`` of the
     probe and gate scripts and ``== <model>: model generated in 13.3 s`` of run_model. Times in seconds, by
     ``<step> | <what>``; verdicts counted. A time counts where it starts the text or follows ``(``, ``;``
-    or ``,``, so that a folder name before "in" is not taken for a step."""
+    or ``,``, so that a folder name before "in" is not taken for a step. Where the log holds last lines of
+    scripts/gate_exit.jl, the verdicts get ``exit_line``: for each job id they name, the code, or ``error`` if
+    the script broke off; of several such lines of one job, the last. The limit: one log per job. Only these
+    last lines are told apart by job. When two queue jobs write to one log, the times and verdicts that one
+    writes while the other runs are counted for the other too, also those of a job that broke off."""
     times: dict[str, float] = {}
     verdicts = {"PASS": 0, "FAIL": 0, "REFUSED": 0}
     for ln in text.splitlines():
+        e = EXIT_LINE.match(ln)
+        if e:
+            said = "error" if "ended in an error" in e.group(2) else int(e.group(1))
+            verdicts.setdefault("exit_line", {})[e.group(3) or ""] = said
+            continue
         m = _STEP.match(ln)
         if not m:
             continue
@@ -598,17 +610,36 @@ def log_metrics(text: str) -> tuple[dict[str, float], dict[str, int]]:
 
 
 def passed(job: dict) -> bool:
-    """A job passed if it ended with exit code 0 and its log has no FAIL line: the probe and gate scripts
-    end with exit code 0 also when a comparison with GAMS fails."""
+    """A job passed if it ended with exit code 0 and its log has no FAIL line. The gate and probe scripts end
+    with their own code since 1 Jan 2027 (scripts/gate_exit.jl: 1 a comparison failed, 4 TIMES.jl refuses a
+    run, 5 something asked for was not compared), but other scripts (m11_probe.jl, m11_large.jl) and older
+    commits, which a bisect runs, end with 0 also when a comparison with GAMS fails: the FAIL lines still count."""
     return job["state"] == DONE and not job.get("fail_lines")
 
 
-def record_history(hist: dict, job: dict) -> None:
+def timed(result: dict) -> bool:
+    """Whether the times of a finished job (a line of results.jsonl) count: its script came to its own end. The
+    gate and probe scripts say so in their last line (``exit_line`` of ``log_metrics``), which names this job,
+    and the job must have ended with the code of that line: 1, 4 and 5 count too, since a comparison that
+    failed takes as long as one that passed. A job that was killed, or whose script broke off in an error, does
+    not count, whatever its log said before. Without such a line (an older commit, another script): only ``done``
+    counts. Two limits. Of a job that runs several of these scripts only the last one's line is kept
+    (``log_metrics``), so an error of an earlier one is not seen here. And this judges the job, not each time in
+    its result: with a log shared by two jobs, a step time of the one that broke off can be in the other's
+    result, and is counted there (``report``, ``spread``, a bisect)."""
+    said = ((result.get("verdicts") or {}).get("exit_line") or {}).get(result.get("id"))
+    if said is None:
+        return result.get("state") == DONE
+    return result.get("state") in (DONE, FAILED) and said == result.get("exit")
+
+
+def record_history(hist: dict, job: dict, verdicts: dict | None = None) -> None:
     """Keep what the finished job needed, for the next time: its length, its peak RAM, what its solve used,
-    and whether it passed (``last_state``: ``failed`` also for exit code 0 with FAIL lines)."""
+    and whether it passed (``last_state``: ``failed`` also for exit code 0 with FAIL lines). Its length, a mean
+    that orders the queue, only if the job came to its own end (``timed``, from the ``verdicts`` of its log)."""
     h = hist.setdefault(job["key"], {})
     ok = passed(job)
-    if job.get("wall_s") and job["state"] in (DONE, FAILED):
+    if job.get("wall_s") and timed({**job, "verdicts": verdicts}):
         h["wall_s"] = round(job["wall_s"] if "wall_s" not in h else 0.5 * h["wall_s"] + 0.5 * job["wall_s"], 1)
     if job.get("peak_ram_gb"):
         h["peak_ram_gb"] = round(max(job["peak_ram_gb"], 0.8 * h.get("peak_ram_gb", 0.0)), 2)
@@ -631,10 +662,11 @@ def result_line(job: dict, times: dict, verdicts: dict) -> dict:
 
 def report(results: list[dict], noise: float = 0.10, min_s: float = 2.0, top: int = 15) -> dict:
     """From the finished jobs: where the time goes now (``hot``), and what got slower or faster than on the
-    commit before (``slower``, ``faster``: by more than ``noise`` and ``min_s`` seconds), and what fails."""
+    commit before (``slower``, ``faster``: by more than ``noise`` and ``min_s`` seconds), and what fails. Only the
+    times that count (``timed``) are in the first three; a job that broke off is in ``failing``, with its state."""
     series: dict[tuple[str, str], list[dict]] = {}
     for r in sorted(results, key=lambda r: r.get("ended") or 0):
-        if r.get("state") not in (DONE, FAILED):
+        if not timed(r):
             continue
         for what, s in {**(r.get("times") or {}), "whole job": r.get("wall_s")}.items():
             if s is not None:
@@ -676,15 +708,18 @@ def key_data_mode(key: str) -> tuple[str, str]:
 
 def data_modes_table(results: list[dict]) -> list[dict]:
     """The timings (``kind`` timing, not a bisect run, not a noise measurement) with the modes of one model,
-    variant and start together: the last finished run of each mode, ``all`` first. Only timings that have a
-    mode besides ``lazy``: one with ``lazy`` alone (every timing before 18 Dec 2026) is in the lists above."""
+    variant and start together: the last run of each mode whose times count (``timed``), ``all`` first. A mode
+    where every run broke off has the last of them, with its state and no times or ratios. Only timings that have
+    a mode besides ``lazy``: one with ``lazy`` alone (every timing before 18 Dec 2026) is in the lists above."""
     last: dict[str, dict[str, dict]] = {}
     for r in sorted(results, key=lambda r: r.get("ended") or 0):
         key = r.get("key") or ""
         if r.get("kind") != "timing" or r.get("bisect") or key.startswith(("bisect:", "noise-")) or r.get("state") not in (DONE, FAILED):
             continue
         base, mode = key_data_mode(key)
-        last.setdefault(base, {})[mode] = r
+        seen = last.setdefault(base, {})
+        if timed(r) or not timed(seen.get(mode) or {}):
+            seen[mode] = r
     out = []
     for base, modes in sorted(last.items()):
         if set(modes) == {"lazy"}:
@@ -695,8 +730,8 @@ def data_modes_table(results: list[dict]) -> list[dict]:
             if r is not None:
                 rows.append({"data": mode, "headline": mode == "all", "commit": r.get("commit"), "state": r.get("state"),
                              "times": {w.split(" | ", 1)[-1]: float(v) for w, v in (r.get("times") or {}).items()
-                                       if " | " in w and v is not None},
-                             "ratios": r.get("ratios") or {}})
+                                       if " | " in w and v is not None and timed(r)},
+                             "ratios": (r.get("ratios") or {}) if timed(r) else {}})
         out.append({"timing": base, "rows": rows})
     return out
 
@@ -883,7 +918,7 @@ def spread(results: list[dict], patterns: list[str] | None = None, min_s: float 
     series: dict[tuple, list[float]] = {}
     busy: dict[tuple, list[float]] = {}
     for r in results:
-        if r.get("state") != DONE:
+        if not timed(r):
             continue
         if patterns and not any(fnmatch.fnmatch(r["key"].lower(), p.lower()) for p in patterns):
             continue
@@ -1031,7 +1066,7 @@ def bisect_table(results: list[dict], noise: float = 0.10, min_s: float = 2.0) -
         seen: dict[str, dict] = {}
         for r in sorted(results, key=lambda r: r.get("ended") or 0):
             mine = r["key"] == key or (isinstance(r.get("bisect"), dict) and r["bisect"].get("key") == key)
-            if mine and r.get("state") == DONE and r.get("commit") in order:
+            if mine and timed(r) and r.get("commit") in order:
                 seen[r["commit"]] = times_of(r)
         first, last = seen.get(a, {}), seen.get(z, {})
         whats = list(dict.fromkeys(b["whats"] + [w for w, s0 in first.items() if s0 and last.get(w) is not None

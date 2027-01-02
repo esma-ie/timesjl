@@ -1,0 +1,83 @@
+* TIMES.jl crafted case demo12_rptdam (M1.6 change 16, 1 Jan 2027): the damage report,
+* rpt_dam.mod, v4.9.8: what the other damage cases (demo12_dam, demo12_damed) do not reach.
+* - REG1 TOTCO2: damages on the net emissions (no DAM_ELAST 'N') with a base quantity inside the
+*   range of demo12's emissions, so that they fall below DAM_SIZE 'N' (no cost), between it and
+*   the base quantity, and above it, in different periods (L28-36).
+* - REG1 TOTCO2 in a second currency, MUSD, which REG1 discounts in and REG2 does not, without a
+*   conversion rate (L25, L44, L48-54 by currency).
+* - REG1 GAS: an elastic supply curve (DAM_ELAST 'N' 1): with TOTCO2 in the same region and
+*   currency, 'DAM' and 'DAS' share the damage cost of the objective (L48-52).
+* - REG1 COA: DAM_ELAST 'N' of -1, the constant term of L31 and the shift of L38.
+* - REG2 TOTCO2: no base quantity: a constant damage cost (DAM_TQTY 0, the elasticities cleared;
+*   the powers of L29-36 are 0**0 and x**1).
+* - REG2 COMCO2: DAM_STEP 'N' set, which leaves the damage out of the model: reported as an
+*   external cost only (L46, L48-49 without it, L54 with it).
+* The costs are small, so that demo12's emissions change little.
+* Added to TIMES_Demo demo12 (etsap-TIMES/TIMES_Demo @ 962db86, CC BY 4.0).
+$ONEMPTY
+$ONEPS
+$ONWARNING
+SET CUR
+/
+MUSD
+/;
+
+PARAMETER
+G_DRATE ' '/
+REG1.2005.MUSD 0.04
+/
+
+PARAMETER
+DAM_COST ' '/
+REG1.2010.TOTCO2.MEURO05 0.0005
+REG1.2010.TOTCO2.MUSD 0.0002
+REG1.2010.GAS.MEURO05 0.01
+REG1.2010.COA.MEURO05 0.01
+REG2.2010.TOTCO2.MEURO05 0.0005
+REG2.2010.COMCO2.MEURO05 0.001
+/
+
+PARAMETER
+DAM_BQTY ' '/
+REG1.TOTCO2 2350000
+REG1.GAS 5000
+REG1.COA 15000
+REG2.COMCO2 150000
+/
+
+PARAMETER
+DAM_ELAST ' '/
+REG1.TOTCO2.LO 1
+REG1.TOTCO2.UP 2
+REG1.GAS.LO 1
+REG1.GAS.UP 1.5
+REG1.GAS.N 1
+REG1.COA.LO 1
+REG1.COA.UP 1
+REG1.COA.N -1
+REG2.TOTCO2.LO 1
+REG2.TOTCO2.UP 1
+REG2.COMCO2.LO 1
+REG2.COMCO2.UP 1
+/
+
+PARAMETER
+DAM_STEP ' '/
+REG1.TOTCO2.LO 2
+REG1.TOTCO2.UP 2
+REG1.GAS.LO 2
+REG1.GAS.UP 2
+REG1.COA.LO 2
+REG1.COA.UP 2
+REG2.COMCO2.LO 2
+REG2.COMCO2.UP 2
+REG2.COMCO2.N 1
+/
+
+PARAMETER
+DAM_VOC ' '/
+REG1.TOTCO2.N 0.05
+REG1.GAS.N 0.2
+REG1.COA.N 0.2
+REG2.COMCO2.N 0.1
+/

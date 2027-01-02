@@ -28,7 +28,7 @@ declaration and creation order, with the columns of a GAMS GDX solution:
 
 Domains, GAMS types and descriptions come from the model's input dump (`tm.data`), so the
 column names match GAMS's. A type the input dump does not give (TIMES.jl's own dump from DD
-files has none, K2) comes from the model: `positive` or `free` for a variable, `eq`, `geq`,
+files has none, K2) comes from the model: `positive`, `free`, `integer` or `binary` for a variable, `eq`, `geq`,
 `leq` or `nonbinding` (=N=) for an equation. The manifest adds `content = "solution"`, the objective, the
 termination status and `solver`; for one step of a stepped run (`step`, the step's number, and
 `periods`, its periods; [`write_step_solution`](@ref)) also `step` and `periods`. The layout, the
@@ -98,7 +98,7 @@ function write_solution(tm::TimesModel, dir::AbstractString; source::AbstractStr
             end
         end
         entry!(f.spec.name, "variable", N, (keys=f.keys, level=lv, marginal=mg, lower=lo, upper=up, scale=ones(n)),
-               f.spec.positive ? "positive" : "free")
+               f.spec.vartype !== :continuous ? string(f.spec.vartype) : f.spec.positive ? "positive" : "free")
     end
 
     for u in tm.eqs.order

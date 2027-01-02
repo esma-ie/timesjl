@@ -13,13 +13,17 @@ at most 4 CPU-heavy runs at a time" (James, 29 Oct 2026):
   GAMS was given its threads on the command line. Every other run of the pool counts earmarked
   threads as taken, so the solve starts on threads that are free. (The job scheduler lets a job of
   1 thread that ends within 15 minutes start on them: sched.py.)
+* A GAMS/HiGHS solve is charged ``HIGHS_SOLVE_THREADS`` (2) instead of its class (tq-q11, James,
+  31 Dec 2026: it was measured to use about 1 CPU for the whole solve). GAMS is still given the
+  class as its thread count; a CPLEX solve keeps its class (``solve_hold``). The run holds the 2 from
+  its first solve to its end: the next rule reads CPLEX's log only.
 * When its barrier ends the run keeps fewer: ``AFTER_BARRIER_THREADS`` while
   crossover runs, then 1 for reporting. A run with several solves (myopic)
   keeps its class until it ends, and so does a run whose solver log is not
   recognised; nothing is ever re-acquired.
 * A new run starts only when its class is free: the reserved threads plus its
   own within the pool less ``keep_free`` (48 - 2), the measured load leaving
-  ``keep_free`` CPUs idle, and the RAM it needs (its last peak) free, both as
+  ``keep_free`` CPUs idle, and the RAM it needs (``ram_need``) free, both as
   reserved and as measured. There is no limit on the number of runs.
 * Timing runs follow the same rule.
 
@@ -43,6 +47,7 @@ import ctypes
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import time
@@ -53,10 +58,18 @@ DEFAULT_THREADS = 12          # the large-model class, and the class of a model 
 SMALL_THREADS = 6             # the small-model class (James, 26 Nov 2026)
 AFTER_BARRIER_THREADS = 2     # kept from barrier's end to the solve's end (crossover); the busy threads were
                               # measured locally (James, 27 Nov 2026, #207 d6b)
+HIGHS_SOLVE_THREADS = 2       # charged for a GAMS/HiGHS solve, whatever its class (tq-q11, James, 31 Dec 2026)
 DEFAULT_POOL = 48             # logical CPUs of James's workstation
 DEFAULT_KEEP_FREE = 2         # CPUs kept free (James, 26 Nov 2026)
 DEFAULT_MAX_PARALLEL = 0      # no limit on the number of runs (James, 26 Nov 2026); > 0 adds one
-DEFAULT_RAM_GB = 16.0         # RAM reserved by a run that has no recorded peak
+DEFAULT_RAM_GB = 16.0         # RAM reserved by a run that has no measured peak (first_ram_gb)
+RAM_GB_BY_TIER = {"crafted": 4.0}    # ... by a model of this tier: the crafted cases are demo12 with a few records
+                              # more, and their reference jobs, the harness included, held 0.45 GB at most
+MIN_RAM_GB = 0.5              # the least a run reserves, however small its last peak was
+UNMEASURED_GB = 0.01          # a recorded peak up to this is none: harness 0.3.13 and earlier wrote 0.0 or 0.01 for
+                              # a run of under 2 s; GAMS alone takes more, so the rule needs no harness version
+FIRST_SAMPLES_S, FIRST_SAMPLES_FOR_S = 0.1, 10.0     # RAM samples: this far apart, for this long (PeakRam)
+PROC = Path("/proc")          # the tests put a made-up process tree here
 LEGACY_SLOT_THREADS = 12      # a slot<k>.lock of the earlier rule
 
 _THREADS_LINE = re.compile(r"^(?P<indent>\s*)threads(?:\s*=\s*|\s+)(?P<value>\S+)\s*$", re.IGNORECASE)
@@ -100,6 +113,12 @@ def model_threads(model: dict) -> int:
         raise ValueError(f"{model.get('name', '?')}: threads = {t}; the classes are "
                          f"{SMALL_THREADS} and {DEFAULT_THREADS}")
     return t
+
+
+def solve_hold(solver: str, threads: int) -> int:
+    """Threads the pool charges a GAMS solve run of class ``threads``: the class, but at most
+    ``HIGHS_SOLVE_THREADS`` with HiGHS (tq-q11). What GAMS is told (``threads=``) does not change."""
+    return min(threads, HIGHS_SOLVE_THREADS) if solver.upper() == "HIGHS" else threads
 
 
 def limit_threads(text: str, threads: int) -> tuple[str, list[str]]:
@@ -207,28 +226,92 @@ def ram_gb() -> tuple[float, float] | None:
         return None
 
 
-def process_tree_ram_gb(root_pid: int) -> float | None:
-    """Resident memory of a process and all its descendants, in GB (None if it cannot be measured)."""
-    try:
-        if sys.platform == "win32":
-            return _win_tree_ram(root_pid)
-        pids, todo = set(), [root_pid]
-        while todo:
-            p = todo.pop()
-            if p in pids:
-                continue
-            pids.add(p)
-            for t in Path(f"/proc/{p}/task").glob("*/children"):
-                todo += [int(c) for c in t.read_text().split()]
-        tot = 0
-        for p in pids:
-            try:
-                tot += int(Path(f"/proc/{p}/statm").read_text().split()[1]) * os.sysconf("SC_PAGE_SIZE")
-            except OSError:
-                pass
-        return tot / 1e9
-    except (OSError, ValueError):
-        return None
+def tree_memory(root_pid: int) -> tuple[float | None, float | None]:
+    """(resident memory of a process and all its descendants together, the largest peak that one of them
+    alone has had since it started), in GB. (None, None) if nothing could be read: the process has ended.
+    The second is the kernel's own record (``VmHWM``), so it holds a peak between two calls; None on Windows.
+
+    A process that ends while the tree is read is left out, and the rest is still measured."""
+    if sys.platform == "win32":
+        try:
+            return _win_tree_ram(root_pid) or None, None
+        except (OSError, ValueError):
+            return None, None
+    pids, todo, now, top = set(), [root_pid], 0, 0
+    while todo:
+        p = todo.pop()
+        if p in pids:
+            continue
+        pids.add(p)
+        try:
+            status = dict(ln.split(":", 1) for ln in (PROC / str(p) / "status").read_text().splitlines() if ":" in ln)
+            now += int(status.get("VmRSS", "0").split()[0]) * 1024        # no Vm lines: ended, not yet waited for
+            top = max(top, int(status.get("VmHWM", "0").split()[0]) * 1024)
+            for t in (PROC / str(p) / "task").glob("*/children"):
+                try:
+                    todo += [int(c) for c in t.read_text().split()]
+                except OSError:
+                    pass                                                  # this thread has ended
+        except (OSError, ValueError):
+            pass
+    return (now / 1e9, top / 1e9) if now else (None, None)
+
+
+class PeakRam:
+    """The peak RAM of a process and its descendants, from samples (``sample``) taken ``wait_s()`` apart:
+    every ``FIRST_SAMPLES_S`` seconds at first, so that a run of a second or two is measured while it works,
+    then every ``poll_s``. Until harness 0.3.13 the samples were 2 s apart from the start, the first one just
+    after the process was made: a run of under 2 s had that one alone, which rounded to 0.00 GB.
+
+    ``gb`` is None while nothing was measured, never 0."""
+
+    def __init__(self, pid: int, poll_s: float = 2.0):
+        self.pid, self.poll_s = pid, poll_s
+        self.peak: float | None = None
+        self._t0 = time.monotonic()
+
+    def sample(self) -> None:
+        self.peak = max((x for x in (self.peak, *tree_memory(self.pid)) if x is not None), default=None)
+
+    def wait_s(self) -> float:
+        return min(FIRST_SAMPLES_S, self.poll_s) if time.monotonic() - self._t0 < FIRST_SAMPLES_FOR_S else self.poll_s
+
+    @property
+    def gb(self) -> float | None:
+        """In GB, to the MB."""
+        return round(self.peak, 3) or None if self.peak is not None else None
+
+
+def first_ram_gb(model: dict) -> float:
+    """The RAM to reserve for a model's run that has no measured peak: the suite entry's ``ram_gb``, else its
+    tier's (``RAM_GB_BY_TIER``), else ``DEFAULT_RAM_GB``."""
+    if "ram_gb" not in model:
+        return RAM_GB_BY_TIER.get(model.get("tier"), DEFAULT_RAM_GB)
+    g = model["ram_gb"]
+    if isinstance(g, bool) or not isinstance(g, (int, float)) or not 0 < g < float("inf"):
+        raise ValueError(f"{model.get('name', '?')}: ram_gb = {g!r}; it is a number of GB above 0")
+    return float(g)
+
+
+def ram_known(before: dict, run: dict, ok: bool) -> dict:
+    """What is known of a run's RAM once it has ended, from what was known before (``before``, {} for nothing)
+    and its record: ``ok_gb``, the peak of its last run that was OK (the harness's own judgement, not GAMS's
+    return code alone: make_reference.runs_ok), and ``failed_gb``, the largest peak of the runs since then that
+    were not. A run that is not OK may have stopped before its peak, so it never replaces ``ok_gb``. A run
+    without a measured peak (``UNMEASURED_GB``) changes nothing."""
+    peak = run.get("peak_ram_gb")
+    if not peak or peak <= UNMEASURED_GB:
+        return before
+    return {"ok_gb": peak} if ok else {**before, "failed_gb": max(peak, before.get("failed_gb", 0.0))}
+
+
+def ram_need(known: dict, first: float) -> float:
+    """The RAM to reserve for a run, in GB, from what is known of it (``ram_known``): the peak of its last OK run
+    and a tenth, ``MIN_RAM_GB`` at least, or ``first`` (``first_ram_gb``) when it has none. The runs since then
+    that were not OK can raise it, never lower it."""
+    need = lambda peak: max(MIN_RAM_GB, round(1.1 * peak, 1))  # noqa: E731
+    return max(need(known["ok_gb"]) if "ok_gb" in known else first,
+               need(known["failed_gb"]) if "failed_gb" in known else 0.0)
 
 
 def _win_tree_ram(root_pid: int) -> float | None:
@@ -363,7 +446,7 @@ class PoolRun:
     """Hold threads (and RAM) of the machine-wide pool while a run lasts.
 
     ``threads`` is the run's class (``model_threads``), or 1 for a run that does not solve.
-    ``ram_gb`` is the RAM it needs: its last recorded peak, or ``DEFAULT_RAM_GB``.
+    ``ram_gb`` is the RAM it needs: ``ram_need`` of its earlier runs, or ``first_ram_gb``.
     ``set(threads, phase)`` lowers what the run holds (after barrier, for reporting).
     ``earmark`` (more than ``threads``) is what the run will take when its solve starts
     (``raise_to``): other runs count it as taken from the run's start.
@@ -405,9 +488,9 @@ class PoolRun:
         if mem is not None:
             reserved = sum(float(r.get("ram_gb", 0.0)) for r in runs)
             if reserved + self.ram_gb > 0.9 * mem[0]:
-                return f"{reserved:.0f} of {0.9 * mem[0]:.0f} GB RAM reserved, {self.ram_gb:.0f} GB needed"
+                return f"{reserved:.0f} of {0.9 * mem[0]:.0f} GB RAM reserved, {self.ram_gb:g} GB needed"
             if mem[1] < self.ram_gb:
-                return f"{mem[1]:.0f} GB RAM free, {self.ram_gb:.0f} GB needed"
+                return f"{mem[1]:.0f} GB RAM free, {self.ram_gb:g} GB needed"
         busy = cpus_busy(1.0)
         n = os.cpu_count() or self.pool
         if busy is not None and busy + need + self.keep_free > n:
@@ -490,13 +573,15 @@ class GamsWatch:
     ("--- Executing <SOLVER>"), at its first solve.
     For a run with one SOLVE and CPLEX's log: at "Barrier time =" the run keeps
     ``AFTER_BARRIER_THREADS``, and when GAMS reads the solution back it keeps 1.
-    Any other run (several SOLVEs, another solver) keeps its class from its first solve to the end.
+    Any other run (several SOLVEs, another solver) keeps what it took from its first solve to the end:
+    its class, but ``HIGHS_SOLVE_THREADS`` with GAMS/HiGHS, whose earmark is that (``solve_hold``) and
+    whose log has no such barrier line.
     """
 
     def __init__(self, run: PoolRun, log: Path, pid: int, single_solve: bool, poll_s: float = 2.0):
         self.run, self.log, self.pid = run, log, pid
         self.single_solve, self.poll_s = single_solve, poll_s
-        self.peak_ram_gb = 0.0
+        self.ram = PeakRam(pid, poll_s)
         self.phases: list[tuple[float, str, int]] = []
         self._pos = 0
         self._after_barrier = False
@@ -506,10 +591,25 @@ class GamsWatch:
         self.run.set(threads, phase)
         self.phases.append((round(time.monotonic() - self._t0, 1), phase, self.run.threads))
 
+    @property
+    def peak_ram_gb(self) -> float | None:
+        """The run's peak RAM in GB, None if it was not measured."""
+        return self.ram.gb
+
+    def follow(self, proc) -> None:
+        """Until ``proc`` (a Popen) ends: ``poll`` every ``poll_s`` seconds, and RAM samples in between."""
+        while proc.poll() is None:
+            self.poll()
+            end = time.monotonic() + self.poll_s
+            while (left := end - time.monotonic()) > 0:
+                try:
+                    proc.wait(timeout=min(left, self.ram.wait_s()))
+                    return
+                except subprocess.TimeoutExpired:
+                    self.ram.sample()
+
     def poll(self) -> None:
-        r = process_tree_ram_gb(self.pid)
-        if r is not None:
-            self.peak_ram_gb = max(self.peak_ram_gb, r)
+        self.ram.sample()
         if not self.log.exists() or not (self.single_solve or self.run.earmark > self.run.threads):
             return
         try:

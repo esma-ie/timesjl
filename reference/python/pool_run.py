@@ -53,8 +53,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from runlimits import (AFTER_BARRIER_THREADS, DEFAULT_RAM_GB, PoolRun, default_max_parallel,  # noqa: E402
-                       default_pool, default_slot_dir, model_threads, process_tree_ram_gb, threads_override)
+from runlimits import (AFTER_BARRIER_THREADS, DEFAULT_RAM_GB, PeakRam, PoolRun, default_max_parallel,  # noqa: E402
+                       default_pool, default_slot_dir, model_threads, threads_override)
 
 MARKERS_ENV = "TIMESJL_POOL_MARKERS"                      # set for the command; TIMES.pool_phase reads it
 MARKER = re.compile(rb"^\[timesjl-pool\] phase=([A-Za-z0-9_-]+)\s*$")
@@ -111,7 +111,7 @@ def launch(cmd: list[str], threads: int, label: str, ram_gb: float = DEFAULT_RAM
         return 3
     hold = run.threads
     phases: list[tuple[float, str, int]] = []
-    peak, proc, rc = 0.0, None, None
+    peak, proc, rc = None, None, None
     t0 = time.monotonic()
     try:
         say(f"{hold} threads reserved in {run.path}" if run.path else "the run pool is off: nothing reserved")
@@ -158,12 +158,11 @@ def launch(cmd: list[str], threads: int, label: str, ram_gb: float = DEFAULT_RAM
         reader = threading.Thread(target=pump, daemon=True)
         reader.start()
         try:
+            peak = PeakRam(proc.pid, ram_poll_s)
             while True:
-                r = process_tree_ram_gb(proc.pid)
-                if r is not None:
-                    peak = max(peak, r)
+                peak.sample()
                 try:
-                    rc = proc.wait(timeout=ram_poll_s)
+                    rc = proc.wait(timeout=peak.wait_s())
                     break
                 except subprocess.TimeoutExpired:
                     pass
@@ -184,14 +183,15 @@ def launch(cmd: list[str], threads: int, label: str, ram_gb: float = DEFAULT_RAM
             _kill_tree(proc)
         run.__exit__(None, None, None)
     wall = time.monotonic() - t0
+    peak_gb = peak.gb if peak else None                    # None: not measured
     steps = "".join(f", then {p} {n} at {t:.1f} s" for t, p, n in phases)
-    say(f"exit code {rc} after {wall:.1f} s; held {hold} threads{steps}; peak RAM {peak:.2f} GB")
+    say(f"exit code {rc} after {wall:.1f} s; held {hold} threads{steps}; peak RAM {f'{peak_gb:.2f} GB' if peak_gb else 'not measured'}")
     if record is not None:
         Path(record).parent.mkdir(parents=True, exist_ok=True)
         Path(record).write_text(json.dumps({
             "label": label, "command": cmd, "returncode": rc, "wall_s": round(wall, 3),
             "slot_wait_s": round(run.waited_s, 1), "pool_threads": hold, "pool_phases": phases,
-            "peak_ram_gb": round(peak, 2)}, indent=1))
+            "peak_ram_gb": peak_gb}, indent=1))
     return rc
 
 

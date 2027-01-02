@@ -80,21 +80,22 @@ core tier, REDUCE off and as run.
 | 5 | Built, 31 Dec 2026 ("Change 5 as built", below); its step is not yet in `RPT_STEPS`. Flow levels and marginals, flows substituted by REDUCE put back; trade flows and their auxiliaries: PAR_FLO, PAR_FLOM, PAR_IRE, PAR_IREM, and VAR_ACT of the processes without an activity variable, F_INOUTS | rptlite.rpt L141-144; sol_flo.red (43 lines, included twice, rptlite.rpt L142-143); sol_ire.rpt (20) | layer 4, REDUCE off and as run, on demo12 and the crafted cases; the core tier is still to run. PAR_FLO is complete only with rptmisc.rpt L84, and F_INOUTS is cleared by rptmisc.rpt L108. Needed by change 22 (GDX_IREBND, criterion 11) |
 | 6 | Translated, 31 Dec 2026, not yet a step of the reports ("Change 6 as built", below): it waits for four lines of change 4. The objective by component, investment and fixed costs, lump-sum investments with DISCSHIFT | rpt_obj.rpt L1-127 | layer 4 |
 | 7 | Built, 31 Dec 2026 ("Change 7 as built", below); its step is not yet in `RPT_STEPS` and follows the step of change 6. The objective's variable costs and elastic demand costs: REG_WOBJ's VARX, INV, FIX, VAR and ELS; CST_PVP of ACT and FLO, CST_PVC of COM; PAR_ACTC, PAR_COMC, PAR_FLOC | eqobjvar.rpt L13-107 (of 182 lines; as included at rpt_obj.rpt L128, and in the form of cost_ann.rpt L167); rpt_obj.rpt L128-147 (L148 is the exit before rpt_objc.rpt) | layer 4, REDUCE off and as run, on demo12 and the crafted cases; demo12_ed and demo12_edagg for the elastic part (demo12_damed: TIMESED with a zero sum); the core tier is still to run. PAR_ACTC, PAR_COMC and PAR_FLOC are cleared by cost_ann.rpt L198; REG_WOBJ's 'VAR' is complete only with powerflo.vda L438 |
-| 8 | The objective coefficients of VAR_NCAP. The BENCOST part (L90-126) refused (m16-q6) | rpt_objc.rpt L1-89 (rpt_obj.rpt L151) | layer 4 |
-| 9 | Annual costs: investment, taxes and subsidies, decommissioning, fixed costs. The ETL lines (L65-73) refused | cost_ann.rpt L15-123 | layer 4; demo12_lev and demo12_levstd for ANNCOST LEV |
+| 8 | Translated, 31 Dec 2026, not yet a step of the reports ("Change 8 as built", below). The objective coefficients of VAR_NCAP. The BENCOST part (L90-126) refused (m16-q6) | rpt_objc.rpt L1-89 and L127-128 (rpt_obj.rpt L151) | layer 4: COEF_OBJINV, MY_ARRAY and VAR_NCAP.M against `final/`, PAR_OBJSAL through CST_SALV. L25-62 (RPT_OPT('NCAP','1')) through COEF_RTP on the crafted case `demo12_ncapcst`; L30, L66-75 and the stops on hand-made states only |
+| 9 | Translated, 31 Dec 2026, not yet a step of the reports ("Change 9 as built", below). Annual costs: investment, taxes and subsidies, decommissioning, fixed costs. The ETL lines (L65-73) refused | cost_ann.rpt L15-123 | layer 4: CST_INVC, CST_INVX, CST_DECC, CST_FIXC, CST_FIXX and NCAP_YES against `final/`; demo12_lev and demo12_levstd for ANNCOST LEV. RPT_OPT('OBJ','2') without ANNCOST LEV and NCAP_DLAGC: the crafted cases demo12_anncnt and demo12_anncst (both variants, equal to `final/`); STAGES: hand-made states only |
 | 10 | Translated, 31 Dec 2026, not yet a step of the reports ("Change 10 as built", below): it runs after changes 5 to 9. Marginal costs of trade: PAR_IPRIC | cost_ann.rpt L124-161 | layer 4; demo12_mkt (a market process) beside demo12_mrkx (trade between regions). Needed by change 23 (GDX_IPRIC, criterion 11) |
 | 11 | Annual variable costs, elastic demand costs by year, regional annual costs (REG_ACOST), salvage values | cost_ann.rpt L163-209; eqobjvar.rpt as included at L167; eqobjels.rpt (36) | layer 4. With it, wrtbprice.mod L30 (SOL_ACFR from REG_ACOST, the base prices under ANNCOST LEV) is translated in `src/prep/elastic.jl` and its refusal removed: a crafted elastic-demand base run with ANNCOST LEV, its base prices against GAMS's |
 | 12 | In two parts, split at L108, both built on 31 Dec 2026 ("Change 12, part 1, as built" and "Change 12, part 2, as built", below; their steps are not yet in `RPT_STEPS`). Part 1: R_DF (L11), activities, capacities, commodities, process flows (it finishes PAR_FLO at L84 and clears F_INOUTS at L108), the filter of small values, the first timeslice lines. Part 2: the unused commodity variables, the flows at the requested timeslices, P_OUT, VAL_FLO, PAR_COMPRDL and PAR_COMNETL finished, VAR_COMNET, cumulative flows, PAR_UCMRK. **Not translated: L155-158**, the marginals of the dynamic process bounds (EQN_UCRTP.M, PAR_UCRTP); they wait for plan-q45 | rptmisc.rpt L11-108 (part 1); L109-153 and L159-162 (part 2); L155-158 open | layer 4, REDUCE off and as run, on demo12 and the crafted cases, with the symbols of changes 6 to 11 supplied; crafted cases with RPT_OPT set: `demo12_rptmisc`, `demo12_rptret`, `demo12_rptannual`, `demo12_rptmrk` (references made on 31 Dec 2026) |
-| 13 | User-constraint levels and marginals, UCMAX | rptmisc.rpt L164-192 | layer 4; the demo12 cases with user constraints |
+| 13 | Built, 31 Dec 2026 ("Change 13 as built", below; its step `RPTMISC_UC_STEP` is not yet in `RPT_STEPS`). User-constraint levels (PAR_UCSL) and marginals (PAR_UCSM), UCMAX (PAR_UCMAX), the filter of small levels (RPT_OPT UCN.9) | rptmisc.rpt L164-192 | layer 4, REDUCE off and as run, on demo12 and the crafted cases, the cases with user constraints among them, and the open suite models with a v4.9.8 reference; crafted case `demo12_rptuc` (L192). No reference proves L190: hand-made dump and random GAMS states (U49) |
 | 14 | Electricity supply by source, levelized costs, the fall-back of flows to ANNUAL | rptmisc.rpt L194-279 | layer 4 |
 | 15 | Aggregation levels, REG_WOBJ, and the clean-up after the reports | rptlite.rpt L157-173; solsetv.v3 L195-210 (rptmain.mod L48) | layer 4: the work list of change 2 is empty for a run without damage costs |
-| 16 | The damage report | rpt_dam.mod (56; rptmain.mod L38) | layer 4 on demo12_dam |
-| 17 | The Veda writer: `.vd`, `.vde`, `.vds` from the report parameters as times2veda.vdd lists them | times2veda.vdd (163) | gate criterion 2, with the parser of change 2 |
-| 18 | The reports as default output of `run_model`: Arrow v1 report parameters and the Veda files; the refusals (rptmain.rpt, DUMPSOL, SOLANS, BENCOST, the MACRO, ETL and extension reports) raised before the solve. Also the control lines that decide whether and how the report steps run, which changes 3 and 4 cite but do not act on; they are registered with `RPT_STEPS` (the managing session, 31 Dec 2026). And the data of `$SET RPT_OPT` at compile time: GAMS holds the record from rptlite.rpt L16 at the ppm and coef checkpoints, TIMES.jl does not, so layer 1 fails on RPT_OPT there for demo12_rptopt (one record, both variants, both routes; the matrix equals GAMS's from DD files; found 31 Dec 2026) | rptmain.mod L15, L21-22, L25-26, L29-36, L47; rptlite.rpt L11, L134 | gate criteria 5 and 7 |
+| 16 | Built, 1 Jan 2027 ("Change 16 as built", below; its step `RPT_DAM_STEP` is not yet in `RPT_STEPS`, and comes after every step of rptlite.rpt and before change 15's clean-up). The damage report: CST_DAM, DAM_OBJ, the damage items of REG_ACOST, CST_PVC and REG_WOBJ, RXX | rpt_dam.mod L10-54 (56; rptmain.mod L38) | layer 4, REDUCE off and as run, on demo12_dam, demo12_damno, demo12_damed, demo12_dambase, demo12_dameps, demo12_damepsno, demo12_damempty, demo12_damloc and demo12_damcur, and on the crafted case `demo12_rptdam` for the lines they do not reach |
+| 17 | Built, 1 Jan 2027 ("Change 17 as built", below); not called by `run_model` before change 18. The Veda writer: `.vd`, `.vde`, `.vds` from the report parameters as times2veda.vdd lists them | times2veda.vdd (163) | gate criterion 2, with the parser of change 2 |
+| 18 | The reports as default output of `run_model`: Arrow v1 report parameters and the Veda files; the refusals of the MACRO, ETL and extension reports, raised before the solve (rptmain.rpt, DUMPSOL, SOLANS and BENCOST: M1.5 change 27). Also the control lines that decide whether and how the report steps run, which changes 3 and 4 cite but do not act on; they are registered with `RPT_STEPS` (the managing session, 31 Dec 2026). And the data of `$SET RPT_OPT` at compile time: GAMS holds the record from rptlite.rpt L16 at the ppm and coef checkpoints, TIMES.jl does not, so layer 1 fails on RPT_OPT there for demo12_rptopt (one record, both variants, both routes; the matrix equals GAMS's from DD files; found 31 Dec 2026) | rptmain.mod L21-22, L26, L29-36; rptlite.rpt L11, L134 | gate criteria 5 and 7 |
 | 19 | The report of a stepped run (m16-g2, a) | solve.stp, the statements after its last solve (v4.9.7: L299-301, L325-330), then the reports | demo12_step, step2, step3 against `final/` and `vd/` at 1e-6 |
-| 20 | par_uc.rpt, with VAR_UC not YES; after M1.5 translates that option | par_uc.rpt (29; rptlite.rpt L161-164) | layer 4 on M1.5's crafted case |
+| 20 | Built, 2 Jan 2027 ("Change 20 as built", below; its step `PAR_UC_STEP` is not yet in `RPT_STEPS`, and comes after every step of rptmisc.rpt and before change 15's rptlite.rpt L168). The marginals of the user constraints (PAR_UCSM) in a run with VAR_UC not YES, from the rows EQE_UC\*, EQG_UC\* and EQL_UC\* | par_uc.rpt L10-29 (29; rptlite.rpt L161-164) | layer 4, REDUCE off and as run, with both solvers, on demo12_ucnoslk, demo12_ucnot, demo12_ucyes and the crafted case `demo12_rptucn` (a LO and a UP row that bind in each of the eleven families): exact on the 8 runs; par_uc.rpt itself on random small states, which alone prove the order of the three includes |
 | 22 | GDX_IREBND: an earlier run's PAR_IRE loaded as trade bounds (moved from M1.5, plan-q26) | init_ext.vda L137-152 (the PAR_IRE part); bnd_ire.vda (39) | criterion 11 (a) and (b) on a crafted base run and follow-up run |
 | 23 | GDX_IPRIC: an earlier run's PAR_IPRIC loaded as trade prices (moved from M1.5, plan-q26) | init_ext.vda L137-152 (the PAR_IPRIC part); equ_ext.vda L67 | criterion 11 (a) and (b) on the same pair or its own |
+| 24 | Built, 2 Jan 2027: the reports of a mixed-integer run, whose marginals are NA (`src/report/rpt_state.jl`; "Change 24, part 1", below) | every report line that reads a marginal (the same section, table c) | layer 4 on `demo12_rcapblk` and `demo12_rptmip` |
 | 21 | Gate close-out: the core and milestone tiers, timings, the evidence table | | the criteria below |
 
 About four crafted cases for the report options (m16-q4) are made with the
@@ -129,12 +130,16 @@ crafted case or refused with a message:
 
 Two smaller points. Change 18: BENCOST, DUMPSOL and SOLANS are named
 nowhere in `src/` today, so a run file that sets one runs without a word
-until that change is in; SUPZERO's class (`none`) rests on the refusals of
+until that change is in (refused since M1.5 change 27, as is SOLVEDA YES without VDA); SUPZERO's class (`none`) rests on the refusals of
 SOLANS and of SOLVEDA YES without VDA. Change 4: `run_model` compiles with
-SOLVE_NOW NO (`src/run.jl` L211-217), so its compile never reaches the
+SOLVE_NOW NO (`solve_now_copy`, `src/run.jl`), so its compile never reaches the
 RPT_OPT data statement of rptlite.rpt L16; and a non-empty SYSPREFIX
 (initmty.mod L417, not guarded by GAMS) would change the system labels of
 changes 4, 6, 11, 13 and 14.
+
+Not built (M1.7 change 7, the ABS extension): rptlite.rpt L172-173, the reserve provision in
+PAR_POUT under RPT_OPT('RATE','1'). They read VAR_BSPRS.L, which clearsol.stp L27 sets to 0
+between the steps of a stepped run.
 
 Flagged, not confirmed from the source yet: whether `final/` shows every
 effect of the reports (a symbol the reports fill and clear again leaves no
@@ -280,7 +285,7 @@ only through what they feed; and the model status is the one statement that
 reads a model attribute (rptmisc.rpt L168), taken from the manifest.
 
 Checks (`test/unit/test_rpt_layer4.jl`, on hand-made dumps; with
-`TIMESJL_LAYER4_REFERENCE` also on GAMS's dumps, w1, 26 Dec 2026):
+`TIMESJL_LAYER4_REFERENCE` also on GAMS's dumps, the workstation, 26 Dec 2026):
 `postsolve/` of demo12 `reduce_off` and `as_run` read back exactly (1,150
 symbols, 128,211 and 108,498 records), directly from the files and through
 the report functions, but for 12 scalars whose plain 0 reads as absent (the
@@ -395,8 +400,8 @@ is change 8.
   for the members of the set SOW that L18 reads (next point but one).
   MID_YEAR YES gives 0.5 whatever
   DISCSHIFT the run file set (maindrv.mod L71 is a `$SET`), and `etl` is
-  for exactly YES (L37 is `$IF`, not `$IFI`). The file reads no run file. How a run's controls are read as GAMS
-  compiles them is M1.5 change 18; the caller that registers the step gives
+  for exactly YES (L37 is `$IF`, not `$IFI`). The file reads no run file. A run's controls are read as GAMS
+  compiles them by `run_switches` and `maindrv_switches` (M1.5 change 18); the caller that registers the step gives
   the facts.
 - **The include's arguments are empty when the run file's SOLVEDA is not
   1** (G98; the open references set YES): CAP_NEW, REG_WOBJ and CST_PVP
@@ -816,6 +821,728 @@ rptmisc.rpt L11-108 (`src/report/rptmisc.jl`, `rptmisc_part1!`, step
   GAMS, an EPS one here). No translated form gives one; the docstring of
   `rptmisc_rdf!` has the reason.
 - **Lines no reference exercises**: U40.
+
+## Change 9 as built (31 Dec 2026)
+
+The annual investment, decommissioning and fixed costs: cost_ann.rpt
+L15-123 (the statements are L15-121), in `src/report/cost_ann.jl` (listed
+in the hub `src/report/report.jl`).
+
+- **What it writes.** CST_INVC and CST_INVX (investment costs; taxes less
+  subsidies), split into 'INV' and, for what a hurdle rate adds, 'INV+';
+  CST_DECC (decommissioning and surveillance); CST_FIXC and CST_FIXX (fixed
+  costs; taxes less subsidies); and NCAP_YES with OBJ_YES added (L121).
+  The work symbols are left as L121 leaves them.
+- **Two ways.** With RPT_OPT('OBJ','2') rounded to 0 (the default) the
+  investment costs are annuities over the economic life (L44-63), CST_DECC
+  is made (L78-85), and the fixed costs are those of each year (L93-119).
+  Otherwise (CNT 1) the investment costs are levelized over the periods
+  (L19-25) and there is no CST_DECC; the fixed costs are levelized too when
+  ACL is not 0 (ANNCOST LEV, L26-31), and else those of each year with the
+  terms under CNT (L91, L96, L98).
+- **Not a step of the reports yet.** `cost_ann!` is not in `RPT_STEPS`;
+  `COST_ANN_STEP` is its entry, for the managing session to list after
+  rpt_obj.rpt (changes 6 to 8) and before `COST_ANN_IRE_STEP` (change 10).
+  The entry as written holds `stages=false, etl=false`; whoever registers
+  it passes the run's own facts: `stages` (%STAGES% is YES in any case),
+  `sow` (the members of the set SOW that L39 sums over) and `etl`.
+- **%1 and %2** are the arguments `prefix` and `index2`, as in change 10.
+- **Refused.** L65-73, the investment costs of endogenous technology
+  learning (%ETL% is exactly YES), as the plan row says. Nothing else.
+- **Where the state comes from.** Nothing L15-121 read comes from
+  rpt_objc.rpt (change 8), which writes CNT, PAR_OBJCAP and PASTSUM: L16
+  sets CNT, and L19 clears PAR_OBJCAP before it is read (with CNT 0 it is
+  not read). PASTSUM is read at L44 only with STAGES, for past vintages
+  too, and L39 clears nothing and gives values to milestone vintages only;
+  the past ones are empty because rpt_obj.rpt L118 clears PASTSUM (its L87
+  may have filled them). rpt_objc.rpt writes it for milestone years only
+  and clears it at L128 on every path, a clear that change 8 has to keep.
+  RTP_OBJ, RTP_NPV, RTP_CAPVL, NCAP_YES, COEF_CRF and the levels of
+  VAR_SCAP come from rpt_obj.rpt L1-127 (change 6), RPT_OPT, SYSINV and
+  SYSONE from rptlite.rpt (change 4), the rest from the model. CSTVPJ and
+  CSTVNT, which L54-56 read as they are found, are written in cost_ann.rpt
+  alone and cleared at L105 and L126, so they are empty on entry in every
+  run; the function follows the lines all the same.
+- **State that passes from one block to the next.** FIL holds model years
+  at L47, the past year of the residual capacities at L54 or L91; COEF_CAP
+  is the retired share up to L31 and the remaining share from L117;
+  COEF_RVPT at L111 still is COEF_CPT, because L42 takes the residuals out
+  of NCAP_YES before L92; CSTVPJ has no index for the currency, so with
+  costs in two currencies the later one overwrites. The header of the file
+  lists them with their lines.
+- **Divisions (G129).** L17, L46, L81 and L84 have no `$` on the divisor,
+  L21 and L28 keep an EPS divisor. Where GAMS logs a division by zero the
+  function stops with an error that names the entry, and nowhere else.
+
+Checks (Linux, 31 Dec 2026):
+
+- Against the reference runs, with `cost_ann!` applied by hand to the state
+  of `postsolve/` after `rptlite!`, `rpt_obj!` and `rpt_obj_var!`: 309
+  reference folders of the open models (208 distinct runs: the demo12 cases
+  and OTCGEN, OTNYC, OTUS9r and TIMES-NZ). On every one the five costs and
+  NCAP_YES equal `final/`: the same records in the same order, EPS in the
+  same places, the values exact. 31 more folders do not load (no manifest,
+  or no label order) and are left out. On 1 Jan 2027 the same held on the four
+  runs of the two crafted cases below.
+- Against GAMS 54.6.1 with L15-123 taken verbatim: 1,700 random small
+  states (every fourth with STAGES YES), 1,418 equal in every symbol the
+  lines write and 282 on which both stop; and 2,750 states with zeros or
+  EPS put in the divisors, on which GAMS logs an error exactly where the
+  function stops.
+- Unit tests (`test/unit/test_rpt_cost_ann.jl`): one hand-made case and
+  over 100 changes to it, a row for each statement and condition, with the
+  values GAMS gives for them. Of 154 wrong forms of the function 151 make a
+  row fail, one (no refusal of ETL) fails the refusal test, and two mean
+  the same as the right one. The second reading found one more that no row
+  caught, RTP_SHAPE class '2' read for '3' at L113; the row for a subsidy
+  with a shape catches it since 1 Jan 2027.
+- Two crafted cases are added, with references of both variants (REDUCE off
+  and as run; GAMS 54.6.1, v4.9.8): `demo12_anncst` (NCAP_DLAGC; costs,
+  taxes, subsidies and multipliers of a residual capacity) and
+  `demo12_anncnt` (the same with RPT_OPT OBJ.2 = 1). The first reaches
+  OBJ_SUMIVS and OBJ_DLAGC at L83-84, the second L91 and the terms under CNT
+  at L96 and L98. Each matters there: without it the costs differ from
+  `final/`.
+- What no reference reaches: L39 (STAGES); costs in two currencies; a call
+  with %1 and %2; and every stop. L39 needs a reference of a stochastic case
+  with report output. Reached by few runs: L20-25 by 6 (demo12_lev,
+  demo12_levstd and demo12_anncnt), L27-30 by 4 (demo12_lev and
+  demo12_levstd), L101 and L107 by 6 (demo12_bndcst, demo12_anncst and
+  demo12_anncnt), L91 and the terms under CNT by the 2 of demo12_anncnt,
+  OBJ_SUMIVS and OBJ_DLAGC by the 2 of demo12_anncst.
+
+## Change 13 as built (31 Dec 2026)
+
+rptmisc.rpt L164-192 (`src/report/rptmisc_uc.jl`, `rptmisc_uc!`, step
+`RPTMISC_UC_STEP`, not yet in `RPT_STEPS`; it runs right after
+`RPTMISC_STEP_2`).
+
+- **One function per block**: `rptmisc_ucsl!` (L168-174), `rptmisc_ucsm!`
+  (L176-183), `rptmisc_ucmax!` (L187-190), `rptmisc_ucfilter!` (L192).
+- **%VAR_UC% (L166)** is read from the state, not from the run file:
+  UC_RHSMAP has five indices under YES and six otherwise (eqmain.mod
+  L206-208, the same test after the last line that sets %VAR_UC%). The
+  run file alone does not tell: a stepped run, a demo licence (K3) and
+  data in UC_TIME or UC_UCN also set it, unless the run file's own `$SET`
+  hides that global value (G7, G62). When it is not YES only the
+  filter of L192 is run, on an empty PAR_UCSL; the marginals then come from
+  par_uc.rpt (row 20). TIMES.jl's own UC_RHSMAP has the same number of
+  indices (`uc_setup`, src/model/equserco.jl, since M1.5 change 25), so the test also
+  serves a state from a TIMES.jl solve (row 18).
+- **EQG_UCMAX (L186)** is DEFINED when it was in the solved model (G131),
+  which is when ucbet.vda was included: the state then has UC_GMAX.
+- **The model status (L168)** becomes the level of VAR_UC('SOLVE_STATUS')
+  and an entry of PAR_UCSL. It is `st.modelstat`, from the reference's
+  manifest. A state without it (NaN) stops with an `ArgumentError`: the
+  change that makes a state from a TIMES.jl solve (row 18) must give
+  GAMS's number.
+- **The order of the marginals.** L176, L177 and L183 write the same
+  entries of PAR_UCSM; the last line with a value or EPS stays. The
+  constraints summed over regions are reported twice: undiscounted under
+  each region of the sum, and as they are under 'NONE'.
+- **The filter (L192)** reads the entries of a region and a period only,
+  and removes EPS records. L90 has already removed an option above 0.1.
+- **The arguments.** `prefix` and `index2` are `%1` and `%2`: neither, or
+  S and '1' (a run file with SOLVEDA 1). The form of rptmain.stc L95 (a
+  SOW index) is refused, as in change 12.
+- **Final after this change**: VAR_UC, PAR_UCSL, PAR_UCSM, PAR_UCMAX.
+  Nothing on the path of a deterministic run writes them later when
+  %VAR_UC% is YES, with one exception: the ECB extension with market
+  sharing data (RTC_MS defined). Its rpt_ext.ecb clears PAR_UCSL, PAR_UCSM
+  and PAR_UCMAX (L59), solves again (L67) and includes rptlite.rpt a second
+  time (L69), and with it these lines. That is not part of this change.
+- **Proof.** Layer 4 at 1e-6 and exact: VAR_UC, PAR_UCSL, PAR_UCSM and
+  PAR_UCMAX on the 303 loadable runs of demo12 and its crafted cases,
+  after the translated steps before it, and on the 8 runs of OTCGEN,
+  OTNYC, OTUS9r and TIMES-NZ (REDUCE off and as run). For these 8 only
+  what the step reads of the earlier reports was made first: R_DF (L11)
+  and the option test of L90. GAMS's own lines L163-192 on 240 random small states: equal exactly. The hand-made
+  dump has a row for each statement.
+- **The references made after the change** (31 Dec 2026 and 1 Jan 2027, REDUCE off
+  and as run). `demo12_rptuc` passes, and proves L192: without the filter,
+  or without its ABS, PAR_UCSL no longer matches. `demo12_ucnot`,
+  `demo12_ucnoslk` and `demo12_ucyes` (crafted cases of M1.5 change 25) have %VAR_UC% not
+  YES: the jump of L166 is taken, and VAR_UC, PAR_UCSL and PAR_UCMAX stay as
+  they were, as in GAMS; PAR_UCSM there is par_uc.rpt's (row 20).
+- **What no reference proves**: L190. `demo12_rptuc` reaches it, but there
+  VAR_UC and VAR_UCR of BET_REG have the same level, so L188 has already
+  written what L190 writes, and PAR_UCMAX matches without L190 too. L190
+  rests on the hand-made dump and the random GAMS states; U49.
+
+## Change 8 as built (31 Dec 2026)
+
+The objective coefficients of VAR_NCAP for the reports: rpt_objc.rpt L1-89
+and L127-128, in `src/report/rpt_objc.jl` (listed in the hub
+`src/report/report.jl`).
+
+- **The range.** L90 is `$IFI NOT '%BENCOST%'==YES $GOTO FINISH`; the label
+  is L127, and L128 (`OPTION CLEAR=RVP,CLEAR=PASTSUM`) runs on every path.
+  So L127-128 are translated with L1-89. L90-126, the cost-benefit
+  indicators, stay untranslated: BENCOST is refused (m16-q6), and for the
+  same reason L20-21 compile to nothing. The refusal and its message are
+  unchanged.
+- **What it writes.** VAR_NCAP.M set to 0 for the processes and periods of
+  RTP_OFF (L9); MY_ARRAY and COEF_OBJINV (L12-18), which rptmisc.rpt L44
+  divides the marginal of VAR_NCAP by; with RPT_OPT('NCAP','1') not zero,
+  PAR_OBJCAP, the discounted cost of one unit of new capacity (L25-62), and
+  COEF_RTP, that cost less the salvage value, rounded to 7 places (L89),
+  which rptmisc.rpt L216-255 read for the levelised cost; PAR_OBJSAL, the
+  salvage value of one unit (L80-87), which cost_ann.rpt L205 turns into
+  CST_SALV. PASTSUM (L66-75) is computed and cleared at L128: only L90-126
+  read it.
+- **Not a step of the reports yet.** `rpt_objc!` is not in `RPT_STEPS`;
+  `RPT_OBJC_STEP` is its entry, for the managing session to list, after
+  rpt_obj.rpt L1-149 (changes 6 and 7). The step holds no compile-time
+  fact: the change that registers it passes `capjd` and `capwd` (%CAPJD%
+  and %CAPWD% are not empty: coef_alt.lin was included, which is when
+  %CTST% is not empty, initmty.mod L426-430: OBJ ALT or LIN, or %OBLONG%
+  YES. With OBJ MOD, L427 sets the global OBLONG to YES; a `$SET OBLONG`
+  of the run file is read before the global (G119, in M1.5 change 18), so `$SET OBLONG NO`
+  keeps %CTST% empty (demo12_oblno), while a `$SETGLOBAL OBLONG NO` of the
+  run file is written over by L427 (demo12_oblglob)), `tpulse`
+  (the text of %TPULSE% as rpt_obj.rpt L121-125 leave it), `stages` (L30 is
+  compiled) and `sow` (the members of the set SOW that L30 sums over), and
+  leaves the step out for the callers that leave rpt_obj.rpt at its L148.
+- **Who includes it.** Only rpt_obj.rpt L151, after L148
+  (`$IFI %5==0 $EXIT`). rpt_obj.rpt is included with an empty %5 from
+  rptlite.rpt L149 and rptmain.stc L85, and with 0 from rptmain.tm L38,
+  rpt_ext.mlf L27 and solprep.msa L21. rptlite.rpt reaches its L149 from
+  rptmain.mod L26, rptmain.stc L123, solve.stc L56, L86 and L125,
+  rpt_ext.ecb L69 and solve.msa L168. The lines read none of the include's
+  three arguments (they appear at L102-125 only).
+- **SOW at L30.** `SUM(SW_TSW(SOW,T,WW)$OBJ_SIC(...), ...)` runs over the
+  members the dynamic set SOW has then: one inside the loop of rptmain.stc
+  L85, otherwise what rptmain.stc L122 or solve.stc L49, L82, L117 set.
+  The caller gives them as a collection; the function does not work them
+  out, and refuses `stages=true` without them.
+- **What the state must hold.** RPT_OPT without EPS entries and an empty
+  COEF_OBJINV (rptlite.rpt L18 and L148, change 4); NCAP_YES, RTP_CAPVL,
+  RTP_ISHPR, the levels of VAR_SCAP and an empty PASTSUM (rpt_obj.rpt
+  L11-14, L67, L71, L118; change 6).
+- **Divisions (G110, U46).** L13, L26 and L35 are a quotient times a sum,
+  with no `$` on the quotient; L82 has a quotient inside the last factor of
+  the first of three terms. Which of them GAMS evaluates was looked at by
+  running the lines themselves on GAMS 54.6.1 with zero divisors. The rule
+  of G110 describes what was seen; GAMS's own condition is not known in
+  full, and at L35 it also evaluates entries outside the rule (below).
+  The rule goes by the records alone, at R, then T, then P, then CUR: a
+  product needs a record of each factor, a `+` of one of the terms, and a
+  symbol with an EPS record anywhere takes the other factors of its product
+  out of the rule. The function follows the rule (`_OcPart`), and asks it only
+  for an entry whose divisor is zero or absent. With no EPS record that is:
+  - L13: where OBJ_SUMII has a record for (R,T,P), whatever its year (K_EOH
+    does not filter here), OBJ_DISC has one for R and, with %CAPJD%, OBJ_JD
+    has one for (R,CUR). L26: the same, and a cost record for (R,P,CUR).
+  - L35: where OBJ_SUMIII has a record for (R,T,P), whatever its years,
+    OBJ_DCOST has one at the period in that currency, and OBJ_DISC has one
+    for R.
+  - L80-87: where one of three terms has records at each of the four
+    indices: OBJ_SUMS, OBJSCC and OBJ_DCEOH; OBJ_SUMS3, SALV_DEC and
+    OBJ_DCEOH; or OBJ_SUMIVS, SALV_INV, OBJ_DISC and OBJ_DLAGC. The
+    quotient of L82 is then evaluated where RVPRL and NCAP_YES hold, also
+    for an entry outside OBJ_SUMS.
+  - L17, L46 and L56 divide a sum, and that division is always evaluated
+    (L46 and L56: for every member of OBJ_SUMIV with its year in K_EOH).
+
+  Where GAMS evaluates a division by zero or EPS it logs an execution
+  error, stores UNDF and goes on; for an entry inside the rule the function
+  stops with an error that names the entry. For an entry outside it nothing
+  is divided and there is no record. The function stops nowhere else: L1-89
+  have no SMAX, SMIN, MAX or MIN. With a divisor the values do not depend on
+  any of this; with a zero or absent one it decides where the function
+  stops. Two things GAMS was seen to do are not followed (U46). A symbol that lost its EPS record when it was
+  assigned anew as a whole still counts as one with EPS. And at L35 GAMS can
+  evaluate an entry whose `$OBJ_DCOST(R,T,P,CUR)` is false, with no EPS
+  record in OB_DCC: in the programs tried, a later entry of the same R, P
+  and CUR, both with a member of OBJ_SUMIII. The full condition is not
+  known. In both, with a divisor, both sides have no record and no value
+  differs. With a zero or absent divisor GAMS logs a division by zero and
+  stores UNDF, which the later lines carry on: from L13 into COEF_OBJINV
+  (L18), from L26 and L35 into PAR_OBJCAP (L35 by way of L38) and COEF_RTP
+  (L89). The function goes on with no record of the divided statement, so
+  those three hold what their other terms give (COEF_OBJINV: the value of
+  MY_ARRAY from L17), a number or no record, where GAMS has UNDF. At L82
+  the UNDF would stay in PAR_OBJSAL and go on into COEF_RTP, but no run has
+  a zero divisor there: rpt_obj.rpt L12-14 give NCAP_YES only where
+  RTP_CAPVL is above 0.
+- **Two index forms.** `RTP(R,V(TT),P)` at L66 controls TT and V together:
+  the year is a milestone year and a model year, the right-hand side reads
+  it as V, and its T is free (G128). `Y_EOH(LL+(ORD(AGE)-1))`
+  at L49 is the year that many places after LL in ALLYEAR, kept only when
+  it is in Y_EOH.
+
+Checks (Linux, 31 Dec 2026), with `rpt_objc!` applied by hand to the state
+of `postsolve/`. The inputs of changes 4, 6 and 7, which are not on the
+branch: RPT_OPT with its EPS entries removed; RTP_CAPVL and NCAP_YES
+computed as rpt_obj.rpt L12-14 write them; RTP_ISHPR and the levels of
+VAR_SCAP from `final/`.
+
+- 301 reference folders of the open models with `postsolve/` and `final/`
+  (198 distinct runs: 98 demo12 cases and OTCGEN, OTNYC, OTUS9r and
+  TIMES-NZ): on every one COEF_OBJINV, MY_ARRAY and VAR_NCAP.M equal
+  `final/` (the same records in the same order, EPS in the same places, the
+  values exact); PAR_OBJCAP, COEF_RTP, PASTSUM and RVP are empty, as there;
+  and PAR_OBJSAL gives the CST_SALV of `final/` exactly through cost_ann.rpt
+  L205 and L208 (PAR_OBJSAL itself is cleared before `final/`, solsetv.v3
+  L203). No folder reaches a stop. 31 more folders have no report output
+  that loads and are left out. The run over all folders was made before the
+  division rule had its final form, which changes only what a zero divisor
+  does; 18 of the folders (all four large models among them) were compared
+  again with it on 1 Jan 2027, with the same result.
+- What the references exercise: L9 with entries of RTP_OFF on 21 folders;
+  L12-18 on all; L80-83 on all, the RVPRL branch of L82 with entries on 21
+  and OBJ_SUMS3 on 32.
+- L25-62, L86-87 and L89 have one reference, the crafted case
+  `demo12_ncapcst` (demo12_bndcst with RPT_OPT('NCAP','1') = 1, a cost
+  during the decommissioning lag and a lead time on two processes), made on
+  1 Jan 2027 and compared in both variants (`as_run`, `reduce_off`):
+  COEF_RTP equals `final/` (444 records in each variant, the same records
+  in the same order, the values exact), and so do COEF_OBJINV, MY_ARRAY,
+  VAR_NCAP.M and, through PAR_OBJSAL, CST_SALV. With any one of these left
+  out of the function the comparison fails: the tax or the subsidy of
+  L26-29, L35-36, the plain fixed costs (L44-46), the shapes (L52-54,
+  all three at once), L61-62, L84 and L86-87. PAR_OBJCAP is cleared before
+  `final/` (cost_ann.rpt L153) and is seen only through COEF_RTP, which is rounded to 7 places.
+- Two other cases, `demo12_anncnt` and `demo12_anncst` (M1.6 change 9), have
+  NCAP_DLAGC and OBJ_SUMIVS, and CST_SALV equals `final/` there too. They do
+  not test the sums of L84-87: no member of their OBJ_SUMIVS has a SALV_INV
+  at its K, and no entry of their OBJ_SUMS3 a SALV_DEC, so the sums are
+  empty, and the comparison passes also with them left out.
+- What no reference exercises: L30, because none is stochastic; the factor
+  %CAPWD% (L45, L50), which `demo12_ncapcst` compiles but where the values
+  are the same without it (with %CAPJD% left out they differ); and every
+  stop. PASTSUM (L66-75) is cleared at L128 and read only
+  by the BENCOST lines, so no reference can show it. These are checked on
+  hand-made states (`test/unit/test_rpt_objc.jl`, 191 tests), each
+  condition of the divisions in the rule with a row that fails when the
+  condition is written wrongly.
+- The divisions: 630 random states of the lines themselves on GAMS 54.6.1,
+  with absent, zero and present divisors and with and without EPS: of
+  48,546 records (36,222 UNDF) 3 differ, all from one entry of L35
+  outside the rule (U46 (b)). In random states of a second generator the
+  same kind came up at 23 entries in 1,750 states and at 32 in 3,200, and
+  nothing else differed but the records that follow from those entries.
+  Each state of the unit test's rows for the
+  divisions was also run on GAMS: it logs an error where the function
+  stops, and none where it does not.
+- ROUND(x,7) at L89 takes a half away from zero (a program on GAMS
+  54.6.1: ROUND(2.5e-7,7) is 3e-7, ROUND(-2.5,0) is -3; G128).
+- The unit suite passes and the order check finds the 67 fingerprints
+  unchanged: the step is not registered, so no fixture's reports change.
+
+## Change 16 as built (1 Jan 2027)
+
+rpt_dam.mod L10-54 (`src/report/rpt_dam.jl`, `rpt_dam!`, step
+`RPT_DAM_STEP`, not yet in `RPT_STEPS`).
+
+- **Where it runs.** rptmain.mod L38: after every report of rptlite.rpt and
+  before the clean-up of solsetv.v3 L195-210 (row 15). It reads the level of
+  VAR_COMNET that rptmisc.rpt L148 leaves, so it must come after
+  `RPTMISC_STEP_2`, and it replaces the members of RXX.
+- **When it runs.** `$IF DEFINED DAM_COST` is read from OBJDAM in OBV, which
+  eqdamage.mod L72 adds under the same test (`rpt_dam_on`).
+- **The three cases of %DAMAGE%.** The file does not test it: the report
+  computes the non-linear cost from the emissions in every case.
+  - LP (not set): 'DAM' and 'DAS' of REG_WOBJ share the cost in the
+    objective (VAR_OBJ.L of OBJDAM), 'DAM-EXT+' is the non-linear cost less
+    it. Proved on demo12_dam, demo12_damed, demo12_dambase and demo12_damloc (a
+    crafted case of M1.5 change 18, which merges on its own).
+  - NO: there is no OBJDAM level, so 'DAM' and 'DAS' have no record and the
+    whole cost is 'DAM-EXT+'. Proved on demo12_damno.
+  - NLP: the same lines. The model is refused, and there is no reference.
+- **An empty or EPS-only DAM_COST**: the file is included, clears RXX and
+  writes nothing else. Proved on demo12_damempty, demo12_dameps and
+  demo12_damepsno.
+- **A run with a base run's damage data** (demo12_damed, DAM_COST and DAM_TQTY
+  from readbprice.mod L43-44): no special line. Proved.
+- **Refused**, where the file is included: %STAGES% YES for the report files
+  (STAGES, SENSIS, SPINES; L12, L27, L41-42, L56), as in changes 7, 12 and 13;
+  and %CLI% YES (L19-20), which the model refuses already.
+- **Negative emissions.** L29 and L32 raise MIN(.., emissions) to a power, an
+  execution error in GAMS for a negative base (G13); the code stops with a
+  `DomainError` that names the region, period, commodity and currency.
+  EQ_DAMAGE keeps the emissions at or above 0. Three ways around it are left:
+  %DAMAGE% NO, which leaves the equation out; a DAM_STEP 'N' other than zero,
+  with which the equation is there with a right-hand side of 0 (eqdamage.mod
+  L87); and a row with no DAM_COST in a currency of its own region, which has
+  no equation (eqdamage.mod L79) and is in RXX through another region's
+  currency (G135).
+- **Where GAMS evaluates the cost curve (L26-39; G136).** The curve is multiplied by
+  DAM_COST. GAMS evaluates it for a member (r,t,c,cur) where DAM_COST has a
+  record (EPS too), where DAM_OBJ has an old record, and for every member when
+  CST_DAM, DAM_TVOC, DAM_SIZE, DAM_ELAST or DAM_TQTY has an EPS or infinite
+  entry anywhere. Elsewhere the member is 0 and a curve without a value is no
+  error. This matters for the third kind of negative emissions alone. The code
+  does the same (`_dam_curve_everywhere`, `rpt_dam_cost!`). The rule covers
+  only which members are evaluated: GAMS's own errors on infinite values
+  (infinity times 0 or EPS, INF in a power) are not reproduced, and with INF in
+  DAM_TQTY, DAM_TVOC or DAM_ELAST, 7 of the second reader's 1,200 random states
+  ended with return code 3 in GAMS while `rpt_dam!` finished. The rule was found with rpt_dam.mod itself, included after random
+  small states without TIMES data (GAMS 54.6.1, 1 Jan 2027), and compared with
+  `rpt_dam!` on the same states: 2,700 states, 900 of them in the form with S
+  and `'1',`. Both stop in the same 1,107; the other 1,593 finish in both, 564 of them with a
+  negative row of this kind. Of the 1,593, 1,585 agree at 1e-11; in the other 8
+  a sum of cancelling powers is 1e-15 or smaller where GAMS has EPS (G61).
+- **Proof.** Layer 4 at 1e-6 and at 1e-14 relative: VAR_OBJ, RXX, CST_DAM,
+  DAM_OBJ, REG_ACOST, CST_PVC and REG_WOBJ on the 20 runs of ten cases (REDUCE
+  off and as run: the eight above, `demo12_rptdam`, and demo12_damcur, the case
+  of M1.3 change 83, which merges on its own), after the steps that set VAR_COMNET, with the items of
+  REG_ACOST, CST_PVC and REG_WOBJ that other reports write taken from
+  `final/`: only the damage items are proved here. 1e-14 and not exact: on
+  `demo12_rptdam` one record each of CST_DAM and DAM_OBJ differs from GAMS's by
+  one unit in the last place, the rounding of `x**y` (G61). The as-run
+  reference of demo12_dam is the one made under Windows; the Linux one is incomplete. A
+  hand-made dump has a row for each statement.
+- **What those runs do not reach**, and `demo12_rptdam` adds: 'DAM' beside
+  'DAS' in one region (the ratio of L51), emissions below the base quantity
+  without DAM_ELAST 'N', a damage without a base quantity, DAM_STEP 'N',
+  DAM_ELAST 'N' of -1, a second currency. Its GAMS reference exists, and both
+  variants agree (layer 4, as above).
+- **A DAM_COST in a currency its region does not discount in** (G135):
+  demo12_damcur has it, with REG2's rows in RXX through REG1's currency, no
+  DAM_OBJ and no CST_DAM for them, and emissions that are not negative.
+- **What no case reaches**: a marginal of OBJDAM other than 0 before L13;
+  negative emissions, which only the small GAMS states and the hand-made dump
+  have; the form of a run file's own SOLVEDA 1, run with rpt_dam.mod on small
+  states only.
+
+## Change 17 as built (1 Jan 2027)
+
+times2veda.vdd L1-163 (`src/report/vdwrite.jl`, `write_veda`): from the
+report parameters and sets in memory TIMES.jl writes `<run>.vd`, `<run>.vde`
+and `<run>.vds`, as GAMS's tool `gdx2veda` does from the run's GDX file.
+`run_model` does not call it yet (change 18).
+
+- **The definition is data.** `TIMES2VEDA` is times2veda.vdd as a table in
+  Julia, each item with its line; the file itself is not copied. A unit
+  test compares the table with the file when `TIMESJL_TIMES_SOURCE` names
+  a clone of the source; without it, in CI, the test holds the table by its
+  counts per section and per dimension and by a SHA-256 checksum. Nothing
+  else in TIMES names `gdx2veda`: no run file, no `.mod` or `.rpt` file, and
+  there is no `.vdt`. The harness runs it (`keep_vd`).
+- **What the tool does with it** is not in the TIMES source. Each rule (V1 to
+  V12 at the head of `vdwrite.jl`) comes from the tool's help text and
+  manual page, from the references' files, or from small GDX files of our own
+  put through `gdx2veda` 54.6.1 on 1 and 2 Jan 2027:
+
+| times2veda.vdd | What it does to the files | Where | Shown by |
+| --- | --- | --- | --- |
+| [DataBaseName] L5-6 | `VEDAFlavor` in the `.vd` header | `_vd_header` | references |
+| [Dimensions] L8-16 | the columns of a `.vd` line, `Attribute` first, the value (`PV`) last; `Dimensions` and `FieldSize` (63 each, 20 for the value) in the header | `_vd_header`, `write_vd` | references |
+| [ParentDimension] L18-19 | `ParentDimensions` in the header; the region column of `.vde` and `.vds` | `_vd_header` | references |
+| [Options] SetsAllowed L22 | `SetsAllowed` in the header | `_vd_header` | references |
+| [Options] Scenario, ValueDim L23-24 | nothing: comments | | |
+| [Options] not-0 L25 | a record of these 11 attributes whose value is written as 0 (a zero or EPS) is left out; of any other attribute it is written | `_vd_records` | demo12: 712 records written as 0, 1,022 left out of 10,637 |
+| [DataEntries] L27-97 | one line for each record, entry by entry in the order of the section, the records in the symbol's order; index i in the dimension named i-th, `-` in the others; `.l` takes the level, no suffix a parameter's value | `write_vd`, `_vd_records` | references, byte for byte |
+| `/LO/`, `/UP/` L61-62 | only the records with that label, compared without case; the label is not written | `_vd_records` | references; small GDX for the case |
+| [SpecialValues], not in times2veda.vdd | the section would set the text of the special values; without it the tool's own are used ("Numbers", below) | `veda_number` | help text; small GDX |
+| [DimensionTextAll] L99-115, [ParentDimensionTextAll] L117-121 | `.vde`: a line for each element of these sets, in the data or not. The text is that of the last set that has the element; if that set gives it none, the element itself, even when an earlier set has a text | `write_vde` | small GDX (the references fit "the first text" as well) |
+| [ParentSubSets] L123-163 | `.vds`: a line for each member; the two sets of UC_Const are one, a shared member written once | `write_vds` | references; small GDX for the shared member |
+| the names in [ParentSubSets] | `.vde`, `CommoditySET`, `ProcessSET` and `UserConstraintSET` lines, last name first: the explanatory text of the symbol that has the subset's name (STG's for `STG`, not RP_STG's), the name itself when that is empty, no line when there is no such symbol (`ELC+`, `HET+`, `FOS+`, `REN+`, `SYN+`, `OTH`) | `write_vde` | references; small GDX for the empty text |
+
+- **Numbers.** 15 significant digits without trailing zeros; plain when
+  0.0001 <= abs(x) < 1e15, decided before the rounding, else `1.5E-5`. EPS is
+  0. NA is 9999999999 (the marginals of the mixed-integer demo12_rcapblk have
+  it). +INF and -INF are `+1e30` and `-1e30`, UNDEF is 8888888888 (small GDX
+  only).
+- **Header.** Twelve lines, the same in all 495 `.vd` files but for `ImportID`,
+  which holds the run's name and is not compared. There is no date in it.
+  The files of the references made on Linux end their lines in LF, as the
+  writer does; the parser reads both.
+- **Quoting.** Labels and texts stand between `"` as they are. A `"` inside one
+  is not doubled, so the line cannot be split again with certainty: `read_veda`
+  misreads or refuses it. No open reference has one. The text of a
+  `...SET` line with a `"` in it stands between `'`.
+- **Errors.** With a symbol of [DataEntries] or [DimensionTextAll] missing or
+  of another dimension, or a variable or equation named without a suffix,
+  `gdx2veda` ends with code 1 and writes no file. `write_veda` writes none
+  either and returns the reasons (`errors`); it does not stop the run. For a
+  [ParentDimensionTextAll] set `gdx2veda` ends with code 1 too, but it has
+  already written the `.vd`; `write_veda` writes nothing. TIMES always
+  declares these sets with two indexes, so no TIMES run reaches it. A missing
+  subset symbol is no error.
+- **Where `write_veda` refuses and `gdx2veda` does not** (or not before it has
+  written something): the four shapes found.
+  1. a [DataEntries] symbol without a suffix that is a set: `gdx2veda` writes
+     the `.vd` and returns 0. No TIMES run has one.
+  2. a [ParentDimensionTextAll] set that is missing or has one index: the
+     `.vd` is written, then code 1 (above). No TIMES run has one.
+  3. a [ParentSubSets] symbol that is a parameter of two indexes: `gdx2veda`
+     writes its members and returns 0. No TIMES run has one.
+  4. a [ParentSubSets] symbol that is not of two indexes: cut-off `.vde` and
+     `.vds` files and return code 0. No TIMES run has one.
+- **Three more differences** (rules V2, V8 and "Aliases" in `vdwrite.jl`): a
+  literal label that is nowhere in the GDX file and a parent called `-`, which
+  no TIMES run reaches, and a symbol of the definition that is an alias, which
+  no reference of the open models has.
+- **Order.** `.vd`: GAMS's, line for line. `.vde` and `.vds`: the blocks in
+  GAMS's order; inside a block GAMS's order is that of a hash table in
+  the tool, and TIMES.jl writes GAMS's label order. `compare_veda` goes by key.
+- **Proof.** Fed with GAMS's own `final/` and `final_highs/`, compared with
+  `vd/` and `vd_highs/`: every such folder there was on 1 Jan 2027 at 23:30 in
+  the references made on Linux of the crafted cases, demo12, TIMES-NZ, OTCGEN,
+  OTNYC and OTUS9r, 495 sets of files (472 of crafted cases, 23 of the open
+  models). 79 more possible sets were not there: 58 of 34 reference folders
+  without a manifest (not finished), 12 of 6 pre-solve-only ones, 4 of a
+  stochastic case (`vd_skipped`), and 5 runs without a HiGHS solve:
+
+| File | Records compared | Differences at 1e-6 | Same text |
+| --- | --- | --- | --- |
+| `.vd` | 23,105,334 | 0 | 495 of 495 byte for byte |
+| `.vde` | 652,814 | 0 | 495 of 495, the lines in any order |
+| `.vds` | 575,823 | 0 | 495 of 495, the lines in any order |
+
+- **What no case fills**, 7 of the 64 lines of [DataEntries]: VAR_Eout
+  (PAR_EOUT, RPT_OPT('FLO','5')), PAR_Top (PAR_TOP, RPT_TOP YES), VAR_Climate,
+  Dual_clic and VAR_Macro (climate and MACRO runs, both refused), and the
+  second sources of two attributes the first source does fill: PAR_COMBALGM
+  of EQ_CombalM (L53; filled only by rptmain.rpt L245, the full report of
+  SOLVEDA YES, rptmain.mod L25; rptmisc.rpt L65 fills the stochastic
+  SPAR_COMBALGM, which this definition does not read) and
+  PAR_UCMRK of User_conFXM (L91; rptmisc.rpt L159-162, RPT_OPT('COMPRD','4')). The rarest of the
+  others are PAR_NCAPR, PAR_CUMRET and VAL_FLO, each in one crafted case.
+- **Left for change 18.** The proof starts from GAMS's `final/`, not from
+  TIMES.jl's own reports. The writer needs the clean-up of solsetv.v3
+  L195-210 (change 15: RP_UX, IRE_DIST, RP_SGS and UC_DYNBD are subsets in
+  `.vds`), and every symbol of the definition must be in the state, those of
+  solsetv.v3 L96-102 with their explanatory texts (`STG`, `NST` and the like
+  are read for nothing else). A stochastic run is not for this definition
+  (m16-q10): `write_veda` does not check that. And a record of EQ_PEAK at
+  GAMS's defaults, which layer 4 takes as equal to no record, would give a
+  line with 0 here (the other equations are under `not-0`).
+- **Also for change 18: no cut-off files.** `write_veda` opens the final file
+  names directly, so an exception part-way leaves a cut-off `.vd` beside the
+  `.vde` and `.vds` of an earlier run (seen with a NaN that has no
+  special-value code, which no report gives today). Before `run_model` calls
+  it: write the three files under another name and rename them at the end,
+  and decide what happens to the files of an earlier run after an error
+  (today they stay, as `gdx2veda` leaves them).
+
+## Change 20 as built (2 Jan 2027)
+
+par_uc.rpt L10-29 and rptlite.rpt L161-164 (`src/report/par_uc.jl`,
+`par_uc!`, `par_uc_rptlite!`, step `PAR_UC_STEP`, not yet in `RPT_STEPS`; it
+runs after every step of rptmisc.rpt and before rptlite.rpt L168).
+
+- **What it does.** With %VAR_UC% not YES the user constraints are rows
+  without slack variables, and PAR_UCSM takes their marginals: EQE_UC* (FX),
+  then EQG_UC* (LO), then EQL_UC* (UP), each later one over the earlier
+  where its marginal is a value or EPS. The rows with a region and a period
+  are undiscounted with `1/COEF_PVT`, not with R_DF; the others are not.
+- **How the state learns %VAR_UC%.** Through `rptmisc_var_uc`, as change 13:
+  UC_RHSMAP has five indices under YES and six otherwise (eqmain.mod
+  L206-208, after the last line that sets %VAR_UC%). The run file's line is
+  not asked. In a reference folder it is GAMS's own symbol in `postsolve/`;
+  in a run of TIMES.jl it is `uc_setup`'s, which follows `var_uc` (M1.5
+  change 25), also when the set is empty. The state from a TIMES.jl solve
+  (row 18) does not exist yet. It has to carry UC_RHSMAP with its dimension,
+  and to declare all 33 rows EQE_UC\*, EQG_UC\* and EQL_UC\*, PAR_UCSM,
+  PAR_RTUS and PAR_URTS, also where they are empty: a solution written by
+  TIMES.jl today leaves out a row family without a member. A state without one
+  of these stops (`KeyError`), as change 13 does for UC_RHSMAP.
+- **Exactly one writer of PAR_UCSM**: change 13 under YES, this one otherwise.
+  Stepped and stochastic runs are YES.
+- **An absent or EPS COEF_PVT** is GAMS's division by zero, and stops with a
+  `DomainError` in the same states as GAMS: absent where there is an entry to
+  undiscount, EPS anywhere. COEF_PVT is a sum of discount factors
+  (coef_obj.mod L64), and no reference has either (G34, G166).
+- **The arguments.** S and `'1',` (a run file with SOLVEDA 1) are translated.
+  The legacy report's FXM, LOM and UPM (rptmain.rpt L255-257; refused,
+  m16-q6) are the argument `suffix`; nothing calls them.
+- **Proof.** Layer 4 at 1e-6 and exact: PAR_UCSM, PAR_RTUS and PAR_URTS on the
+  8 runs of demo12_ucnoslk, demo12_ucnot, demo12_ucyes and demo12_rptucn (REDUCE
+  off and as run), from `postsolve/` (CPLEX). HiGHS has no `postsolve/`: there the state is `final_highs/`
+  without its PAR_UCSM, since the reports change none of the symbols the step
+  reads (checked on the CPLEX runs); exact as well. On 16 runs with
+  %VAR_UC% YES the step writes nothing. par_uc.rpt itself, included in a
+  small GAMS program after 300 random small states, in the forms with SM, with
+  S and `'1',`, and with FXM, LOM and UPM: equal exactly (88,048 records, 25,871
+  of them EPS). With absent or EPS divisors, 400 states: the same 339 stop, and the
+  other 61 are equal. The rule for EPS was found on an earlier set of 300 such
+  states (4 differed); the 400 were drawn after the correction. INF, NA and
+  UNDF marginals were not tried.
+- **Line by line.** Lines are numbered as in par_uc.rpt; "the three" are
+  demo12_ucnoslk, demo12_ucnot and demo12_ucyes. demo12_rptucn has a marginal
+  that is a value in all eleven EQG_UC\* and all eleven EQL_UC\*, in both
+  variants and with both solvers, and none in an EQE_UC\*.
+
+  | Line | EQE: a marginal (value or EPS) in | EQG in | EQL in |
+  | --- | --- | --- | --- |
+  | L12, L14, L18 with L22 | demo12_ucnoslk | demo12_rptucn | demo12_rptucn |
+  | L13 | the three | demo12_rptucn | demo12_rptucn |
+  | L15, L16 | no reference: random states | demo12_rptucn | demo12_rptucn |
+  | L19 with L23 | demo12_ucnoslk | demo12_rptucn | the three, demo12_rptucn |
+  | L20 with L23 | demo12_ucnoslk | demo12_rptucn | demo12_ucnot, demo12_ucyes (EPS), demo12_rptucn |
+  | L24 with L28 | demo12_ucnoslk | the three, demo12_rptucn | demo12_rptucn |
+  | L25, L26 with L28 | demo12_ucnoslk | demo12_rptucn | demo12_rptucn |
+
+  L10-11 are declarations. L21, L27 and L29 run in all four cases: the scratch
+  symbols end empty.
+- **What no reference proves.** The order of the three includes (EQE, EQG,
+  EQL), and with it which of a LO and a UP row at one entry is kept: no
+  reference has a marginal in both. Nor two rows of one include at one entry:
+  static and dynamic (which does not come from TIMES data, ppmain.mod L1177),
+  or two levels of TSL. These rest on GAMS's own par_uc.rpt on the random
+  states and on the hand-made dump.
+- **The crafted case** `demo12_rptucn`: one LO and one UP row that bind in each
+  of the eleven families, and the constraint LU_UCRT with LO and UP of the same
+  value. In the GAMS reference, as in TIMES.jl's own solve, only the LO row of
+  LU_UCRT has a marginal (EQG_UCRT; none in EQL_UCRT), in both variants and with
+  both solvers, so it does not prove the order of the includes. The reference
+  (GAMS 54.6.1, 2 Jan 2027, REDUCE off and as run) passes layers 1 to 3 from
+  the DD files and from the input dump.
+- rptlite.rpt L158, just before these lines, is row 15's.
+
+## Change 24, part 2, as built (2 Jan 2027)
+
+The report steps give NA where GAMS 54 gives NA.
+
+- **Where.** In the report code alone (`src/report/rpt_state.jl`, "NA"); `src/model/gams_data.jl`, which the generator
+  shares, is not changed. NA is a Float64: a NaN with a mark of its own (`RPT_NA`, `rpt_isna`). `+`, `-`, `*` and
+  `/` of `GNum` already keep it. Powers do not follow GAMS, which gives NA: for example `gpow(NA,2)` is a plain NaN, `gpow(NA,0)` and
+  `gpower(NA,0)` are 1, `gpow(0,NA)` is 0. No report line translated so far has an NA in a power. A NaN that
+  Julia makes itself has no mark: it is never written as NA, and layer 4 reports it.
+- **What is read.** NA in every marginal, and in the parameters the reports make from marginals (`RPT_NA_PARAMS`, 26
+  names, also with the prefix S; the next point). NA in any other parameter, in a level or in a bound is refused, as before.
+- **Which parameters.** Every line of the v4.9.8 source that reads a marginal, or a parameter filled from one, was gone through.
+  - In the list, and written by this branch: PAR_FLOM, PAR_IREM, PAR_XPRI, PAR_IPRIC, PRC_YMAX, REG_IREC, CST_IREC, PAR_ACTM, PAR_CAPM,
+    PAR_NCAPM, PAR_COMPRDM, PAR_COMNETM, PAR_COMBALEM, PAR_PEAKM, VAL_FLO, PAR_CUMFLOM, PAR_UCMRK, PAR_UCSM, PAR_RTUS, PAR_URTS.
+  - In the list ahead of their change: REG_ACOST (item 'IRE', cost_ann.rpt L195) and CST_PVP (item 'IRE', L182, made from PRC_YMAX when CST_PVP
+    has a record), change 11; PAR_UCRTP (rptmisc.rpt L157-158), VDA_EMCB (L223-228, from PAR_COMBALEM), PAR_RTCS (L238, from PAR_PEAKM) and
+    PAR_NCAPR (L241-265, from PAR_COMBALEM, VDA_EMCB and PAR_RTCS), change 14.
+  - Left out, F_INOUTS: L139 of rptmisc.rpt puts PAR_COMBALEM times a flow in it, L140 reads it and L141 clears it, all in one
+    step (`rptmisc_valflo!`). Everywhere else it holds flows, where an NA should be refused.
+  - Left out, refused parts of the report: PASTSUM, BC_INVACT, BC_INVTOT (rpt_objc.rpt L103-121, BENCOST); PAR_UCFXM, PAR_UCLOM,
+    PAR_UCUPM, PAR_COMBALGM (rptmain.rpt L245-267; rptmisc.rpt L65 fills PAR_COMBALGM from a level); PAR_CUMCOMM, PAR_RET and the other
+    parameters of solputta.ans; the MACRO files.
+  - Left out, extension reports not translated yet, to be added with the step that needs them: CM_MAXC_M (rpt_par.cli L65-66); PAR_BPTM, PAR_CONDM,
+    PAR_HEATM, ELE_BPTM, ELE_CONDM (rpt_ext.ier L29-50); ECB_NCAPR, PRC_YMIN, COEF_LMS (rpt_ext.ecb L27-51, from PAR_NCAPR). L35 of rpt_ext.ecb
+    raises PAR_NCAPR to a power, so its translation has to deal with an NA base.
+  - Left out, not the report code: PAR_UCR and PAR_CUMFLOM of a stepped run (solve.stp L288-301), SOL_BPRICE and DAM_COEF (wrtbprice.mod
+    L17-24), PAR_IPRIC in bnd_ire.vda. SOL_ACFR (wrtbprice.mod L30) reads REG_ACOST, but not its item 'IRE' (ANCAT, L12), so it gets no NA.
+- **Four places needed a line of their own.** cost_ann.rpt L139 (the maximum is NA if one price is), L148 and L160 (an
+  NA price times a flow PAR_IRE does not have is NA) and L136 (an absent IRE_FLO times an NA marginal is 0, but NA when
+  IRE_CCVT, RS_FR or IRE_TSCVT has an EPS or infinite entry anywhere), and rptmisc.rpt L31 (an NA in VAR_CAP.M gives way to
+  EQE_CPT.M). `rpt_gmin` is there for change 14.
+- **Stops lifted**: NA alone. **Stops kept**, each where GAMS has an execution error or the value UNDF:
+  - UNDF in any value a report reads (`_column_param`);
+  - a division by zero or EPS: PRC_ACTFLO (sol_flo.red L22, where GAMS may skip the term instead: K5; sol_ire.rpt L15),
+    IRE_FLO and COEF_PVT (cost_ann.rpt L145, L151), COEF_OBJINV of EPS (rptmisc.rpt L44), COEF_PVT (rptmisc.rpt L162,
+    par_uc.rpt L23, L28), and the divisions of the steps that read no marginal;
+  - an infinite price times a flow that is absent or EPS (cost_ann.rpt L148, L160).
+- **Not pinned down**: L130, L136 and L145 with IRE_CCVT or RS_FR absent and an NA marginal. GAMS then gives 0 or NA
+  by rules not found. TIMES.jl gives 0 at L130 and L145; at L136 it gives NA where IRE_FLO has a record (and where it has none, by the
+  rule above). ppmain.mod L741 and L980-986 fill both for every trade link, so no TIMES run gets there.
+- **Proof.** Layer 4 at 1e-6 on `demo12_rcapblk`, both variants: every record equal, NA equal to NA, in every symbol made from
+  a marginal: 9,548 NA records in as_run and 8,804 in reduce_off, and the same numbers with HiGHS (`final_highs/`).
+  The symbols that still differ are those that differ in an ordinary run: later files write or clear them.
+- **Random states.** The report lines as they stand in the source, in GAMS 54.6.1, on 3,000 small random states
+  without TIMES data (600 for each of: sol_flo.red with sol_ire.rpt; cost_ann.rpt L126-160; rptmisc.rpt L11-64; L135-183; par_uc.rpt),
+  with the marginals all NA, mixed, or without NA, and absent and EPS factors: 2,349 equal (190,379 records,
+  94,985 of them NA); in 649 both sides stop; in 2 only TIMES.jl stops, at K5, and it
+  does so with plain numbers in place of the NA too.
+- **Crafted case** `demo12_rptmip`, for what `demo12_rcapblk` does not reach. TIMES.jl with HiGHS
+  solves it to a zero gap (57 integer columns, all eleven families of user-constraint rows). Its GAMS reference (2 Jan 2027, CPLEX
+  and HiGHS, both variants, solved with OPTCR 0) agrees at layer 4, 1e-6, in every symbol made from a marginal. NA records, each equal to NA:
+  11,676 in as_run with either solver; in reduce_off 10,936 with CPLEX and 10,932 with HiGHS.
+
+## Change 24, part 1: the reports of a mixed-integer run, findings (2 Jan 2027)
+
+Written before the code; the rows on a product with an absent factor were completed with part 2. GAMS 54.6.1;
+small programs without TIMES data, and the reference of `demo12_rcapblk` (as_run and reduce_off, CPLEX and HiGHS).
+
+### (a) Why the marginals are NA
+
+- **It is GAMS 54's default, not a setting of TIMES.** GAMS 54 added the model attribute and option
+  `requestMarginals`, default -1: marginals are returned only where they cost little, and the solve of the LP with
+  the discrete variables fixed, which gave them before, is no longer made for a MIP. CPLEX's option `solvefinal`
+  now has the default 0 (release notes of GAMS 54). Where a solver returns no dual solution, GAMS
+  sets the marginals of all variables and equations to NA (GAMS user's guide, the chapter on the solve statement).
+- **TIMES asks for nothing.** solve.mod L14-18 sets OPTFILE, PRIOROPT, MODELSTAT and TOLPROJ, L24-33 choose the method,
+  L37 solves. No file of TIMES v4.9.8 names `requestMarginals` or `solvefinal`, nor does an option file in the
+  sources of the open suite models.
+- **CPLEX and HiGHS differ only when asked.** `reference/README.md`, "Probes of GAMS and its solvers": with
+  `requestMarginals=1`, or `solvefinal 1` in `cplex.opt`, CPLEX returns the marginals of the fixed LP; HiGHS returns NA all
+  the same.
+- **What a user's run gives.** With GAMS 54 and CPLEX or HiGHS: NA in every marginal and in every report made from one. With
+  an earlier GAMS and CPLEX's old default: numbers, those of the LP with the investments fixed.
+- **Recommendation; the harness is not changed.** Keep the references as they are: NA is what a user
+  of GAMS 54 gets, and both solvers agree on it. If numbers are wanted, make one extra CPLEX reference
+  with `requestMarginals=1`, and not in place of this one: the marginals of a fixed LP are often not unique, so a
+  comparison at 1e-6 would need the cross-evaluation layer 3 uses.
+
+### (b) GAMS's arithmetic with NA
+
+| Expression | Result |
+| --- | --- |
+| NA with `+`, `-`, `*`, `/`, `**`; a number, EPS, zero or INF on the other side | NA (0*NA, EPS*NA and NA**0 too, both operands scalars), but for the next row and NA/0, NA/EPS below |
+| a negative base (also -INF) `**` NA | execution error, UNDF |
+| NA with UNDF | UNDF |
+| NA/0, NA/EPS | execution error, UNDF |
+| -NA; ABS, ROUND, SIGN, SQR, EXP, LOG, FLOOR, POWER of NA | NA |
+| MAX, MIN, SMAX with an NA among the arguments | NA |
+| `NA = NA`; `NA = x`; `NA <> x` | 1; 0; 1 |
+| `<`, `<=`, `>`, `>=`, `and`, `or`, `not` with NA | NA, which a `$` takes as true |
+| `$NA` | true; so are `$(NOT NA)`, `$(NA>0)`, `$(ABS(NA)<z)` |
+| `x $= NA`, `x = NA` | a record NA, also where there was none |
+| in a GDX, in `gdx2veda` | the special value NA; 9999999999 (rule V4 of the Veda writer) |
+
+In an indexed statement GAMS skips records, so the form decides what an absent factor does:
+
+| Form | Where the first is NA and the other has no record |
+| --- | --- |
+| `p(i)*q(i)`, two parameters, either order, `=` or `$=`, in a SUM too | NA (the effect of G136) |
+| `v.M(i)*q(i)`, a marginal and a parameter, either order | 0, no record; with q EPS: NA |
+| `v.M(i)*q(i)*f(i)*...`, q absent | 0; but NA when a factor after q has an EPS or infinite entry anywhere, also at labels the statement never reads (G136's rule; found with the random states of part 2) |
+| `SUM(j$q(j), q(j)*v.M(j))` | 0 |
+| `ROUND(v.M(i)*q(i),7)$Z` | NA: ROUND is evaluated for the record of the `$` on its left; 0 when Z is 0 |
+| `x(i)$(v.M(i)*q(i)) = v.M(i)/q(i)` | nothing is assigned; with q EPS the condition holds: division by zero, UNDF |
+| `v.M(i)*(1/q(i))`, `v.M(i)/q(i)` | division by zero, UNDF; also with q EPS |
+| `w.M(i)$(NOT w.M(i)) $= e.M(i)`, w.M NA | w.M takes e.M, where that is a value, EPS or NA; else it stays NA |
+
+Beside the question: with plain numbers INF-INF is 0 in GAMS, INF/INF is 1, and 0*INF is an execution error.
+
+### (c) The report steps
+
+On this branch. "Reached": by `demo12_rcapblk`. Without this change every step that reads a marginal stops in
+one place, `_column_param` (src/report/rpt_state.jl), at the first NA of the column it reads.
+
+| Step | Reads | Today | In GAMS | Reached |
+| --- | --- | --- | --- | --- |
+| rptlite.rpt L15-139 | no marginal | goes on | | |
+| sol_flo.red L22, L27-28 (PAR_FLOM, VAR_ACT.M) | VAR_ACT.M, VAR_FLO.M, VAR_IRE.M | stops | NA | yes; PAR_FLOM in as_run only |
+| sol_ire.rpt L15 (PAR_IREM) | VAR_IRE.M, VAR_ACT.M | stops | NA | yes |
+| rpt_obj.rpt, eqobjvar.rpt, cost_ann.rpt L13-121 | no marginal | goes on | | |
+| rpt_objc.rpt L9 | VAR_NCAP.M: removes those of RTP_OFF | stops | the others stay NA | read, but there is none to remove |
+| cost_ann.rpt L127-146 (PAR_IPRIC, PAR_XPRI) | EQ_IRE.M | stops | NA; L136, an absent IRE_FLO: the third row of the table above; L139: the maximum is NA if one price is | yes, not L143 |
+| cost_ann.rpt L148, L159 (PRC_YMAX, CST_IREC) | PAR_IPRIC | stops | parameter times parameter: NA also where PAR_IRE has no record | yes |
+| cost_ann.rpt L150-152 | PRC_YMAX, PAR_IPRIC | stops | NA | yes, not L152 |
+| rptmisc.rpt L21 (PAR_ACTM) | VAR_ACT.M | stops | NA, also where R_DF is absent; nothing with RPT_OPT(ACT,2) < 0 | yes, not the second |
+| rptmisc.rpt L22-24 | EQ*_ACTBND.M | stops | NA; 0 where R_DF is absent | yes |
+| rptmisc.rpt L31 | VAR_CAP.M, EQE_CPT.M | stops | `NOT NA` holds: EQE_CPT.M replaces an NA | yes, but both are NA |
+| rptmisc.rpt L38, L44 | VAR_CAP.M, VAR_NCAP.M | stops | NA; L44 nothing where COEF_OBJINV is absent | yes |
+| rptmisc.rpt L51, L53, L62-64 | VAR_COMPRD.M, VAR_COMNET.M, EQ*_COMBAL.M, EQ_PEAK.M | stops | NA | yes |
+| rptmisc.rpt L138-140 (VAL_FLO) | PAR_COMBALEM | stops | NA | no: RPT_OPT(FLO,3) is not set |
+| rptmisc.rpt L152 (PAR_CUMFLOM) | VAR_CUMFLO.M | stops | NA | yes |
+| rptmisc.rpt L155-158 | EQE_UCRTP.M | not on this branch (change 14) | NA | |
+| rptmisc.rpt L159-162 (PAR_UCMRK) | EQ*_FLOMRK.M | stops | NA; nothing for a row of RX_MARK | no |
+| rptmisc.rpt L176-183 (PAR_UCSM) | VAR_UC*.M | stops | NA | yes |
+| par_uc.rpt | EQ*_UC*.M | stops | NA | no: VAR_UC is YES |
+| rpt_dam.mod L13, L45 | VAR_OBJ.M; REG_ACOST | stops | L13 removes the marginal; L45 copies an NA | no |
+| times2veda.vdd | every report parameter | goes on | 9999999999 | yes |
+
+UNDF stops in the same place, for every column; GAMS has it only after an execution error. An infinite
+marginal or price is read, and stops only where GAMS divides by zero or multiplies it by zero.
+
+**The branches not merged yet**
+
+- Change 14 (`rptmisc_lev.jl`, and L155-158 in `rptmisc.jl`): reads PAR_COMBALEM and PAR_PEAKM inside
+  `MIN(0,...)` and compares results with zero. The minimum must give NA where an argument is NA, and the condition on
+  it is then true. It also reads EQN_UCRTP.M and writes PAR_UCRTP.
+- Change 15 (`rpt_finish.jl`): reads REG_ACOST and AGG_OUT; only REG_ACOST can hold NA (its 'IRE' item, change 11).
+- Change 22 (`bnd_ire.jl`): already takes NA in an earlier run's PAR_IPRIC and puts it into the model's data, outside the
+  report code. Its refusal to write a base run without duals is about TIMES.jl's own solve and is not
+  touched by this change.
 
 ## Gate
 

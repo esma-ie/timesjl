@@ -1,0 +1,216 @@
+* TIMES.jl crafted case demo12_vintopt1 (reference/crafted.toml, 1 Jan 2027): the run option VINTOPT 1,
+* the weighted attributes of vintaged processes (fillvint.gms L22-35; prep_ext.vda L42-43; preppm.mod
+* L245-251; TIMES v4.9.8). Added to TIMES_Demo demo12 (etsap-TIMES/TIMES_Demo @ 962db86, CC BY 4.0).
+* The attribute of a vintaged process at period T becomes the average of its values at T and at the model
+* year LEAD(T) before T, with the weight PASTSUM(R,T,P) on T. demo12 has two vintaged processes, ELCTNGAS01
+* in both regions, with ACT_EFF of 2006, 2010, 2015 and 2020. Its periods are 2005, 2010, 2015, 2020, 2030
+* and 2050, and the year before the first, 2004, is the past year.
+* - REG1 ELCTNGAS01 (as in demo12): ACT_EFF.
+* - REG2 ELCTNGAS01 in PRC_SIMV (simulated vintages): it has a PASTSUM but is taken out of TRACKP (L29), so
+*   its ACT_EFF is not averaged.
+* - REG1 ELCTNACT1, a new gas plant with its gas input given by ACT_FLO, which becomes VDA_FLOP (init_ext.vda
+*   L111). NCAP_ILED 1: the start of the period plus the lead time decides PASTSUM.
+* - REG1 ELCTNDUO1, a new plant on gas and coal (the group DUOFUEL): FLO_FUNC from the fuels to ELC, FLO_SUM
+*   on the coal, FLO_SHAR of the coal in the group (UP). NCAP_TLIFE 6, shorter than the later periods: half
+*   of the years of the period beyond the life decides PASTSUM there, and in 2030 passes 2030, so that the
+*   MIN gives 1. Its NCAP_BND 'N' of 2020 changes NCAP_ILED at prep_ext.vda L82, after PASTSUM was made
+*   (L24: once, for all seven attributes). FLO_SHAR is not interpolated by default: 2010 has a value in 2005,
+*   and 2020 none in 2015, which then counts as 0 (L32).
+* - REG1 CHPVIN1, a new combined heat and power plant on gas (the heat HETX, the output group CHPOUT):
+*   NCAP_CDME and NCAP_CHPR (UP). NCAP_ILED -1: under OBJ MOD a period from the second on never starts before
+*   the middle of its LEAD years, so only a negative lead time lets that middle decide PASTSUM (2030, 2050; the
+*   first period can, when LEAD > 1: here it is 1). ppmain.mod L481 makes it an EPS lead time later.
+* The new plants are cheap, with a limit on their capacity, so that the optimum uses them.
+$ONEMPTY
+$ONEPS
+$ONWARNING
+SET COM_GRP
+/
+HETX
+CHPOUT
+DUOFUEL
+/
+
+SET COM
+/
+HETX 'Heat of the crafted CHP plant'
+/
+
+SET COM_TMAP
+/
+REG1.NRG.HETX
+/
+
+SET COM_TSL
+/
+REG1.HETX.ANNUAL
+/
+
+SET COM_UNIT
+/
+REG1.HETX.PJ
+/
+
+SET COM_GMAP
+/
+REG1.CHPOUT.ELC
+REG1.CHPOUT.HETX
+REG1.DUOFUEL.ELCGAS
+REG1.DUOFUEL.ELCCOA
+/
+
+SET PRC
+/
+ELCTNACT1
+ELCTNDUO1
+CHPVIN1
+/
+
+SET PRC_MAP
+/
+REG1.ELE.ELCTNACT1
+REG1.ELE.ELCTNDUO1
+REG1.CHP.CHPVIN1
+/
+
+SET PRC_TSL
+/
+REG1.ELCTNACT1.DAYNITE
+REG1.ELCTNDUO1.DAYNITE
+REG1.CHPVIN1.DAYNITE
+/
+
+SET PRC_ACTUNT
+/
+REG1.ELCTNACT1.ELC.PJ
+REG1.ELCTNDUO1.ELC.PJ
+REG1.CHPVIN1.CHPOUT.PJ
+/
+
+SET PRC_VINT
+/
+REG1.ELCTNACT1
+REG1.ELCTNDUO1
+REG1.CHPVIN1
+/
+
+SET PRC_SIMV
+/
+REG2.ELCTNGAS01
+/
+
+SET TOP
+/
+REG1.ELCTNACT1.ELCGAS.IN
+REG1.ELCTNACT1.ELC.OUT
+REG1.ELCTNDUO1.ELCGAS.IN
+REG1.ELCTNDUO1.ELCCOA.IN
+REG1.ELCTNDUO1.ELC.OUT
+REG1.CHPVIN1.ELCGAS.IN
+REG1.CHPVIN1.ELC.OUT
+REG1.CHPVIN1.HETX.OUT
+/
+
+PARAMETER
+ACT_FLO ' '/
+REG1.2005.ELCTNACT1.ELCGAS.ANNUAL 2.2
+REG1.2015.ELCTNACT1.ELCGAS.ANNUAL 1.9
+REG1.2030.ELCTNACT1.ELCGAS.ANNUAL 1.7
+REG1.2050.ELCTNACT1.ELCGAS.ANNUAL 1.6
+/
+
+PARAMETER
+FLO_FUNC ' '/
+REG1.2005.ELCTNDUO1.DUOFUEL.ELC.ANNUAL 0.4
+REG1.2015.ELCTNDUO1.DUOFUEL.ELC.ANNUAL 0.48
+REG1.2030.ELCTNDUO1.DUOFUEL.ELC.ANNUAL 0.56
+REG1.2050.ELCTNDUO1.DUOFUEL.ELC.ANNUAL 0.6
+/
+
+PARAMETER
+FLO_SUM ' '/
+REG1.2005.ELCTNDUO1.DUOFUEL.ELCCOA.ELC.ANNUAL 0.8
+REG1.2020.ELCTNDUO1.DUOFUEL.ELCCOA.ELC.ANNUAL 0.95
+/
+
+PARAMETER
+FLO_SHAR ' '/
+REG1.2005.ELCTNDUO1.ELCCOA.DUOFUEL.ANNUAL.UP 0.7
+REG1.2010.ELCTNDUO1.ELCCOA.DUOFUEL.ANNUAL.UP 0.6
+REG1.2020.ELCTNDUO1.ELCCOA.DUOFUEL.ANNUAL.UP 0.3
+/
+
+PARAMETER
+NCAP_CHPR ' '/
+REG1.2005.CHPVIN1.UP 1.2
+REG1.2020.CHPVIN1.UP 0.8
+REG1.2050.CHPVIN1.UP 0.7
+/
+
+PARAMETER
+NCAP_CDME ' '/
+REG1.2005.CHPVIN1 0.45
+REG1.2020.CHPVIN1 0.55
+REG1.2050.CHPVIN1 0.6
+/
+
+PARAMETER
+NCAP_BPME ' '/
+REG1.2005.CHPVIN1 0.38
+/
+
+PARAMETER
+NCAP_ILED ' '/
+REG1.2005.ELCTNACT1 1
+REG1.2005.CHPVIN1 -1
+/
+
+PARAMETER
+NCAP_TLIFE ' '/
+REG1.2005.ELCTNACT1 30
+REG1.2005.ELCTNDUO1 6
+REG1.2005.CHPVIN1 25
+/
+
+PARAMETER
+NCAP_BND ' '/
+REG1.2020.ELCTNDUO1.N -1
+/
+
+PARAMETER
+NCAP_COST ' '/
+REG1.2005.ELCTNACT1.MEuro05 500
+REG1.2005.ELCTNDUO1.MEuro05 150
+REG1.2005.CHPVIN1.MEuro05 500
+/
+
+PARAMETER
+NCAP_START ' '/
+REG1.ELCTNACT1 2010
+REG1.ELCTNDUO1 2010
+REG1.CHPVIN1 2010
+/
+
+PARAMETER
+NCAP_AFA ' '/
+REG1.2005.ELCTNACT1.UP 0.8
+REG1.2005.ELCTNDUO1.UP 0.8
+REG1.2005.CHPVIN1.UP 0.8
+/
+
+PARAMETER
+PRC_CAPACT ' '/
+REG1.ELCTNACT1 31.536
+REG1.ELCTNDUO1 31.536
+REG1.CHPVIN1 31.536
+/
+
+PARAMETER
+CAP_BND ' '/
+REG1.2005.ELCTNACT1.UP 4
+REG1.2005.ELCTNDUO1.UP 4
+REG1.2005.CHPVIN1.UP 4
+REG1.0.ELCTNACT1.UP 5
+REG1.0.ELCTNDUO1.UP 5
+REG1.0.CHPVIN1.UP 5
+/

@@ -1,0 +1,393 @@
+{
+ "format": "timesjl-dump",
+ "format_version": 1,
+ "source": "<scripts/make_gasgrid_unit.jl>",
+ "uels": "uels.arrow",
+ "symbols": [
+  {
+   "name": "i",
+   "kind": "set",
+   "type": "",
+   "dimension": 1,
+   "domain": [
+    "*"
+   ],
+   "description": "Equation names",
+   "records": 881,
+   "file": "i.arrow"
+  },
+  {
+   "name": "j",
+   "kind": "set",
+   "type": "",
+   "dimension": 1,
+   "domain": [
+    "*"
+   ],
+   "description": "Variable names",
+   "records": 825,
+   "file": "j.arrow"
+  },
+  {
+   "name": "EQ_GG_GAMA_EM",
+   "kind": "set",
+   "type": "",
+   "dimension": 8,
+   "domain": [
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*"
+   ],
+   "description": "Map for equation EQ_GG_GAMA",
+   "records": 28,
+   "file": "EQ_GG_GAMA_EM.arrow"
+  },
+  {
+   "name": "EQ_GG_MFLO_EM",
+   "kind": "set",
+   "type": "",
+   "dimension": 8,
+   "domain": [
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*"
+   ],
+   "description": "Map for equation EQ_GG_MFLO",
+   "records": 46,
+   "file": "EQ_GG_MFLO_EM.arrow"
+  },
+  {
+   "name": "EQ_GG_MBND_EM",
+   "kind": "set",
+   "type": "",
+   "dimension": 9,
+   "domain": [
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*"
+   ],
+   "description": "Map for equation EQ_GG_MBND",
+   "records": 57,
+   "file": "EQ_GG_MBND_EM.arrow"
+  },
+  {
+   "name": "EQ_GG_HLIP_EM",
+   "kind": "set",
+   "type": "",
+   "dimension": 8,
+   "domain": [
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*"
+   ],
+   "description": "Map for equation EQ_GG_HLIP",
+   "records": 22,
+   "file": "EQ_GG_HLIP_EM.arrow"
+  },
+  {
+   "name": "EQ_GG_HLEV_EM",
+   "kind": "set",
+   "type": "",
+   "dimension": 8,
+   "domain": [
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*"
+   ],
+   "description": "Map for equation EQ_GG_HLEV",
+   "records": 28,
+   "file": "EQ_GG_HLEV_EM.arrow"
+  },
+  {
+   "name": "EQ_GG_PRIO_EM",
+   "kind": "set",
+   "type": "",
+   "dimension": 9,
+   "domain": [
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*"
+   ],
+   "description": "Map for equation EQ_GG_PRIO",
+   "records": 32,
+   "file": "EQ_GG_PRIO_EM.arrow"
+  },
+  {
+   "name": "EQ_GG_PDIF1_EM",
+   "kind": "set",
+   "type": "",
+   "dimension": 9,
+   "domain": [
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*"
+   ],
+   "description": "Map for equation EQ_GG_PDIF1",
+   "records": 66,
+   "file": "EQ_GG_PDIF1_EM.arrow"
+  },
+  {
+   "name": "EQ_GG_PDIF2_EM",
+   "kind": "set",
+   "type": "",
+   "dimension": 8,
+   "domain": [
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*"
+   ],
+   "description": "Map for equation EQ_GG_PDIF2",
+   "records": 18,
+   "file": "EQ_GG_PDIF2_EM.arrow"
+  },
+  {
+   "name": "EQ_GG_WEYMST_EM",
+   "kind": "set",
+   "type": "",
+   "dimension": 9,
+   "domain": [
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*"
+   ],
+   "description": "Map for equation EQ_GG_WEYMST",
+   "records": 75,
+   "file": "EQ_GG_WEYMST_EM.arrow"
+  },
+  {
+   "name": "EQ_GG_WEYMTX_EM",
+   "kind": "set",
+   "type": "",
+   "dimension": 9,
+   "domain": [
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*"
+   ],
+   "description": "Map for equation EQ_GG_WEYMTX",
+   "records": 508,
+   "file": "EQ_GG_WEYMTX_EM.arrow"
+  },
+  {
+   "name": "EQ_OBJ_EM",
+   "kind": "set",
+   "type": "",
+   "dimension": 1,
+   "domain": [
+    "*"
+   ],
+   "description": "Map for equation EQ_OBJ",
+   "records": 1,
+   "file": "EQ_OBJ_EM.arrow"
+  },
+  {
+   "name": "VAR_IRE_VM",
+   "kind": "set",
+   "type": "",
+   "dimension": 8,
+   "domain": [
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*"
+   ],
+   "description": "Map for variable VAR_IRE",
+   "records": 56,
+   "file": "VAR_IRE_VM.arrow"
+  },
+  {
+   "name": "VAR_ACT_VM",
+   "kind": "set",
+   "type": "",
+   "dimension": 6,
+   "domain": [
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*"
+   ],
+   "description": "Map for variable VAR_ACT",
+   "records": 5,
+   "file": "VAR_ACT_VM.arrow"
+  },
+  {
+   "name": "OBJZ_VM",
+   "kind": "set",
+   "type": "",
+   "dimension": 1,
+   "domain": [
+    "*"
+   ],
+   "description": "Map for variable OBJZ",
+   "records": 1,
+   "file": "OBJZ_VM.arrow"
+  },
+  {
+   "name": "VAR_GG_PR_VM",
+   "kind": "set",
+   "type": "",
+   "dimension": 5,
+   "domain": [
+    "*",
+    "*",
+    "*",
+    "*",
+    "*"
+   ],
+   "description": "Map for variable VAR_GG_PR",
+   "records": 33,
+   "file": "VAR_GG_PR_VM.arrow"
+  },
+  {
+   "name": "VAR_GG_MF_VM",
+   "kind": "set",
+   "type": "",
+   "dimension": 8,
+   "domain": [
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*"
+   ],
+   "description": "Map for variable VAR_GG_MF",
+   "records": 46,
+   "file": "VAR_GG_MF_VM.arrow"
+  },
+  {
+   "name": "VAR_GG_PDIF_VM",
+   "kind": "set",
+   "type": "",
+   "dimension": 8,
+   "domain": [
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*"
+   ],
+   "description": "Map for variable VAR_GG_PDIF",
+   "records": 135,
+   "file": "VAR_GG_PDIF_VM.arrow"
+  },
+  {
+   "name": "VAR_GG_PADD_VM",
+   "kind": "set",
+   "type": "",
+   "dimension": 6,
+   "domain": [
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*"
+   ],
+   "description": "Map for variable VAR_GG_PADD",
+   "records": 56,
+   "file": "VAR_GG_PADD_VM.arrow"
+  },
+  {
+   "name": "VAR_GG_STEP_VM",
+   "kind": "set",
+   "type": "",
+   "dimension": 7,
+   "domain": [
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*"
+   ],
+   "description": "Map for variable VAR_GG_STEP",
+   "records": 475,
+   "file": "VAR_GG_STEP_VM.arrow"
+  },
+  {
+   "name": "VAR_GG_Y_VM",
+   "kind": "set",
+   "type": "",
+   "dimension": 6,
+   "domain": [
+    "*",
+    "*",
+    "*",
+    "*",
+    "*",
+    "*"
+   ],
+   "description": "Map for variable VAR_GG_Y",
+   "records": 18,
+   "file": "VAR_GG_Y_VM.arrow"
+  }
+ ]
+}

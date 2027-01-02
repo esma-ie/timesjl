@@ -80,6 +80,7 @@ GAMS: ppm_ext.dsc L12, ppm_ext.vda L11-58, pp_actef.vda L9-48, v4.9.7.
 function ppm_ext_actef!(tm)
     u = ppm_ext_unported(tm)
     isempty(u) || throw(UnportedError(join(u, "; ")))
+    cli_yes(tm) && ppm_ext_cli!(tm)                  # main_ext.mod: ppm_ext.cli before ppm_ext.dsc and .vda (%EXTEND% order)
     # ppm_ext.dsc L12: $IFI NOT %DSC%==YES $EXIT
     d = tm.data
     S2 = Dict{NTuple{2,String},Vector{String}}

@@ -82,6 +82,7 @@ end
     fx = only(filter(f -> f["prefix"] == "demo12_off", TOML.parsefile(joinpath(FIXTURES, "public_fixtures.toml"))["fixture"]))
     tm = TimesModel(joinpath(FIXTURES, "demo12_off_prep"); switches=fx["switches"])
     @test isempty(preppm_shape_unported(tm))
+    # %VINTOPT% 1 is translated (M1.5 change 12, test_m15_vintopt.jl)
     t = TimesModel(joinpath(FIXTURES, "demo12_off_prep"); switches=merge(fx["switches"], Dict("VINTOPT" => "1")))
-    @test any(s -> occursin("L245-251", s), preppm_shape_unported(t))
+    @test isempty(preppm_shape_unported(t))
 end

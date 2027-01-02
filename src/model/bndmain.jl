@@ -71,9 +71,10 @@ struct BoundTable
 end
 BoundTable() = BoundTable(Dict{String,Dict{Tuple,Tuple{Float64,Float64}}}(), Dict{String,Dict{Tuple,Tuple{Bool,Bool}}}())
 
-"The declared default bounds of variable family `name`: (0, Inf) if POSITIVE, else (-Inf, Inf)."
+"The declared default bounds of variable family `name`: (0, 1) if BINARY, (0, Inf) if POSITIVE, else (-Inf, Inf)."
 function default_bounds(tm::TimesModel, name::AbstractString)
     spec = varfamily(tm.vars, name).spec
+    spec.vartype === :binary && return (0.0, 1.0)
     return spec.positive ? (0.0, Inf) : (-Inf, Inf)
 end
 
@@ -132,7 +133,7 @@ function bounds_unported(tm::TimesModel)
     notempty_par(name, N) = !isempty(gparam_opt(d, name, N))
     yes("MICRO") && throw(UnportedError("pp_micro.mod NLP (TIMES-Micro's VAR_DEM bounds, %MICRO% YES)"))
     yes("MACRO") && throw(UnportedError("bnd_macro.tm (MACRO)"))
-    yes("STAGES") && throw(UnportedError("stochastic bounds (STAGES)"))
+    stages_yes(tm) && throw(UnportedError("stochastic bounds (STAGES)"))
     for sw in ("SPOINT", "LPOINT", "FIXBOH", "STEPPED")
         haskey(tm.switches, sw) && throw(UnportedError("bounds under $sw (spoint.mod L63-87 / maindrv.mod L40)"))
     end
@@ -283,13 +284,13 @@ is free below at every timeslice outside the storage's own (S = ALL_TS),
 and VAR_SIN's 0 is its default. The STG%2_BND clearing changes the bound
 parameter that EQ(l)_STGIN/STGOUT also read at the SOLVE; the pre-solve dump
 already holds the cleared values, so it is applied to a local copy here.
-%STAGES% (L20, L26) is refused with the bounds.
 
 The SOW tags (sow_tags.jl; `setbound!` with `sw`): L14 is `%VAR%_%1.LO(..
-%SWD%)`, every SOW (`sw = :sow`); L22-24 run inside `LOOP(SW_T(T%SWD%),` under
+%SWD%)`, every SOW (`sw = :sow`; %SWD% is `,WW`, all of ALLSOW, but no row
+makes a column for an element outside the set SOW); L22-24 run inside `LOOP(SW_T(T%SWD%),` under
 STAGES (L20): the SOWs of period T (`sw = t`).
 
-GAMS: bnd_stg.mod L12-27 with bndmain.mod L36-37, v4.9.7.
+GAMS: bnd_stg.mod L12-27 with bndmain.mod L36-37, v4.9.8.
 """
 function bnd_stg!(bt::BoundTable, tm::TimesModel, var::String, io::String, lo::GNum)
     rp_sts, rps_stg = gset(tm, "RP_STS"), gset(tm, "RPS_STG")
@@ -341,9 +342,10 @@ stepped run the bounds are taken for the periods of the step.
 The SOW tags (sow_tags.jl; `setbound!` with `sw`): bnd_set.mod L23-25 assign
 `%1.x(%4%SOW%)%5`, and bndmain.mod L42 sets %SWT% to `\$SW_T(T%SOW%)` under
 STAGES for %5: the SOWs of period T (`sw = t`). The uncertain bounds S_CAP_BND
-(bnd_set.mod L31-33) are change 74.
+(bnd_set.mod L29-33) follow in `bnd_cap_stc!` (src/ext/stc/bounds.jl; M1.3
+change 74d).
 
-GAMS: bndmain.mod L44-46 and L51-52 with bnd_set.mod L20-25, v4.9.7.
+GAMS: bndmain.mod L44-46 and L51-52 with bnd_set.mod L20-25, v4.9.8.
 """
 function bnd_ncap_cap!(bt::BoundTable, tm::TimesModel)
     t_set, rtp, rp = gset(tm, "MILESTONYR"), gset(tm, "RTP"), gset(tm, "RP")
@@ -372,6 +374,7 @@ function bnd_ncap_cap!(bt::BoundTable, tm::TimesModel)
         which = bd == "LO" ? :lo : bd == "UP" ? :up : bd == "FX" ? :fx : continue
         ((t,) in t_set && (r, t, p) in rtp) && setbound_if!(bt, tm, "VAR_CAP", (r, t, p), which, x; sw=t)
     end
+    bnd_cap_stc!(bt, tm)                                                        # bnd_set.mod L29-33: S_CAP_BND (src/ext/stc/bounds.jl)
     return bt
 end
 
@@ -432,16 +435,20 @@ zero, to 'EOH' (L13) and clears the record at %EOTIME% (L14); the lead
 modifier is set again: from its first step on, a stepped run applies the
 bound to EOH without the modifier of the flexible horizon (D41).
 
-GAMS: bnd_cum.mod L12-20, v4.9.7.
+In a stochastic run (L9: %SW1% is `S_`) L12 and L16 are statements on
+S_FLO_CUM (`bnd_cum_flo_stc`, src/ext/stc/bounds.jl), and FLO_CUM keeps L13-14
+and L19-20.
+
+GAMS: bnd_cum.mod L12-20, v4.9.8.
 """
 function bnd_cum_flo(tm::TimesModel, flo_cum::GamsParam{6}=gparam(tm, "FLO_CUM"))
     tab = gtable(flo_cum)
     allyear = gset(tm, "ALLYEAR")
     yrs(y, ll) = (y,) in allyear && (ll,) in allyear
     eotime = gswitch(tm, "EOTIME", "2200")
-    for (k, x) in collect(tab)                                                  # L12
+    for (k, x) in collect(tab)                                                  # L12 (S_FLO_CUM under STAGES)
         (_, _, _, y, ll, bd) = k
-        (yrs(y, ll) && bd in ("LO", "FX", "UP") && x.v < 0) && gassign!(tab, k, GZERO)
+        (!tm.tags.stochastic && yrs(y, ll) && bd in ("LO", "FX", "UP") && x.v < 0) && gassign!(tab, k, GZERO)
     end
     for (k, x) in collect(tab)                                                  # L13
         (r, p, c, y, ll, bd) = k
@@ -451,9 +458,9 @@ function bnd_cum_flo(tm::TimesModel, flo_cum::GamsParam{6}=gparam(tm, "FLO_CUM")
     for (r, p, c, y, ll) in rpc_cumflo                                          # L14
         gassign!(tab, (r, p, c, y, ll, "N"), GZERO)
     end
-    old = copy(tab)                                                             # L16 (G11)
+    old = copy(tab)                                                             # L16 (G11; S_FLO_CUM under STAGES)
     for ((r, p, c, y, ll, bd), x) in old
-        (bd == "FX" && yrs(y, ll)) || continue
+        (!tm.tags.stochastic && bd == "FX" && yrs(y, ll)) || continue
         for b in ("LO", "FX", "UP")
             gassign!(tab, (r, p, c, y, ll, b), b == "FX" ? GZERO : x)
         end
@@ -498,13 +505,15 @@ A range starting after the horizon gets EPS bounds and leaves RC_CUMCOM (so
 no EQ_CUM row); a range with no lower bound gets -INF when an annual
 COM_BNDNET/BNDPRD lower bound of the commodity is negative in some period
 (`x+1-1` is 0 for EPS, G6). YEAR and LL are ALLYEAR, BD is BND_TYPE (LO, FX,
-UP), %EOTIME% is 2200 unless the run sets it (initsys.mod L36). The STAGES
-form (%SW1%/%SW2%) is refused with the bounds. A second pass (a stepped run,
+UP), %EOTIME% is 2200 unless the run sets it (initsys.mod L36). In a stochastic
+run (L9: %SW1% is `S_`) L30, the first statement of L31 and L38 are statements
+on S_COM_CUM (`bnd_cum_com_stc`, src/ext/stc/bounds.jl); COM_CUM keeps L27-28
+and L34-35, and RC_CUMCOM the second statement of L31. A second pass (a stepped run,
 solve.stp L227) moves the modifier of the first to the '0' key and sets none
 again, as for FLO_CUM (`bnd_cum_flo`, D41); the EPS that L31 left under FX
 gives EPS under LO and UP and is cleared (L30).
 
-GAMS: bnd_cum.mod L27-38, v4.9.7.
+GAMS: bnd_cum.mod L27-38, v4.9.8.
 """
 function bnd_cum_com(tm::TimesModel, com_cum::GamsParam{6}=gparam(tm, "COM_CUM"),
                      rc_cumcom_in=gset(tm, "RC_CUMCOM"))
@@ -522,9 +531,9 @@ function bnd_cum_com(tm::TimesModel, com_cum::GamsParam{6}=gparam(tm, "COM_CUM")
         for (r, kk, y, ll, c) in rc_cumcom                                      # L28
             kk == kind && gassign!(tab, (r, kind, y, ll, c, "N"), GZERO)
         end
-        old = copy(tab)                                                         # L30 (G11)
+        old = copy(tab)                                                         # L30 (G11; S_COM_CUM under STAGES)
         for ((r, kk, y, ll, c, bd), x) in old
-            (kk == kind && bd == "FX" && (y,) in allyear && (ll,) in allyear) || continue
+            (!tm.tags.stochastic && kk == kind && bd == "FX" && (y,) in allyear && (ll,) in allyear) || continue
             for b in ("LO", "FX", "UP")
                 gassign!(tab, (r, kind, y, ll, c, b), b == "FX" ? GZERO : x)
             end
@@ -532,7 +541,7 @@ function bnd_cum_com(tm::TimesModel, com_cum::GamsParam{6}=gparam(tm, "COM_CUM")
         for key in collect(rc_cumcom)                                           # L31
             (r, kk, ll, y, c) = key
             (kk == kind && gv(yearval, (ll,)).v > miyr_vl) || continue
-            for b in ("LO", "FX", "UP")
+            for b in (tm.tags.stochastic ? () : ("LO", "FX", "UP"))             #   (S_COM_CUM under STAGES)
                 gassign!(tab, (r, kind, ll, y, c, b), GEPS)
             end
             delete!(rc_cumcom, key)
@@ -553,22 +562,36 @@ function bnd_cum_com(tm::TimesModel, com_cum::GamsParam{6}=gparam(tm, "COM_CUM")
                 gassign!(tab, (r, kk, y, ll, c, "N"), gif(min(0.0, abs(m.v) - 1), !iszero(m)))
             end
         end
-        bnd = gparam(tm, kind == "PRD" ? "COM_BNDPRD" : "COM_BNDNET")            # L38
-        rtc_of_rc = get!(() -> indexby(gset(tm, "RTC"), (1, 3)), tm.cache, "RTC/rc")
-        milestonyr = gset(tm, "MILESTONYR")
+        tm.tags.stochastic && continue                                          # L38 (S_COM_CUM under STAGES)
         for (r, kk, y, ll, c) in rc_cumcom
             kk == kind || continue
             haskey(tab, (r, kind, y, ll, c, "LO")) && continue
-            sm = GZERO
-            for (_, t, _) in get(rtc_of_rc, (r, c), NTuple{3,String}[])
-                (t,) in milestonyr || continue
-                v = gv(bnd, (r, t, c, "ANNUAL", "LO"))
-                sm = sm + gmin(GZERO, v + 1 - 1)
-            end
-            gassign!(tab, (r, kind, y, ll, c, "LO"), gif(GNum(-Inf), !iszero(sm)))
+            gassign!(tab, (r, kind, y, ll, c, "LO"), gif(GNum(-Inf), cum_com_neg(tm, kind, r, c)))
         end
     end
     return tab, rc_cumcom
+end
+
+"""
+    cum_com_neg(tm, kind, r, c) -> Bool
+
+The condition of bnd_cum.mod L38 for COM_VAR `kind`: an annual COM_BNDNET (or COM_BNDPRD) lower bound
+of the commodity is negative in some period,
+`SUM((RTC(R,T,C),ANNUAL(S)),MIN(0,COM_BNDPRD(RTC,S,L)\$DIAG(%1,'PRD')+COM_BNDNET(RTC,S,L)\$DIAG(%1,'NET')+1-1))`.
+
+GAMS: bnd_cum.mod L38, v4.9.8.
+"""
+function cum_com_neg(tm::TimesModel, kind::AbstractString, r::AbstractString, c::AbstractString)
+    bnd = gparam(tm, kind == "PRD" ? "COM_BNDPRD" : "COM_BNDNET")
+    rtc_of_rc = get!(() -> indexby(gset(tm, "RTC"), (1, 3)), tm.cache, "RTC/rc")
+    milestonyr = gset(tm, "MILESTONYR")
+    sm = GZERO
+    for (_, t, _) in get(rtc_of_rc, (r, c), NTuple{3,String}[])
+        (t,) in milestonyr || continue
+        v = gv(bnd, (r, t, c, "ANNUAL", "LO"))
+        sm = sm + gmin(GZERO, v + 1 - 1)
+    end
+    return !iszero(sm)
 end
 
 """
@@ -598,27 +621,31 @@ its taxes less subsidies can be negative. The statements run in this order, so
 a lower or fixed bound overrides the -INF. L42 (`\$IFI %MACRO%==YES \$EXIT`)
 does not act: MACRO is refused.
 The SOW tags (sow_tags.jl; `setbound!` with `sw`): every statement is
-`%VAR%_X.x(.. %SOW%)`, every SOW (`sw = :sow`); S_FLO_CUM and S_COM_CUM
-(%SW1%, %SW2%: L9) are change 74.
+`%VAR%_X.x(.. %SOW%)`, every SOW (`sw = :sow`). L23-24 and L39-40 read
+S_FLO_CUM and S_COM_CUM in the place of FLO_CUM and COM_CUM in a stochastic
+run (%SW1%, %SW2%: L9): `bnd_cum_stc!` (src/ext/stc/bounds.jl; M1.3 change
+74d).
 
-GAMS: bnd_cum.mod L23-24, L39-40 and L44-48, v4.9.7 (included with %1 =
+GAMS: bnd_cum.mod L23-24, L39-40 and L44-48, v4.9.8 (included with %1 =
 COM_VAR since %2 = 0, bndmain.mod L64).
 """
 function bnd_cum!(bt::BoundTable, tm::TimesModel)
+    det = !tm.tags.stochastic                                                   # L9: S_FLO_CUM and S_COM_CUM under STAGES
+    det || bnd_cum_stc!(bt, tm)
     tab = gtable(gparam(tm, "FLO_CUM"))                                         # L23-24
     allyear = gset(tm, "ALLYEAR")
     scal = GNum(1 / parse(Float64, gswitch(tm, "CUFSCAL", "10")))
     for ((r, p, c, y, ll, bd), x) in sort!(collect(tab); by=first)
-        (bd in ("LO", "UP") && (y,) in allyear && (ll,) in allyear) || continue
+        (det && bd in ("LO", "UP") && (y,) in allyear && (ll,) in allyear) || continue
         n = get(tab, (r, p, c, y, ll, "N"), GZERO)
-        setbound!(bt, tm, "VAR_CUMFLO", (r, p, c, y, ll), bd == "LO" ? :lo : :up, x * scal * (n + 1); sw=:sow)   # %VAR%_CUMFLO(..%SOW%)
+        setbound!(bt, tm, "VAR_CUMFLO", (r, p, c, y, ll), bd == "LO" ? :lo : :up, x * scal * (n + 1))
     end
     ctab = gtable(gparam(tm, "COM_CUM"))                                        # L39-40
     cscal = GNum(1 / parse(Float64, gswitch(tm, "CUCSCAL", "1000")))
     for ((r, kind, y, ll, c, bd), x) in sort!(collect(ctab); by=first)
-        (bd in ("LO", "UP") && kind in ("NET", "PRD") && (y,) in allyear && (ll,) in allyear) || continue
+        (det && bd in ("LO", "UP") && kind in ("NET", "PRD") && (y,) in allyear && (ll,) in allyear) || continue
         n = get(ctab, (r, kind, y, ll, c, "N"), GZERO)
-        setbound!(bt, tm, "VAR_CUMCOM", (r, c, kind, y, ll), bd == "LO" ? :lo : :up, x * cscal * (n + 1); sw=:sow)   # %VAR%_CUMCOM(..%SOW%)
+        setbound!(bt, tm, "VAR_CUMCOM", (r, c, kind, y, ll), bd == "LO" ? :lo : :up, x * cscal * (n + 1))
     end
     cst = gparam_opt(tm.data, "REG_CUMCST", 6)                                  # L44-48
     isempty(cst) && return bt
@@ -668,12 +695,11 @@ for every record of VAR_UC, VAR_UCT and VAR_UCTS (no %12), for VAR_UCR where
 UC_R_EACH(R,UC_N), and for VAR_UCRT and VAR_UCRTS where UC_T_EACH(R,UC_N,TT)
 (with the members of UC_T_SUCC, L14); elsewhere it stays.
 
-The SOW tags (sow_tags.jl; `setbound!` with `sw`): bnd_ucv.mod L29-31 assign
-`%1.x(UC_N%2%3%4%13%9%SOW%)%6`, every SOW, or the SOWs of the period for the
-families that have one (see the comment in the loop).
+In a stochastic run the statements are those of `bnd_ucw_stc!`
+(src/ext/stc/bounds.jl; M1.3 change 74d): the SOWs of the period shifted by
+SUC_L (bnd_ucw.mod L12) and the uncertain S_UC_RHS* (bnd_ucv.mod L48-54).
 
-GAMS: bnd_ucw.mod L2-12 with bnd_ucv.mod L2-18, v4.9.7 (STAGES parts refused
-with the bounds).
+GAMS: bnd_ucw.mod L13-21 with bnd_ucv.mod L22-35, v4.9.8.
 """
 function bnd_ucw!(bt::BoundTable, tm::TimesModel; reset::Bool=false)
     var_uc(tm) || return bt                                    # bndmain.mod L69
@@ -692,6 +718,7 @@ function bnd_ucw!(bt::BoundTable, tm::TimesModel; reset::Bool=false)
             end
         end
     end
+    tm.tags.stochastic && return bnd_ucw_stc!(bt, tm)          # bnd_ucv.mod L29-31, L48-54 under STAGES
     regs = [k[1] for k in reg.keys]
     inT(t) = (t,) in milestonyr
     on(r, n) = (r, n) in uc_on
@@ -717,10 +744,7 @@ function bnd_ucw!(bt::BoundTable, tm::TimesModel; reset::Bool=false)
                 else
                     (r,) in reg && (t === nothing ? on(r, n) : on_t(r, n, t))
                 end
-                # %1.LO(UC_N%2%3%4%13%9%SOW%)%6 (bnd_ucv.mod L29-31): every SOW, and for the families with a period
-                # the SOWs of SW_T(T,SOW) (%1 of bnd_ucw.mod, the %SWT% of bndmain.mod L42 and L69). The shift of
-                # the period by SUC_L (bnd_ucw.mod L12, %13) and S_UC_RHS (bnd_ucv.mod L50-52) are change 74.
-                ok && setbound_if!(bt, tm, var, key, which, gv(p, k); sw=(t === nothing ? :sow : t))
+                ok && setbound_if!(bt, tm, var, key, which, gv(p, k))
             end
         end
     end
@@ -778,8 +802,10 @@ function bndmain(tm::TimesModel)
         ret_bounds!(bt, tm)       # mod_vars.mod L94: prepret.dsc DECL (early retirement), before bndmain
         bnd_powerflo!(bt, tm)     # mod_vars.mod L95: powerflo.vda DECL L223 (reference phase angles)
         bnd_gasgrids!(bt, tm)     #   powerflo.vda L249: gasgrids.vda DECL L115-126
+        bnd_cli!(bt, tm)          # maindrv.mod L78: mod_vars.cli L25-26 (VAR_CLITOT may be negative), before mod_vars.abs
+        bnd_abs!(bt, tm)          # mod_vars.abs L41, L47-49 (src/ext/abs, M1.7 change 7)
         bnd_rld!(bt, tm)          # equ_ext.vda L102: resloadc.vda L69 (VAR_RLD at RL-DISP is free)
-        bnd_dam!(bt, tm)          # eqmain.mod L262: eqdamage.mod L138-142 (damage steps)
+        bnd_dam!(bt, tm)          # eqmain.mod L262: eqdamage.mod L141-146 (damage steps)
         timesed_on(tm) && bnd_elas!(bt, tm)   # L19-21: bnd_elas.mod L19-24 (M1.3 change 69)
         bnd_act!(bt, tm)          # L26
         bnd_flo!(bt, tm)          # L31

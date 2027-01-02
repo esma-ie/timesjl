@@ -3,7 +3,8 @@
 # (L11-69), EQ_DAMAGE (L79-87), EQ_OBJDAM (LPDAM, L93-110) and the bounds of VAR_DAM (BOUND, L137-146),
 # then FINISH (L158-161). The compile-time statements (L11, L13-18, L72) are in every dump from the
 # input on (OBV holds OBJDAM). Not translated: the climate terms (%CLI%, refused for the whole model),
-# the stochastic indexes (%STAGES%) and the non-linear form (%DAMAGE% NLP: NLPDAM, BDNLP), refused here.
+# and the non-linear form (%DAMAGE% NLP: NLPDAM, BDNLP), refused here.
+# The lines of a stochastic run (L29, L69, L95, L107) are in src/ext/stc/eq_ext.jl (M1.3 change 74e).
 # With %DAMAGE% NO (M1.5 change 9, `damage_no`): L73 and the `$GOTO FINISH` of L75. eqdamage.mod is the same
 # file, line for line, in TIMES v4.9.7 and v4.9.8; the line numbers below are its own.
 
@@ -15,7 +16,7 @@ TIMES.jl reads `\$IF DEFINED DAM_COST` (eqmain.mod L262, G35): eqdamage.mod is i
 `dam_prep!` it is not that test any more: eqdamage.mod L28 removes the EPS records, so it can be
 false in a run that included the file (see `dam_prep!` and `eq_damage!`). A DAM_COST that is DEFINED
 with no record at all is false at both times, where GAMS includes the file (U9, U39): `dam_prep!`
-is entered on this test or, outside STAGES YES, on `dam_included` (M1.5 change 23).
+is entered on this test or on `dam_included` (M1.5 change 23).
 """
 damage_on(tm) = hasdata(tm, "DAM_COST", 4)
 
@@ -54,20 +55,19 @@ over EQ_DAMAGE (L79-87), EQ_OBJDAM (L93-110), the DAM_NUM assignment (L140) and 
 `SET OBV / OBJDAM /` (L72) is compiled before L75, so OBV holds OBJDAM as without NO. The tests are
 `\$IF`, not `\$IFI`: the value is compared as written, so `No` or `no` is not NO and builds the linear
 form. An unset DAMAGE leaves the text `%DAMAGE%`, which is not NO. A value set in quotes
-(`\$SET DAMAGE 'NO'` or `"NO"`) is NO, as for the DD reader, which takes either kind of quote off a
-`\$SET` value (`gsetvalue`, src/dd/compile.jl) and off both sides of `\$IF a==b`; `run_switches`
-takes off single quotes only, so a matched pair of either kind is taken off here. Quotes that do not
-match (`'NO"`, `"NO`) are not taken off: such a value is not NO. That sentence describes TIMES.jl only:
-GAMS 54.6.1 stops with a compile error on `\$SET DAMAGE 'NO"`, `"NO` and `''NO''` (G112), so there is
-no GAMS result to follow for them. Two forms differ from GAMS, both through `run_switches`, and are
-M1.5 change 18's: `\$SET DAMAGE "'NO'"` is NO in GAMS and arrives here as `"` (not NO), and the stored
-value `"'NO'"` itself is not NO here; `\$SET DAMAGE NO'` stays `NO'` in GAMS (not NO) and arrives here
-as `NO`.
+(`\$SET DAMAGE 'NO'` or `"NO"`) is NO: the DD reader takes one pair of either kind of quote off a
+`\$SET` value (`gsetvalue`, src/dd/compile.jl) and off both sides of `\$IF a==b`, and so does
+`run_switches`, which compiles with it (M1.5 change 18). A matched pair is taken off here too, for a
+stored value that still carries one. Quotes that do not match (`'NO"`, `"NO`) are not taken off: such a
+value is not NO. That sentence describes TIMES.jl only: GAMS 54.6.1 stops with a compile error on
+`\$SET DAMAGE 'NO"`, `"NO` and `''NO''` (G112), so there is no GAMS result to follow for them.
+`\$SET DAMAGE NO'` stays `NO'`, not NO, in GAMS and here. `\$SET DAMAGE "'NO'"` is NO in GAMS and arrives
+here as `'NO'`, which is NO too; `run_model` stops such a run before (a value that keeps quotes of its
+own, `controls_unported`, src/dd/controls.jl).
 
-The value is the one `run_switches` (src/run.jl) reads from the run file. Where that differs from what
-GAMS's files see (a run file's own `\$SETLOCAL DAMAGE NO`, which the files maindrv.mod includes do not
-see, G62; a `\$SET` behind a `\$IF` or in an included file), TIMES.jl follows `run_switches`: that
-is M1.5 change 18 for every switch, not handled here.
+The value is the one GAMS's files see where the run reaches maindrv.mod (`maindrv_switches`,
+src/dd/controls.jl): a run file's own `\$SETLOCAL DAMAGE NO`, which the files maindrv.mod includes do not
+see (G62), is not in the table (crafted case demo12_damloc).
 
 GAMS: eqdamage.mod L72-75, L158; mod_equa.mod L209-210, v4.9.8.
 """
@@ -157,6 +157,14 @@ The data statements of eqdamage.mod (eqmain.mod L262), in order:
 
 BD is LO, UP and FX (BND_TYPE), BDNEQ LO and UP. The bounds of VAR_DAM (L141-146) are `bnd_dam!`.
 
+L30 (M1.3 change 83): RTC is named as a whole tuple, so GAMS does not hold it to the R of the loop over
+RDCUR(R,CUR) (G135). Every RTC with a DAM_COST in a currency that any region discounts in enters RXX,
+also where its own region does not discount in that currency. Such a record runs through every statement
+on RXX and TRACKC below (L31-69, L140, L161), so its commodity gets its damage data and, by L34-35
+(without DAM_ELAST 'N'), a balance as an equality. It has no damage cost: EQ_DAMAGE (L79) and EQ_OBJDAM
+(L93-94) name R and ask for a currency of the region's own RDCUR (`eq_damage!`), so no VAR_DAM column
+exists for its bounds (L141-146).
+
 With %DAMAGE% NO (`damage_no`; M1.5 change 9): everything above runs but the DAM_NUM line (L140),
 which is behind the `\$GOTO FINISH` of L75, and before it
 
@@ -173,15 +181,12 @@ and EQ_OBJ has no VAR_OBJ(R,'OBJDAM',CUR). RXX is empty then (L30), so no statem
 writes anything the model reads, and the model has no row or column of the damage costs. L28 assigns
 over R, T, C and CUR only: an EPS record outside them, at a year that is not a milestone, stays, and
 CARD counts it. CARD(DAM_COST) is read
-as L28 left it, with the one statement between that can add a record,
+after the one statement between that can add a record,
 
     \$IFI %STAGES%==YES OPTION SWW<=SW_TSW; LOOP(SOW,DAM_COST(R,T,C,CUR)\$S_DAM_COST(R,T,C,CUR,'1',SOW) = DAM_COST(R,T,C,CUR)+EPS);   (L29)
 
-which is not translated (change 74): under STAGES YES (`stages_on_stc`) a S_DAM_COST record of
-stage '1' counts as a DAM_COST record for L68, so that L68 does not remove OBJDAM where L29 would
-have kept DAM_COST from being empty. This stand-in tests the stage '1' and the SOW only, not R, T, C
-and CUR, over which L29 assigns: a S_DAM_COST record of stage '1' outside them (a year that is not a
-milestone) counts here and would add nothing in GAMS. Change 74, which translates L29, replaces it.
+so an uncertain damage cost alone keeps OBJDAM (`dam_cost_stc!`, M1.3 change 74e). RTDAM has the SOWs of the
+period there (`rtdam_stc`).
 
 "Included" is `damage_on` when this function starts (DAM_COST has records, EPS records too, before
 L28 removes them: G35), or `dam_included` (OBV holds OBJDAM, L72). After L28 `damage_on` can be false
@@ -193,15 +198,14 @@ change 23): GAMS includes the file (eqmain.mod L262) and runs every statement of
 (L72) and so in SUM_OBJ (eqobj.mod L26), and L68 removes it: no VAR_OBJ(R,'OBJDAM',CUR) column and no
 EQ_OBJDAM row. The other data statements run too, on an empty RXX: L21-22 (DAM_TQTY from DAM_BQTY),
 L65 (JSUBJ) and the rest, as for a DAM_COST of EPS records after L28. So this function runs whole
-there, entered through `dam_included`. Under STAGES YES the entry stays `damage_on` alone: prep_ext.stc
-L39 makes DAM_COST DEFINED from S_DAM_COST and L29, which is not translated, would then give it
-records (U11; change 74).
+there, entered through `dam_included`; also under STAGES, where prep_ext.stc L39 makes DAM_COST
+DEFINED from S_DAM_COST and L29 then gives it records (U11; M1.3 change 74e).
 
 GAMS: eqdamage.mod L11-69, L140, L158-161; with %DAMAGE% NO L73 and L75, v4.9.8.
 """
 function dam_prep!(tm)
-    # eqmain.mod L262: DAM_COST DEFINED, with records or, outside STAGES, with none (`dam_included`)
-    (damage_on(tm) || (dam_included(tm) && !stages_on_stc(tm))) || return tm
+    # eqmain.mod L262: DAM_COST DEFINED, with records or with none (`dam_included`)
+    (damage_on(tm) || dam_included(tm)) || return tm
     damage_unported(tm)
     d = tm.data
     S(n) = gset(tm, n)
@@ -226,13 +230,15 @@ function dam_prep!(tm)
     cost = gvalues(tm, "DAM_COST", 4)
     tset, curs = Set(tlist), S("CUR").members
     filter!(((k, x),) -> !(x == 0 && k[1] in regs && k[2] in tset && (k[3],) in coms && (k[4],) in curs), cost)
+    dam_cost_stc!(tm, cost)                                              # L29: $IFI %STAGES%==YES (M1.3 change 74e)
     gput!(tm, "DAM_COST", cost)
-    # L30-31
+    # L30-31: RXX(RTC) names the tuple RTC, which the loop's R does not control: the currency counts when any
+    #         region discounts in it, not only the record's own (G135)
     rtc = S("RTC")
-    rdcur = S("RDCUR").members
+    discounted = Set(k[2] for k in S("RDCUR").keys)
     rxx = Set{NTuple{3,String}}()
     for (r, t, c, cur) in keys(cost)
-        ((r, cur) in rdcur && (r, t, c) in rtc) && push!(rxx, (r, t, c))
+        (cur in discounted && (r, t, c) in rtc) && push!(rxx, (r, t, c))
     end
     trackc = Set((k[1], k[3]) for k in rxx)
     voc = gparam(tm, "DAM_VOC")
@@ -336,15 +342,13 @@ function dam_prep!(tm)
         any(t -> gv(size, (r, t, c, "N")).v > 0, tlist) ? (step[(r, c, "FX")] = 2.0) : (step[(r, c, "FX")] = 1.0)
     end
     gput!(tm, "DAM_STEP", step)
-    # L69: RTDAM
-    gput!(tm, "RTDAM", Set((k..., "1") for k in rxx))
-    # L68: IF(CARD(DAM_COST)=0,SUM_OBJ('OBJDAM',ITEM)=0);  DAM_COST as L28 left it (`cost`); L29, under STAGES YES
-    #      only and not translated, adds an EPS record where S_DAM_COST(R,T,C,CUR,'1',SOW) has one
+    # L69: RTDAM(RXX(R,T,C)%SWX%)$(%SWTX%YES+WWDAM(C)) = YES;
+    gput!(tm, "RTDAM", rtdam_stc(tm, rxx))
+    # L68: IF(CARD(DAM_COST)=0,SUM_OBJ('OBJDAM',ITEM)=0);  DAM_COST as L28-29 left it (`cost`)
     # L73: $IF %DAMAGE%==NO SUM_OBJ('OBJDAM',ITEM)=0;  (SUM_OBJ is eqobj.mod L26-28's, `eqobjinv_prep!`).
     # The one translation of both: `sum_obj` (EQ_OBJ, eqobj.mod L86) takes the OBJDAM record from this SUM_OBJ.
     # No statement between L68 and L73 reads SUM_OBJ (L69 writes RTDAM, L72 is a declaration)
-    card0 = isempty(cost) && !(stages_on_stc(tm) && any(k -> k[5] == "1" && (k[6],) in S("SOW"), keys(gvalues(tm, "S_DAM_COST", 6))))
-    if card0 || damage_no(tm)
+    if isempty(cost) || damage_no(tm)
         so = gvalues(tm, "SUM_OBJ", 2)
         filter!(((k, _),) -> k[1] != "OBJDAM", so)
         gput!(tm, "SUM_OBJ", so)
@@ -412,6 +416,18 @@ function dam_ub(tm)
 end
 
 """
+    dam_up(tm, ub, k, ww) -> Float64
+
+`%VAR%_DAM.UP(k %SWD%)` after L141-146: the value of `dam_ub` for k = (R,T,C,BD,J), and under the stochastic tags
+only for a SOW `ww` with RTDAM(R,T,C,WW), since L142-146 test `\$RTDAM(RTC%SWX%)`; INF otherwise (L141). `ww` is
+`""` in a deterministic run.
+
+GAMS: eqdamage.mod L97, L141-146, v4.9.8.
+"""
+dam_up(tm, ub, k::NTuple{5,String}, ww::String) =
+    isempty(ww) || (k[1], k[2], k[3], ww) in gset(tm, "RTDAM") ? get(ub, k, Inf) : Inf
+
+"""
     bnd_dam!(bt, tm) -> bt
 
 The VAR_DAM upper bounds of eqdamage.mod L141-146 (`dam_ub`), for the columns the equations
@@ -422,14 +438,14 @@ GAMS: eqdamage.mod L75, L141-146, v4.9.8.
 """
 function bnd_dam!(bt, tm)
     # %VAR%_DAM.UP(RTC(R,T,C),BD,J %SOW%)$(..$RTDAM(RTC%SWX%)) (eqdamage.mod L141-146): VAS_DAM(..,SOW) in a
-    # stochastic run, the bound of (R,T,C,BD,J) for each SOW (the RTDAM test per SOW is change 74)
+    # stochastic run, the bound of (R,T,C,BD,J) for each SOW with RTDAM(R,T,C,SOW) (`dam_up`)
     var = vartag(tm, "VAR_DAM")
     (damage_on(tm) && haskey(tm.vars.families, var)) || return bt
     damage_no(tm) && return bt                                   # L75: $IF %DAMAGE%==NO $GOTO FINISH
     ub = dam_ub(tm)
     recs = get!(() -> Dict{Tuple,Tuple{Float64,Float64}}(), bt.recs, var)
     for k in tm.vars.families[var].keys
-        recs[k] = (0.0, get(ub, tm.tags.stochastic ? k[1:5] : k, Inf))
+        recs[k] = (0.0, tm.tags.stochastic ? dam_up(tm, ub, k[1:5], k[6]) : dam_up(tm, ub, k, ""))
     end
     return bt
 end
@@ -464,13 +480,19 @@ where RTDAM(RTC%SWX%) holds (L79; RTDAM is set at L69 for `%SWX%` with
 `%SWTX%YES+WWDAM(C)`) and `%EQ%_OBJDAM(RDCUR(R,CUR)%SOW%)` (L93), one per SOW.
 EQ_DAMAGE reads `%VAR%_DAM`, `%VAR%_COMNET` and `%VAR%_COMPRD(... %SOW%)`
 (L81-86). In EQ_OBJDAM the damage variables are `%VAR%_DAM(... %SWD%)`:
-nothing in a deterministic run, and under STAGES `,WW` inside the sum of L95
-over SW_TSW(SOW,T,WW) (`at = t` here); the other branch of that sum (WWDAM),
-S_DAM_COST (L107) and VAR_DAM.UP per SOW are change 74.
+nothing in a deterministic run, and under STAGES `,WW` inside the sum of L95,
+where S_DAM_COST(R,T,C,CUR,'1',WW) takes the place of DAM_COST (L106-107) and
+VAR_DAM.UP is that of WW (`dam_nodes_stc`, `dam_up`; M1.3 change 74e). In a SENSIS
+run L95 and L107 hold as well (`\$IFI`), under the deterministic tags: refused,
+change 76.
 
 With %DAMAGE% NO (`damage_no`; M1.5 change 9) there is no row: L75 jumps over both
 definitions and mod_equa.mod L209-210 keeps both equations out of the model. The columns of VAR_DAM
 are created by these rows alone, so there is none either.
+
+RTDAM can hold an (R,T,C) whose DAM_COST is only in currencies that other regions discount in (L30,
+G135). R is controlled by RTC(R,T,C) in L79 and by RDCUR(R,CUR) in L93, so it has no EQ_DAMAGE row and
+no term in EQ_OBJDAM.
 
 The first test, `damage_on`, reads DAM_COST as `dam_prep!` left it (after L28), so it is not "the
 file was included" here: it is false too when the file was included and L28 removed every record.
@@ -529,30 +551,34 @@ function eq_damage!(tm::TimesModel)
             for (rr, t, c) in rtc.keys
                 rr == r || continue
                 (!iszero(gv(step, (r, c, "FX"))) && haskey(cost.values, (r, t, c, cur))) || continue
-                w = gv(obj_pvt, (r, t, cur)) * gv(cost, (r, t, c, cur))
-                en = gv(elast, (r, c, "N"))
-                q = gv(tqty, (r, t, c))
-                if !iszero(q)
-                    el = gv(elast, (r, c, "LO"))
-                    for (_, _, jj, _) in get(num_of, (r, c, "LO"), NTuple{4,String}[]), j in jl
-                        ordj[j] <= ordj[jj] <= 100 || continue
-                        base = q - gv(size, (r, t, c, "FX")) / 2 - gv(size, (r, t, c, "LO")) * (ordj[jj] - ordj[j] + 0.5)
-                        k = gpow(base, el) / gpow(q, el) + en
-                        addterm!(lhs, k * w, tm, "VAR_DAM", r, t, c, "LO", j; at=t)
-                        if !iszero(en)
-                            u = get(ub, (r, t, c, "LO", j), Inf)
-                            isfinite(u) || throw(DomainError((r, t, c, "LO", j), "eqdamage.mod L97: VAR_DAM.UP is INF in EQ_OBJDAM"))
-                            addconst!(lhs, en * GNum(u) * k * w)
+                # L95, L106-107: the nodes WW with S_DAM_COST under STAGES; one pass with DAM_COST in a deterministic run
+                nodes = tm.tags.stochastic ? dam_nodes_stc(tm, r, t, c, cur) : Tuple{String,GNum}[("", gv(cost, (r, t, c, cur)))]
+                for (ww, dcost) in nodes
+                    w = gv(obj_pvt, (r, t, cur)) * dcost
+                    en = gv(elast, (r, c, "N"))
+                    q = gv(tqty, (r, t, c))
+                    if !iszero(q)
+                        el = gv(elast, (r, c, "LO"))
+                        for (_, _, jj, _) in get(num_of, (r, c, "LO"), NTuple{4,String}[]), j in jl
+                            ordj[j] <= ordj[jj] <= 100 || continue
+                            base = q - gv(size, (r, t, c, "FX")) / 2 - gv(size, (r, t, c, "LO")) * (ordj[jj] - ordj[j] + 0.5)
+                            k = gpow(base, el) / gpow(q, el) + en
+                            addterm_ww_stc!(lhs, k * w, tm, "VAR_DAM", (r, t, c, "LO", j), ww)
+                            if !iszero(en)
+                                u = dam_up(tm, ub, (r, t, c, "LO", j), ww)
+                                isfinite(u) || throw(DomainError((r, t, c, "LO", j), "eqdamage.mod L97: VAR_DAM.UP is INF in EQ_OBJDAM"))
+                                addconst!(lhs, en * GNum(u) * k * w)
+                            end
                         end
                     end
-                end
-                addterm!(lhs, (1 + en) * w, tm, "VAR_DAM", r, t, c, "FX", "1"; at=t)
-                if !iszero(q)
-                    eu = gv(elast, (r, c, "UP"))
-                    for (_, _, jj, _) in get(num_of, (r, c, "UP"), NTuple{4,String}[]), j in jl
-                        ordj[j] <= ordj[jj] <= 100 || continue
-                        base = q + gv(size, (r, t, c, "FX")) / 2 + gv(size, (r, t, c, "UP")) * (ordj[j] - 0.5)
-                        addterm!(lhs, (gpow(base, eu) / gpow(q, eu) + en) * w, tm, "VAR_DAM", r, t, c, "UP", j; at=t)
+                    addterm_ww_stc!(lhs, (1 + en) * w, tm, "VAR_DAM", (r, t, c, "FX", "1"), ww)
+                    if !iszero(q)
+                        eu = gv(elast, (r, c, "UP"))
+                        for (_, _, jj, _) in get(num_of, (r, c, "UP"), NTuple{4,String}[]), j in jl
+                            ordj[j] <= ordj[jj] <= 100 || continue
+                            base = q + gv(size, (r, t, c, "FX")) / 2 + gv(size, (r, t, c, "UP")) * (ordj[j] - 0.5)
+                            addterm_ww_stc!(lhs, (gpow(base, eu) / gpow(q, eu) + en) * w, tm, "VAR_DAM", (r, t, c, "UP", j), ww)
+                        end
                     end
                 end
             end

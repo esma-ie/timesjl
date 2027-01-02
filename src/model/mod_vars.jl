@@ -33,7 +33,9 @@
 One variable family as declared in `mod_vars.mod`: its GAMS name, declared
 domain (the GAMS index sets, `%SWD%` expanded to nothing), whether it was
 declared under `POSITIVE VARIABLES`, and the line of `mod_vars.mod` v4.9.7
-it comes from.
+it comes from. `vartype` is `:integer` for a family declared `INTEGER VARIABLE` (with `positive`: 0 to
+`+INF`, GAMS's default bounds of an integer variable), `:binary` for a `BINARY VARIABLE` (with `positive`: 0 to 1),
+else `:continuous`.
 """
 struct VariableSpec
     name::String
@@ -41,7 +43,10 @@ struct VariableSpec
     positive::Bool
     description::String
     line::Int
+    vartype::Symbol
 end
+
+VariableSpec(name, domain, positive, description, line) = VariableSpec(name, domain, positive, description, line, :continuous)
 
 dimension(s::VariableSpec) = length(s.domain)
 
@@ -153,7 +158,7 @@ colname(name::AbstractString, key::Tuple) =
 The variable of one index tuple, created on first reference — the JuMP
 equivalent of a GAMS column coming into existence when a generated equation
 first references it. `POSITIVE VARIABLES` get lower bound 0 (GAMS default);
-free variables get no bounds. Later bounds (bnd_* files) are applied on top
+free variables get no bounds; the columns of an `INTEGER VARIABLE` are integer, those of a `BINARY VARIABLE` binary (0 to 1). Later bounds (bnd_* files) are applied on top
 of this, as in GAMS.
 """
 function getvar!(store::VariableStore, name::AbstractString, key::AbstractString...)
@@ -166,6 +171,8 @@ function getvar!(store::VariableStore, name::AbstractString, key::AbstractString
     get!(f2.refs, k) do
         v = JuMP.@variable(store.model, base_name = colname(f2.spec.name, k))
         f2.spec.positive && JuMP.set_lower_bound(v, 0.0)
+        f2.spec.vartype === :integer && JuMP.set_integer(v)
+        f2.spec.vartype === :binary && (JuMP.set_binary(v); JuMP.set_upper_bound(v, 1.0))
         push!(f2.keys, k)
         v
     end

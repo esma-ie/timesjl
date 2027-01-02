@@ -109,6 +109,11 @@
 # models are large. A model keeps its class, so that its timings compare from night to night;
 # TIMESJL_THREADS (or make_reference.py --threads) sets one count for every model instead.
 #
+# RAM (harness 0.3.14): `ram_gb = <GB>` is what a run of the model reserves in the run pool while
+# it has no measured peak (its first run). Without the line: 16, and 4 for a crafted case
+# (reference/crafted.toml). Later runs reserve the peak of their last OK
+# run and a tenth, or more if a run since then that was not OK took more.
+#
 # Milestone at which each model joins the parity suite:
 #   M1.1  TIMES_Demo-demo12; TIM (research exception, local only)
 #   M1.2  TIMES-NZ 3.0.8, OTUS9r (DD exports of 28 Oct 2026), JRC-EU-TIMES cli_ll;
@@ -145,6 +150,7 @@ solver_opts = "solver_opts"
 [[model]]
 name = "TIMES_Demo-demo12"
 threads = 6
+ram_gb = 4
 tier = "core"
 source_repo = "etsap-TIMES/TIMES_Demo"
 licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"

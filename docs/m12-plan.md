@@ -15,7 +15,7 @@ coef_ext (L72-73). M1.2 is everything in between:
   `DISCSHIFT 0.5` with MID_YEAR.
 - coefmain.mod L11-29 and its includes.
 - coef_ext of the active extensions: VDA (coef_ext.vda); DSC has no coef_ext;
-  ETL, ABS and CLI are outside Phase 1.
+  ETL, ABS and CLI are outside Phase 1 (in Phase 1 since 15 Dec 2026; ABS and CLI translated, M1.7 changes 7 and 8).
 
 Symbols the stage creates or changes on demo12 (ppm against coef dump): COEF_AF, COEF_CPT, COEF_PTRAN, COEF_PVT,
 OBJ_DISC, OBJ_IPRIC, OBJ_LINT, OBJ_PVT, OBJ_RFR, OB_ACT, OB_FOM, OB_ICOST,
@@ -155,8 +155,7 @@ No new GAMS runs are needed: every reference zip already has ppm/ and coef/.
   COEF_PTRAN records) and L81-82; two crafted demo12 states cover the rest
   (scripts/make_coef_ext_unit.jl). With the stage complete the layer-1 chain
   on demo12 compares 126 symbols with nothing excluded; `later_overwrites`
-  stays for the per-file steps of scripts/m12_probe.jl. Refused: WAVER YES
-  (fillwave.gms), the ETL/CLI/ABS/MACRO extensions, reduced flows
+  stays for the per-file steps of scripts/m12_probe.jl. Refused: WAVER YES (fillwave.gms; translated since, M1.5 change 13), the ETL/CLI/ABS/MACRO extensions (ABS and CLI translated since, M1.7 changes 7 and 8), reduced flows
   (RPC_FFUNC, RPCG_PTRAN: L62-69, refused by coef_ptr too), unit-commitment
   data (eqlducs.vda L12-41), FLO_ASHAR (eqashar.vda L16-33, pp_lvlfc.mod),
   COM_CSTBAL (powerflo.vda L372-396).

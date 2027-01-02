@@ -37,6 +37,7 @@ include("dd/sources.jl")
 include("dd/writedump.jl")
 include("model/gams_data.jl")
 include("model/mod_vars.jl")
+include("model/mip.jl")
 include("model/sow_tags.jl")
 include("model/equations.jl")
 include("model/eqactflo.jl")
@@ -90,6 +91,7 @@ include("coef/coef_ptr.jl")
 include("coef/coef_obj.jl")
 include("coef/coef_alt.jl")
 include("coef/coef_shp.jl")
+include("coef/fillwave.jl")
 include("coef/coef_ext.jl")
 include("coef/later.jl")
 include("ext/dsc/init_ext.jl")
@@ -100,6 +102,7 @@ include("prep/ppmain.jl")
 include("prep/timslice.jl")
 include("prep/pp_off.jl")
 include("prep/interp.jl")
+include("prep/fillvint.jl")
 include("ext/dsc/prepret.jl")
 include("prep/curex.jl")
 include("prep/preppm.jl")
@@ -127,6 +130,7 @@ include("prep/ppmain_ucmap.jl")
 include("prep/ppmain_blend.jl")
 include("prep/ppmain_reduce.jl")
 include("ext/vda/ppm_ext.jl")
+include("ext/cli/cli.jl")         # hub: the climate extension, CLI YES (M1.7 change 8)
 include("model/generate.jl")
 include("model/solve_stp.jl")     # M1.5: the stepped (myopic) solve, solve.stp
 include("model/bnd_stp.jl")       # M1.5: the bounds of a stepped run and the model of one step
@@ -138,6 +142,7 @@ include("pool.jl")                # the run pool's phase markers (reference/pyth
 # list can use any type or constant defined above. Each file's header says why it sits here.
 include("report/report.jl")       # hub: the new report files (M1.6, docs/m16-plan.md); after the solution they read
 include("ext/stc/stc.jl")         # hub: the new stochastic files (M1.3 changes 71, 72, 74-76); after the reports they run again
+include("ext/abs/abs.jl")         # hub: the ABS extension, ancillary balancing services (M1.7 change 7)
 include("run.jl")                 # run_model: a model from its run and DD files, without GAMS (18 Nov 2026)
 
 export run_model

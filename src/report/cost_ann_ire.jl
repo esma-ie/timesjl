@@ -84,6 +84,10 @@
 #   file stops with an error that names the entry, as for the divisions;
 # - in a sum, -INF and +INF together give 0 with no error (L148, L150, L160; a program of the same
 #   shape, GAMS 54.6.1), and -INF and a number give -INF.
+# NA, the marginals of a mixed-integer run (M1.6 change 24; src/report/rpt_state.jl, "NA"). A price
+# made from an NA marginal is NA, and the maximum of L139 is NA when one price is. L148 and L160
+# multiply two parameters: GAMS gives NA there for an NA price also where PAR_IRE has no entry, so every
+# member of the sum with such a price counts. An absent IRE_FLO at L136: the note there.
 # No stop where GAMS finishes clean. That a full TIMES run takes such a topology through to the
 # reports is not confirmed by a run.
 
@@ -173,7 +177,7 @@ EPS ("L127", "L130", "L135", "L139", "L141", "L143", "L148", "L150", "L159"); it
 An export 'IN' with no member of TOP_IRE left (ppmain.mod L915) gets a price of -INF at L139,
 as in GAMS (G124). The function stops with an error only where GAMS logs an execution error: a
 division by zero or EPS (L145, L151), and an infinite price times a flow that is absent or EPS
-(L148, L160).
+(L148, L160). An NA marginal, as every marginal of a mixed-integer run is, gives NA.
 
 The state must hold PAR_IRE (sol_ire.rpt, M1.6 change 5). The function is not a step of
 `RPT_STEPS` yet.
@@ -268,6 +272,10 @@ function cost_ann_ire!(st::ReportState; prefix::AbstractString="", index2::Union
     # what PAR_XPRI held before does not matter to L139; it is kept for the entries L135 leaves.
     # With no member of TOP_IRE(R,C,REG,COM,P) (ppmain.mod L915 can take the last one out and leave
     # RPC_IREIO) the maximum is -INF and `$=` assigns it (G124).
+    # An NA marginal times an absent IRE_FLO is 0, but NA when one of the three factors after it has an EPS
+    # or infinite entry anywhere, also one the statement never reads (the effect of G136). The other
+    # factors of L130, L136 and L145 are there for every link: ppmain.mod L741 and L980-986 fill them.
+    special = any(d -> any(x -> x == 0.0 || isinf(x), values(d)), (IRE_CCVT, RS_FR, IRE_TSCVT))
     PAR_XPRI = _ci_dict(st, "PAR_XPRI")
     for k in rpt_sort!(st, [k for k in RPC_IREIO.keys if k[4] == EXP && k[5] == IN && k[1] in REG])
         r, p, c = k[1], k[2], k[3]
@@ -280,12 +288,14 @@ function cost_ann_ire!(st::ReportState; prefix::AbstractString="", index2::Union
                     for (s, cvt) in get(tscvt, (r, all_ts, reg), ())
                         m = _ci_g(M, (reg, t, p, com, IMP, s))
                         iszero(m) && continue
-                        x += m * _ci_g(IRE_FLO, (r, t, p, c, reg, com, s)) * _ci_g(IRE_CCVT, (r, c, reg, com)) *
+                        f = _ci_g(IRE_FLO, (r, t, p, c, reg, com, s))
+                        iszero(f) && !(rpt_isna(m) && special) && continue
+                        x += rpt_isna(m) ? m : m * f * _ci_g(IRE_CCVT, (r, c, reg, com)) *
                              _ci_g(RS_FR, (r, all_ts, ts)) * cvt
                     end
                 end
                 count!("L135", _ci_assign!(PAR_XPRI, (r, t, p, c, ts, reg, com), x))
-                best = best === nothing ? x : gmax(best, x)
+                best = best === nothing ? x : rpt_gmax(best, x)
             end
             best === nothing && (best = GNum(-Inf))              # SMAX over no member
             count!("L139", _ci_assign_if!(PAR_IPRIC, (r, t, p, c, ts, EXP), best))
@@ -346,6 +356,11 @@ function cost_ann_ire!(st::ReportState; prefix::AbstractString="", index2::Union
         r in REG && (r, p) in RP_IRE && (r, p, c, ie, IN) in ireio && v in V && t in T && (r, v, t, p) in RTP_VINTYR &&
             (r, p, c, s) in RPCS_VAR || continue
         ymax[(r, p)] = _ci_add(get(ymax, (r, p), GZERO), _ci_g(PAR_IPRIC, (r, t, p, c, s, ie)) * _ci_g(PAR_IRE, (r, v, t, p, c, s, ie)))
+    end
+    for (k, y) in PAR_IPRIC                                      # NA times an absent flow is NA (two parameters)
+        r, t, p, c, s, ie = k
+        rpt_isna(y) && r in REG && (r, p) in RP_IRE && (r, p, c, ie, IN) in ireio && (r, p, c, s) in RPCS_VAR &&
+            haskey(vint_of, (r, t, p)) && (ymax[(r, p)] = GNum(RPT_NA))
     end
     for (k, x) in ymax
         count!("L148", _ci_assign_if!(PRC_YMAX, k, x))
@@ -410,6 +425,11 @@ function cost_ann_ire!(st::ReportState; prefix::AbstractString="", index2::Union
         r in REG && v in V && t in T && (r, v, t, p) in RTP_VINTYR && (r, p, c) in RPC && (r, p) in RP_IRE &&
             (r, t, p, c, s) in RTPCS_VARF && (r, p, c, ie, IN) in ireio || continue
         cst[(r, v, t, p, c)] = _ci_add(get(cst, (r, v, t, p, c), GZERO), _ci_g(PAR_IPRIC, (r, t, p, c, s, ie)) * _ci_g(PAR_IRE, k))
+    end
+    for (k, y) in PAR_IPRIC                                      # NA times an absent flow is NA, as at L148
+        r, t, p, c, s, ie = k
+        rpt_isna(y) && r in REG && (r, p, c) in RPC && (r, p) in RP_IRE && (r, t, p, c, s) in RTPCS_VARF && (r, p, c, ie, IN) in ireio || continue
+        foreach(((v,),) -> cst[(r, v, t, p, c)] = GNum(RPT_NA), get(vint_of, (r, t, p), ()))
     end
     for (k, x) in cst
         count!("L159", _ci_assign_if!(CST_IREC, (sw..., k...), x))

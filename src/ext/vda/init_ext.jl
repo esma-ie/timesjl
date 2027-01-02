@@ -10,7 +10,7 @@
 # are compile-time directives ($KILL, $CLEAR, $GDXIN/$LOAD): their data
 # effects are already in the input dump, taken after compilation. The
 # $GDXIN/$LOAD of an earlier run's trade bounds and prices (GDX_IREBND,
-# GDX_IPRIC) is refused, as are CLI YES (L129) and STAGES YES (L133), and
+# GDX_IPRIC) is refused, as are STAGES YES (L133), and
 # SPINES or SENSIS YES, which turn STAGES on (maindrv.mod L33-36).
 #
 # Index sets: R is REG, T is MILESTONYR, LL and YEAR are ALLYEAR, C is COM;
@@ -23,13 +23,17 @@
 "The init_ext.vda paths this model would take that are not translated; empty when init_ext_vda! can run."
 function init_ext_vda_unported(tm)
     out = String[]
-    yes(n) = uppercase(gswitch(tm, n, "")) == "YES"
-    yes("CLI") && push!(out, "init_ext.vda L129 (CLI YES: climate extension, outside Phase 1)")
-    yes("STAGES") && push!(out, "init_ext.vda L133 (STAGES YES)")
+    # STAGES, SENSIS, SPINES: maindrv.mod L33-35, `$IFI` without quotes: any case, blanks dropped (G119; `switch_yes`). L133
+    # itself is a `$IF`, and reads the YES that L33 or L35 made
+    # CLI: L129 is a `$IF` without quotes: YES in capitals alone, blanks dropped (`cli_exact`). initmty.mod L466 has quotes, so
+    # "YES " loads no extension (`cli_yes`) and L129 names symbols that are not declared: GAMS stops (errors 120, 140, 170).
+    # "yes " is false on both lines, the plain model; YES and yes load the extension (src/ext/cli, M1.7 change 8)
+    (cli_exact(tm) && !cli_yes(tm)) && push!(out, "init_ext.vda L129 (CLI YES with a blank or quotes of its own: no extension is loaded, and GAMS does not compile the line)")
+    switch_yes(tm.switches, "STAGES") && push!(out, "init_ext.vda L133 (STAGES YES)")
     # SPINES or SENSIS turns the stochastic extension on too (initmty.mod L435-437, maindrv.mod L33-36; `$IFI`,
     # so any case), though the run file does not set STAGES: translated in M1.3 changes 71-76 (docs/m13-plan.md)
     for n in ("SPINES", "SENSIS")
-        yes(n) && push!(out, "maindrv.mod L33-36 ($n YES: the stochastic extension)")
+        switch_yes(tm.switches, n) && push!(out, "maindrv.mod L33-36 ($n YES: the stochastic extension)")
     end
     for n in ("GDX_IREBND", "GDX_IPRIC")
         gswitch(tm, n, "") == "" || push!(out, "init_ext.vda L138-151 ($n set: trade bounds/prices loaded from an earlier run)")
@@ -55,6 +59,7 @@ function init_ext!(tm)
     readbprice!(tm)                                   # maindrv.mod L28-29 (M1.3 change 69)
     dsc_loaded(tm) && init_ext_dsc!(tm)
     init_ext_vda!(tm)
+    abs_on(tm) && init_ext_abs!(tm)                   # init_ext.abs (src/ext/abs, M1.7 change 7)
     return tm
 end
 
@@ -106,7 +111,7 @@ function init_ext_vda!(tm)
     # L59: PYR_S(LL) = YEARVAL(LL)=MIYR_BOH
     gput!(tm, "PYR_S", Set{NTuple{1,String}}((y,) for y in allyear if yv(y) == miyr_boh))
     # L60: $IFI %WAVER%==YES INT_DEFAULT('PASTI')=1
-    if uppercase(gswitch(tm, "WAVER", "")) == "YES"
+    if waver_yes(tm)
         intd = gmembers(tm, "INT_DEFAULT", 1)
         push!(intd, ("PASTI",))
         gput!(tm, "INT_DEFAULT", intd)
@@ -360,6 +365,7 @@ function init_ext_vda!(tm)
 
     # --- UC_CLI, UC_DYNBND and UC_ACTBET (L127-135) ----------------------------
     equcrtp_init_ext!(tm)                                             # L128: $BATINCLUDE equcrtp.vda INIT_EXT
+    uc_cli_attr!(tm)                                                  # L129: $IF %CLI%==YES (src/ext/cli/ppm_ext.jl)
     # L130: LOOP(UC_ATTR(R,UC_N,SIDE,UC_GRPTYPE,UC_NAME(TSL)),UC_TSL(R,UC_N,SIDE,TSL)=YES)
     attr = gset_opt(tm.data, "UC_ATTR", 5)
     if !isempty(attr)

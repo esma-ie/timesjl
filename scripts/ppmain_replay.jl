@@ -59,7 +59,9 @@ const PPM_EXT_REPLAY_SCAN = [58 => ["pp_actef.vda"], 167 => ["equcrtp.vda"]]
 
 GAMS's own ppmain.mod L616-1357, then ppm_ext.vda L11-`last` (maindrv.mod
 L58: main_ext.mod includes it as `ppm_ext.vda VDA mod`, so `%1` is VDA and
-`pp_actef.%1` is pp_actef.vda), on the state `tm`: the symbols `outputs` at
+`pp_actef.%1` is pp_actef.vda; written `vda` here, its only use being that
+file name at L58, which Linux tells from pp_actef.VDA: the harness runs TIMES
+with filecase=4 instead), on the state `tm`: the symbols `outputs` at
 ppm_ext.vda line `last`. ppm_ext.dsc, which main_ext.mod includes first,
 exits at once with %DSC% NO (init_ext.dsc L15). `bare` names the symbols
 `\$IF DEFINED` reads (GR_VARGEN at L12): declared without data when they
@@ -81,6 +83,6 @@ function ppm_ext_replay(tm, times_dir, last; outputs, declared, bare=Set(["GR_VA
                                    "PGPRIM" => "\"" * get(tm.switches, "PGPRIM", "'ACT'") * "\""))
     scan = vcat(reduce(vcat, (fs for (_, fs) in PPMAIN_REPLAY_SCAN); init=String[]),
                 reduce(vcat, (fs for (l, fs) in PPM_EXT_REPLAY_SCAN if l <= last); init=String[]))
-    return gams_replay(tm, [main_ => "mod", ext_ => "VDA mod"], outputs; times_dir, also_scan=scan, skip=Set(declared),
+    return gams_replay(tm, [main_ => "mod", ext_ => "vda mod"], outputs; times_dir, also_scan=scan, skip=Set(declared),
                        setglobals=glob, workdir, onmulti=true, bare, kw...)
 end
