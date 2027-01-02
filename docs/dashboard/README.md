@@ -111,9 +111,9 @@ slides, "Primary" on dark ones), embedded unaltered. It is ESMA's mark
   update embeds the newest finished pass as `report-suite-<mmdd>-solve` and
   `report-suite-<mmdd>-nosolve`, in place of the blocks of the pass before,
   with `meta.host` set to `"workstation"`; the files themselves are not
-  committed. Now embedded: `report-suite-1231-solve` and
-  `report-suite-1231-nosolve`, the pass of 31 Dec 2026 on main 7942d78
-  (to #229): 283 checks, all pass. They supersede the reports above for all
+  committed. Now embedded: `report-suite-0101-solve` and
+  `report-suite-0101-nosolve`, the pass of 1 Jan 2027 on main b98e469
+  (to #230): 283 checks, all pass. They supersede the reports above for all
   seven runs.
 
   `--no-solve` records layer 3 without the HiGHS solve: each GAMS optimum
