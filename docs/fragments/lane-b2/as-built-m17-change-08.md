@@ -90,8 +90,7 @@ simulation year by year from its emissions, and without its limits the objective
 demo12's own. Against GAMS 54.6.1 with CPLEX (references of
 2 Jan 2027, `as_run` and `reduce_off`), layers 1 to 3 pass on the three cases: in each of the
 six gates 24 checks of 24 from the DD files and 22 of 22 from the dump, the objectives equal to
-1e-14 (relative). Those gates ran on the change before the join below. Gate results on the
-joined code: to be added by the managing session.
+1e-14 (relative). Those gates ran on the change before the join below. On the joined code the six gates give the same result.
 
 ### After the first reading (2 Jan 2027): conditions on a sum
 

@@ -10,7 +10,6 @@ kind: status
   a year-by-year simulation of the climate beside the optimum of demo12_cli.
   demo12_cli, demo12_clifor and demo12_cliuc passed layers 1 to 3 against GAMS in both
   variants, from the dump and from the DD files, before the join with the ABS
-  extension and M1.5 changes 26 and 27. Gate results on the joined code: to be added
-  by the managing session. Still
+  extension and M1.5 changes 26 and 27. On the joined code the six gates give the same result. Still
   refused: CLI with a stochastic or a stepped run, and a damage
   quantity of a climate variable in a run with a damage cost; the climate reports belong to M1.6.
