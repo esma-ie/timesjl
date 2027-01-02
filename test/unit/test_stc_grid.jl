@@ -160,6 +160,12 @@ end
         @test [c for c in keys(row) if startswith(c, "VAS_OBJ(")] == [sgr_key("VAS_OBJ", "REG1", "OBJBAL", "MEURO05", w)]
         gio(t) = Set(last(split(c[1:prevind(c, lastindex(c))], ',')) for c in keys(row) if startswith(c, "VAS_GRIDIO(") && occursin(t, c))
         @test gio("2015") == Set(["1"]) && gio("2030") == Set([w])
+        # the SOWs of family f in period t (the third label), for the processes that `of` takes
+        sows(f, t, of=p -> true) = Set(sgr_parts(c)[end] for c in keys(row) if startswith(c, f * "(") && sgr_parts(c)[3] == t && of(sgr_parts(c)[4]))
+        own(f, of...) = sows(f, "2015", of...) == Set(["1"]) && sows(f, "2030", of...) == Set([w])
+        @test own("VAS_IRE")                                                     # L430: the trade between the regions
+        # VAS_ACT stands for the trade of IMPELC1 and EXPELC1 (L430, RPC_AIRE), and for the flow of FTE-* (L413-416)
+        @test own("VAS_ACT", in(("IMPELC1", "EXPELC1"))) && own("VAS_ACT", startswith("FTE-"))
     end
 end
 

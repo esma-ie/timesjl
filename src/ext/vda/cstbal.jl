@@ -163,7 +163,7 @@ per SOW. The left-hand side is `%VAR%_OBJ(R,'OBJBAL',CUR %SOW%)` (L405); under
 STAGES, L407-408 set %SOW% to `,WW` and sum the right-hand side over
 SW_TSW(SOW,T,WW) (%SWSW%), so its terms are read `at = t`.
 
-GAMS: powerflo.vda L398-434, equ_ext.vda L100, mod_ext.vda L42-43, v4.9.7.
+GAMS: powerflo.vda L398-434, equ_ext.vda L100, mod_ext.vda L42-43, v4.9.8.
 """
 function eq_objbal!(tm::TimesModel)
     hasdata(tm, "COM_CSTBAL", 6) || return 0
