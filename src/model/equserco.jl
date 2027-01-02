@@ -51,10 +51,10 @@
 # drop out (%SWTD%, the dynamic families' %5, is then unused); %cal_red% is
 # cal_nored.red (cal_red.jl).
 #
-# Not translated; data that needs them raises UnportedError:
-# - the climate terms of the RHS direction (L101, uc_cli.mod; %CLI% is
-#   refused by the generation driver). (Nested constraints, L76 and L99:
-#   UC_GMAP_U/UC_UCN, came in M1.3 change 46, `uc_ucn!`.)
+# Nothing of the file is refused any more:
+# - the climate terms of the RHS direction (L101, uc_cli.mod) came in
+#   M1.7 change 8 (`uc_cli!`, src/ext/cli/equ_ext.jl); nested constraints,
+#   L76 and L99: UC_GMAP_U/UC_UCN, in M1.3 change 46 (`uc_ucn!`).
 # - (none of the UC_ATTR attributes: ONLINE, uc_cap.mod L36-42, came in
 #   M1.3 change 44; the others were translated before: PERIOD, NEWFLO, PERDISC, EFF, CAPACT,
 #   BUILDUP and COST/DELIV/TAX/SUB in M1.3 change 22; ANNUL with INVCOST,
@@ -421,7 +421,7 @@ attributes COST, DELIV, TAX and SUB (the uc_*.mod factors; change 22); NET
 and the old cost names FLO_COST ... NCAP_ISUB, which act only in
 preprocessing (preppm.mod L41-43, ppmain.mod L1157); CAPFLO, whose only
 effect is UC_CAPFLO (uc_flo.mod L50-59, M1.3 change 58); YES, set only under %CLI%
-(refused by the generation driver).
+(init_ext.vda L129, `uc_cli_attr!`), which marks a constraint with a climate term as dynamic.
 """
 const UC_ATTR_REFUSED = ()
 
@@ -1219,7 +1219,7 @@ The dynamic body in the RHS direction, equserco.mod L80-106 (%8 = 1):
            the coefficients at LL, side SIDE, GROWTH exponent -LEAD(T)*UC_SIGN(SIDE)-1])
       + SUM((%7UC_GMAP_U(R,UC_N,UCN)), SUM(UC_TMAP(T,LL,TT,SIDE,UC_DYNT)\$(LIM(UC_DYNT) xor UC_ATTR(R,UC_N,SIDE,'UCN',UC_DYNT)),
             UC_SIGN(SIDE)*UC_UCN(UC_N,SIDE,R,LL,UCN)*VAR_UCRT(UCN,R,TT)\$UC_RHSRT(R,UCN,TT,'N')))
-      + [uc_cli.mod, %CLI% refused]
+      + [uc_cli.mod under %CLI%, L101: `uc_cli!`, src/ext/cli/equ_ext.jl, M1.7 change 8]
       - [uc_pasti.mod] )\$SUM(UC_DYNDIR(R,UC_N,'RHS'),1)
 
 grp is the name each include passes to the TSUM macro: FLO, NCAP, CAP, ACT,
@@ -1261,6 +1261,11 @@ function uc_dyn_rhs!(expr::JuMP.AffExpr, tm::TimesModel, n::String, regions, t::
     end
     for r in regions, ucn in uc_nested(tm, r, n), (ll, tt, side) in take(r, "UCN")   # L99 (M1.3 change 46)
         uc_ucn!(expr, tm, n, r, ucn, tt, side; tc=ll, sws=true)
+    end
+    if cli_exact(tm)                                 # L101: $IF %CLI%==YES (M1.7 change 8)
+        for r in regions, (ll, tt, side) in take(r, "CLI"), _ in ts_of(r)
+            uc_cli!(expr, tm, n, r, tt; side, k0=gv(x.uc_sign, (side,)), lagt=mlead, tc=ll)
+        end
     end
     return uc_pasti!(expr, tm, n, regions, t)
 end

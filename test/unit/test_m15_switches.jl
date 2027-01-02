@@ -98,9 +98,8 @@ end
     @test c18_table(c18_run(; before="\$SETGLOBAL ANNCOST NO\n\$SET ANNCOST LEV"))["ANNCOST"] == "LEV"
     @test c18_table(c18_run(; before="\$SETGLOBAL ANNCOST NO\n\$SETGLOBAL ANNCOST LEV"))["ANNCOST"] == "LEV"
     # a $SETGLOBAL of the run that the source sets again keeps its place in the table, with the source's value:
-    # initmty.abs L8 (loaded by the run's own switch, initmty.mod L469), initmty.stc L10 (L437)
-    # (CLI is the same case, initmty.cli L10, but the DD reader stops at the TABLE of initmty.cli L120 before any table is made)
-    for k in ("ABS", "STAGES")
+    # initmty.abs L8 (loaded by the run's own switch, initmty.mod L469), initmty.stc L10 (L437), initmty.cli L10 (L466)
+    for k in ("ABS", "STAGES", "CLI")
         sw = c18_table(c18_run(; subst=[C18_INITMTY => "\$SETGLOBAL $k YES\n" * C18_INITMTY]))
         @test get(sw, k, nothing) == "YES"
         @test get(c18_table(c18_run(; subst=[C18_INITMTY => "\$SETGLOBAL $k yes\n" * C18_INITMTY])), k, nothing) == "YES"

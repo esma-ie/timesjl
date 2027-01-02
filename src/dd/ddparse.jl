@@ -408,6 +408,53 @@ function ddsymbol!(c::DDCursor, kind::Symbol)
     DDSymbol(kind, name, domain, text, true, dddata!(c, kind), c.file, line)
 end
 
+"""
+    ddtable!(c, line) -> DDSymbol
+
+A TABLE statement of TIMES's own files, after its keyword: a parameter of two indices whose data is a
+header line of column labels and one line per row label (GAMS manual, "Data Entry: Tables"). A value belongs
+to the column whose label it overlaps, by character position; a blank cell is no record. The only two are
+initmty.cli L120-133 (CM_DEFAULT, v4.9.8), so only what they use is read: unquoted labels, no `+` line
+(a continued table), no tab, no range or list of labels. Anything else stops, a value under no label or
+under two included.
+"""
+function ddtable!(c::DDCursor, line::Int)
+    ddskip!(c; newlines=false)
+    sym = ddsymbol!(c, :parameter)
+    (length(sym.domain) == 2 && !sym.hasdata) || ddfail(c, "a TABLE of other than two indices is outside the syntax TIMES.jl reads")
+    ncol(a) = (i = a; while i > 1 && c.b[i-1] != UInt8('\n'); i -= 1; end; a - i)     # the characters before byte a on its line
+    span(a, b) = (ncol(a) + 1, ncol(a) + b - a + 1)
+    cols, header = Tuple{String,Int,Int}[], 0
+    recs = DDRecord[]
+    while true
+        ddskip!(c) && ddfail(c, "a dollar-control line inside a TABLE is outside the syntax TIMES.jl reads")
+        ddeof(c) && throw(DDSyntaxError(c.file, line, "statement without ';'"))
+        ddpeek(c) == UInt8(';') && (c.i += 1; break)
+        row, l = "", c.line
+        while !ddeof(c) && !(ddpeek(c) in (UInt8('\n'), UInt8(';')))
+            ch, a = ddpeek(c), c.i
+            if ch in (UInt8(' '), UInt8('\r'))
+                c.i += 1
+            elseif ch == UInt8('\t')
+                ddfail(c, "a tab inside a TABLE is outside the syntax TIMES.jl reads")
+            elseif header in (0, l)                          # the first line: the column labels
+                header = l
+                lab = ddlabel!(c)
+                push!(cols, (lab, span(a, c.i - 1)...))
+            elseif isempty(row)
+                row = ddlabel!(c)
+            else
+                v, sp = ddvalue!(c)
+                lo, hi = span(a, c.i - 1)
+                hit = [k for k in cols if k[2] <= hi && lo <= k[3]]
+                length(hit) == 1 || ddfail(c, "a TABLE value under $(length(hit)) column labels")
+                push!(recs, DDRecord([row, hit[1][1]], v, sp, "", l))
+            end
+        end
+    end
+    return DDSymbol(:parameter, sym.name, sym.domain, sym.text, true, recs, c.file, line)
+end
+
 # the rest of a statement up to its ';' (quotes respected; newlines kept), consuming the ';'
 function ddtosemicolon!(c::DDCursor)
     a = c.i
@@ -453,7 +500,7 @@ at the end of the file. Syntax outside the subset of docs/m14-plan.md throws a `
 `source=true` reads TIMES's own declaration files (initsys.mod, initmty.mod and their includes; M1.4
 change 2) after their `%name%` switches are substituted: it adds SCALAR(S) statements, ALIAS
 (`DDAlias`), ranges `a*b`, parenthesised label lists, `SET.name` in a set's list (a `:setref`
-record), and keeps executable statements whole as `DDOther("EXEC", ...)`.
+record), two-dimensional TABLE statements ([`ddtable!`](@ref), read as a parameter with data), and keeps executable statements whole as `DDOther("EXEC", ...)`.
 """
 function parse_dd(text::AbstractString; file::AbstractString="<string>", source::Bool=false, firstline::Int=1,
                   rest::Union{Nothing,Base.RefValue{Tuple{String,Int}}}=nothing)
@@ -550,7 +597,9 @@ function parse_dd(text::AbstractString; file::AbstractString="<string>", source:
                 ch == UInt8(',') || ddfail(c, "expected ',' or ')' in ALIAS")
             end
             push!(items, DDAlias(names, c.file, line))
-        elseif c.source && kw != "table"
+        elseif c.source && kw == "table"
+            push!(items, ddtable!(c, line))
+        elseif c.source
             # an executable statement (an assignment, IF, LOOP, ABORT, PUT, ...): kept whole, up to its
             # ';', for the hand-written Julia that translates it (keyed by file and line)
             s = ddtosemicolon!(c)

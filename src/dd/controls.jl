@@ -749,6 +749,12 @@ function controls_unported(g, file, line)
                    "(%EXTEND% is $(repr(lit("EXTEND")))), while DSC is $(repr(lit("DSC"))) and DSCAUTO $(repr(lit("DSCAUTO"))) where the run " *
                    "reaches maindrv.mod, from which TIMES.jl $(jl ? "runs" : "leaves out") init_ext.dsc: a value set after " *
                    "initmty.mod, or a \$SET of the run file that hides the global of L453)")
+    # M1.7 change 8. The climate extension, loaded by hand (`$BATINCLUDE initmty.cli`): L10 sets the global CLI YES, which
+    # `cli_yes` reads, but CLI is not in %EXTEND% (initmty.mod L466), so GAMS includes no other file of the extension
+    if gif_equal("'" * lit("CLI") * "'", "YES"; ci=true) && haskey(g.globals, "EXTEND") && !("CLI" in split(uppercase(something(val("EXTEND"), ""))))
+        push!(out, "initmty.mod L466 (the climate extension: CLI is $(repr(lit("CLI"))) where the run reaches maindrv.mod, and initmty.mod did not " *
+                   "load it (%EXTEND% is $(repr(lit("EXTEND")))), so GAMS runs no other file of it. Set CLI YES before \$BATINCLUDE initmty.mod)")
+    end
     # init_ext.dsc L15, L18, L23: `$SETGLOBAL DSC %DSC%`, NO on a model without PRC_DSCNCAP, which TIMES.jl follows
     # (init_ext_dsc!, src/ext/dsc/init_ext.jl L137). A scoped `$SET DSC YES` of the run file hides that global (G62):
     # the files after it read YES (prep_ext.dsc L12, ppm_ext.dsc L12, equ_ext.dsc L11, mod_ext.dsc L9, prepret.dsc L39)
@@ -912,14 +918,15 @@ reads the first six with GAMS's meaning:
 - VAR_UC: initmty.mod L447 (a stepped run), L448 (a GAMS licence of level 2);
 - DSC: initmty.mod L453 (DSCAUTO exactly YES), initmty.dsc L8 (the extension is loaded);
 - DATAGDX: initmty.mod L489 (DATAGDXI YES).
-The other five say that a feature is on which TIMES.jl refuses, so that its refusals see it also when the run
+The other five say that a feature is on which TIMES.jl refused when they were added, so that its refusals see it also when the run
 loads the extension's file by hand (`\$BATINCLUDE initmty.stc`, `\$BATINCLUDE main_ext.mod initmty STC`),
 or takes its own control away again after initmty.mod (`\$DROP STAGES`, or a `\$SET` in a file that includes
 initmty.mod and ends); M1.5 change 26:
 - STAGES: initmty.stc L10. Also under SENSIS and SPINES (initmty.mod L435-437): YES is the value GAMS has at
   the include of maindrv.mod; what its L33-36 make of it (`Yes` under SENSIS) the readers work out (`stages_stc`,
   `maindrv_controls`);
-- ABS: initmty.abs L8; CLI: initmty.cli L10 (the DD reader stops at the TABLE of its L120 before any table is made);
+- ABS: initmty.abs L8; CLI: initmty.cli L10. Both extensions are translated since (M1.7 changes 7 and 8); the value
+  says that the file was read, and for CLI `controls_unported` stops a run that read it without initmty.mod L466;
 - SPOINT: initmty.tm L8, which the DD reader reads only when the run loads it through main_ext.mod (it stops at an
   `\$INCLUDE` or `\$BATINCLUDE` of initmty.tm, as in initmty.mod L486 and initmty.mlf L8, so that initmty.mlf L10 is
   never reached);

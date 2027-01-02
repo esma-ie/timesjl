@@ -130,6 +130,7 @@ include("prep/ppmain_ucmap.jl")
 include("prep/ppmain_blend.jl")
 include("prep/ppmain_reduce.jl")
 include("ext/vda/ppm_ext.jl")
+include("ext/cli/cli.jl")         # hub: the climate extension, CLI YES (M1.7 change 8)
 include("model/generate.jl")
 include("model/solve_stp.jl")     # M1.5: the stepped (myopic) solve, solve.stp
 include("model/bnd_stp.jl")       # M1.5: the bounds of a stepped run and the model of one step

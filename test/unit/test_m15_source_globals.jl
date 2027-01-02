@@ -136,7 +136,8 @@ end
         @test c26_stop(run) == "not yet translated: maindrv.mod L33-36 ($k YES: the stochastic extension)"
     end
     # CLI: initmty.mod L466 tests '%CLI%', which is false, and init_ext.vda L129 %CLI%, which is true: GAMS does not
-    # compile it (errors 120, 140, 170); the other values of CLI: the last test set
+    # compile it (errors 120, 140, 170), and the refusal stays since CLI YES is translated (M1.7 change 8); the other
+    # values of CLI: the last test set
     run = c26_run(; stc=false, pre="\$SET CLI \"YES \"")
     @test occursin("init_ext.vda L129 (CLI YES", something(c26_stop(run), "the model is generated"))
     # ECB and MCA: initmty.mod L461, L470 have quotes (the tests without them need data with RTC_MS, mod_ext.vda L51-52,
@@ -182,8 +183,12 @@ c26_set(k, v) = "\$SET $k " * (v == strip(v) ? v : "\"$v\"")
     end
     stops(f) = try (f(); false) catch e; e isa UnportedError || rethrow(); true end
     init(text) = () -> any(x -> occursin(text, x), TIMES.init_ext_vda_unported(tm))
-    # init_ext.vda L129 `$IF %CLI%==YES`; L133 `$IF %STAGES%==YES` after maindrv.mod L33 `$IFI %STAGES% == YES`; L34, L35 `$IFI`
-    @test six(init("L129 (CLI YES"), "CLI") == capitals
+    # init_ext.vda L129 `$IF %CLI%==YES` where initmty.mod L466 `'%CLI%'` has loaded no extension (M1.7 change 8); L133 `$IF %STAGES%==YES` after maindrv.mod L33 `$IFI %STAGES% == YES`; L34, L35 `$IFI`
+    @test six(init("L129 (CLI YES"), "CLI") == (capitals .& .!quoted) == [false, false, true, false, true, false]
+    for v in C26_VALUES                               # the extension's own two readers, L466 and L129
+        m = TIMES.TimesModel(tm.data; switches=Dict("CLI" => v))
+        @test TIMES.cli_yes(m) == (v in ("YES", "yes")) && TIMES.cli_exact(m) == (strip(v) == "YES")
+    end
     @test six(init("L133 (STAGES YES)"), "STAGES") == any_case
     for k in ("SENSIS", "SPINES")
         @test six(init("L33-36 ($k YES"), k) == any_case
@@ -194,11 +199,12 @@ c26_set(k, v) = "\$SET $k " * (v == strip(v) ? v : "\"$v\"")
     @test six(() -> !isempty(TIMES.eqobjinv_prep_unported(tm)), "STAGES") == any_case
     # the families: STAGES, SPINES by maindrv.mod L33, L35; the extensions by initmty.mod L461-470, `$IFI` with quotes
     family(k) = () -> "(variant $k)" in [x.family for x in TIMES.untranslated_families(tm)]
-    for (k, want) in ("STAGES" => any_case, "SPINES" => any_case, "ETL" => quoted, "CLI" => quoted,
+    for (k, want) in ("STAGES" => any_case, "SPINES" => any_case, "ETL" => quoted,
                       "ECB" => quoted, "MCA" => quoted)
         @test six(family(k), k) == want
     end
     @test !any(six(family("ABS"), "ABS"))             # translated (M1.7 change 7): refused for no value
+    @test !any(six(family("CLI"), "CLI"))             # translated (M1.7 change 8)
     # solve.stp L10-13 (`$IFI`) and L149 with clearsol.stp L26 (`$IFI %CLI%==YES`)
     for k in ("STAGES", "SENSIS", "SPINES")
         @test six(() -> "solve.stp L10-13" in first.(TIMES.stp_unported(tm)), k) == any_case
@@ -322,9 +328,24 @@ end
         @test occursin(text, something(c26_stop(c26_run(; pre=c26_set(k, v))), "the model is generated"))
     end
     # CLI. "yes ", "Yes ": initmty.mod L466 and init_ext.vda L129 are both false: GAMS compiles the plain model. YES, yes:
-    # L466 loads the extension (the DD reader stops in initmty.cli). "YES ", " YES": errors 120, 140, 170 at L129
+    # L466 loads the extension (M1.7 change 8). "YES ", " YES": errors 120, 140, 170 at L129
     @test c26_stop(c26_run(; stc=false, pre=c26_set("CLI", "yes "))) === nothing
     @test c26_stop(c26_run(; stc=false, pre="\$SETGLOBAL CLI \"yes \"")) === nothing
     @test occursin("init_ext.vda L129 (CLI YES", something(c26_stop(c26_run(; stc=false, pre=c26_set("CLI", " YES"))), "the model is generated"))
-    @test_throws r"initmty\.cli" run_model(c26_run(; stc=false, pre=c26_set("CLI", "yes")); dd=C26_DIRS, solve=false, verbose=false)
+    for v in ("YES", "yes")
+        r = run_model(c26_run(; stc=false, pre=c26_set("CLI", v)); dd=C26_DIRS, solve=false, verbose=false)
+        @test r.ok && TIMES.cli_yes(r.model) && haskey(r.model.eqs.families, "EQ_CLICONC")
+    end
+    r = run_model(c26_run(; stc=false, pre=c26_set("CLI", "yes ")); dd=C26_DIRS, solve=false, verbose=false)
+    @test r.ok && !haskey(r.model.eqs.families, "EQ_CLICONC") && !haskey(r.model.vars.families, "VAR_CLITOT")
+    # the run's control gone after initmty.mod: the global of initmty.cli L10 stays, as for STAGES, and %EXTEND% has CLI
+    for run in (c26_run(; stc=false, pre="\$SET CLI YES", late="\$DROP CLI"), c26_run(; stc=false, own="\$SET CLI YES"))
+        @test c26_table(run)["CLI"] == "YES" && c26_stop(run) === nothing
+    end
+    # initmty.cli by hand: the global is YES and %EXTEND% has no CLI (L466), so GAMS includes no other file of the extension
+    for post in ("\$BATINCLUDE initmty.cli", "\$BATINCLUDE main_ext.mod initmty CLI")
+        run = c26_run(; stc=false, post)
+        @test c26_table(run)["CLI"] == "YES"
+        @test occursin("initmty.mod L466 (the climate extension", something(c26_stop(run), "the model is generated"))
+    end
 end

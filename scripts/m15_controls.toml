@@ -315,8 +315,11 @@ note = "after M1.7 (26 Nov 2026)"
 class = "outside"
 note = "TIMES-Micro, after M1.7 (26 Nov 2026)"
 [CLI]
-class = "outside"
-note = "climate extension, after M1.7; init_ext.vda L129"
+class = "translated"
+note = "the climate extension, all of it but the reports (rpt_ext.cli, rpt_par.cli, rpt_dam.mod L19-20): src/ext/cli/ (M1.7 change 8). Refused: with STAGES, SENSIS, SPINES or TIMESTEP, and with a damage cost or quantity of a climate variable (cli_unported); YES with a blank (init_ext.vda L129 against initmty.mod L466); initmty.cli read by hand (controls_unported)"
+[CM_CALIB]
+class = "translated"
+note = "the calibration year, B or M, else one year before the first milestone year: coef_ext.cli L16-17 (coef_ext_cli!, M1.7 change 8)"
 [ABS]
 class = "translated"
 note = "YES: the ABS extension, ancillary balancing services (M1.7 change 7; src/ext/abs, abs_on). initmty.mod L469 puts it in %EXTEND%; also read at uc_cap.mod L44-50 and eqlducs.vda L60-61. With STAGES YES or DUC YES the run is refused by those switches. ABS as an argument of initmty.mod is refused"

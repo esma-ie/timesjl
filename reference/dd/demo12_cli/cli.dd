@@ -1,0 +1,35 @@
+* TIMES.jl crafted case demo12_cli (M1.7 change 8, 2 Jan 2027): the climate extension on demo12.
+* The numbers are made up for the test (CC BY 4.0): demo12's CO2, a few Gt a year, is scaled up so
+* that it moves a world climate, and stands for methane and nitrous oxide too.
+$ONEMPTY
+$ONEPS
+$ONWARNING
+* kt of CO2 to GtC, Mt of CH4 and Mt of N2O
+PARAMETER CM_GHGMAP /
+REG1.TOTCO2.CO2-GTC 0.000005
+REG2.TOTCO2.CO2-GTC 0.000005
+REG1.TOTCO2.CH4-MT 0.00015
+REG2.TOTCO2.CH4-MT 0.00015
+REG1.TOTCO2.N2O-MT 0.000005
+REG2.TOTCO2.N2O-MT 0.000005
+/
+;
+* the range of the linear forcing of CO2, in ppm; the slope and the constant of CH4 and N2O, in ppb
+PARAMETER CM_LINFOR /
+2005.CO2-PPM.LO 375
+2050.CO2-PPM.LO 400
+2005.CO2-PPM.UP 450
+2050.CO2-PPM.UP 550
+2005.CH4-PPB.N 0.0004
+2005.CH4-PPB.FX -0.19
+2005.N2O-PPB.N 0.0034
+2005.N2O-PPB.FX -0.9
+/
+;
+* the limits: a concentration between two model years and in one, and a temperature
+PARAMETER CM_MAXC /
+2025.CO2-PPM 491
+2030.CO2-PPM 520
+2050.DELTA-ATM 3.1
+/
+;

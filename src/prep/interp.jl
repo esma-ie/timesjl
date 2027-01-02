@@ -601,14 +601,14 @@ function _preshape!(st::InterpState, P::Dict{NTuple{N,String},Float64}, fs, yi, 
 end
 
 """
-    filparam!(st, name, pre, post, pad, src, tgt; back=true, fwd=true, year_in_uncd7=false)
+    filparam!(st, name, pre, post, pad, src, tgt; back=true, fwd=true, year_in_uncd7=false, default=0)
 
 filparam.gms with the arguments of one `\$BATINCLUDE filparam` call:
 `name` (%1), the control indices `pre` (%2, which in GAMS ends with a comma)
 and `post` (%3), `pad` (%4), the source data years `src` (%5) and the target
 years `tgt` (%6); `back` false for %7 'NO\$' (no backward extrapolation,
-ppmain.mod L631 MULTI), `fwd` likewise for %8; %9 is empty in every call
-translated. `year_in_uncd7` when %10 is given (UC_TIME, "YEAR,"): UNCD7 then
+ppmain.mod L631 MULTI), `fwd` likewise for %8; `default` the option of a tuple that has none
+(%9, L25 of v4.9.8: coef_ext.cli L180-181 give -1, no interpolation; 0 where %9 is empty). `year_in_uncd7` when %10 is given (UC_TIME, "YEAR,"): UNCD7 then
 holds '0' at the year position.
 
 Default (no option): linear interpolation between the data years and
@@ -618,17 +618,18 @@ extrapolation; above 1 by its last digit.
 
 GAMS: filparam.gms L19-42, v4.9.7.
 """
-function filparam!(st::InterpState, name, pre, post, pad, src, tgt; back::Bool=true, fwd::Bool=true, year_in_uncd7::Bool=false)
+function filparam!(st::InterpState, name, pre, post, pad, src, tgt; back::Bool=true, fwd::Bool=true, year_in_uncd7::Bool=false,
+                   default::Real=0)
     fpre, fpost = ctlsets(st, pre), ctlsets(st, post)
     fs = vcat(fpre, Union{Nothing,Set{String}}[nothing], fpost)
     P = gvalues(st.tm, name, length(fs))
-    _filparam!(st, P, fs, length(fpre) + 1, String.(pad), src, tgt, year_in_uncd7; back, fwd)
+    _filparam!(st, P, fs, length(fpre) + 1, String.(pad), src, tgt, year_in_uncd7; back, fwd, default)
     gput!(st.tm, name, P)
     return st
 end
 
 function _filparam!(st::InterpState, P::Dict{NTuple{N,String},Float64}, fs, yi, pad, src, tgt, year_in_uncd7;
-                    back::Bool=true, fwd::Bool=true) where {N}
+                    back::Bool=true, fwd::Bool=true, default::Real=0) where {N}
     yv = st.ax.yearval
     dfl = "0"
     srcset = Set(src)
@@ -645,6 +646,7 @@ function _filparam!(st::InterpState, P::Dict{NTuple{N,String},Float64}, fs, yi, 
         # L23-25: F=0; Z=INF; MY_FYEAR=9999; DFUNC = ROUND(%SRC%(%2'%DFLBL%'%TAIL2%))
         F, Z, my_fyear = 0.0, Inf, 9999.0
         dfunc = grnd(gv(P, row)).v
+        dfunc == 0 && (dfunc = Float64(default))                # $IF NOT %9=='' IF(NOT DFUNC, DFUNC = %9)
         st.DFUNC = GNum(dfunc)
         st.F, st.Z, st.MY_FYEAR = gyear(F), gyear(Z), gyear(my_fyear)
         dfunc >= 0 || continue                                  # L26

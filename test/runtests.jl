@@ -56,6 +56,12 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "M1.5 change 13: WAVER YES, residual capacities and demands averaged over the periods, on hand-made data and demo12_waver" begin
         include("unit/test_m15_waver.jl")
     end
+    @testset "M1.7 change 8: CLI YES, the climate extension's data (ppm_ext.cli, coef_ext.cli) on hand-made data" begin
+        include("unit/test_m17_cli_data.jl")
+    end
+    @testset "M1.7 change 8: CLI YES, the climate extension's rows by hand, and demo12_cli, demo12_clifor, demo12_cliuc to the optimum" begin
+        include("unit/test_m17_cli_model.jl")
+    end
     @testset "run_model: the solver option file (highs.opt), as GAMS reads <solver>.opt" begin
         include("unit/test_solver_options.jl")
     end

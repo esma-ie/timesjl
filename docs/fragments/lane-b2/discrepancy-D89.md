@@ -1,0 +1,3 @@
+kind: discrepancy
+---
++ | D89 | `equ_ext.cli` L39-41 with `initmty.cli` L68-69 and `coef_ext.cli` L40-41, v4.9.8 | Part II: not compared | With CH4-MT or N2O-MT as the agent of CM_COUPLE, the decay of methane or nitrous oxide adds no CO2. The coupling term of EQ_CLICONC names the agent's reservoir VAR_CLIBOX(CM_VAR,'ATM',T), with CM_VAR the gas itself. That is the reservoir of a gas of the user's own, but those of CH4-MT and N2O-MT are CH4-ATM and N2O-ATM (CM_BOXMAP). Seen in GAMS's matrix of demo12_clifor: the columns VAR_CLIBOX(CH4-MT,ATM,T) stand in the rows EQ_CLICONC of CO2-GTC alone, with nothing that ties them to the methane. Translated as written (`eq_cli!`) | M1.7 change 8 (2 Jan 2027) | no |

@@ -2157,6 +2157,52 @@ kind = "run"
 run_file = "{crafted}/demo12_rcapblk/demo12_rcapblk.run"
 idirs = ["{times_demo}/model", "{crafted}/demo12_rcapblk"]
 
+# TIMES_Demo demo12 + demo12_cli/cli.dd with CLI YES (2 Jan 2027): the climate extension with CO2, CH4 and N2O,
+# the forcing and the temperature; a limit on the CO2 concentration of 2025 and on the temperature of 2050 bind. M1.7 change 8.
+[[model]]
+name = "TIMES_Demo-demo12_cli"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_cli/demo12_cli.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_cli"]
+
+# TIMES_Demo demo12 + demo12_clifor/clifor.dd with CLI YES and CM_CALIB M (2 Jan 2027): the parts of the climate
+# extension demo12_cli leaves out: calibration set 1, years after the horizon, a gas of the user's own, coupled gases,
+# exogenous and not modelled forcings, limits on emissions, a forcing and CO2 as a mass. M1.7 change 8.
+[[model]]
+name = "TIMES_Demo-demo12_clifor"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_clifor/demo12_clifor.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_clifor"]
+
+# TIMES_Demo demo12 + demo12_cliuc/cliuc.dd with CLI YES and OBJ LIN (2 Jan 2027): climate terms in user constraints
+# (UC_CLI, uc_cli.mod) and an emission limit between two milestone years (TPULSE). M1.7 change 8.
+[[model]]
+name = "TIMES_Demo-demo12_cliuc"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_cliuc/demo12_cliuc.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_cliuc"]
+
 # TIMES_Demo demo12 + demo12_abs/abs.dd with $SET ABS YES (1 Jan 2027): the ABS extension, ancillary balancing
 # services (equ_ext.abs: EQ_BS00 to EQ_BS28; the reserve flows of uc_cap.mod L44-50 and eqlducs.vda L60-61),
 # M1.7 change 7. The head of abs.dd says what each process and reserve is for.

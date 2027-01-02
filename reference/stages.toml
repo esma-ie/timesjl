@@ -60,6 +60,7 @@ every_stage = [
     "src/model/bndmain.jl",          # BoundTable, setbound!, bounds, bndmain: ext only (see the note below on gassign!)
     "src/model/eqobj.jl",            # obmac, NO4, NO6: ext only
     "src/model/equserco.jl",         # var_uc: ext only
+    "src/model/eqdamage.jl",         # damage_on, dam_included: ext only (src/ext/cli, M1.7 change 8)
     "src/model/mod_vars.jl",         # VariableSpec, VarFamily: ext only
     "src/model/sow_tags.jl",         # eqtag, set_sow!, sw_rows, swt, ...: ext only
     "src/model/cal_red.jl",          # cal_nored!: ext only
