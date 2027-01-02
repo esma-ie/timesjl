@@ -247,6 +247,20 @@ const CLI_BM = [2005 2005; 2008 2010; 2013 2015; 2018 2020; 2026 2030; 2041 2050
     end
 end
 
+@testset "demo12_cli with a damage cost of the temperature and no damage quantity (eqdamage.mod L25, L30, L79, L94)" begin
+    # GAMS puts no climate variable in RTC without a quantity, so the cost has no row and no term: EQ_OBJDAM has VAR_OBJ alone
+    r = solved("demo12_cli", "PARAMETER CM_MAXC /" => "PARAMETER DAM_COST /\nREG1.2010.DELTA-ATM.MEuro05 5\n/\n;\nPARAMETER CM_MAXC /")
+    plain = solved("demo12_cli")
+    @test isapprox(r.objective, plain.objective; rtol=1e-9)
+    costs = gvalues(r.model, "DAM_COST", 4)
+    @test all(t -> haskey(costs, ("REG1", t, "DELTA-ATM", "MEuro05")), ("2005", "2010", "2050"))
+    @test !any(k -> k[3] == "DELTA-ATM", gmembers(r.model, "RTC", 3)) && isempty(gmembers(r.model, "RTDAM", 4))
+    refs(n) = (f = get(r.model.eqs.families, n, nothing); f === nothing ? Dict() : f.refs)
+    @test isempty(refs("EQ_DAMAGE")) && !any(v -> startswith(JuMP.name(v), "VAR_DAM("), JuMP.all_variables(r.model.model))
+    f, rhs = row(r.model, "EQ_OBJDAM", "REG1", "MEuro05")
+    @test collect(keys(f)) == ["VAR_OBJ(REG1,OBJDAM,MEuro05)"] && rhs == 0
+end
+
 @testset "demo12_clifor: the other forcings, limits and years" begin
     r = solved("demo12_clifor")
     @test atlimit(r, "2012", "CO2-GTC") && atlimit(r, "2015", "CO2-PPM") && atlimit(r, "2050", "FORCING")

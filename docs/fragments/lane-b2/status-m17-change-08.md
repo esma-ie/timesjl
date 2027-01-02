@@ -5,10 +5,11 @@ kind: status
   equations (mod_vars.cli, equ_ext.cli) and the climate terms of user constraints
   (uc_cli.mod), v4.9.8, in `src/ext/cli/`. The DD reader now reads a two-index
   TABLE. Checked by running the GAMS statements themselves on 320 made-up states
-  (1,359,184 records, no difference at 1e-12), by rows worked out by hand, and by
+  (1,359,184 records) and, after the first reading, on 300 more with values that cancel
+  (638,104 records), no difference at 1e-12, by rows worked out by hand, and by
   a year-by-year simulation of the climate beside the optimum of demo12_cli.
   demo12_cli, demo12_clifor and demo12_cliuc pass layers 1 to 3 against GAMS in both
   variants, from the dump and from the DD files (before the join with the ABS
   extension and M1.5 changes 26 and 27; the gates run again after it). Still
-  refused: CLI with a stochastic or a stepped run, and a damage cost or
-  quantity of a climate variable; the climate reports belong to M1.6.
+  refused: CLI with a stochastic or a stepped run, and a damage
+  quantity of a climate variable in a run with a damage cost; the climate reports belong to M1.6.

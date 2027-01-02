@@ -38,11 +38,19 @@ itself until M1.7 change 8:
 - a stochastic run (STAGES, SENSIS, SPINES): coef_ext.cli L77, L87, L114-117, L184-185 and L196-202, equ_ext.cli
   under the SOW tags, sensis.stc and solve.stc;
 - a stepped run (TIMESTEP): solve.stp L91 and L149, clearsol.stp L26;
-- a damage cost or quantity (DAM_COST, DAM_BQTY, DAM_TQTY) of a climate variable (a member of CM_HISTS that is a
-  commodity, and no commodity of the region), in a run with a DAM_COST: eqdamage.mod L25 puts it in RTC, and L84 takes
-  its level into EQ_DAMAGE.
+- a damage quantity (DAM_BQTY, DAM_TQTY) of a climate variable (a member of CM_HISTS that is a commodity, and no
+  commodity of the region), in a run with a DAM_COST: eqdamage.mod L25 puts the variable in RTC, and with a cost of its
+  own L84 takes its level into EQ_DAMAGE. Without such a cost, and with DAMAGE NO, there is no term, but L25
+  stands above the `\$GOTO FINISH` of L75 and asks for no cost: RTC still gets the variable, which pp_qack.mod L333
+  reports with XTQA YES or DEBUG YES, and with DAMAGE NO and a cost L30-69 write RTDAM, DAM_STEP and DAM_SIZE for it.
+  `dam_prep!` has no L25, so these runs stop too. A variable already in RTC (a dump after L25) counts as one with a
+  quantity: L38 may have removed the quantity itself.
 
-# GAMS: coef_ext.cli, equ_ext.cli, solve.stp, clearsol.stp, eqdamage.mod, v4.9.8
+A DAM_COST of a climate variable without a quantity does nothing in GAMS, and does not stop the run: L25 leaves it out
+of RTC, and L30, L79 and L94 read the costs of RTC alone.
+
+# GAMS: coef_ext.cli, equ_ext.cli, solve.stp, clearsol.stp, eqdamage.mod L25, L30, L38, L75, L79, L84, L94; pp_qack.mod
+# L212-213, L333, v4.9.8
 """
 function cli_unported(tm)
     out = String[]
@@ -54,11 +62,11 @@ function cli_unported(tm)
     d = tm.data
     if cli_exact(tm) && (damage_on(tm) || dam_included(tm))              # $IF DEFINED DAM_COST (eqmain.mod L262)
         hists, com, rc = gset_opt(d, "CM_HISTS", 1), gset_opt(d, "COM", 1), gset_opt(d, "RC", 2)
-        ks = [(k[1], k[3]) for n in ("DAM_COST" => 4, "DAM_TQTY" => 3) for k in gparam_opt(d, n...).keys]
+        ks = [(k[1], k[3]) for keys_ in (gparam_opt(d, "DAM_TQTY", 3).keys, gset_opt(d, "RTC", 3).keys) for k in keys_]
         ks = unique!(sort!(append!(ks, gparam_opt(d, "DAM_BQTY", 2).keys)))
         for (r, c) in ks
             ((c,) in hists && (c,) in com && !((r, c) in rc)) &&
-                push!(out, "eqdamage.mod L25, L84 (CLI YES with a damage cost or quantity of the climate variable $c in $r)")
+                push!(out, "eqdamage.mod L25, L84 (CLI YES with a damage quantity of the climate variable $c in $r)")
         end
     end
     return out
@@ -70,11 +78,13 @@ end
 init_ext.vda L129: a user constraint with a climate term is a dynamic one of the kind 'CLI', for the regions of its
 data. CM_VAR holds only the names initmty.cli gives CM_HISTS here (ppm_ext.cli L18 adds the user's own later).
 The mark turns the constraint to the RHS direction, the only one with a climate term (equserco.mod L101), when it has no
-UC_T_SUCC of the user (ppmain.mod L1167-1168); with UC_T_SUCC and no GROWTH, GAMS leaves the term out.
+UC_T_SUCC of the user (ppmain.mod L1167-1168). GAMS leaves the term out with UC_T_SUCC, unless a GROWTH on the RHS side
+(L1160) or an attribute of UC_DYNT (L1169) sets the direction, and with a GROWTH on the LHS side always, also with
+UC_T_EACH: L1160 then sets the LHS direction and L1172 removes the RHS one.
 
     \$IF %CLI%==YES LOOP((UC_N,SIDE,R,LL,CM_VAR)\$UC_CLI(UC_N,SIDE,R,LL,CM_VAR),UC_ATTR(R,UC_N,'RHS','CLI','YES')=YES);
 
-# GAMS: init_ext.vda L129, v4.9.8
+# GAMS: init_ext.vda L129; ppmain.mod L1160-1173, v4.9.8
 """
 function uc_cli_attr!(tm)
     (cli_exact(tm) && !isempty(gparam_opt(tm.data, "UC_CLI", 5))) || return tm

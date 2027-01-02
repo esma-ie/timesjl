@@ -24,6 +24,12 @@ coef_ext.cli on the state after coefmain.mod:
 - L179-194: interpolation, and CO2 bounds given as a mass or as a forcing turned into ppm.
 - L206-219: the linear forcing function of CO2, by the chord of the logarithm; the default exogenous forcing.
 
+Three conditions read the value of a sum, not whether a record exists: L54 and L63 (`NOT SUM(..,CM_PHI)`) and L219
+(`NOT SUM(T,CM_EXOFORC(T))`), where values that cancel count as none given. GAMS adds in set order with the EPS rules of
+G6: EPS alone gives EPS, which is true, and so does an EPS after values that cancel, but not one before them. The
+SUMs of L40, L41, L69, L71, L73, L76, L142 and the outer one of L78 add 1 per record; in L78 the two damage
+quantities inside are added first.
+
 # GAMS: coef_ext.cli L15-219, v4.9.8
 """
 function coef_ext_cli!(tm)
@@ -417,7 +423,7 @@ function coef_ext_cli!(tm)
         end
         gput!(tm, "CM_LINFOR", linfor)
     end
-    if !any(t -> haskey(exo, (t,)), T)                                  # L219
+    if iszero(sum((gv(exo, (t,)) for t in T); init=GZERO))              # L219: NOT SUM(T,CM_EXOFORC(T)), the value: 0.5 and -0.5 are none
         foreach(y -> gassign!(exo, (y,), min(1.15, -0.1965 + 0.013465 * (yv[y] - 1995))), my_filv)
         gput!(tm, "CM_EXOFORC", exo)
     end

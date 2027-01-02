@@ -106,13 +106,23 @@ end
         @test_throws UnportedError ppm_ext_cli!(m)
         @test isempty(cli_unported(sw(n => v, "CLI" => "NO")))
     end
-    # a damage cost: of a commodity of the region nothing new, of a climate variable eqdamage.mod L84
-    dam(c) = with(CLI_P, ["DAM_COST" => [("REG1", "2010", c, "MEURO05") => 5]])
-    @test isempty(cli_unported(dam("TOTCO2"))) && occursin("DELTA-ATM", only(cli_unported(dam("DELTA-ATM"))))
-    # a damage quantity of one counts when the run has a damage cost at all: eqdamage.mod L25
-    bq = "DAM_BQTY" => [("REG1", "DELTA-ATM") => 2]
-    @test isempty(cli_unported(with(CLI_P, [bq])))
-    @test occursin("DELTA-ATM", only(cli_unported(with(CLI_P, [bq, "DAM_COST" => [("REG1", "2010", "TOTCO2", "MEURO05") => 5]]))))
+    # a damage cost alone, of a commodity of the region or of a climate variable, puts nothing in RTC (eqdamage.mod L25)
+    dam(c, more...) = with(CLI_P, ["DAM_COST" => [("REG1", "2010", c, "MEURO05") => 5], more...])
+    stop(m) = (u = cli_unported(m); length(u) == 1 && occursin("DELTA-ATM", u[1]))
+    @test isempty(cli_unported(dam("TOTCO2"))) && isempty(cli_unported(dam("DELTA-ATM")))
+    # a damage quantity of a climate variable, EPS too, counts when the run has a damage cost at all, and with DAMAGE NO: L25, L75
+    bq, tq = "DAM_BQTY" => [("REG1", "DELTA-ATM") => 0], "DAM_TQTY" => [("REG1", "2010", "DELTA-ATM") => 2]
+    @test isempty(cli_unported(with(CLI_P, [bq, tq])))
+    for q in (bq, tq), c in ("TOTCO2", "DELTA-ATM")
+        @test stop(dam(c, q))
+        m = dam(c, q)
+        m.switches["DAMAGE"] = "NO"
+        @test stop(m)
+    end
+    # the quantity of a commodity of the region, or of one region for another's cost
+    @test isempty(cli_unported(dam("DELTA-ATM", "DAM_BQTY" => [("REG1", "TOTCO2") => 2]))) && stop(dam("DELTA-ATM", "DAM_BQTY" => [("REG2", "DELTA-ATM") => 2]))
+    # a dump after eqdamage.mod, whose L38 removed an EPS quantity: RTC has the variable
+    @test stop(dam("DELTA-ATM", "RTC" => [("REG1", "2010", "DELTA-ATM")]))
 end
 
 @testset "init_ext.vda L129: UC_ATTR of a user constraint with a climate term" begin
@@ -359,6 +369,45 @@ end
     @test val(coef(CO2, exo), "CM_EXOFORC", "2050") == 0.4
     m = coef(CO2, CH4)
     @test val(m, "CM_EXOFORC", "2010") ≈ 0.005475 && val(m, "CM_EXOFORC", "2040") ≈ 0.409425 && val(coef(CO2), "CM_EXOFORC", "2100") == 1.15
+end
+
+@testset "a condition on a sum reads its value, not whether a record exists (coef_ext.cli L54, L63, L78, L219)" begin
+    line(y) = -0.1965 + 0.013465 * (y - 1995)                                            # L219, below its cap of 1.15
+    exo(d...) = coef(CO2, "CM_EXOFORC" => [(y,) => v for (y, v) in d])
+    opt = "0" => 1                                                                       # interpolation only: no value outside the data
+    default(m) = all(y -> val(m, "CM_EXOFORC", y) ≈ line(parse(Int, y)), ("2005", "2007", "2010", "2040", "2050"))
+    # L219: the user's values at the milestone years cancel: the default line, in every year
+    @test default(exo(opt, "2005" => 0.5, "2010" => -0.5))
+    # 2015 is interpolated, 1.5: -4.5 + 1 + 1.5 + 2 = 0
+    @test default(exo(opt, "2005" => -4.5, "2010" => 1, "2020" => 2))
+    # the same without the cancelling value: the user's
+    m = exo(opt, "2005" => -4, "2010" => 1, "2020" => 2)
+    @test val(m, "CM_EXOFORC", "2015") == 1.5 && val(m, "CM_EXOFORC", "2005") == -4 && val(m, "CM_EXOFORC", "2030") === nothing
+    # a value between the milestone years is not in the sum: no value at one, so the default
+    @test default(exo(opt, "2007" => 0.5))
+    # EPS alone is a sum of EPS, which is true: the user's zero stays (GAMS 54.6.1, as for G6)
+    m = exo("2010" => 0)
+    @test all(t -> val(m, "CM_EXOFORC", t) === 0.0, CLI_T)
+    # EPS after two values that cancel leaves EPS, before them it is lost in the sum
+    m = exo(opt, "2005" => 0.5, "2010" => -0.5, "2015" => 0)
+    @test val(m, "CM_EXOFORC", "2005") == 0.5 && val(m, "CM_EXOFORC", "2015") === 0.0
+    @test default(exo(opt, "2005" => 0, "2010" => 0.5, "2015" => -0.5))
+    # L54: a CM_PHI of CO2 that cancels gets the four defaults, one that does not gets none
+    phi(x) = coef(CO2, "CM_PHI" => [("CO2-GTC", "ATM", "UP") => 0.25, ("CO2-GTC", "UP", "ATM") => x])
+    @test val(phi(-0.25), "CM_PHI", "CO2-GTC", "ATM", "UP") == 0.0529 && val(phi(-0.25), "CM_PHI", "CO2-GTC", "LO", "UP") == 0.0102
+    @test val(phi(-0.5), "CM_PHI", "CO2-GTC", "ATM", "UP") == 0.25 && val(phi(-0.5), "CM_PHI", "CO2-GTC", "LO", "UP") === nothing
+    # L63: the same for a gas with a decay
+    gas(x) = coef("CM_GHGMAP" => [("REG1", "TOTCO2", "TRACO2") => 1], "CM_PPM" => [("TRACO2",) => 2], "CM_DECAY" => [("TRACO2", "N") => 0.25],
+                  "CM_PHI" => [("TRACO2", "ATM", "ATM") => 0.5, ("TRACO2", "ATM", "UP") => x])
+    @test val(gas(-0.5), "CM_PHI", "TRACO2", "ATM", "ATM") == 0.75 && val(gas(-0.25), "CM_PHI", "TRACO2", "ATM", "ATM") == 0.5
+    # L78: the damage quantities of the forcing and the temperature are added before the test
+    function forced(f, t)
+        q = Dict(k => Float64(v) for (k, v) in (("REG1", "FORCING") => f, ("REG1", "DELTA-ATM") => t) if v !== nothing)
+        edit(c) = (gput!(c, "RC", union(gmembers(c, "RC", 2), keys(q))); gput!(c, "DAM_BQTY", q);
+                   gput!(c, "DAM_COST", Dict(("REG1", "2010", "TOTCO2", "MEURO05") => 5.0)))
+        ("FORCING",) in mem(coef(CO2; edit), "CM_KIND")
+    end
+    @test !forced(2, -2) && forced(2, -1) && forced(0, nothing) && forced(0, -2)
 end
 
 @testset "a run without CLI" begin

@@ -27,7 +27,7 @@ The statements, when they run, and what holds them:
 | mod_vars.cli | declarations and bounds | CM_LED, CM_BEMI | `bnd_cli!` | SOW index under STAGES |
 | equ_ext.cli, mod_ext.cli | after eqmain.mod, before equ_ext.vda | the coefficients above | `eq_cli!` | SOW index under STAGES; written over T, not SUBT(T) |
 | equserco.mod L101, uc_cli.mod | the RHS-direction part of the dynamic user constraints | UC_CLI, UC_ATTR | `uc_cli!` | SOW index under STAGES |
-| eqdamage.mod L25, L84 | the damage equations | DAM_COST, DAM_BQTY or DAM_TQTY of a climate variable | refused (`cli_unported`) | the same |
+| eqdamage.mod L25, L84 | the damage equations | DAM_BQTY or DAM_TQTY of a climate variable, in a run with a DAM_COST | refused (`cli_unported`) | the same |
 | solve.stp L91, L149; clearsol.stp L26 | between the steps | UC_CLI, CM_MAXC | refused (`cli_unported`) | stepped only |
 | sensis.stc L11, L38; solve.stc L58, L88, L127 | between the solves | S_CM_* | refused (`cli_unported`) | stochastic only |
 | forcupd.cli L10-22 | only preppm.msa L62 includes it | MACRO MSA | not reached: MACRO is refused | MACRO only |
@@ -58,7 +58,7 @@ The statements, when they run, and what holds them:
   reader would expect: UC_CLI on a concentration (D88),
   CH4-MT or N2O-MT as the agent of CM_COUPLE (D89), UC_CLI with UC_T_SUCC (D90).
 - **What still stops a run** (`cli_unported`; each was part of the stop on CLI YES):
-  CLI with STAGES, SENSIS, SPINES or TIMESTEP, and a damage cost or
+  CLI with STAGES, SENSIS, SPINES or TIMESTEP, and a
   damage quantity of a climate variable in a run with a DAM_COST. A stepped run needs more than solve.stp L91 and L149: clearsol.stp L26
   sets the levels of VAR_CLIBOX to 0 between the steps, and the rows of equ_ext.cli run over T, not
   over the periods of the step, beside commodity balances that exist for the step only. A dump that declares the extension without the switch CLI
@@ -78,8 +78,8 @@ The statements, when they run, and what holds them:
 Proof: the statements of ppm_ext.cli and coef_ext.cli, run by GAMS 54.6.1 on 320
 made-up data sets (EPS, zero and absent values among them), give the same 1,359,184
 records of 85 symbols at 1e-12 as TIMES.jl, in 640 states; that program is not in the
-repository, and it does not reach coef_ext.cli L78 (a damage quantity of the forcing),
-which has a unit test. `test/unit/test_m17_cli_data.jl` and
+repository. It did not reach coef_ext.cli L78 (a damage quantity of the forcing) nor a CM_EXOFORC whose values
+cancel (L219), where TIMES.jl was wrong: see "After the first reading" below, with the comparison made again. `test/unit/test_m17_cli_data.jl` and
 `test_m17_cli_model.jl`: values and rows worked out by hand from the statements;
 of 123 deliberate faults in the three source files the two tests found 111 at first and 11
 more once they were made stricter, and the one left changes nothing: ppm_ext.cli L53
@@ -90,6 +90,53 @@ demo12's own. Against GAMS 54.6.1 with CPLEX (references of
 2 Jan 2027, `as_run` and `reduce_off`), layers 1 to 3 pass on the three cases: in each of the
 six gates 24 checks of 24 from the DD files and 22 of 22 from the dump, the objectives equal to
 1e-14 (relative). Those gates ran on the change before the join below.
+
+### After the first reading (2 Jan 2027): conditions on a sum
+
+coef_ext.cli L219 puts the default exogenous forcing where `NOT SUM(T,CM_EXOFORC(T))`. That is the value of
+the sum: values at the milestone years that cancel (0.5 and -0.5) count as none given. TIMES.jl asked
+whether a record exists; it now adds the values as GAMS does. GAMS 54.6.1, run on a set of four
+elements: no value gives 0, which is false; EPS alone gives EPS, which is true; 0.5, -0.5 and then EPS gives EPS;
+EPS, 0.5 and then -0.5 gives 0 (the rules of G6, in set order). So a CM_EXOFORC of EPS alone stays.
+
+Every other `$` or IF on a SUM, SMAX, SMIN, PROD or CARD in the climate files, and the two on a sum of two terms:
+
+| GAMS (v4.9.8) | What it tests | TIMES.jl |
+| --- | --- | --- |
+| coef_ext.cli L54, L63: `NOT SUM(..,CM_PHI)` | the value | the value (`nophi`) |
+| coef_ext.cli L219: `NOT SUM(T,CM_EXOFORC(T))` | the value | the value; **was the records** |
+| coef_ext.cli L78: `SUM(R$(DAM_BQTY+DAM_BQTY),1)` | inside, the value of the two quantities added; outside, a count of regions | the same |
+| ppm_ext.cli L61, L64: `NOT CM_CONST(ITEM)+1$CM_PREDEF(ITEM)` | the value of the two terms added | the records: equal, as only a CM_CONST of -1 for a member of CM_PREDEF could cancel, and L58-59 leave none but EPS there |
+| ppm_ext.cli L16; coef_ext.cli L40, L41, L69, L73, L76, L142 | `SUM(..,1)`: a count of records, EPS among them | the records |
+| coef_ext.cli L71: `SUM(..,1)+(CARD(CM_EMIS) GT 1)` | a count of records, and a number of members | the same |
+| coef_ext.cli L72: `CARD(UC_CLI)` | a number of records, EPS among them | the records |
+| equ_ext.cli L94, L106: `SUM(CM_FORCMAP(..),1)` | a count of members | the members |
+| equ_ext.cli L110: `SUM(CM_ATMAP(..),YES)+CM_TKIND` | a count of members | the members |
+| coef_ext.cli L77; equ_ext.cli under STAGES | a count of records | refused (`cli_unported`) |
+
+The SMAX of ppm_ext.cli L71 and coef_ext.cli L88, the SMIN of L194, the SUMs of L16, L132, L137, L149-151 and
+L157-159, and the PRODs of uc_cli.mod L30-33 are values, not conditions. mod_vars.cli and mod_ext.cli have none.
+
+**The stop for damages is narrower.** A DAM_COST of a climate variable without a DAM_TQTY or DAM_BQTY goes on:
+eqdamage.mod L25 puts a climate variable in RTC only with a quantity, and L30, L79 and L94 read the costs of RTC alone.
+A quantity still stops the run, also without a cost of the same variable and with DAMAGE NO, where GAMS makes no term.
+GAMS does not ignore it there: L25 asks for no cost and stands above the `$GOTO FINISH` of L75, so RTC has the
+variable afterwards (pp_qack.mod L333 then writes a line of the QA log for each period, when the run sets XTQA or DEBUG
+to YES), and with DAMAGE NO and a cost L30-69 write RTDAM, DAM_STEP, DAM_SIZE and DAM_ELAST for it. `dam_prep!` has
+no L25. With that one statement between its L22 and L28 the stop can shrink to the runs in which GAMS makes the term: a cost
+that is not zero and a quantity, without DAMAGE NO.
+
+Proof: ppm_ext.cli and coef_ext.cli, included whole in a small GAMS 54.6.1 program (not in the repository), on 300 new
+made-up states, with values that cancel, EPS and absent values in each parameter that is tested through a sum:
+638,104 records of 47 symbols, no difference at 1e-12 in any state. CM_EXOFORC had records at the milestone years with a
+sum of 0 in 133 states (interpolated values in some), another sum in 101 and no record in 66; CM_PHI of CO2 had a sum of 0 in
+101 states (L54), and that of another gas of the run 125 times (L63); the two damage quantities of a region came to 0
+with records 145 times, to another sum 131 times (L78). `test/unit/test_m17_cli_data.jl` has a case of each; the three of L219
+in which values cancel failed before the correction.
+
+Two differences the reader saw are left as they are. With extreme numbers TIMES.jl can have a coefficient that is a
+rounding residue (4e-21 in EQ_CLICONC, one random state) where GAMS has none. And when all terms of a row cancel, both sides drop the row, but TIMES.jl
+keeps the column that stood only there: that is the shared `gconstraint!`, outside this change.
 
 ### The join with the day's branch (2 Jan 2027)
 

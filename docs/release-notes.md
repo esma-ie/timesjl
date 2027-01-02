@@ -309,7 +309,7 @@ Every `UnportedError` with a message written in the source, and every message of
 | `src/ext/cli/ppm_ext.jl` | `cli_unported` | coef_ext.cli L77, L87, L114-117, L184-202 (CLI YES with SENSIS YES) |
 | `src/ext/cli/ppm_ext.jl` | `cli_unported` | coef_ext.cli L77, L87, L114-117, L184-202 (CLI YES with SPINES YES) |
 | `src/ext/cli/ppm_ext.jl` | `cli_unported` | coef_ext.cli L77, L87, L114-117, L184-202 (CLI YES with STAGES YES) |
-| `src/ext/cli/ppm_ext.jl` | `cli_unported` | eqdamage.mod L25, L84 (CLI YES with a damage cost or quantity of the climate variable … in …) |
+| `src/ext/cli/ppm_ext.jl` | `cli_unported` | eqdamage.mod L25, L84 (CLI YES with a damage quantity of the climate variable … in …) |
 | `src/ext/cli/ppm_ext.jl` | `cli_unported` | solve.stp L91, L149, clearsol.stp L26 (CLI YES with TIMESTEP) |
 | `src/ext/dsc/init_ext.jl` | `init_ext_dsc_unported` | init_ext.dsc L12-20 (… has data: discrete/semi-continuous capacity, DSC extension) |
 | `src/ext/dsc/init_ext.jl` | `rcap_blk_unported` | init_ext.dsc L19, prepret.dsc L120 (RCAP_BLK has data and SOLMIP is not YES: the DSC extension is not loaded, DSCAUTO or DSC not YES, and GAMS solves an LP without the blocks; or the run sets SOLMIP itself: with $SET GAMS solves that LP too, with $SETGLOBAL it replaces the value and keeps the blocks) |
