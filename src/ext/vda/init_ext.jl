@@ -23,13 +23,16 @@
 "The init_ext.vda paths this model would take that are not translated; empty when init_ext_vda! can run."
 function init_ext_vda_unported(tm)
     out = String[]
-    yes(n) = uppercase(gswitch(tm, n, "")) == "YES"
-    yes("CLI") && push!(out, "init_ext.vda L129 (CLI YES: climate extension, outside Phase 1)")
-    yes("STAGES") && push!(out, "init_ext.vda L133 (STAGES YES)")
+    # STAGES, SENSIS, SPINES: maindrv.mod L33-35, `$IFI` without quotes: any case, blanks dropped (G119; `switch_yes`). L133
+    # itself is a `$IF`, and reads the YES that L33 or L35 made
+    # CLI: L129 is a `$IF` without quotes: YES in capitals alone, blanks dropped. "yes " loads nothing in GAMS (initmty.mod
+    # L466 has quotes) and is no YES here; `yes` without a blank loads the extension: the DD reader stops at initmty.cli L120, `prep_ext_unported` on a dump
+    gif_equal(gswitch(tm, "CLI", "%CLI%"), "YES") && push!(out, "init_ext.vda L129 (CLI YES: climate extension, outside Phase 1)")
+    switch_yes(tm.switches, "STAGES") && push!(out, "init_ext.vda L133 (STAGES YES)")
     # SPINES or SENSIS turns the stochastic extension on too (initmty.mod L435-437, maindrv.mod L33-36; `$IFI`,
     # so any case), though the run file does not set STAGES: translated in M1.3 changes 71-76 (docs/m13-plan.md)
     for n in ("SPINES", "SENSIS")
-        yes(n) && push!(out, "maindrv.mod L33-36 ($n YES: the stochastic extension)")
+        switch_yes(tm.switches, n) && push!(out, "maindrv.mod L33-36 ($n YES: the stochastic extension)")
     end
     for n in ("GDX_IREBND", "GDX_IPRIC")
         gswitch(tm, n, "") == "" || push!(out, "init_ext.vda L138-151 ($n set: trade bounds/prices loaded from an earlier run)")
@@ -55,6 +58,7 @@ function init_ext!(tm)
     readbprice!(tm)                                   # maindrv.mod L28-29 (M1.3 change 69)
     dsc_loaded(tm) && init_ext_dsc!(tm)
     init_ext_vda!(tm)
+    abs_on(tm) && init_ext_abs!(tm)                   # init_ext.abs (src/ext/abs, M1.7 change 7)
     return tm
 end
 
@@ -106,7 +110,7 @@ function init_ext_vda!(tm)
     # L59: PYR_S(LL) = YEARVAL(LL)=MIYR_BOH
     gput!(tm, "PYR_S", Set{NTuple{1,String}}((y,) for y in allyear if yv(y) == miyr_boh))
     # L60: $IFI %WAVER%==YES INT_DEFAULT('PASTI')=1
-    if uppercase(gswitch(tm, "WAVER", "")) == "YES"
+    if waver_yes(tm)
         intd = gmembers(tm, "INT_DEFAULT", 1)
         push!(intd, ("PASTI",))
         gput!(tm, "INT_DEFAULT", intd)

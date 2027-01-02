@@ -1,0 +1,74 @@
+* TIMES.jl crafted case demo12_damcur (reference/crafted.toml, 1 Jan 2027): a damage cost in a currency
+* that only another region discounts in (eqdamage.mod L30, TIMES v4.9.8; M1.3 change 83,
+* docs/m13-plan.md), added to TIMES_Demo demo12 (etsap-TIMES/TIMES_Demo @ 962db86, CC BY 4.0).
+* LOOP(RDCUR(R,CUR), RXX(RTC)$DAM_COST(RTC,CUR) = YES) does not hold RTC to the loop's region, so a
+* record of REG2 in MUSD enters RXX although REG2 does not discount in MUSD:
+* - MUSD is discounted in by REG1 only (G_DRATE); MGBP by no region. There is no exchange rate
+*   (G_CUREX, R_CUREX), so curex.gms does not run and the costs keep their currencies.
+* - REG1 TOTCO2 in MEuro05: a damage cost in the region's own currency, as in demo12_dam.
+* - REG2 TOTCO2 in MUSD, without DAM_ELAST 'N': in RXX; its balance becomes an equality with
+*   VAR_COMNET (L34-35), with no damage row, as EQ_DAMAGE (L79) and EQ_OBJDAM (L93) ask for the
+*   region's own currency.
+* - REG2 COA in MUSD, with DAM_ELAST 'N': in RXX; the damage data of a cost on the production
+*   (L46-47, L62, L161).
+* - REG1 GAS in MGBP: in no region's RDCUR, so not in RXX.
+$ONEMPTY
+$ONEPS
+$ONWARNING
+SET CUR
+/
+MUSD
+MGBP
+/;
+
+PARAMETER
+G_DRATE ' '/
+REG1.2005.MUSD 0.06
+/
+
+PARAMETER
+DAM_COST ' '/
+REG1.2010.TOTCO2.MEURO05 0.002
+REG2.2010.TOTCO2.MUSD 0.003
+REG2.2010.COA.MUSD 0.004
+REG1.2010.GAS.MGBP 0.005
+/
+
+PARAMETER
+DAM_BQTY ' '/
+REG1.TOTCO2 60000
+REG2.TOTCO2 40000
+REG2.COA 500
+REG1.GAS 500
+/
+
+PARAMETER
+DAM_ELAST ' '/
+REG1.TOTCO2.LO 1
+REG1.TOTCO2.UP 1.5
+REG2.TOTCO2.LO 1
+REG2.TOTCO2.UP 1.5
+REG2.COA.LO 1
+REG2.COA.N 1
+REG1.GAS.LO 1
+/
+
+PARAMETER
+DAM_STEP ' '/
+REG1.TOTCO2.LO 3
+REG1.TOTCO2.UP 4
+REG2.TOTCO2.LO 2
+REG2.TOTCO2.UP 3
+REG2.COA.LO 2
+REG2.COA.UP 2
+REG1.GAS.LO 2
+/
+
+PARAMETER
+DAM_VOC ' '/
+REG1.TOTCO2.N 0.1
+REG2.TOTCO2.N 0.2
+REG2.COA.N 0.2
+REG1.GAS.N 0.1
+/
+

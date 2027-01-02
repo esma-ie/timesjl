@@ -168,11 +168,13 @@ function stp_unported(tm::TimesModel)
     d = tm.data
     yes(name) = uppercase(gswitch(tm, name, "")) == "YES"
     # L10-13: $ABORT Stepped TIMES Not available with STAGES/SENSIS!; with SPINES the stochastic branches
-    (yes("STAGES") || yes("SPINES") || yes("SENSIS")) &&
+    any(n -> yes_ifi(tm.switches, n), ("STAGES", "SPINES", "SENSIS")) &&
         push!(out, ("solve.stp L10-13", "a stepped run with STAGES, SPINES or SENSIS"))
     haskey(tm.switches, "FIXBOH") &&
         push!(out, ("solve.stp L28-39, L45", "FIXBOH (a run fixed to an earlier solution needs a restart point)"))
-    yes("CLI") && push!(out, ("solve.stp L149, clearsol.stp L26", "a stepped run with the climate extension"))
+    # L149, clearsol.stp L26: `$IFI %CLI%==YES` without quotes: "yes " too, which loads no extension (initmty.mod L466 has
+    # quotes), so GAMS does not compile the stepped run (error 140)
+    yes_ifi(tm.switches, "CLI") && push!(out, ("solve.stp L149, clearsol.stp L26", "a stepped run with the climate extension"))
     isempty(gparam_opt(d, "UC_CLI", 5)) || push!(out, ("solve.stp L91", "UC_CLI in a stepped run"))
     Reference.has_symbol(d.dump, "TM_HSX") && push!(out, ("solve.stp L154", "the tolerances under TM_HSX"))
     # L319 -> bndmain.mod L21 -> bnd_elas.mod L14-19: LOOP((ANNUAL(S),MI_DMAS(RD_AGG(R,C),COM)),

@@ -21,12 +21,12 @@
 # %EXTEND% holds VDA always, DSC with %DSC% YES (initmty.mod L453-468), and the
 # harness's TJLREF. prep_ext.dsc exits unless %DSC% is YES (L12), which
 # init_ext.dsc leaves YES only with discrete-capacity data (refused there,
-# init_ext.jl). The other extensions (ECB, MACRO, ETL, CLI, ABS, MCA) are
-# refused, as are gas grids under %POWERFLO%
-# YES (L37, powerflo.vda PREP: `powerflo_prep!`, M1.3 change 27a), %VINTOPT% 1 (L42-43,
-# fillvint.gms with arguments) and %WAVER% YES (L63). L63 is compiled only
-# with %WAVER% YES (`$IFI` takes the rest of the line), so without it the line
-# does nothing. L75 (`$IF NOT DEFINED VNRET $CLEAR RCAP_OCAP`) is a
+# init_ext.jl). ABS: src/ext/abs (M1.7 change 7). The other
+# extensions (ECB, MACRO, ETL, CLI, MCA) are refused, as are gas grids under %POWERFLO%
+# YES (L37, powerflo.vda PREP: `powerflo_prep!`, M1.3 change 27a).
+# %VINTOPT% 1 (L42-43): `fillvint!` (src/prep/fillvint.jl, M1.5 change 12). L63 is compiled only
+# with %WAVER% YES (`$IFI` takes the rest of the line, its second statement too):
+# `prc_resid_vda!`, M1.5 change 13. L75 (`$IF NOT DEFINED VNRET $CLEAR RCAP_OCAP`) is a
 # compile-time directive: its effect is already in the dumps (G2).
 
 "The paths of preppm.mod L213-217 this model would take that are not translated."
@@ -35,7 +35,7 @@ function prep_ext_unported(tm)
     yes(n) = uppercase(strip(gswitch(tm, n, ""), ['\'', '"'])) == "YES"
     # preppm.mod L216 (v4.9.8), STAGES YES: prep_ext.stc is translated (M1.3 change 71, src/ext/stc/prep_ext.jl);
     # a STAGES run is still refused at init_ext.vda L133 and in the model until change 74
-    for n in ("ECB", "ETL", "CLI", "ABS", "MCA")
+    for n in ("ECB", "ETL", "CLI", "MCA")
         yes(n) && push!(out, "main_ext.mod prep_ext ($n YES: the $n extension)")
     end
     gswitch(tm, "MACRO", "") == "" || push!(out, "prep_ext.tm/.mlf (MACRO set)")
@@ -43,8 +43,6 @@ function prep_ext_unported(tm)
     yes("POWERFLO") && append!(out, powerflo_unported(tm))
     # UC_ACTBET: init_ext.vda L131-132 compiles an assignment to UC_FLOBET, so it is DEFINED (L35); its
     # records are those init_ext! copied, and a DEFINED UC_FLOBET without records changes nothing (ucbet.jl)
-    strip(gswitch(tm, "VINTOPT", "")) == "1" && push!(out, "prep_ext.vda L42-43 (VINTOPT 1: fillvint.gms with arguments)")
-    yes("WAVER") && push!(out, "prep_ext.vda L63 (WAVER YES)")
     return out
 end
 
@@ -75,6 +73,7 @@ function prep_ext!(tm)
     stages_on_stc(tm) && prep_ext_stc!(st)
     # prep_ext.dsc L12: $IFI NOT %DSC%==YES $EXIT   (%DSC% is NO here: init_ext.dsc, init_ext.jl)
     prep_ext_vda!(st)
+    abs_on(tm) && prep_ext_abs!(st)                   # prep_ext.abs (src/ext/abs, M1.7 change 7)
     put_interp_scratch!(st)
     return tm
 end
@@ -85,11 +84,12 @@ end
 prep_ext.vda on the state of `st.tm`: commodity-specific availabilities
 (NCAP_AFAC, NCAP_AFCS), the ACT_EFF groups (RPC_ACE, RPG_1ACE), ACT_FLO, the
 VDA parameters interpolated, dynamic process bounds (equcrtp.vda PREP_EXT),
+with %VINTOPT% 1 VDA_FLOP and ACT_EFF averaged over the vintages (L42-43),
 FLO_FUNCX of non-vintaged processes, the residual capacities PRC_RESID
 interpolated over their lifetimes (RTP_CPTYR), and the QA overrides
 (IFQ, COM_LIM, ACT_MINLD, RPC_CAPFLO, FLO_ASHAR, cost-neutral ILEDs).
 
-GAMS: prep_ext.vda L11-83, v4.9.7.
+GAMS: prep_ext.vda L11-83, v4.9.8 (the same lines in v4.9.7).
 """
 function prep_ext_vda!(st::InterpState)
     tm = st.tm
@@ -184,6 +184,12 @@ function prep_ext_vda!(st::InterpState)
     # L39: $BATINCLUDE equcrtp.vda PREP_EXT
     equcrtp_prep_ext!(st)
 
+    # --- L42-43: $IF %VINTOPT%==1 $BATINCLUDE fillvint VDA_FLOP|ACT_EFF R 'P,CG,TS' X_RPGS (M1.5 change 12) ---
+    if vintopt1(tm)
+        fillvint!(st, "VDA_FLOP", "R", "P,CG,TS")
+        fillvint!(st, "ACT_EFF", "R", "P,CG,TS")
+    end
+
     # --- L44: FLO_FUNCX(R,LL,P,C,CG)$(NOT PRC_VINT(R,P)) = 0 ----------------------------------
     vint = gset(tm, "PRC_VINT").members
     funcx = gvalues(tm, "FLO_FUNCX", 5)
@@ -240,9 +246,13 @@ prep_ext.vda L47-69: PRC_RESID of the processes with a '0' record (TRACKP)
 interpolated between its data years and, from the last one (or with options
 5 and 15 from the first), run down to EPS over the lifetime the '0' record
 is then set to; NCAP_TLIFE 1 and NCAP_ILED 0 at the PYR_S year, RTP_CPTYR of
-the periods with residual capacity or before PRC_YMAX.
+the periods with residual capacity or before PRC_YMAX. With %WAVER% YES
+(L63, M1.5 change 13) PRC_YMAX is no longer the option but the end of the
+residual capacity, one year later where the last value is positive, and a
+run-down gets an EPS record at its end, which fillwave.gms (coef_ext.vda L15)
+interpolates to when that year is in DM_YEAR.
 
-GAMS: prep_ext.vda L47-69, v4.9.7.
+GAMS: prep_ext.vda L47-69, v4.9.8 (the same lines in v4.9.7).
 """
 function prc_resid_vda!(st::InterpState, reg, T, Mv, Bv)
     tm = st.tm
@@ -263,6 +273,8 @@ function prc_resid_vda!(st::InterpState, reg, T, Mv, Bv)
     tlife, iled = gvalues(tm, "NCAP_TLIFE", 3), gvalues(tm, "NCAP_ILED", 3)
     cptyr = gmembers(tm, "RTP_CPTYR", 4)
     g_tlife = GNum(gscalar(tm, "G_TLIFE"))
+    waver = waver_yes(tm)                                          # L63
+    miyr_boh = Float64(gscalar(tm, "MIYR_BOH"))
     pyr = gset(tm, "PASTYEAR").members
     pyr_s = [y for y in st.ax.years if (y,) in gset(tm, "PYR_S").members && (y,) in pyr]
     for ll in pyr_s                                                # L50: LOOP(PYR_S(PYR(LL)), ...)
@@ -319,7 +331,15 @@ function prc_resid_vda!(st::InterpState, reg, T, Mv, Bv)
             else
                 st.Z = st.CNT
             end
-            # L63: compiled only with %WAVER% YES (refused)
+            # L63, compiled only with %WAVER% YES ($IFI takes the whole line): PRC_YMAX(R,P)=Z+1$(MY_F>0);
+            #   IF(MY_F=0, PRC_RESID(R,LL+(Z-MIYR_BOH),P)=EPS)   (an EPS MY_F is 0 in both, G12; the lead rounds, G29)
+            if waver
+                gassign!(ymax, (r, p), st.Z + gif(GNum(1.0), st.MY_F.v > 0))
+                if st.MY_F.v == 0
+                    y = lead(st.ax, ll, glead(st.Z.v - miyr_boh))
+                    y === nothing || gassign!(resid, (r, y, p), GEPS)
+                end
+            end
         end
         # L66-67: NCAP_TLIFE(R,LL,P)$TRACKP(R,P) = 1; NCAP_ILED(R,LL,P)$TRACKP(R,P) = 0
         foreach(((r, p),) -> gassign!(tlife, (r, ll, p), 1.0), tracked)

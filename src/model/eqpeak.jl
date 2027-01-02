@@ -78,8 +78,13 @@ Inside the cal_* terms the commodity is C and the balance timeslice is S
 The SOW tags (sow_tags.jl): the row is `%EQ%_PEAK(... %SWT%)` (L15); the
 capacity is `%VARV%_NCAP(R,V,P %SWS%)` (L24, `at = v`) with %RCAPSUB%; every
 other term is `%VAR%_X(... %SOW%)` (cal_fflo.mod, cal_ire.mod, cal_stgn.mod;
-L78, L82, L85). The uncertain demand (S_COM_PROJ through the local %SWS% of
-L81, COM_FR%MX% of L82) is change 74.
+L78, L82, L85). The uncertain demand: under %STAGES% YES in any case (`\$IFI`)
+the local %SWS% of L81 multiplies COM_PROJ(R,T,C) in L82 by
+`PROD(SW_MAP(T,SOW,J,WW)\$S_COM_PROJ(R,T,C,J,WW),S_COM_PROJ(R,T,C,J,WW))`
+(`com_proj_stc`, src/ext/stc/eq_data.jl; L81-82, v4.9.8; M1.3 change 74b). Here only under the
+stochastic tags. A SENSIS run is refused until change 76 (`init_ext_vda_unported`,
+`untranslated_families`); this builder called by itself gives the deterministic term there.
+COM_FR%MX% of L82 is a later part of change 74.
 
 GAMS: eqpeak.mod L15-87, v4.9.7.
 """
@@ -113,6 +118,7 @@ function eq_peak!(tm::TimesModel)
     com_fr = gparam(tm, "COM_FR")
     rd_nlp = gparam(tm, "RD_NLP")
     rd_shar = gparam(tm, "RD_SHAR")
+    sws = com_proj_stc(tm)   # L81 (v4.9.8): %SWS%, the product of S_COM_PROJ over SW_MAP(T,SOW,J,WW), under the stochastic tags; else nothing
     stg_eff = gparam(tm, "STG_EFF")
     # elastic demand (L85, %TIMESED% YES; M1.3 change 69)
     ted = timesed_on(tm)
@@ -223,7 +229,10 @@ function eq_peak!(tm::TimesModel)
                 # Demand projection (L82).
                 if (r, c) in dem
                     cfr = gv(com_fr, (r, t, c, s))
-                    haskey(rd_nlp, (r, c)) || addconst!(rhs, flx * (gv(com_proj, (r, t, c)) * cfr))
+                    if !haskey(rd_nlp, (r, c))
+                        # L81-82 (v4.9.8): (%SWS% COM_PROJ(R,T,C)$(NOT RD_NLP(R,C)) + ...) * COM_FR(R,T,C,S)
+                        addconst!(rhs, flx * ((sws === nothing ? gv(com_proj, (r, t, c)) : sws(r, t, c) * gv(com_proj, (r, t, c))) * cfr))
+                    end
                     for (_, cm) in get(agg_of_r, (r,), no2)
                         addterm!(rhs, flx * (gv(rd_shar, (r, t, cm, c)) * cfr), tm, "VAR_COMPRD", r, t, cm, "ANNUAL")
                     end

@@ -24,6 +24,10 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     end
     @testset "M1.5 change 8: the run options the DD reader refuses (#223 d1 to d4)" begin
         include("unit/test_m15_controls.jl")
+        include("unit/test_m15_switches.jl")
+    end
+    @testset "M1.5 change 26: the globals with which the TIMES source says an extension is loaded are in the table of controls" begin
+        include("unit/test_m15_source_globals.jl")
     end
     @testset "M1.5 change 9: the run option DAMAGE NO on demo12_dam and demo12_damno (#223 d1)" begin
         include("unit/test_m15_damage_no.jl")
@@ -34,8 +38,23 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "M1.5 change 10: SOLVE_NOW NO, a run with no solve and no reports (#223 d1)" begin
         include("unit/test_m15_solvenow.jl")
     end
+    @testset "M1.5 change 24: SOLVE_NOW NO in a SENSIS run, or a SPINES run with TIMESTEP, is refused, as GAMS does not compile it" begin
+        include("unit/test_m15_solvenow_stc.jl")
+    end
+    @testset "M1.5 change 27: BENCOST, DUMPSOL and SOLANS YES, and SOLVEDA YES without VDA, are refused before the solve" begin
+        include("unit/test_m15_report_options.jl")
+    end
     @testset "M1.5 change 21: OBLONG under OBJ MOD when the run file sets OBLONG itself" begin
         include("unit/test_m15_oblong.jl")
+    end
+    @testset "M1.5 change 12: VINTOPT 1, the weighted attributes of vintaged processes, on hand-made data and demo12_vintopt1" begin
+        include("unit/test_m15_vintopt.jl")
+    end
+    @testset "M1.5 change 17: run options no reference had set (RUNTIMES, SHARELAX, MAXSOW, EOTIME, GDXPATH), on the crafted cases" begin
+        include("unit/test_m15_options.jl")
+    end
+    @testset "M1.5 change 13: WAVER YES, residual capacities and demands averaged over the periods, on hand-made data and demo12_waver" begin
+        include("unit/test_m15_waver.jl")
     end
     @testset "run_model: the solver option file (highs.opt), as GAMS reads <solver>.opt" begin
         include("unit/test_solver_options.jl")
@@ -51,6 +70,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     end
     @testset "The gate's HiGHS settings for a stepped run's steps: a time limit, no infeasibility certificate (scripts/gate_highs.jl)" begin
         include("unit/test_gate_highs.jl")
+    end
+    @testset "The exit code of the gate and probe scripts (scripts/gate_exit.jl)" begin
+        include("unit/test_gate_exit.jl")
     end
     @testset "Reference: layer 1 comparison" begin
         include("unit/test_compare.jl")
@@ -97,6 +119,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "M1.6 change 6: rpt_obj.rpt L1-127, the objective by component for investment and fixed costs" begin
         include("unit/test_rpt_obj.jl")
     end
+    @testset "M1.6 change 9: cost_ann.rpt L15-123, the annual investment, decommissioning and fixed costs" begin
+        include("unit/test_rpt_cost_ann.jl")
+    end
     @testset "M1.6 change 10: cost_ann.rpt L124-161, the marginal costs of trade (PAR_IPRIC, REG_IREC, CST_IREC)" begin
         include("unit/test_rpt_cost_ann_ire.jl")
     end
@@ -109,11 +134,29 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "M1.6 change 12, part 2: rptmisc.rpt L109-153 and L159-162, flows by timeslice, commodity totals, cumulative flows" begin
         include("unit/test_rpt_rptmisc2.jl")
     end
+    @testset "M1.6 change 13: rptmisc.rpt L163-192, user-constraint levels and marginals, UCMAX" begin
+        include("unit/test_rpt_rptmisc_uc.jl")
+    end
     @testset "M1.6 change 7: eqobjvar.rpt and rpt_obj.rpt L128-147, the objective's variable costs and elastic demand costs" begin
         include("unit/test_rpt_eqobjvar.jl")
     end
+    @testset "M1.6 change 16: rpt_dam.mod, the damage report" begin
+        include("unit/test_rpt_dam.jl")
+    end
+    @testset "M1.6 change 8: rpt_objc.rpt L1-89, the objective coefficients of VAR_NCAP (COEF_OBJINV, COEF_RTP, PAR_OBJSAL)" begin
+        include("unit/test_rpt_objc.jl")
+    end
+    @testset "M1.6 change 17: times2veda.vdd, the Veda files written (.vd, .vde, .vds)" begin
+        include("unit/test_rpt_vdwrite.jl")
+    end
+    @testset "M1.6 change 20: par_uc.rpt (rptlite.rpt L161-164), user-constraint marginals with VAR_UC not YES" begin
+        include("unit/test_rpt_par_uc.jl")
+    end
     @testset "#221 d4: the equation store after holdfixed! (dynslite.vda L114) lists the rows of the model" begin
         include("unit/test_holdfixed_store.jl")
+    end
+    @testset "M1.3 change 81: a row whose variables are all fixed and that cannot hold stops (dynslite.vda L114, HOLDFIXED)" begin
+        include("unit/test_holdfixed_rhs.jl")
     end
     @testset "Coefficients: coef_ptr.mod (M1.2)" begin
         include("unit/test_coef_ptr.jl")
@@ -163,6 +206,18 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     end
     @testset "Stochastic: stages.stc, fillsow.stc, the event tree (M1.3 change 72)" begin
         include("unit/test_stc_stages.jl")
+    end
+    @testset "Stochastic: mod_vars.mod under the SOW tags, the VAS_ variables (M1.3 change 74a)" begin
+        include("unit/test_stc_mod_vars.jl")
+    end
+    @testset "Stochastic: the uncertain demand in the balance and the peak (M1.3 change 74b)" begin
+        include("unit/test_stc_eq_data.jl")
+    end
+    @testset "Stochastic: the objective (M1.3 change 74c)" begin
+        include("unit/test_stc_eq_obj.jl")
+    end
+    @testset "Stochastic: the bounds, bndmain.mod and its includes under STAGES (M1.3 change 74d)" begin
+        include("unit/test_stc_bounds.jl")
     end
     @testset "Preprocessing: preppm.mod L218-252, ppmain.mod L249-328 (M1.3)" begin
         include("unit/test_m13_ppmain_topo.jl")
@@ -236,6 +291,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "The coef -> pre-solve step: eqobj and eqobjinv data (M1.3 change 25)" begin
         include("unit/test_m13_coef_presolve.jl")
     end
+    @testset "Early retirement in blocks, a mixed-integer model: RCAP_BLK (M1.7 change 2)" begin
+        include("unit/test_rcap_blk.jl")
+    end
     @testset "Cumulative bounds: bnd_cum.mod L12-40 on demo12_cumc (M1.3)" begin
         include("unit/test_bnd_cum.jl")
     end
@@ -244,6 +302,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     end
     @testset "ANNCOST LEV: coef_obj.mod L31-32 on demo12_lev and demo12_levstd (M1.3)" begin
         include("unit/test_anncost.jl")
+    end
+    @testset "The timeslices turned off in the reduced sets: dynslite.vda L80-89 on demo12_tsoff (M1.3 change 85)" begin
+        include("unit/test_dynslite_reduce.jl")
     end
     @testset "Stepped runs before solve.stp: coef_alt.lin L81, eqobsalv.mod L23-25 on demo12_step (M1.3)" begin
         include("unit/test_stepped.jl")
@@ -259,6 +320,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     end
     @testset "The stepped solve on a third case: dispatching, unit commitment, blending, storage and retirement between the steps, solve.stp L128, L203-207, L220, L232-233, L281 on demo12_step3 (M1.5)" begin
         include("unit/test_solve_stp3.jl")
+    end
+    @testset "EQ_OBJVAR in a stepped run: the vintages after the step, eqobjvar.mod L36-39 and cal_caps.mod on demo12_step3 and demo12_steplin (M1.3 change 86)" begin
+        include("unit/test_objvar_stepped.jl")
     end
     @testset "The cumulative equations under OBJ LIN: eqcumflo.mod L21, L24, L35 and eqcumcom.mod L20, L23 against GAMS's rows of demo12_cumlin (M1.5)" begin
         include("unit/test_cum_lin.jl")
@@ -302,8 +366,20 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "Damage costs from a base run: wrtbprice.mod L21-25, readbprice.mod L37-45 on demo12_dambase and demo12_damed (M1.3 change 69b)" begin
         include("unit/test_elastic_dam.jl")
     end
+    @testset "Damage costs in a currency that only another region discounts in: eqdamage.mod L30 on demo12_dam and demo12_damcur (M1.3 change 83)" begin
+        include("unit/test_eqdamage_damcur.jl")
+    end
     @testset "demo12 variants: advanced features (docs/demo12-variants.md)" begin
         include("unit/test_variants.jl")
+    end
+    @testset "M1.5 change 25: user constraints with VAR_UC not YES (eqmain.mod L197-232, equcwrap.mod L13)" begin
+        include("unit/test_m15_var_uc.jl")
+    end
+    @testset "M1.7 change 7: the ABS extension, the data (init_ext, prep_ext, coef_ext, mod_vars, equ_ext .abs)" begin
+        include("unit/test_abs_prep.jl")
+    end
+    @testset "M1.7 change 7: the ABS extension, the rows and the crafted cases (equ_ext.abs, uc_cap.mod, eqlducs.vda)" begin
+        include("unit/test_abs_rows.jl")
     end
     @testset "M1.3 gate: the chain from the input dump through the coefficients" begin
         include("unit/test_m13_chain.jl")

@@ -117,25 +117,21 @@ before the global one (G62), so it decides L429 whatever OBJ is: with `\$SET OBJ
 `\$SET OBLONG NO`, %OBLONG% is NO and %CTST% stays empty (G85, GAMS 54.6.1). Only when the run
 file does not set OBLONG does L429 read the global: YES under OBJ MOD, unset otherwise.
 
-Three limits. (1) The state's switches (`run_switches`, src/run.jl) do not tell a `\$SET` from a
-`\$SETGLOBAL` or a `\$SETLOCAL`: every OBLONG of the run file is taken as a `\$SET`, the usual
-form. A run file with `\$SETGLOBAL OBLONG NO` and OBJ MOD would get `**0` in GAMS (L427 replaces
-the global) and an empty value here. (2) This differs from `ctst(tm)` (src/coef/coef_cpt.jl),
-which takes OBJ MOD as OBLONG YES whatever the run file says, until that function is corrected
-by its own change; the two agree unless the run file sets both OBJ MOD and an OBLONG other than
-YES. (3) The state's switches do not keep where in the run file a switch stands, so one written
-after `\$BATINCLUDE initmty.mod` is read as if it stood before it. GAMS runs L426-430 when it
-includes initmty.mod and sees only what is set by then: with `\$SET OBJ MOD` after the include,
-%CTST% is empty in GAMS and `**0` here; with `\$SET OBJ MOD` before it and `\$SET OBLONG NO`
-after it, %CTST% is `**0` in GAMS and empty here. Derived from L426-430 and G62, not run on
-GAMS. Limits (1) and (3) are `run_switches`'s, the wiring of M1.5 change 18.
+The state's switches (`run_switches`, src/run.jl) hold OBLONG as GAMS compiles it, also where the run
+file sets it with `\$SETGLOBAL` or `\$SETLOCAL` (M1.5 change 18). This is the rule of `ctst`
+(src/coef/coef_cpt.jl; M1.5 change 21). One limit: the switches do not keep where in the run file a
+switch stands, so one written after `\$BATINCLUDE initmty.mod` is read as if it stood before it. GAMS
+runs L426-430 when it includes initmty.mod and sees only what is set by then: with `\$SET OBJ MOD`
+after the include, %CTST% is empty in GAMS and `**0` here; with `\$SET OBJ MOD` before it and
+`\$SET OBLONG NO` after it, %CTST% is `**0` in GAMS and empty here. `run_model` stops such a run
+(`controls_unported`, src/dd/controls.jl); `run_switches` refuses nothing.
 
 # GAMS: initmty.mod L426-430, v4.9.8
 """
 function rpt_ctst(st::ReportState)
     obj = uppercase(get(st.switches, "OBJ", ""))
     # %OBLONG% at L429: the run file's scoped value if it has one, else the global of L427
-    oblong = haskey(st.switches, "OBLONG") ? uppercase(st.switches["OBLONG"]) == "YES" : obj == "MOD"
+    oblong = haskey(st.switches, "OBLONG") ? switch_yes(st.switches, "OBLONG") : obj == "MOD"
     c = ""                                                                         # L426
     obj == "ALT" && (c = "**EPS")                                                  # L428
     oblong && (c = "**0")                                                          # L429
@@ -159,12 +155,13 @@ L36  \$   IF  %STAGES% == YES \$SET SENSIS 'NO' SET OBJANN NO
 L36 is a `\$IF`, which compares as written: after L34 STAGES is `Yes` and L36 does not apply,
 so SENSIS stays YES; under SPINES YES L35 writes `YES` after it and L36 sets SENSIS to NO (a
 `\$SET` in maindrv.mod, seen by the files it includes and read there before the run file's:
-G62). So: SENSIS YES and SPINES not YES, both from the run file's switches.
+G62). So: SENSIS YES and SPINES not YES, both from the run file's switches, which is when L33-35
+leave `Yes` (`stages_switch`, src/model/sow_tags.jl: any case, blanks dropped).
 
 # GAMS: maindrv.mod L33-36, v4.9.8
 """
 function rpt_sensis(st::ReportState)
-    return uppercase(get(st.switches, "SENSIS", "")) == "YES" && uppercase(get(st.switches, "SPINES", "")) != "YES"
+    return stages_switch(st.switches) == "Yes"
 end
 
 """

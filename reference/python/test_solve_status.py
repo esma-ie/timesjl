@@ -17,7 +17,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from make_reference import finish, parse_solves, raw_status_lines, solve_status_problems  # noqa: E402
+from make_reference import finish, finite, parse_solves, raw_status_lines, solve_status_problems  # noqa: E402
 
 # a made-up listing: CPLEX ending "optimal with unscaled infeasibilities" (solver status 4, model status 1)
 LISTING = """\
@@ -75,6 +75,35 @@ class RawStatusTests(unittest.TestCase):
         self.assertEqual(written["status"], "CHECK")
         self.assertEqual(written["runs"]["solve_cplex"]["solves"][0]["solver_status"], 4)
 
+    def test_a_solve_without_an_objective(self):
+        # harness 0.3.12: GAMS writes NA for the objective of an infeasible model; float("NA") stopped the harness
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()) as text:
+            f = Path(d) / "x.lst"
+            f.write_text(LISTING.replace("STATUS     4 Terminated By Solver", "STATUS     1 Normal Completion")
+                         .replace("STATUS      1 Optimal", "STATUS     19 Infeasible - No Solution")
+                         .replace("12397965.9863", "           NA"))
+            solves = parse_solves(f)
+            self.assertEqual([(s["solver_status"], s["model_status"], s["objective"]) for s in solves], [(1, 19, None)])
+            # err_stat.mod L69 then aborts the run, so there is no tjl_solveinfo.gdx
+            m = {"model": "M", "suite_entry": {}, "dumps": {"final": {}},
+                 "runs": {"solve_cplex": {"returncode": 3, "solves": solves, "solveinfo": {}}}}
+            self.assertEqual(finish(Path(d), m, "M", "reduce_off"), "CHECK")
+            written = json.loads((Path(d) / "manifest.json").read_text())
+        self.assertIsNone(written["runs"]["solve_cplex"]["solves"][0]["objective"])
+        self.assertIn("solve_cplex solve 1: model status 19, solver status 1", text.getvalue())
+        self.assertIn("solve_cplex solve 1: no objective value", text.getvalue())
+
+    def test_no_objective_is_never_a_pass(self):
+        # also where the codes read 1/1; an entry made before harness 0.3.12 may lack the key
+        st = {"step": 1, "solver_status": 1, "model_status": 1}
+        self.assertEqual(solve_status_problems({"solve_cplex": solve(solves=[{**st, "objective": None}])}),
+                         ["solve_cplex solve 1: no objective value"])
+        self.assertEqual(solve_status_problems({"solve_cplex": solve(solves=[st, {**st, "objective": 0.0}])}), [])
+
+    def test_finite(self):
+        for x in ("NA", "UNDF", "+INF", "-INF", "", None, float("nan"), float("inf")):
+            self.assertIsNone(finite(x), x)
+        self.assertEqual((finite("-1395.0000"), finite(0.0)), (-1395.0, 0.0))
 
 
 def solve(m=1.0, s=1.0, **kw):

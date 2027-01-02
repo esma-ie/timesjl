@@ -140,9 +140,13 @@ bounds leave them (`bnd_cum_flo`, `bnd_cum_com`, bndmain.jl); `bnd_cum!` then re
 from them as stored. bndmain.mod L64 includes the file once, before the first solve; in a stepped
 run solve.stp L227 includes it again in every step, on the step's MIYR_VL and FIL.
 
-GAMS: bnd_cum.mod L12-20 and L27-38, v4.9.7.
+In a stochastic run L12, L16, L30, L31 and L38 are on S_FLO_CUM and S_COM_CUM (`bnd_cum_data_stc!`,
+src/ext/stc/bounds.jl), before L31 takes ranges out of RC_CUMCOM.
+
+GAMS: bnd_cum.mod L9, L12-20 and L27-38, v4.9.8.
 """
 function bnd_cum_data!(tm::TimesModel)
+    bnd_cum_data_stc!(tm)                                       # L9: nothing without the stochastic tags
     d = tm.data
     stored(tab) = (vals = Dict{keytype(tab),Float64}(); foreach(((k, x),) -> gassign!(vals, k, x), tab); vals)
     Reference.has_symbol(d.dump, "FLO_CUM") && gput!(tm, "FLO_CUM", stored(bnd_cum_flo(tm)))
@@ -167,7 +171,12 @@ L13 and L21 together take every member of UC_T_SUCC out of UC_T_EACH. Before the
 two are disjoint (ppmain.mod L1175); inside a step of a stepped run (solve.stp L193) solve.stp
 L147 and L151 have changed UC_T_SUCC.
 
-GAMS: bnd_ucw.mod L13-21, bnd_ucv.mod L35, v4.9.7.
+In a STAGES or SENSIS run the includes also count the deviation bounds into CNT (bnd_ucv.mod
+L37-43), and bnd_ucw.mod L23-25 then sets SW_PHASE and SW_PARM from the count: `bnd_ucw_data_stc!`
+(src/ext/stc/bounds.jl). The count reads the 'N' records, which L35 does not change, so it is made
+after the six includes here.
+
+GAMS: bnd_ucw.mod L13-25, bnd_ucv.mod L35-43, v4.9.8.
 """
 function bnd_ucw_data!(tm::TimesModel)
     d = tm.data
@@ -183,6 +192,7 @@ function bnd_ucw_data!(tm::TimesModel)
     succ = gset_opt(d, "UC_T_SUCC", 3)
     each = gmembers(tm, "UC_T_EACH", 3)
     any(k -> k in succ, each) && gput!(tm, "UC_T_EACH", filter(k -> !(k in succ), each))
+    bnd_ucw_data_stc!(tm)                                       # bnd_ucv.mod L37-43, bnd_ucw.mod L23-25: nothing unless STAGES or SENSIS
     return tm
 end
 
@@ -248,9 +258,10 @@ function pp_qack_data!(tm::TimesModel)
     gput!(tm, "RPG_RED", rpg_red)
     # L53-54. $IFI %VAR_UC%==YES OPTION UC_GMAP_U<=UC_UCN: UC_UCN(UC_N,SIDE,ALL_R,ALLYEAR,UC_N) projected
     # onto (ALL_R,UC_N,UC_N), indices matched by domain left to right (G26): R from position 3, the
-    # first UC_N from position 1, the second from position 5. VAR_UC is YES whenever UC_UCN has data
-    # (eqmain.mod L197, `var_uc`).
-    gput!(tm, "UC_GMAP_U", var_uc(tm) ? Set((k[3], k[1], k[5]) for k in P("UC_UCN", 5).keys) : Set{NTuple{3,String}}())
+    # first UC_N from position 1, the second from position 5. This test alone is blind to case
+    # (`var_uc_anycase`): with VAR_UC yes the rows are typed and the nested constraints stay in them; with
+    # the run file's own VAR_UC NO they drop out of every row although UC_UCN has data (M1.5 change 25).
+    gput!(tm, "UC_GMAP_U", var_uc_anycase(tm) ? Set((k[3], k[1], k[5]) for k in P("UC_UCN", 5).keys) : Set{NTuple{3,String}}())
     no_rvp = S("NO_RVP", 3)
     rtp = filter(k -> !(k in no_rvp), gmembers(tm, "RTP", 3))
     gput!(tm, "RTP", rtp)

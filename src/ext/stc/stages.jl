@@ -50,11 +50,12 @@
 
 `\$IF %SENSIS%==YES` as stages.stc reads it (L16, L220): case-exact, and after maindrv.mod L36, which
 sets SENSIS to 'NO' when %STAGES% is exactly YES (a STAGES or SPINES run, `stages_stc`). So it holds
-only in a SENSIS run whose run file writes SENSIS as YES in upper case.
+only in a SENSIS run whose run file writes SENSIS as YES in upper case (`gif_equal`: one pair of quotes that
+the value keeps does not matter, nor blanks or tabs around it; a blank or a tab inside the quotes does).
 
 GAMS: maindrv.mod L33-36, stages.stc L16, L220, v4.9.8.
 """
-sensis_stc(tm) = stages_stc(tm) != "YES" && strip(gswitch(tm, "SENSIS", ""), ['\'', '"', ' ']) == "YES"
+sensis_stc(tm) = stages_stc(tm) != "YES" && gif_equal(gswitch(tm, "SENSIS", "%SENSIS%"), "YES")
 
 """
     stages_stc_writes() -> Vector{String}
@@ -89,7 +90,7 @@ stages_stc_writes() = ["SUC_L", "SW_SUBS", "SW_COPY", "SW_CHILD", "SOW", "SW_PHA
 stages.stc on the state of `tm` after ppm_ext (the ppm checkpoint), in a run with %STAGES% YES in any
 case (`stages_on_stc`); a run without it is left as it is, for coefmain.mod L11 (`coef_cpt!`).
 
-- L20: %VAR_UC% is YES from here on.
+- L20-21: %VAR_UC% is YES from here on, or the run stops (`var_uc_stages!`).
 - L22: SUC_L, the dynamic user constraints of the LHS type (`suc_l_stc!`).
 - L26-173: the event tree (`sw_tree_stc!`): the children of each SOW per stage, the SOWs, the
   tradeoff set-up from S_UCOBJ, the stage of each period, the probabilities, the SOWs alive in each
@@ -110,7 +111,7 @@ function stages_stc!(tm)
     stages_on_stc(tm) || return tm
     d = tm.data
     foreach(l -> register_uel!(d, l), ("0", "1", "2", "", "OBJZ", "OBJ1", "RHS", "FX", "LO", "UP", "N", "ANNUAL", "WEEKLY", "DAYNITE"))
-    tm.switches["VAR_UC"] = "YES"                        # L20: $SETGLOBAL VAR_UC YES
+    var_uc_stages!(tm)                                   # L20-21: $SETGLOBAL VAR_UC YES, or the abort
     sc = Dict{String,GNum}(n => gv(gparam_opt(d, n, 0), ()) for n in ("F", "Z", "CNT", "MY_F", "MY_FYEAR", "LAST_VAL", "FIRST_VAL"))
     # $IF DEFINED S_x (L192-194, L202, L214, L238, L250), as the compile finds them: before any statement runs
     def = (ffunc=hasdata(tm, "S_FLO_FUNC", 7), afs=hasdata(tm, "S_NCAP_AFS", 6), comfr=hasdata(tm, "S_COM_FR", 6),

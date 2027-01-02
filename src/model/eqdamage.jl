@@ -54,20 +54,19 @@ over EQ_DAMAGE (L79-87), EQ_OBJDAM (L93-110), the DAM_NUM assignment (L140) and 
 `SET OBV / OBJDAM /` (L72) is compiled before L75, so OBV holds OBJDAM as without NO. The tests are
 `\$IF`, not `\$IFI`: the value is compared as written, so `No` or `no` is not NO and builds the linear
 form. An unset DAMAGE leaves the text `%DAMAGE%`, which is not NO. A value set in quotes
-(`\$SET DAMAGE 'NO'` or `"NO"`) is NO, as for the DD reader, which takes either kind of quote off a
-`\$SET` value (`gsetvalue`, src/dd/compile.jl) and off both sides of `\$IF a==b`; `run_switches`
-takes off single quotes only, so a matched pair of either kind is taken off here. Quotes that do not
-match (`'NO"`, `"NO`) are not taken off: such a value is not NO. That sentence describes TIMES.jl only:
-GAMS 54.6.1 stops with a compile error on `\$SET DAMAGE 'NO"`, `"NO` and `''NO''` (G112), so there is
-no GAMS result to follow for them. Two forms differ from GAMS, both through `run_switches`, and are
-M1.5 change 18's: `\$SET DAMAGE "'NO'"` is NO in GAMS and arrives here as `"` (not NO), and the stored
-value `"'NO'"` itself is not NO here; `\$SET DAMAGE NO'` stays `NO'` in GAMS (not NO) and arrives here
-as `NO`.
+(`\$SET DAMAGE 'NO'` or `"NO"`) is NO: the DD reader takes one pair of either kind of quote off a
+`\$SET` value (`gsetvalue`, src/dd/compile.jl) and off both sides of `\$IF a==b`, and so does
+`run_switches`, which compiles with it (M1.5 change 18). A matched pair is taken off here too, for a
+stored value that still carries one. Quotes that do not match (`'NO"`, `"NO`) are not taken off: such a
+value is not NO. That sentence describes TIMES.jl only: GAMS 54.6.1 stops with a compile error on
+`\$SET DAMAGE 'NO"`, `"NO` and `''NO''` (G112), so there is no GAMS result to follow for them.
+`\$SET DAMAGE NO'` stays `NO'`, not NO, in GAMS and here. `\$SET DAMAGE "'NO'"` is NO in GAMS and arrives
+here as `'NO'`, which is NO too; `run_model` stops such a run before (a value that keeps quotes of its
+own, `controls_unported`, src/dd/controls.jl).
 
-The value is the one `run_switches` (src/run.jl) reads from the run file. Where that differs from what
-GAMS's files see (a run file's own `\$SETLOCAL DAMAGE NO`, which the files maindrv.mod includes do not
-see, G62; a `\$SET` behind a `\$IF` or in an included file), TIMES.jl follows `run_switches`: that
-is M1.5 change 18 for every switch, not handled here.
+The value is the one GAMS's files see where the run reaches maindrv.mod (`maindrv_switches`,
+src/dd/controls.jl): a run file's own `\$SETLOCAL DAMAGE NO`, which the files maindrv.mod includes do not
+see (G62), is not in the table (crafted case demo12_damloc).
 
 GAMS: eqdamage.mod L72-75, L158; mod_equa.mod L209-210, v4.9.8.
 """
@@ -157,6 +156,14 @@ The data statements of eqdamage.mod (eqmain.mod L262), in order:
 
 BD is LO, UP and FX (BND_TYPE), BDNEQ LO and UP. The bounds of VAR_DAM (L141-146) are `bnd_dam!`.
 
+L30 (M1.3 change 83): RTC is named as a whole tuple, so GAMS does not hold it to the R of the loop over
+RDCUR(R,CUR) (G135). Every RTC with a DAM_COST in a currency that any region discounts in enters RXX,
+also where its own region does not discount in that currency. Such a record runs through every statement
+on RXX and TRACKC below (L31-69, L140, L161), so its commodity gets its damage data and, by L34-35
+(without DAM_ELAST 'N'), a balance as an equality. It has no damage cost: EQ_DAMAGE (L79) and EQ_OBJDAM
+(L93-94) name R and ask for a currency of the region's own RDCUR (`eq_damage!`), so no VAR_DAM column
+exists for its bounds (L141-146).
+
 With %DAMAGE% NO (`damage_no`; M1.5 change 9): everything above runs but the DAM_NUM line (L140),
 which is behind the `\$GOTO FINISH` of L75, and before it
 
@@ -227,12 +234,13 @@ function dam_prep!(tm)
     tset, curs = Set(tlist), S("CUR").members
     filter!(((k, x),) -> !(x == 0 && k[1] in regs && k[2] in tset && (k[3],) in coms && (k[4],) in curs), cost)
     gput!(tm, "DAM_COST", cost)
-    # L30-31
+    # L30-31: RXX(RTC) names the tuple RTC, which the loop's R does not control: the currency counts when any
+    #         region discounts in it, not only the record's own (G135)
     rtc = S("RTC")
-    rdcur = S("RDCUR").members
+    discounted = Set(k[2] for k in S("RDCUR").keys)
     rxx = Set{NTuple{3,String}}()
     for (r, t, c, cur) in keys(cost)
-        ((r, cur) in rdcur && (r, t, c) in rtc) && push!(rxx, (r, t, c))
+        (cur in discounted && (r, t, c) in rtc) && push!(rxx, (r, t, c))
     end
     trackc = Set((k[1], k[3]) for k in rxx)
     voc = gparam(tm, "DAM_VOC")
@@ -471,6 +479,10 @@ S_DAM_COST (L107) and VAR_DAM.UP per SOW are change 74.
 With %DAMAGE% NO (`damage_no`; M1.5 change 9) there is no row: L75 jumps over both
 definitions and mod_equa.mod L209-210 keeps both equations out of the model. The columns of VAR_DAM
 are created by these rows alone, so there is none either.
+
+RTDAM can hold an (R,T,C) whose DAM_COST is only in currencies that other regions discount in (L30,
+G135). R is controlled by RTC(R,T,C) in L79 and by RDCUR(R,CUR) in L93, so it has no EQ_DAMAGE row and
+no term in EQ_OBJDAM.
 
 The first test, `damage_on`, reads DAM_COST as `dam_prep!` left it (after L28), so it is not "the
 file was included" here: it is false too when the file was included and L28 removed every record.

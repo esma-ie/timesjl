@@ -44,8 +44,54 @@ end
     @test grecords(g, gsym(g, "P")) == ([["r1", "c1"], ["R2", "c1"]], [(0.0, :eps), (5.0, :none)])   # first spelling R2 kept
     @test g.warnings == 1 && occursin("r9", g.warnlog[1])
     @test isempty(first(grecords(g, gsym(g, "K"))))
+    def(x) = first(TIMES.gcondition1(g, "DEFINED $x", false, "", 0))
+    @test !def("K") && def("P")                              # $KILL takes DEFINED away (GAMS 54.6.1, 1 Jan 2027)
     @test gdx_uels(g) == ["r1", "R2", "c1"]                  # r9 was read but no record keeps it
     @test_throws DDSyntaxError compile_files(Dict("m.run" => "SET R / r1 /;\nPARAMETER P(R) / r9 1 /;\n" * MAIN))
+end
+
+@testset "\$KILL, \$CLEAR, OPTION CLEAR and KILL against \$IF DEFINED (GAMS 54.6.1, compile only, 1 Jan 2027; G141)" begin
+    def(g, x) = first(TIMES.gcondition1(g, "DEFINED $x", false, "", 0))
+    head = "\$ONEMPTY\n\$ONMULTI\nSET R / A, B /;\n"
+    for (cmd, stmt, want) in (("KILL", "", false), ("KILL", "PARAMETER X(R);", false), ("KILL", "PARAMETER X //;", true),
+                              ("KILL", "PARAMETER\nX ' '/\n/;", true), ("KILL", "PARAMETER X / A 0, B 0 /;", true),
+                              ("KILL", "\$ONEPS\nPARAMETER X / A 0, B 0 /;", true), ("KILL", "PARAMETER X / A 1 /;", true),
+                              ("CLEAR", "", true), ("CLEAR", "PARAMETER X(R);", true),
+                              ("KILL", "\$CLEAR X", true), ("KILL", "OPTION CLEAR=X;", true), ("KILL", "OPTION KILL=X;", true),
+                              ("KILL", "\$CLEAR X\n\$KILL X", false), ("KILL", "OPTION KILL=X;\n\$KILL X", false), ("KILL", "\$KILL X", false))
+        g = compile_files(Dict("m.run" => head * "PARAMETER X(R) 'block' //;\n\$$cmd X\n$stmt\n" * MAIN))
+        @test def(g, "X") == want
+    end
+    # several names, other letter case, other items, commas, blanks and line ends, a comment line; after $KILL and for a
+    # parameter that is only declared. `Z` is named in the comment alone
+    names = ["A1", "A2", "A3", "B1", "B2", "B3", "B4", "B5", "B6", "C1", "C2", "C3", "C4", "C5", "Z"]
+    for decl in ("PARAMETER " * join(names .* "(R) //", ", ") * ";\n\$KILL " * join(names, " ") * "\n", "PARAMETER " * join(names .* "(R)", ", ") * ";\n")
+        g = compile_files(Dict("m.run" => head * decl * "\$clear a1\n\$CLEAR a2 A3\nOPTION CLEAR=b1;\noption clear = B2 ;\nOption Clear=b3, kill=b4;\n" *
+            "OPTIONS KILL=b5, LIMROW=0,KILL=B6;\nOPTION CLEAR=c1,\n* CLEAR=z\n  CLEAR\n = c2;\nOPTION CLEAR=C3 CLEAR=C4\nCLEAR=C5;\n" * MAIN))
+        @test [def(g, n) for n in names] == [fill(true, 14); false]
+    end
+    # in TIMES code: behind a $IF, inside an IF and a LOOP; a quoted string is not an item. The lines stand after
+    # maindrv.mod is reached, as the reader refuses executable statements of other files before it
+    @test TIMES.gclearnames("IF(0, OPTION CLEAR=C4; );LOOP(R, option kill=C5; ABORT\$(0) 'OPTION CLEAR=Z';)") == ["C4", "C5"]
+    @test TIMES.gclearnames("LOOP(R, OPTION CLEAR=A1); CLEAR=5") == ["A1"]
+    @test TIMES.gclearnames("OPTION A < B, SOLVEOPT=CLEAR, LIMROW=0") == String[]
+    g = compile_files(Dict("m.run" => head * "\$BATINCLUDE s.mod\n" * MAIN,
+        "s.mod" => "PARAMETER P(R), Q(R);\n\$IF NOT DEFINED P OPTION CLEAR=P;\n\$IF DEFINED P \$SETGLOBAL WAS YES\n\$IF DEFINED Q \$SETGLOBAL WASQ YES\n"))
+    @test def(g, "P") && !def(g, "Q") && g.globals["WAS"] == "YES" && !haskey(g.globals, "WASQ")
+    # a set: $KILL makes it DEFINED when it holds no member, and not DEFINED when it does; the other three forms always
+    # DEFINED. A scalar goes with the parameters; an alias stands for its set
+    for (decl, line, want) in (("SET S(R);", "\$KILL S", true), ("SET S(R) //;", "\$KILL S", true), ("SET S(R) / A /;", "\$KILL S", false),
+                               ("SET S(R) / A /;", "\$KILL S\n\$KILL S", true), ("SET S(R) / A /;", "\$CLEAR S\n\$KILL S", true),
+                               ("SET S(R) / A /;", "\$KILL S\nSET S / A /;\n\$KILL S", false), ("SET S(R) / A /;", "\$CLEAR S", true),
+                               ("SET S(R);", "\$CLEAR S", true), ("SET S(R);", "OPTION CLEAR=S;", true), ("SET S(R);", "OPTION KILL=S;", true),
+                               ("SCALAR S;", "\$KILL S", false), ("SCALAR S / 1 /;", "\$KILL S", false), ("SCALAR S;", "\$CLEAR S", true),
+                               ("VARIABLE S(R);", "\$KILL S", false), ("VARIABLE S(R);", "\$CLEAR S", true), ("EQUATION S(R);", "OPTION CLEAR=S;", true),
+                               ("SET S(R); ALIAS(S,T);", "\$CLEAR T", true), ("SET S(R); ALIAS(S,T);", "OPTION CLEAR=T;", true),
+                               ("SET S(R) / A /; ALIAS(S,T);", "\$KILL T", false))
+        g = compile_files(Dict("m.run" => head * "\$BATINCLUDE s.mod\n" * MAIN, "s.mod" => decl * "\n" * line * "\n"))
+        @test def(g, "S") == want
+        @test isempty(gsym(g, "S").members) || occursin("OPTION", line)
+    end
 end
 
 @testset "records outside a domain set: one warning for each label; the GDX filter (setglobs.gms L13-24)" begin
@@ -64,6 +110,11 @@ end
     # 1. %DATAGDX% is not YES, so no filter runs and GAMS keeps the records (the comparison is case-sensitive)
     @test_throws UnportedError compile_files(Dict("m.run" => head * data * MAIN))
     @test_throws UnportedError compile_files(Dict("m.run" => "\$SET DATAGDX yes\n" * head * data * MAIN))
+    #    L13 is a `$IF` without quotes: a blank is dropped, so the filter runs for "YES " and " YES" (G119), not for "yes "
+    for v in ("YES ", " YES", "YES\t", "\tYES")
+        @test length(compile_files(Dict("m.run" => "\$SET DATAGDX \"$v\"\n" * head * data * MAIN)).outside) == 4
+    end
+    @test_throws UnportedError compile_files(Dict("m.run" => "\$SET DATAGDX \"yes \"\n" * head * data * MAIN))
     # 2. a record of a one-dimensional set or parameter: the filter loads no one-dimensional symbol again,
     #    so GAMS keeps it (demo12 with such records under GAMS 54.6.1, 14 Nov 2026: BLE(COM), G_OFFTHD(ALLYEAR)
     #    and REG(ALL_REG) keep the record, and TIMES's code runs with it)
@@ -110,6 +161,14 @@ end
     @test gsym(g, "IGNORED") === nothing && gsym(g, "SKIPPED") === nothing
     @test first(grecords(g, gsym(g, "E"))) == [["2001"], ["2002"], ["2003"], ["EOH"]]
     @test first(grecords(g, gsym(g, "M"))) == [["2001", "2002"], ["2001", "2003"]]
+end
+
+@testset "a \$MACRO continued over a \$IF line (eqlducs.vda L60-61, SPRSV under ABS)" begin
+    body = "\$ macro SP \\\n\$IFI %ABS%==YES -sum(a,x(a))\$b(a)\n*-- comment\nSET AFTER / z /;\n"
+    for abs in ("YES", "NO")
+        g = compile_files(Dict("m.run" => "\$SET ABS $abs\n\$BATINCLUDE sys.mod\n" * MAIN, "sys.mod" => body))
+        @test "SP" in g.macros && first(grecords(g, gsym(g, "AFTER"))) == [["z"]]
+    end
 end
 
 @testset "GDX label order is the order of first writing (G55)" begin

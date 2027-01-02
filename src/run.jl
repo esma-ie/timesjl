@@ -71,20 +71,104 @@ const PRESOLVE_STEPS = Tuple{String,String,Function}[
 ]
 
 """
-    run_switches(runfile) -> Dict{String,String}
+    run_switches(runfile; dirs=String[], licence_level=0) -> Dict{String,String}
 
-The `\$SET`, `\$SETGLOBAL` and `\$SETLOCAL` switches written in a run file (upper-case names), less
-comment lines: the switches `TimesModel` takes (OBJ, REDUCE, TIMESTEP, ...). Switches set in a file
-the run file includes are not read.
+The control variables of a run file (upper-case names) as GAMS has them where the run reaches
+`\$BATINCLUDE maindrv.mod`, for the files included from there: the table `TimesModel` takes
+(OBJ, REDUCE, TIMESTEP, ...). It is the table `run_model` uses (`maindrv_switches`), made the same
+way: the DD reader compiles the run file, initsys.mod, initmty.mod and the files they include up to
+that line (`gdollar!`, src/dd/compile.jl), so `\$SET`, `\$SETGLOBAL` and `\$SETLOCAL`, `\$IF` lines,
+`\$GOTO`, `\$DROP`, quotes and the names the TIMES source sets itself are read as GAMS reads them (G62,
+G93, G119, G120). The run file given here is the run's own whatever its name (`times_file`).
+Until M1.5 change 18 this was a pattern over the run file's lines that kept the last `\$SET`,
+`\$SETGLOBAL` or `\$SETLOCAL` of a name.
+
+The place of a line counts, as in GAMS: a `\$SETGLOBAL VAR_UC NO` before `\$BATINCLUDE initmty.mod` is replaced by
+the YES of initmty.mod L447 (a stepped run) or L448 (`licence_level=2`), and one after it replaces that YES. Two
+entries of the table are not controls of the run but tell `var_uc_value` how to read VAR_UC: `VAR_UC_SCOPE` (a
+`\$SET`, a global, or no value) and, when `licence_level` is not 0, `SYSTEM.LICENSELEVEL`.
+
+The compile is made for the table alone: it refuses nothing and ends at the include of maindrv.mod.
+`dirs` are the folders of the DD files, searched after the run file's own folder. When a DD file
+(`.dd`, `.dds`) is found in none of them, the run file is compiled alone, with every DD file read as
+an empty file, so that the table can be made for a run file kept without its data (a reference
+folder's `raw/tjl_<run>.run`): a control a DD file sets with `\$SETGLOBAL` is then not seen, and
+neither is data a `\$IF` line of the run file tests (U28). Only a DD file named by a plain relative path
+is read as empty: one named with an absolute path or with `..` in its path is not, and the compile stops
+when it is not found. With the DD files at hand the table is GAMS's.
+
+A run file that never includes maindrv.mod is read to its end (the table an include on a last line
+would see). One that includes initmty.tm (MACRO YES) stops with the DD reader's `UnportedError`, and
+one that names an extension as an argument of initmty.mod with an `ArgumentError`: the extension
+joins %EXTEND% (initmty.mod L473), which the table does not hold.
+
+# GAMS: the run file; initsys.mod L35-36, initmty.mod L138, L415-490, initmty.*, setglobs.gms L339, v4.9.8
 """
-function run_switches(path::AbstractString)
-    sw = Dict{String,String}()
-    for ln in eachline(path)
-        startswith(lstrip(ln), "*") && continue
-        m = match(r"^\s*\$\s*set(?:global|local)?\s+(\w+)\s+'?([^'\s]*)'?"i, ln)
-        m === nothing || (sw[uppercase(m[1])] = m[2])
+function run_switches(path::AbstractString; dirs=String[], licence_level::Integer=0)
+    run = abspath(path)
+    isfile(run) || throw(ArgumentError("no run file $run"))
+    datafile(f) = lowercase(splitext(f)[2]) in (".dd", ".dds") && !isabspath(f) && !occursin("..", f)
+    missing_dd(e) = (m = e isa DDSyntaxError ? match(r"^\$(?:BAT)?INCLUDE: (.+) not found$", e.msg) : nothing;
+                     m !== nothing && datafile(m[1]) ? String(m[1]) : nothing)
+    no_maindrv(e) = e isa DDSyntaxError && occursin("does not reach \$BATINCLUDE maindrv.mod", e.msg)
+    function table(runfile, dd)
+        g = GamsCompile(; dirs=[times_source(); dd], licencelevel=Int(licence_level), full=false)
+        g.snap = ControlSnap(true)
+        try
+            gams_compile!(g, runfile)
+        catch e
+            e isa ControlsDone && return maindrv_switches(g)
+            rethrow()
+        end
+        throw(ArgumentError("run_switches: $run was compiled without reaching \$BATINCLUDE maindrv.mod"))
     end
-    return sw
+    # a copy of the run file in a folder of its own, with the line that ends the table when the file has none
+    function copy_of(runfile, last)
+        dir = mktempdir()
+        c = joinpath(dir, basename(run))
+        write(c, read(runfile, String) * (last ? "\n\$BATINCLUDE maindrv.mod mod\n" : ""))
+        return c
+    end
+    dd = abspath.(String.(dirs))
+    file, where = run, dd
+    # with every DD file at hand: the run as it is. A file that never includes maindrv.mod is read to its end
+    try
+        return table(file, where)
+    catch e
+        if no_maindrv(e)
+            file, where = copy_of(run, true), [dirname(run); dd]
+            try
+                return table(file, where)
+            catch e2
+                missing_dd(e2) === nothing && rethrow()
+            end
+        elseif missing_dd(e) === nothing
+            rethrow()
+        end
+    end
+    # a DD file is not at hand: the run file alone, in a folder of its own, with every DD file read as empty
+    # (some of them without the others would be data without its sets)
+    alone = file == run ? copy_of(run, false) : file
+    stub!(f) = (mkpath(joinpath(dirname(alone), dirname(f))); write(joinpath(dirname(alone), f), "* a DD file read as empty by run_switches\n"))
+    for ln in eachline(run)
+        m = match(r"^\$\s*(?:bat)?include\s+['\"]?([^\s'\"]+)"i, ln)
+        m === nothing || !datafile(m[1]) || stub!(m[1])
+    end
+    for _ in 1:1000
+        try
+            return table(alone, String[])
+        catch e
+            if no_maindrv(e) && file == run           # no include of maindrv.mod: read to the end
+                file = alone
+                write(alone, read(alone, String) * "\n\$BATINCLUDE maindrv.mod mod\n")
+                continue
+            end
+            f = missing_dd(e)
+            (f === nothing || isfile(joinpath(dirname(alone), f))) && rethrow()
+            stub!(f)
+        end
+    end
+    throw(ArgumentError("run_switches: $run includes more than 1000 DD files that are not at hand"))
 end
 
 """
@@ -168,7 +252,10 @@ Run a TIMES model from its run file and DD files, without GAMS:
 4. with `solve=true`, solve it (HiGHS by default, with `threads` threads; another JuMP optimizer
    takes its own options, e.g. `JuMP.optimizer_with_attributes`) and, with
    `write_solution=true`, write the level and marginal of every variable and equation to
-   `out/solution/` (Arrow files; layout in docs/arrow-v1.md);
+   `out/solution/` (Arrow files; layout in docs/arrow-v1.md). A model with integer columns (retirement in
+   blocks, RCAP_BLK) is solved by HiGHS to a zero relative gap unless the option file gives
+   `mip_rel_gap`; another optimizer keeps its own gap. Where the solver gives no marginals for it, as
+   HiGHS, they are written as NA, with a message, and step 5 is left out;
 5. after an optimal solve with %TIMESED% neither 0 nor YES (an elastic demand base run, maindrv.mod
    L121-122), write the base prices to `out/com_bprice` and `out/%GDXPATH%%RUN_NAME%_DP`, Arrow
    folders that a later run with %TIMESED% YES reads in place of GAMS's GDX files (`write_bprice`;
@@ -187,6 +274,11 @@ sets YES in its own file only). TIMES.jl generates the model under NO, which GAM
 generates a model at a SOLVE statement only): the model is the one a solve would get. Except a
 stepped run: it returns before any model is generated, and `pp_clean!` is not run there, where
 solve.mod L12 runs pp_clean.mod in every step; nothing is written from that state.
+
+A sensitivity run (SENSIS YES without SPINES YES, and without TIMESTEP) with SOLVE_NOW NO does not compile
+in GAMS (solve.stc L56), nor does a SPINES run stepped by TIMESTEP (solve.stp L316, pextlevs.stc); both compile
+with YES. They are refused where maindrv.mod is reached, with an `UnportedError`, before a stepped run's
+`:stepped` return (`solve_now_unported`, src/dd/controls.jl; M1.5 change 24).
 
 Under NO, TIMES.jl stops in two places where GAMS does not. The option file is looked for and read
 before the run's SOLVE_NOW is known: an `optfile` path that does not exist throws, the notes on
@@ -207,7 +299,9 @@ it, goes to `out/steps/<k>/solution/` (`write_step_solution`), and there is no `
   `*` comments) with HiGHS's own option names. A line HiGHS does not take is left out with a note,
   and `threads` stays the limit (`highs_options`). Another solver's file in the run folder, such as
   VEDA's `cplex.opt`, is not read: the run says so.
-- `licence_level`: GAMS's `%SYSTEM.LICENSELEVEL%`, 0 as a full licence (`docs/known-differences.md` K3).
+- `licence_level`: GAMS's `%SYSTEM.LICENSELEVEL%`, 0 as a full licence (`docs/known-differences.md` K3). 2, a
+  demo licence, sets VAR_UC YES (initmty.mod L448) unless the run file's own `\$SET`, or its `\$SETGLOBAL` after
+  `\$BATINCLUDE initmty.mod`, says otherwise.
 - `verbose`: print one line per stage, starting `==` (as `scripts/run_dd.jl` does).
 - `pool_markers`: tell the workstation's run pool when the solve is over (`pool_phase`), so that the
   run keeps one thread from there. Only for a process whose last solve this is (`scripts/run_dd.jl`),
@@ -305,8 +399,9 @@ function run_model(runfile::AbstractString; dd=String[], out=nothing, solve::Boo
     tw = @elapsed write_dump(g, out; source="$name: compiled from its DD files by TIMES.jl")
     say("== $name: compiled in $(round(t; digits=1)) s ($(g.warnings) compile warnings), input written to $out in ",
         round(tw; digits=1), " s")
-    sw = run_switches(run)
+    sw = maindrv_switches(g)                       # the controls as GAMS compiled them (M1.5 change 18)
     tm = TimesModel(out; switches=sw, reduce=uppercase(get(sw, "REDUCE", "NO")) == "YES")
+    dsc_empty_blocks!(tm, g)                      # init_ext.dsc L19: RCAP_BLK DEFINED with no record
     qa_warnings!(tm, g.warnings)                  # $IF WARNINGS (ppmain.mod L35)
 
     tp = 0.0
@@ -367,6 +462,7 @@ function run_model(runfile::AbstractString; dd=String[], out=nothing, solve::Boo
     say("== $name: model generated in $(round(tg; digits=1)) s: ", JuMP.num_constraints(m; count_variable_in_set_constraints=false),
         " rows, ", JuMP.num_variables(m), " columns")
     solve || return result(true, :generated; tm=tm)
+    highs && mip_gap!(attrs, m) && say("== $name: ", discrete_columns(m), " integer columns: solved to a zero relative gap (mip_rel_gap 0)")
     JuMP.set_optimizer(m, optimizer)
     JuMP.set_silent(m)
     gate!()
@@ -379,6 +475,9 @@ function run_model(runfile::AbstractString; dd=String[], out=nothing, solve::Boo
     st = JuMP.termination_status(m)
     obj = st == JuMP.OPTIMAL ? JuMP.objective_value(m) : nothing
     say("== $name: ", JuMP.solver_name(m), " ", st, " in ", round(ts; digits=1), " s", obj === nothing ? "" : ", objective $obj")
+    JuMP.has_values(m) && !JuMP.has_duals(m) && discrete_columns(m) > 0 &&
+        say("== $name: the solver gives no marginals for a mixed-integer model: ",
+            write_solution ? "the saved solution has levels only (marginals NA), and no base prices" : "levels only")
     if write_solution && JuMP.has_values(m)
         sdir = joinpath(out, "solution")
         tw = @elapsed TIMES.write_solution(tm, sdir; source="$name: solved by TIMES.jl from its DD files",

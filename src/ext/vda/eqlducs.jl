@@ -25,7 +25,7 @@
 #
 # Not translated: the discrete unit commitment, L126-175 (%DUC% = YES: the
 # binary var_onind, eq_sdind_1/0 and DP_UNS, a MIP; refused by the generation
-# driver), and the SPRSV term of eq_sudload (the ABS extension; refused).
+# driver), and the SPRSV term of eq_sudload, which is in src/ext/abs (`sprsv!`).
 #
 # Macros (L53-64): sdtol is .001; v_u(x,..) is VAR_&x; SUDHFR(r,s,x,sl) is
 # (G_YRFR(r,s) x G_YRFR(r,sl))/2/RS_STGPRD(r,s); %CAPON% is the capacity
@@ -325,7 +325,7 @@ expanded; see the head of this file):
 
     eq_sudload(RTP_VINTYR(R,V,T,P),S)\$(PRC_TS(R,P,S)\$RP_DP(R,P))..
       VAR_ACT(R,V,T,P,S)/G_YRFR(R,S)/PRC_CAPACT(R,P) =E=
-      (%CAPON%%UPSCAPS%)*ACT_MINLD(R,V,P) + VAR_UDP(R,V,T,P,S,'FX')*(COEF_AF(R,V,T,P,S,'UP')-ACT_MINLD(R,V,P)) [SPRSV: ABS, refused];
+      (%CAPON%%UPSCAPS%)*ACT_MINLD(R,V,P) + VAR_UDP(R,V,T,P,S,'FX')*(COEF_AF(R,V,T,P,S,'UP')-ACT_MINLD(R,V,P)) [SPRSV: the reserve, under ABS YES, `sprsv!`];
 
     eq_sudtime(RTP_VINTYR(R,V,T,P),TSL,S,BD)\$(PRC_TSL(R,P,TSL)\$TS_GROUP(R,TSL,S)\$ACT_TIME(R,V,P,BD)\$RP_DP(R,P))..
       SUM(BDLOX(BD), VAR_UPS(R,V,T,P,S,'N') - SUM((RS_UP(R,S,JS),RJ_SL(R,JS,SL)),
@@ -569,6 +569,7 @@ function eq_lducs!(tm::TimesModel)
             capon!(rhs, ml, r, v, t, p)
             upscaps!(rhs, ml, r, v, t, p, s)
             udp!(rhs, gv(coef_af, (r, v, t, p, s, "UP")) - ml, r, v, t, p, s, "FX")
+            abs_on(tm) && sprsv!(rhs, tm, r, v, t, p, s)                     # SPRSV (L60-61; src/ext/abs, M1.7 change 7)
             gconstraint!(tm, "eq_sudload", (r, v, t, p, s, swx(tm)), "E", lhs, rhs) === nothing || (n += 1)
         end
     end

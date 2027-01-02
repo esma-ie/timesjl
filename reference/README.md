@@ -329,19 +329,59 @@ per run and at most 4 runs at a time" (29 Oct 2026):
   thread's work, with its class earmarked in the ledger (James, 2 Dec 2026;
   before, it reserved its class from its start). It takes the class when its
   GAMS log shows the solver starting ("--- Executing CPLEX"), without waiting:
-  GAMS has its threads from the command line. Every other run of the pool
-  counts earmarked threads as taken, so the solve starts on free threads (in
-  the job scheduler, only a job of 1 thread that ends within 15 minutes may
-  start on them). The pre-solve and CONVERT runs, which do not solve, reserve 1. While a run with
-  one SOLVE goes on, the harness reads its GAMS log: at CPLEX's "Barrier time"
-  it keeps 2 threads (crossover), and once GAMS reads the solution back, 1. A
-  stepped run, or a solver log it does not recognise, keeps its class from its
-  first solve to the end. The manifest records `pool_threads`,
-  `pool_phases` and the run's `peak_ram_gb`.
+  GAMS has its threads from the command line. A GAMS/HiGHS solve is charged 2
+  threads instead of its class (James, 31 Dec 2026; tq-q11; `solve_hold` in
+  `runlimits.py`); the thread count GAMS is given stays the class. It holds
+  the 2 from its first solve to the end of the run, since its log has no
+  "Barrier time" line. A timing run of the queue still waits for such a solve.
+  Every other run of the pool counts earmarked threads as taken, so the solve
+  starts on free threads (in the job scheduler, only a job of 1 thread that
+  ends within 15 minutes may start on them). The pre-solve and CONVERT runs,
+  which do not solve, reserve 1. While a run with one SOLVE goes on, the
+  harness reads its GAMS log: at CPLEX's "Barrier time" it keeps 2 threads
+  (crossover), and once GAMS reads the solution back, 1. A stepped run, or a
+  solver log it does not recognise, keeps what it took (its class; 2 with
+  GAMS/HiGHS) from its first solve to the end. The manifest records
+  `pool_threads`, `pool_phases` and the run's `peak_ram_gb`.
+- The peak RAM is that of GAMS and every process it starts, together, read every
+  tenth of a second for the first 10 seconds and every 2 seconds after that, with
+  the kernel's own record of each process's peak (Linux) for what falls between
+  two readings. A process that starts and ends between two readings is not seen.
+  From harness 0.3.14 `peak_ram_gb` is given to the MB, and is null
+  when nothing could be read: null means "not measured". Until 0.3.13 the readings
+  were 2 seconds apart from the start, the first one taken as GAMS started, so a
+  run of under 2 seconds (almost every run of a demo12 case) was recorded as 0.0 or
+  0.01. From 0.3.14 only a run that ends within about a tenth of a second can
+  still get such a value. Both are read as "not measured", whatever the harness: GAMS alone takes
+  more (the smallest peak measured is 0.033 GB). The same change makes
+  `wall_s` end when GAMS ends; before, it ended at the next reading, up to 2
+  seconds later, so a run of a fifth of a second was recorded as 2.0 seconds. Do
+  not compare `wall_s` of short runs across the two.
 - A run starts only when its threads are free (reserved threads within 48 less
   the 2 kept free; the measured load also leaving 2 CPUs idle) and its RAM is
-  free (its last `peak_ram_gb` plus 10%, or 16 GB the first time). There is no
-  limit on the number of runs. The ledger is one JSON file per run in
+  free: the `peak_ram_gb` of its last OK run plus 10%, and 0.5 GB at least
+  (`ram_need` in `runlimits.py`). A run with no measured peak reserves its model's
+  `ram_gb`, a key a suite entry may carry (GB, above 0); without the key, 4 GB for
+  the `crafted` tier and 16 GB for any other model (`first_ram_gb`). The 4 GB is
+  from the reference jobs of 126 crafted demo12 cases, each of which held at most
+  0.45 GB, the harness included (read by the job scheduler every 5 seconds).
+- A run that was not OK may have stopped before its peak, so it can raise what the
+  next one reserves, never lower it: after a good run of 60 GB and any number of
+  failed ones, the next reserves 66 GB, or 10% above the largest failed peak if
+  that is more. OK is judged per run, by the rules that make a reference OK or
+  CHECK (`runs_ok` in `make_reference.py`): the return code, the status, gap and
+  solver of every solve, the dumps and Veda files it owes and, for a case made to
+  abort, its abort.
+  A solve cut short by its time limit is therefore not OK, though GAMS returns 0.
+  The manifest carries what the runs before it showed (`ram_known`, per run:
+  `ok_gb`, the peak of the last OK run, and `failed_gb`, the largest since then),
+  because the folder of the old reference is removed before the first run. While
+  there is no manifest the same record is in the work folder
+  (`<work>/<model>/<variant>/ram_known.json`), so an interrupted pass loses only
+  its own peaks; that file is not found if the next pass is given another `--work`
+  or the work folder is deleted. Harness 0.3.13 and earlier carry nothing: after
+  them only the manifest's own runs count.
+- There is no limit on the number of runs. The ledger is one JSON file per run in
   `<temp>/timesjl-run-slots`, changed under a lock file; the wait to start is
   `slot_wait_s`, not part of `wall_s`. Runs that do not use the ledger (Veda, a
   Julia script started without the launcher below) are seen only through the
@@ -374,6 +414,33 @@ $py = "C:\git\esma\.timesjl-venv\Scripts\python.exe"
   the command, so the reservation covers model generation. The command gets
   `TIMESJL_THREADS` set to the class, which the scripts give to HiGHS.
 - The command's output appears as usual, and its exit code is the launcher's.
+  `m13_gate.jl`, `m13_probe.jl`, `m12_probe.jl`, `m13_replay.jl` and
+  `m13_cross_eval.jl` end with 0 if every comparison made passed, 1 if one
+  failed or the script stopped in an error, 4 if nothing failed but TIMES.jl
+  refuses a run ("not translated"), and 5 if something asked for was not
+  compared: nothing at all, no run of a model named on the command line, the
+  matrix or solve of an option of `m13_gate.jl`, the steps of a stepped run
+  (with or without options), or a variant named for `m13_cross_eval.jl`.
+  Their last line says which and why, and names every comparison of the gate
+  that the reference holds nothing for, without a change of the code: a coef or
+  pre-solve dump, symbols a dump lacks, a QA log, or for a stepped run GAMS's
+  status codes of a step or GAMS/HiGHS's objective (`scripts/gate_exit.jl`).
+  A missing dump gives 5 where something asked for depends on it: the equ, coef
+  or pre-solve dump of a stepped run, the coef or pre-solve dump with
+  `--from-dd` or `--solve`.
+  Where a dump holds none of the symbols, the line of that comparison says "no
+  symbol compared", neither PASS nor FAIL. An unknown option stops them with 1.
+  To `tq` every code but 0 is a job that did not pass; its times still count
+  (`tq report`, `tq spread`, a bisect, the length that orders the queue) if the
+  last line shows that the script came to its own end. In `tq report` a
+  job that broke off is listed with its state, never with its time (`tq list
+  --all` shows the minutes of every finished job). This needs one log per job,
+  the default: when two queue jobs write to one log (`--log`), a step time of a
+  job that broke off is counted for the other job in `tq report`, if it was
+  written while the other ran. Until 31 Dec 2026 the scripts ended with 0 also
+  after a FAIL line, and `m11_probe.jl`, `m11_large.jl`, `m14_probe.jl` and
+  `parity_report.jl` still do:
+  read their text.
   The launcher's own lines start `[pool_run]` and go to the error output: what
   it reserved, and at the end the exit code, the phases and the peak RAM
   (`--quiet` leaves them out, `--record <file>.json` saves them). In a script
@@ -632,20 +699,139 @@ python reference/python/make_reference.py \
     --root times_nz_dd=../timesjl-sources/TIMES-NZ
 ```
 
-Each model/variant ends with `OK` or `CHECK`; `CHECK` means a GAMS run returned
-an error, an expected dump is missing, the steps of a stepped run have
-another size in the CONVERT run than in the solve run, or a solve run is not
-optimal (harness 0.3.11; q1 of 18 Dec 2026, answered no on 21 Dec 2026):
+Each model/variant ends with `OK` or `CHECK`; `CHECK` means a GAMS run
+returned an error, an expected dump is missing, the steps of a stepped run
+have another size in the CONVERT run than in the solve run, or a solve run is
+not optimal (harness 0.3.11; q1 of 18 Dec 2026, answered no on 21 Dec 2026):
 every `solve_<solver>` run, the second solver's too, must end with model
 status 1 and solve status 1 (`solveinfo`: `modelstat`, `solvestat`, from the
 run's last SOLVE), and so must every SOLVE of its listing (`solves`, or a
-stepped run's `steps`). A solve run with no codes recorded is CHECK as
-well. The line names the run and its raw codes, e.g. `CHECK (not optimal:
+stepped run's `steps`). A solve run with no codes recorded is CHECK as well.
+The line names the run and its raw codes, e.g. `CHECK (not optimal:
 solve_cplex: modelstat 7, solvestat 3)`; the codes of each such SOLVE are also
-printed under it. The pre-solve and CONVERT runs solve nothing and are not
-checked this way, and neither is a crafted case made to abort
-(`expect_abort`), whose abort check stands in for it. `raw/` holds the listings. A
-model whose `--root` is missing stops the run before any GAMS call.
+printed under it. A solve that returned no solution has no objective (GAMS
+writes NA; `objective` is null in the manifest) and is CHECK (harness 0.3.12).
+The pre-solve and CONVERT runs solve nothing and are not checked this way, and
+neither is a crafted case made to abort (`expect_abort`), whose abort check
+stands in for it. `raw/` holds the listings. A model whose `--root` is missing
+stops the run before any GAMS call.
+
+A mixed-integer solve (harness 0.3.12; James, 30 Dec 2026, plan-q38) is made
+with a zero relative gap: `equ_ext.tjlref` sets `OPTION OPTCR = 0` when TIMES
+will solve a MIP (solve.mod L24, L30-31); ETL keeps its own 1e-6 (initmty.etl
+L9). The run's `mixed_integer` in the manifest records the rule, the gap
+required, and for each SOLVE the solver GAMS ran and the gap in force, read
+from the solver's log. CHECK marks a run with another gap in force, relative
+or absolute; one whose log does not show the gap (the solver's own default,
+e.g. an absolute 1e-6); one whose listing shows another number of solves than
+its log has solver calls (`OPTION SOLPRINT=SILENT`); and a solve run without
+this record in a reference that has a mixed-integer run (kept by an `--only`
+pass from an earlier harness: rerun it in full). Under ETL an absolute gap is
+recorded and not judged. The hook also gives the MIP to the harness's solver
+(`OPTION MIP = %gams.lp%`; `LP=` alone does not), CONVERT included, and a
+solve that another solver made is CHECK.
+
+From harness 0.3.13 every run also names its solver for all three linear model
+types on the command line, `LP=`, `MIP=` and `RMIP=` (left out for a type the
+solver does not take, such as `MIP=` for IPOPT). The hook's `OPTION MIP` stays:
+an `OPTION MIP` in a run file goes before the command line, and the hook comes
+after both. TIMES itself never solves an RMIP (`solve.mod` L24-33). For an LP
+run the two parameters are the only change to the command line.
+
+The command line does not prove which solver ran, since an `OPTION` statement
+goes before it. So each run in the manifest holds two records, LP runs included:
+
+- `solvers_asked`, what was asked: `run`, the solver the run is named after
+  (CONVERT in the CONVERT run), and `command_line`, the last solver named there
+  for each model type, a suite entry's `gams_args` included;
+- `solvers_ran`, what GAMS ran: the model type and the solver of every SOLVE, from
+  the SOLVE SUMMARYs of the listing (`solves`), the number of these
+  (`solve_summaries`) and the number of solver calls in the log (`solver_calls`).
+
+The reference is CHECK (`not the solver asked for`) when a solve run or the
+CONVERT run has a SOLVE made by another solver than either record of
+`solvers_asked` names for it, when the two numbers differ (`OPTION
+SOLPRINT=SILENT` writes no SOLVE SUMMARY), or when no SOLVE was read. Two cases
+it is there for: a `MIP=` in `gams_args`, which the hook overrides, and a line
+such as `option reslim=100, LP=cplex;` in a run file, which the harness does not
+take out (it takes out a line that holds only `option LP=...;`).
+
+A run made by an older harness has no `solvers_ran`. An `--only` pass keeps such a
+run as it is and does not turn the reference to CHECK for this: the solver of its
+LP solves is then not recorded, and only its name and its `raw/` listing tell it.
+A mixed-integer run of harness 0.3.12 is still checked through `mixed_integer`.
+
+**Indicator constraints (`DUC YES`, the discrete unit commitment; harness
+0.3.13).** TIMES does not put them in the model it generates. At run time
+`eqlducs.vda` writes two option file lines to `indic.txt` (L145-152), for
+example `indic eq_sdind_0(...)$var_onind(...) 0`, sets the option file number
+to 2 (L152; `solve.mod` L14), and makes `cplex.op2` from `cplex.opt` and those
+lines, if `cplex.opt` is in the work folder (L153; L154 for Xpress; no other
+solver). Without them the rows `eq_sdind_0` and `eq_sdind_1` (L158-175) hold
+together, which is another model. So for a run file with `DUC YES` the
+harness:
+
+- places a `cplex.opt` with one comment line where the model has none;
+- refuses to start with a solver other than CPLEX and Xpress;
+- records the lines, the option file the solver read and its text in the run's
+  `indicators`, keeps `raw/tjl_<run>_indic.txt`, and ends with CHECK if a solve
+  run's option file lacks the lines;
+- gives CONVERT its options as `convert.op2`. CONVERT has no option for an
+  indicator, so `matrix/` holds both equations as ordinary rows; `indicators`
+  of the CONVERT run says which column switches each row on, and at which value.
+
+Three forms of the switch are not seen beforehand: a `DUC` set in an included
+file, one in double quotes (`$SET DUC "YES"`), and one behind a condition
+(`$IFI 1==1 $SET DUC YES`). No file is placed and no solver refused for them, and
+the run ends with CHECK if a solve's option file lacks the lines. A stepped run
+with `DUC YES` is not built (its steps use the same option file numbers).
+
+## Probes of GAMS and its solvers
+
+[`probes/`](probes/) holds tiny GAMS models, with no TIMES data, for what the
+mixed-integer references depend on and GAMS's documentation does not settle:
+
+```
+python reference/probes/run_probes.py --out <folder>
+```
+
+| Probe | Question | Cases |
+| --- | --- | --- |
+| `sos1_semicontinuous` | Does the solver honour SOS1 variables, and semi-continuous ones with a finite and an infinite upper bound (`mod_vars.dsc` L14-19)? | CPLEX (the control), HiGHS |
+| `default_mip_solver` | Which solver does a MIP get when `MIP=` is not given, and does `LP=` change it? | no solver named, `LP=CPLEX`, `LP=HIGHS`, all three named |
+| `mip_marginals` | Which marginals does a MIP return: those of the LP with the discrete variables fixed, of the relaxation, or none? | both, each bare, with the settings of a TIMES solve, and with `requestMarginals=1` too; CPLEX also with `solvefinal 1` |
+| `convert_types` | How does CONVERT record the type of a discrete column in `DumpGDX` and `DictMap`? | CONVERT, with the harness's options |
+
+Each `.gms` file states the results it can have and what each means. The script
+writes `probe_<name>.txt`: the GAMS version, the solver that ran and the result,
+with no licence line, no path and no time.
+
+The answers (GAMS 54.6.1, 1 January 2027):
+
+- **SOS1 and semi-continuous variables.** CPLEX honours both. HiGHS honours
+  semi-continuous variables, with a finite and with an infinite upper bound, but
+  refuses a model with SOS1 variables (model status 14, solve status 6, no
+  solution). So a case with SOS1 variables (the lumpy investments, `VAR_DNCAP`)
+  has CPLEX as its only reference.
+- **Default solver.** A MIP goes to CPLEX when no solver is named, and also with
+  `LP=HIGHS` alone; with `MIP=HIGHS` HiGHS solves it. Hence the three
+  parameters of every run.
+- **Marginals.** As the harness runs a MIP, GAMS returns NA as the marginal of
+  every row and column, with either solver. This is GAMS 54's default, not an
+  effect of the probe: the solve of the LP with the discrete variables fixed,
+  which gives the marginals, is skipped unless asked for (release notes of GAMS
+  54: `requestMarginals`, and CPLEX's `solvefinal`, now 0). With
+  `requestMarginals=1`, or `solvefinal 1` in `cplex.opt`, CPLEX returns those of
+  the fixed LP. HiGHS has no such option and returns NA with
+  `requestMarginals=1` too. NA counts as nonzero in a `$`-condition and stays NA
+  in a product, so the TIMES reports taken from marginals (`PAR_COMBALEM`,
+  `PAR_ACTM`, `PAR_NCAPM` and the others, `rptmisc.rpt` L21-64) read NA; those
+  taken from levels do not change. The harness does not ask for marginals.
+- **CONVERT.** `jb`, `ji`, `jsc` and `jsi` hold the column, `js1` and `js2` the SOS
+  set and the column, and a column is in one of them only. The bounds of a
+  semi-continuous column in `x` are its two limits, not 0 and the upper one. The
+  label of a discrete column follows its type (`b3`, `sc5`, `s1s1('7')`) and is the
+  same in `DictMap`. `canonical_from_dump` (`src/reference/lp.jl`) reads them.
 
 ## Without a licensed GAMS
 

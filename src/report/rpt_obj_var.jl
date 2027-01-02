@@ -79,8 +79,8 @@ readbprice.mod L23  \$SETGLOBAL MX %MX% SET TIMESED 'YES'
   with is for the wiring of the reports (M1.6 change 18) to supply, through the `timesed`
   argument of `rpt_obj_var!`.
 - A run file's `\$SETGLOBAL TIMESED YES` is overwritten by setglobs.gms L339
-  (`\$SETGLOBAL TIMESED 0`), while a `\$SET` is not: the switches do not tell the two apart (the
-  limits of `rpt_ctst`, src/report/rptlite.jl), and a TIMESED found there is read as a `\$SET`.
+  (`\$SETGLOBAL TIMESED 0`), while a `\$SET` is not: `run_switches` gives 0 for the first and the
+  run's value for the second (M1.5 change 18, G94).
 
 # GAMS: maindrv.mod L25-30, readbprice.mod L13-23, v4.9.8
 """

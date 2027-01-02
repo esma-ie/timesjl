@@ -31,7 +31,10 @@
 # under SENSIS alone it stays on (refused, `objann_unported`).
 #
 # Not translated, refused with a message (`objann_unported`):
-# - DAM_COST data: eqobjcst.tm L55-56 (the damage costs in EQ_ANNVAR);
+# - DAM_COST data: eqobjcst.tm L55-56 (the damage costs in EQ_ANNVAR). A
+#   lasting refusal (m15-q3, James, 1 Jan 2027): GAMS 54.6.1 does not
+#   compile the combination in TIMES v4.9.8 (errors at eqdamage.mod L96 and
+#   L98, through eqobjcst.tm L56; G107);
 # - %TIMESED% YES with a demand aggregate (MI_DMAS) that has no MI_ESUB
 #   record in any period (an EPS record is one): the term of eqobjcst.tm
 #   L57-61 (`annvar_dmas!`) is then empty for it. By the source GAMS
@@ -82,13 +85,8 @@ Whether the annualised objective is on: `%OBJANN%` is YES in any case
 GAMS: maindrv.mod L33-36; eqobj.mod L70; mod_equa.mod L31, L49, v4.9.8.
 """
 function objann_on(tm::TimesModel)
-    yes(name) = uppercase(gswitch(tm, name, "")) == "YES"
-    yes("OBJANN") || return false
-    stages = gswitch(tm, "STAGES", "")
-    yes("STAGES") && (stages = "YES")      # L33
-    yes("SENSIS") && (stages = "Yes")      # L34
-    yes("SPINES") && (stages = "YES")      # L35
-    return stages != "YES"                 # L36
+    uppercase(gswitch(tm, "OBJANN", "")) == "YES" || return false
+    return stages_switch(tm.switches) != "YES"                 # L33-35 (sow_tags.jl), then L36
 end
 
 """
@@ -119,6 +117,10 @@ of these, RVPRL only, and also Y_EOH (solve.stp L118-119) and, under LINFLO,
 OBJ_DIVIV (coef_alt.lin L156, through solve.stp L124). Without early
 retirements a stepped run is translated (the file header; M1.5 change 22 c).
 
+The refusal of DAM_COST data is lasting (m15-q3, James, 1 Jan 2027): GAMS 54.6.1
+stops such a run of TIMES v4.9.8 with a compilation error at eqdamage.mod L96
+and L98, through eqobjcst.tm L56 (G107), so there is nothing to translate.
+
 The test on DAM_COST reads the data as they stand when it is called.
 eqdamage.mod L28 removes the EPS records of DAM_COST at eqmain.mod L262,
 after eqobj.mod. So with a DAM_COST that holds only EPS records,
@@ -128,19 +130,19 @@ after eqobj.mod. So with a DAM_COST that holds only EPS records,
 GAMS: eqobjann.tm L27-28; eqobjcst.tm L39, L55-56, L57-61; maindrv.mod
 L34, L36; solve.stp L118-119, L124, L127-128; eqobsalv.mod L23, L36, L52,
 L61; prepret.dsc L134-156; coef_alt.lin L156; pp_micro.mod L39;
-bnd_elas.mod L19, L30; eqdamage.mod L28 (eqmain.mod L262), v4.9.8.
+bnd_elas.mod L19, L30; eqdamage.mod L28 (eqmain.mod L262), L96, L98, v4.9.8.
 """
 function objann_unported(tm::TimesModel)
     out = String[]
     objann_on(tm) || return out
     d = tm.data
-    uppercase(gswitch(tm, "SENSIS", "")) == "YES" &&
+    switch_yes(tm.switches, "SENSIS") &&                       # maindrv.mod L34: `$IFI`, no quotes
         push!(out, "OBJANN YES with SENSIS YES (maindrv.mod L34 sets STAGES to 'Yes', which L36 does not read as YES, so OBJANN stays on in a sensitivity run: eqobj.mod L70, eqobjann.tm)")
     # early retirement on as `rcap_ctx` reads it (VNRET defined: RP_RTF in the data), or a PRC_RCAP member
     stepped(tm) && (Reference.has_symbol(d.dump, "RP_RTF") || !isempty(gset_opt(d, "PRC_RCAP", 2))) &&
         push!(out, "OBJANN YES in a stepped run with early retirements (eqobjann.tm L27-28, eqobjcst.tm L39: the retirement terms read data that solve.stp recomputes in each step: OBJ_SUMS, OBJSCC and OBJ_DCEOH, L127, and RVPRL, L128, in EQ_OBJANN; RVPRL and Y_EOH, L118-119, in EQ_ANNFIX, with OBJ_DIVIV, L124, under OBJ LIN or under OBJ ALT without OBLONG; no GAMS reference of such a run)")
     hasdata(tm, "DAM_COST", 4) &&
-        push!(out, "OBJANN YES with damage costs (eqobjcst.tm L55-56: eqdamage.mod E in EQ_ANNVAR)")
+        push!(out, "OBJANN YES with damage costs (eqobjcst.tm L55-56: TIMES v4.9.8 does not compile with this combination. GAMS 54.6.1 stops with a compilation error at eqdamage.mod L96 and L98, through eqobjcst.tm L56. TIMES.jl refuses the run too, and the refusal is lasting)")
     if timesed_on(tm)
         esub = Set((k[1], k[3]) for k in keys(gparam_opt(d, "MI_ESUB", 3).values))   # (r,com) with an MI_ESUB(r,t,com) record, EPS included
         any(k -> !((k[1], k[2]) in esub), gset_opt(d, "MI_DMAS", 3).keys) &&
@@ -548,7 +550,7 @@ has no record in the first period (bnd_elas.mod L30: `T(TT+1)`). EQ_OBJELS
 stays in the model under OBJANN (mod_equa.mod L30 is before L31), so where
 both conditions hold the same product is in EQ_OBJ through VAR_OBJELS and
 through VAR_OBJ(R,'OBJVAR',CUR): translated as written (D73, a candidate).
-The damage term (eqobjcst.tm L55-56) is refused (`objann_unported`).
+The damage term (eqobjcst.tm L55-56) is refused for good (`objann_unported`): GAMS does not compile it (G107).
 
 NCAP_PASTI has no PASTYEAR test in these rows. V is MODLYEAR, T and TT are
 MILESTONYR (G8). "DEFINED VNRET" is early retirement on (`rcap_ctx`). The

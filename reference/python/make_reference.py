@@ -66,6 +66,7 @@ import datetime as dt
 import gzip
 import hashlib
 import json
+import math
 import os
 import platform
 import re
@@ -81,10 +82,10 @@ sys.path.insert(0, str(HERE))
 
 from runfile import build_dd_run, patch_run  # noqa: E402
 from runlimits import (DEFAULT_RAM_GB, GamsWatch, PoolRun, default_max_parallel, default_pool,  # noqa: E402
-                       default_slot_dir, limit_threads, model_threads, runfile_solves_once, threads_override)
+                       default_slot_dir, first_ram_gb, limit_threads, model_threads, ram_known, ram_need, runfile_solves_once, solve_hold, threads_override)
 from gdx2arrow import convert_gdx, gams_system_directory  # noqa: E402
 
-HARNESS_VERSION = "0.3.11"  # 0.3.11 (21 Dec 2026): solver_opt_override_dir, the reference override option file, and solver_options_source in each solve run; 0.3.10 (27 Nov 2026): M1.6, postsolve/ (the solution before the reports, www_out.cgi) and vd/ (gdx2veda's files); 0.3.9 (26 Nov 2026): the run pool (runlimits.py: thread classes, phases, peak RAM); 0.3.8 (26 Nov 2026): TIMES v4.9.8; a --only pass refuses a reference made with another TIMES commit; 0.3.7 (20 Nov 2026): $ONIMPLICITASSIGN in the pre-solve run of a SENSIS run (runfile.py); 0.3.6 (19 Nov 2026): work_files, files copied into the work folder (the base prices of elastic demand); 0.3.5 (15 Nov 2026): parse_solves reads MODEL STATISTICS with "N projected"; 0.3.4 (14 Nov 2026): steps/<k>/ of stepped runs (www_in.cgi, www_out.cgi); 0.3.3 (14 Nov 2026): equ/, the checkpoint of stepped runs (equ_ext.tjlref); 0.3.2 (9 Nov 2026): raw/tjl_presolve_qa_check.log; 0.3.1 (5 Nov 2026): --only convert; 0.3.0 (31 Oct 2026): M1.3 checkpoints, --only presolve; 0.2.4 (29 Oct 2026): run limits (threads, parallel runs); 0.2.3: model overrides; 0.2.2: raw/tjl_<run>.run; 0.2.1: extra_dd_dirs; 0.2.0: pre-solve run
+HARNESS_VERSION = "0.3.14"  # 0.3.14 (1 Jan 2027): peak_ram_gb of a run is measured from its first tenths of a second, to the MB, null when it was not measured (never 0.0), what is known of each run's RAM is carried from manifest to manifest (ram_known), and wall_s of every run ends when GAMS ends, not at the next look 2 s later; 0.3.13 (1 Jan 2027): MIP= and RMIP= on the command line beside LP=, what was asked (solvers_asked) and the solver GAMS ran for every SOLVE (solvers_ran) recorded, another one than asked for is CHECK, in an LP run too, and the indicator constraints of a discrete unit commitment run (indicators); 0.3.12 (1 Jan 2027): a solve without an objective (GAMS writes NA) is recorded with none and is CHECK; a mixed-integer solve is made with a zero relative gap (equ_ext.tjlref; ETL keeps 1e-6), by the solver asked for, and the gap in force and the solver are recorded (mixed_integer) and checked; a GAMS/HiGHS solve holds 2 threads of the run pool (solve_hold); 0.3.11 (21 Dec 2026): solver_opt_override_dir, the reference override option file, and solver_options_source in each solve run; 0.3.10 (27 Nov 2026): M1.6, postsolve/ (the solution before the reports, www_out.cgi) and vd/ (gdx2veda's files); 0.3.9 (26 Nov 2026): the run pool (runlimits.py: thread classes, phases, peak RAM); 0.3.8 (26 Nov 2026): TIMES v4.9.8; a --only pass refuses a reference made with another TIMES commit; 0.3.7 (20 Nov 2026): $ONIMPLICITASSIGN in the pre-solve run of a SENSIS run (runfile.py); 0.3.6 (19 Nov 2026): work_files, files copied into the work folder (the base prices of elastic demand); 0.3.5 (15 Nov 2026): parse_solves reads MODEL STATISTICS with "N projected"; 0.3.4 (14 Nov 2026): steps/<k>/ of stepped runs (www_in.cgi, www_out.cgi); 0.3.3 (14 Nov 2026): equ/, the checkpoint of stepped runs (equ_ext.tjlref); 0.3.2 (9 Nov 2026): raw/tjl_presolve_qa_check.log; 0.3.1 (5 Nov 2026): --only convert; 0.3.0 (31 Oct 2026): M1.3 checkpoints, --only presolve; 0.2.4 (29 Oct 2026): run limits (threads, parallel runs); 0.2.3: model overrides; 0.2.2: raw/tjl_<run>.run; 0.2.1: extra_dd_dirs; 0.2.0: pre-solve run
 EXPECTED_TIMES_VERSION = "4.9.8"  # v4.9.7 @ d9a6a25 until 26 Nov 2026 (CLAUDE.md, Baseline)
 EXPECTED_TIMES_COMMIT = "7064680"
 VARIANTS = {"reduce_off": {"REDUCE": "NO"}, "as_run": {}}
@@ -126,6 +127,112 @@ POSTSOLVE_SKIPS = {
 VDD_FILE = "times2veda.vdd"
 VD_SKIPS = ("stages", "macro")
 
+# The relative gap of a mixed-integer solve (harness 0.3.12; plan-q38, James, 30 Dec 2026): equ_ext.tjlref
+# sets OPTCR to 0 in such a run and names the rule in tjl_mip.txt. ETL keeps the value TIMES gives it
+# (initmty.etl L9, v4.9.8).
+MIP_RULE_FILE = "tjl_mip.txt"
+# The solver of a run (harness 0.3.13): LP=, MIP= and RMIP= on the command line, since LP= does not choose
+# the solver of a MIP. equ_ext.tjlref still sets OPTION MIP in a mixed-integer run, after any OPTION MIP of
+# the run file, which would go before the command line. What GAMS then ran is read from the listing
+# (ran_record) and checked (solver_problems). The solvers that take LP but not MIP, or not RMIP, get no
+# parameter for that type: GAMS stops on one. Both lists are all there are in gmscmpun.txt of GAMS 54.6.1.
+SOLVER_TYPES = ("LP", "MIP", "RMIP")
+NO_RMIP_SOLVERS = ("DECISC", "DECISM")
+NO_MIP_SOLVERS = ("CONOPT", "CONOPT3", "CONOPT4", "IPOPT", "IPOPTH", "KNITRO", "MINOS", "PATHNLP", "QUADMINOS", "SNOPT",
+                  "SOPLEX", *NO_RMIP_SOLVERS)
+MIP_OPTCR = {"zero": 0.0, "etl": 1e-6}
+MIP_TYPES = ("MIP", "MINLP", "MIQCP")
+# The gap a solver says it runs with, from its part of the GAMS log: (relative, absolute). A solver
+# option file goes before GAMS's OPTCR, and the model attribute reads NA, so only the log tells. Both
+# solvers print a gap only when it is not their own default, which is 1e-4 (relative) and 1e-6 (absolute)
+# for both. GAMS passes 0 for an OPTCR or OPTCA of 0, its OPTCA unless a run sets one, so a solve with zero
+# gaps prints both lines, and a line that is missing means the solver's default, never 0.
+GAP_LINES = {
+    "CPLEX": (r"^CPXPARAM_MIP_Tolerances_MIPGap[ \t]+(\S+)", r"^CPXPARAM_MIP_Tolerances_AbsMIPGap[ \t]+(\S+)"),
+    "HIGHS": (r"^[ \t]*mip_rel_gap[ \t]*=[ \t]*(\S+)", r"^[ \t]*mip_abs_gap[ \t]*=[ \t]*(\S+)"),
+}
+
+
+# The indicator constraints of the discrete unit commitment (DUC YES; harness 0.3.13). They are not in the
+# model GAMS generates: eqlducs.vda (v4.9.8) writes them at run time to INDIC.TXT (L145-152; lower case
+# under filecase=4) as option file lines, "indic eq_sdind_0(...)$var_onind(...) 0", sets OPTFILEID to 2
+# (L152), so that the solver reads <solver>.op2 (solve.mod L14), and makes that file as
+# "cat cplex.opt indic.txt > cplex.op2", only for CPLEX and Xpress and only if the .opt file is in the work
+# folder when GAMS compiles the line (L153-154). Without it, or with another solver, eq_sdind_0 and
+# eq_sdind_1 (L158-175) are both ordinary rows: another model is solved, and it may well end 1/1.
+INDIC_FILE = "indic.txt"
+INDIC_SOLVERS = ("CPLEX", "XPRESS")
+INDIC_BASE = "* TIMES.jl reference harness: no options; eqlducs.vda L153-154 (v4.9.8) needs the file to add its indicators\n"
+_DUC_SET = re.compile(r"^\s*\$\s*set(?:global|local)?\s+DUC\s+'?YES'?\s*$", re.IGNORECASE | re.MULTILINE)
+
+
+def sets_duc(run_text: str, gams_args: list[str] = ()) -> bool:
+    """Whether a run file (or a suite entry's gams_args) sets DUC YES in a line of its own. Three forms that
+    GAMS accepts are not seen here: a DUC set in a file the run file includes, one in double quotes
+    (``$SET DUC "YES"``) and one behind a condition (``$IFI 1==1 $SET DUC YES``). A solve of such a run whose
+    option file lacks the indicators ends with CHECK (indicator_problems)."""
+    return bool(_DUC_SET.search(run_text)) or any(a.upper() == "--DUC=YES" for a in gams_args)
+
+
+def place_indicator_base(work: Path, solver: str) -> str | None:
+    """Before a solve run with DUC YES: the <solver>.opt that TIMES adds its indicators to (INDIC_SOLVERS).
+    Where the model has none, a file with one comment line. A last line without an end would run into
+    the first indicator under ``cat``, so it gets one. Returns whose file it is, ``harness`` or ``model``."""
+    if solver.upper() not in INDIC_SOLVERS:
+        return None
+    f = work / optfile_name(solver, 1)
+    if not f.exists():
+        f.write_text(INDIC_BASE)
+        return "harness"
+    text = f.read_text()
+    if text and not text.endswith("\n"):
+        f.write_text(text + "\n")
+    return "model"
+
+
+def indicator_record(work: Path, tag: str, solver: str, base: str | None = None) -> dict | None:
+    """The indicators of a run, None when TIMES wrote none: its ``lines`` (INDIC_FILE, also kept as
+    raw/tjl_<tag>_indic.txt), the ``option_file`` the solver reads, its text (``option_text``, None when it
+    is not there), whether every line is in it (``in_option_file``) and whose options it starts with
+    (``base``, place_indicator_base). CONVERT has no option for an indicator (optconvert.def, GAMS 54), so
+    its convert.op2 never holds them: matrix/ has the rows eq_sdind_0 and eq_sdind_1 as ordinary ones, and
+    ``lines`` says which column switches each of them on."""
+    f = work / INDIC_FILE
+    if not f.exists():
+        return None
+    shutil.copy(f, work / f"tjl_{tag}_{INDIC_FILE}")
+    lines = [ln.strip() for ln in f.read_text(errors="replace").splitlines() if ln.strip()]
+    op2 = work / optfile_name(solver, 2)
+    text = op2.read_text(errors="replace") if op2.exists() else None
+    held = [ln.strip() for ln in (text or "").splitlines()]
+    return {"lines": lines, "option_file": op2.name, "option_text": text,
+            "in_option_file": bool(lines) and all(ln in held for ln in lines), "base": base}
+
+
+def indicator_problems(runs: dict) -> list[str]:
+    """The solve runs whose solver was not given the indicators TIMES wrote: they solved another model."""
+    return [f"{tag}: {r['indicators']['option_file']} does not hold the indicators TIMES wrote"
+            for tag, r in runs.items()
+            if tag.startswith("solve_") and r.get("indicators") and not r["indicators"]["in_option_file"]]
+
+
+def check_indicator_solvers(suite: dict, models: list[str], solvers: list[str]) -> None:
+    """Stop before any GAMS run if a model with DUC YES is to be solved by a solver that TIMES writes no
+    indicators for (INDIC_SOLVERS)."""
+    bad = [s for s in solvers if s.upper() not in INDIC_SOLVERS]
+    problems = []
+    for m in models if bad else []:
+        model = suite["fill"](suite["models"][m])
+        f = Path(model.get("run_file", ""))
+        duc = next((str(v) for k, v in model.get("overrides", {}).items() if k.upper() == "DUC"), None)
+        if (duc.strip("'").upper() == "YES" if duc is not None else
+                sets_duc(f.read_text(errors="replace") if f.is_file() else "", model.get("gams_args", []))):
+            problems.append(f"{m}: DUC YES, and TIMES writes its indicator constraints only for "
+                            f"{' and '.join(INDIC_SOLVERS)} (eqlducs.vda L153-154), not for {', '.join(bad)}, "
+                            f"which would solve another model")
+    if problems:
+        raise SystemExit("cannot start:\n  " + "\n  ".join(problems))
+
 
 def optfile_name(solver: str, k: int) -> str:
     """The option file GAMS reads for <model>.optfile = k: <solver>.opt, .op2 to .op9, .o10 to .o99, .100 to .999."""
@@ -156,11 +263,23 @@ def numbered_files(folder: Path, pattern: str) -> list[Path]:
     return out
 
 
+def finite(x) -> float | None:
+    """A GAMS number as a float; None where it is none. GAMS writes the objective of a solve that
+    returned no solution as NA (an infeasible model; also INF, UNDF), and GAMS Transfer reads NA as a
+    NaN, which json would write as ``NaN``, not valid JSON."""
+    try:
+        v = float(x)
+    except (TypeError, ValueError):
+        return None
+    return v if math.isfinite(v) else None
+
+
 def parse_solves(lst: Path) -> list[dict]:
     """One entry per SOLVE of a GAMS listing, in order: rows, columns, nonzeros (MODEL STATISTICS),
     solver status, model status and objective (SOLVE SUMMARY). GAMS adds "N projected" after the
     number of single variables when it moved N starting levels onto their bounds (in a stepped run the
-    levels of an earlier step can lie outside a bound by a rounding)."""
+    levels of an earlier step can lie outside a bound by a rounding). A solve that returned no
+    solution has the objective None (``finite``)."""
     if not lst.exists():
         return []
     text = lst.read_text(errors="replace")
@@ -168,11 +287,65 @@ def parse_solves(lst: Path) -> list[dict]:
     stats = [{"rows": num(r), "columns": num(c), "nonzeros": num(n)} for r, c, n in re.findall(
         r"^MODEL STATISTICS\s+BLOCKS OF EQUATIONS\s+[\d,]+\s+SINGLE EQUATIONS\s+([\d,]+)\s+"
         r"BLOCKS OF VARIABLES\s+[\d,]+\s+SINGLE VARIABLES\s+([\d,]+)(?:[ \t]+[\d,]+[ \t]+projected)?\s+NON ZERO ELEMENTS\s+([\d,]+)", text, flags=re.M)]
-    sums = [{"solver_status": int(s), "model_status": int(m), "objective": float(o) if o else None}
+    sums = [{"solver_status": int(s), "model_status": int(m), "objective": finite(o)}
             for s, m, o in re.findall(
         r"^\*\*\*\* SOLVER STATUS\s+(\d+)[^\n]*\n\*\*\*\* MODEL STATUS\s+(\d+)[^\n]*\n"
         r"(?:\*\*\*\* OBJECTIVE VALUE\s+(\S+))?", text, flags=re.M)]
     return [{"step": k + 1, **st, **(sums[k] if k < len(sums) else {})} for k, st in enumerate(stats)]
+
+
+def solve_types(lst: Path) -> list[tuple[str, str]]:
+    """(model type, solver) of every SOLVE of a GAMS listing, in order, from its SOLVE SUMMARY."""
+    if not lst.exists():
+        return []
+    return re.findall(r"^[ \t]+S O L V E[ \t]+S U M M A R Y[ \t]*\n\s*MODEL[ \t][^\n]*\n[ \t]+TYPE[ \t]+(\S+)[^\n]*\n"
+                      r"[ \t]+SOLVER[ \t]+(\S+)", lst.read_text(errors="replace"), flags=re.M)
+
+
+def ran_record(lst: Path, log: Path) -> dict:
+    """What GAMS ran (``solvers_ran`` of a run, harness 0.3.13): per SOLVE of the listing, of any model type,
+    the type and the solver of its SOLVE SUMMARY (``solves``), with the number of SOLVE SUMMARYs
+    (``solve_summaries``) and of solver calls in the log (``solver_calls``), which tells whether the listing
+    shows every solve (unseen_solves)."""
+    types = solve_types(lst)
+    return {"solve_summaries": len(types), "solver_calls": len(solver_gaps(log)),
+            "solves": [{"step": k, "type": t, "solver": s} for k, (t, s) in enumerate(types, start=1)]}
+
+
+def solver_gaps(log: Path) -> list[dict]:
+    """For every solver call of a GAMS log, in order: the solver, and the relative and absolute gap it
+    says it runs with (GAP_LINES), None where it prints none. The first value of a call counts."""
+    if not log.exists():
+        return []
+    parts = re.split(r"^--- Executing (?!after\b)(\S+)[^\n]*\n", log.read_text(errors="replace"), flags=re.M)
+    out = []
+    for solver, text in zip(parts[1::2], parts[2::2]):
+        hits = [re.search(p, text, flags=re.M) for p in GAP_LINES.get(solver.upper(), ())] or [None, None]
+        out.append({"solver": solver, "optcr": finite(hits[0][1]) if hits[0] else None,
+                    "optca": finite(hits[1][1]) if hits[1] else None})
+    return out
+
+
+def mixed_integer_record(work: Path, tag: str, solver: str) -> dict | None:
+    """The gap and the solver of a run's mixed-integer solves (harness 0.3.12), None for a run that is
+    not mixed-integer (no rule named, no such solve in its listing): ``solver_asked`` (the harness's
+    ``solver``; CONVERT in the CONVERT run), ``rule`` (tjl_mip.txt, equ_ext.tjlref), ``optcr_required``
+    (MIP_OPTCR), the number of SOLVE SUMMARYs in the listing (``solve_summaries``) and of solver calls in
+    the log (``solver_calls``), of any model type, and ``solves``: per mixed-integer SOLVE its type, the
+    solver GAMS ran, and ``optcr`` and ``optca`` in force in that solver (None: not shown in its log). The
+    pre-solve run of a mixed-integer model names the rule too, and has no solves."""
+    note = work / MIP_RULE_FILE
+    rule = note.read_text(errors="replace").strip().lower() if note.exists() else None
+    types = solve_types(work / f"tjl_{tag}.lst")
+    if rule is None and not any(t in MIP_TYPES for t, _ in types):
+        return None
+    gaps = solver_gaps(work / f"tjl_{tag}.log")
+    paired = len(gaps) == len(types) and all(g["solver"].upper() == s.upper() for g, (_, s) in zip(gaps, types))
+    return {"solver_asked": solver, "rule": rule, "optcr_required": MIP_OPTCR.get(rule),
+            "solve_summaries": len(types), "solver_calls": len(gaps),
+            "solves": [{"step": k + 1, "type": t, "solver": s, "optcr": gaps[k]["optcr"] if paired else None,
+                        "optca": gaps[k]["optca"] if paired else None}
+                       for k, (t, s) in enumerate(types) if t in MIP_TYPES]}
 
 
 def load_suite(path: Path, roots: dict) -> dict:
@@ -259,12 +432,27 @@ def abort_lines(lst: Path, most: int = 5) -> list[str]:
     return hits[:most]
 
 
+def solver_args(solver: str) -> list[str]:
+    """The command-line parameters that give every model type of SOLVER_TYPES that it takes to ``solver``."""
+    without = {"MIP": NO_MIP_SOLVERS, "RMIP": NO_RMIP_SOLVERS}
+    return [f"{t}={solver}" for t in SOLVER_TYPES if solver.upper() not in without.get(t, ())]
+
+
+def command_line_solvers(cmd: list[str]) -> dict:
+    """The solver a GAMS command line names per model type (``{"LP": "CPLEX", "MIP": ...}``): the last one,
+    so that a parameter of the suite's ``gams_args`` is recorded and not hidden. This is what was asked; an
+    OPTION statement of the run file or of a hook goes before it, so what ran is read from the listing
+    (ran_record)."""
+    pairs = (a.split("=", 1) for a in cmd if "=" in a and not a.startswith("--"))
+    return {k.upper(): v for k, v in pairs if k.upper() in SOLVER_TYPES}
+
+
 def run_gams(gams: str, workdir: Path, runfile: str, idirs: list[str], solver: str, extra: list[str],
              tag: str, final_gdx: bool, gdx_name: str = "tjl_final", limits: dict | None = None) -> dict:
     limits = limits or {}
     cmd = [gams, runfile]
     cmd += [f"idir{i}={d}" for i, d in enumerate(idirs, start=1)]
-    cmd += ["filecase=4", f"LP={solver}", f"o=tjl_{tag}.lst", "lo=2", f"logFile=tjl_{tag}.log",
+    cmd += ["filecase=4", *solver_args(solver), f"o=tjl_{tag}.lst", "lo=2", f"logFile=tjl_{tag}.log",
             "profile=1", f"profileFile=tjl_{tag}_profile.txt", "stepSum=1"]
     if final_gdx:
         cmd.append(f"gdx={gdx_name}")
@@ -272,16 +460,17 @@ def run_gams(gams: str, workdir: Path, runfile: str, idirs: list[str], solver: s
         cmd.append(f"threads={limits['threads']}")
     cmd += extra
     # The machine-wide run pool (runlimits.py, James, 26 Nov 2026): a run that solves reserves its
-    # model's thread class, any other (pre-solve, CONVERT) 1 thread, and the RAM of its last peak.
+    # model's thread class, any other (pre-solve, CONVERT) 1 thread, and the RAM it needs (ram_need, first_ram_gb).
+    # A GAMS/HiGHS solve reserves 2 (solve_hold; tq-q11): GAMS still gets the class, threads= above.
     # From 2 Dec 2026 (James; the job scheduler) a run that solves holds 1 thread while GAMS compiles
     # and generates, with its class earmarked, and takes the class when the solver starts.
     # GamsWatch raises the hold then, lowers it after barrier and records this run's peak RAM. The
     # wait to start is not part of wall_s.
     solves = solver.upper() != "CONVERT" and tag != "presolve"
-    hold = limits.get("threads", 0) if solves and limits.get("threads", 0) > 0 else 1
-    ram_need = (limits.get("peaks") or {}).get(tag) or DEFAULT_RAM_GB
+    hold = solve_hold(solver, limits["threads"]) if solves and limits.get("threads", 0) > 0 else 1
+    need_gb = (limits.get("ram_needs") or {}).get(tag) or limits.get("first_ram_gb") or DEFAULT_RAM_GB
     single = runfile_solves_once((workdir / runfile).read_text(errors="replace"))
-    with PoolRun(f"{workdir.parent.parent.name}/{workdir.parent.name} {tag}", 1, ram_need,
+    with PoolRun(f"{workdir.parent.parent.name}/{workdir.parent.name} {tag}", 1, need_gb,
                  pool=limits.get("pool"), max_parallel=limits.get("max_parallel", 0),
                  slot_dir=limits.get("slot_dir"), earmark=hold) as run:
         out_f, err_f = workdir / f"tjl_{tag}.stdout", workdir / f"tjl_{tag}.stderr"
@@ -289,14 +478,13 @@ def run_gams(gams: str, workdir: Path, runfile: str, idirs: list[str], solver: s
         with open(out_f, "w") as so, open(err_f, "w") as se:
             proc = subprocess.Popen(cmd, cwd=workdir, stdout=so, stderr=se, text=True)
             watch = GamsWatch(run, workdir / f"tjl_{tag}.log", proc.pid, single_solve=single and solves)
-            while proc.poll() is None:
-                watch.poll()
-                time.sleep(watch.poll_s)
+            watch.follow(proc)
         wall = time.perf_counter() - t0
     tail = lambda f: f.read_text(errors="replace")[-2000:] if f.exists() else ""  # noqa: E731
-    return {"command": cmd, "returncode": proc.returncode, "wall_s": round(wall, 3),
-            "slot_wait_s": round(run.waited_s, 1), "pool_threads": hold, "pool_phases": watch.phases,
-            "peak_ram_gb": round(watch.peak_ram_gb, 2),
+    return {"command": cmd, "solvers_asked": {"run": solver, "command_line": command_line_solvers(cmd)},
+            "solvers_ran": ran_record(workdir / f"tjl_{tag}.lst", workdir / f"tjl_{tag}.log"),
+            "returncode": proc.returncode, "wall_s": round(wall, 3), "slot_wait_s": round(run.waited_s, 1), "pool_threads": hold, "pool_phases": watch.phases,
+            "peak_ram_gb": watch.peak_ram_gb,          # null: not measured (ram_known)
             "stdout_tail": tail(out_f), "stderr_tail": tail(err_f)}
 
 
@@ -381,7 +569,26 @@ def read_solveinfo(gdx: Path, sysdir: str | None) -> dict:
     df = c["TJL_SOLVEINFO"].records
     if df is None:
         return {}
-    return {str(r.iloc[0]): float(r["value"]) for _, r in df.iterrows()}
+    return {str(r.iloc[0]): finite(r["value"]) for _, r in df.iterrows()}
+
+
+RAM_KNOWN_FILE = "ram_known.json"      # in the work folder, while a reference is made again and has no manifest
+
+
+def known_ram(out: Path, work_root: Path) -> dict[str, dict]:
+    """What is known of the RAM of each run of a reference (``ram_known``, by run name), before it is made again:
+    what its manifest carried from the runs before (``ram_known``; none from harness 0.3.13 and earlier), and the
+    manifest's own runs, each judged by runs_ok. Without a manifest, because the last pass was interrupted: what
+    that pass had carried (RAM_KNOWN_FILE)."""
+    mf, kept = out / "manifest.json", work_root / RAM_KNOWN_FILE
+    if not mf.exists():
+        return json.loads(kept.read_text()) if kept.exists() else {}
+    manifest = json.loads(mf.read_text())
+    known = dict(manifest.get("ram_known") or {})
+    ok = runs_ok(out, manifest)
+    for tag, r in (manifest.get("runs") or {}).items():
+        known[tag] = ram_known(known.get(tag, {}), r, ok[tag])
+    return {t: k for t, k in known.items() if k}
 
 
 def make_one(args, suite, model_name: str, variant: str, source_info: dict):
@@ -398,19 +605,25 @@ def make_one(args, suite, model_name: str, variant: str, source_info: dict):
     old_manifest = None
     check_same_times(out, source_info, f"{model_name}/{variant}")
     # The run pool (runlimits.py): this model's thread class (suite `threads`, 6 or 12; TIMESJL_THREADS or
-    # --threads sets one count for every model) and the peak RAM of each of its runs last time, plus 10%.
+    # --threads sets one count for every model) and the RAM each of its runs needs, from its peak the last
+    # time it was OK, or more if it took more since (ram_known, read before the old reference is removed). A
+    # run without one reserves the model's (suite `ram_gb`, else by tier: first_ram_gb).
     limits = dict(args.limits)
     limits["threads"] = args.limits["threads"] or model_threads(model)
-    prior = json.loads((out / "manifest.json").read_text()) if (out / "manifest.json").exists() else {}
-    limits["peaks"] = {t: round(1.1 * r["peak_ram_gb"], 1) for t, r in prior.get("runs", {}).items()
-                       if r.get("peak_ram_gb")}
+    work_root = args.work / model_name / variant
+    known = known_ram(out, work_root)
+    limits["first_ram_gb"] = first = first_ram_gb(model)
+    limits["ram_needs"] = {t: ram_need(k, first) for t, k in known.items()}
     args = argparse.Namespace(**{**vars(args), "limits": limits})
     if only and (out / "manifest.json").exists():
         old_manifest = json.loads((out / "manifest.json").read_text())
     elif out.exists():
+        # no manifest until this reference is finished: kept here for the next one if this is interrupted
+        work_root.mkdir(parents=True, exist_ok=True)
+        (work_root / f"{RAM_KNOWN_FILE}.new").write_text(json.dumps(known))
+        (work_root / f"{RAM_KNOWN_FILE}.new").replace(work_root / RAM_KNOWN_FILE)
         shutil.rmtree(out)
     (out / "raw").mkdir(parents=True, exist_ok=True)
-    work_root = args.work / model_name / variant
 
     if model["kind"] == "dd":
         # extra_dd_dirs: crafted DD files kept in this repo (reference/dd/), searched
@@ -432,6 +645,7 @@ def make_one(args, suite, model_name: str, variant: str, source_info: dict):
         "inputs": {str(p): sha256(p) for p in inputs if p.exists()},
         "limits": {"threads": args.limits["threads"], "pool": args.limits["pool"],
                    "max_parallel": args.limits["max_parallel"]},
+        "ram_known": known,      # from the runs before this pass; its own are in `runs` (known_ram adds them)
     }
 
     if old_manifest is not None:
@@ -460,6 +674,7 @@ def make_one(args, suite, model_name: str, variant: str, source_info: dict):
                                           args.limits["threads"])
         shutil.copy(work / runfile, out / "raw" / f"tjl_{tag}.run")
         manifest["patch"] = report
+        base = place_indicator_base(work, solver) if sets_duc((work / runfile).read_text(), extra) else None
         extra_k = [*extra, *STEP_DUMP_FLAGS, POSTSOLVE_FLAG] if k == 0 else [*extra, "--TJL_NODUMP=1"]
         print(f"[{model_name}/{variant}] GAMS solve with {solver} ...", flush=True)
         res = run_gams(args.gams, work, runfile, idirs, solver, extra_k, tag, final_gdx=True, limits=args.limits)
@@ -468,6 +683,12 @@ def make_one(args, suite, model_name: str, variant: str, source_info: dict):
         # GAMS's raw solver status and model status of every SOLVE of the run, from its listing (solveinfo
         # holds the last SOLVE's): a solve that is not 1/1 is recorded as GAMS gave it, not judged here
         res["solves"] = parse_solves(work / f"tjl_{tag}.lst")
+        mip = mixed_integer_record(work, tag, solver)
+        if mip is not None:
+            res["mixed_integer"] = mip
+        indic = indicator_record(work, tag, solver, base)
+        if indic is not None:
+            res["indicators"] = indic
         res["solveinfo"] = read_solveinfo(work / "tjl_solveinfo.gdx", args.sysdir)
         res["solver_options"] = {n: (work / n).read_text() for n in opts}
         res["solver_options_source"] = solver_options_source(opts)
@@ -500,10 +721,11 @@ def make_one(args, suite, model_name: str, variant: str, source_info: dict):
     if not only or "presolve" in only:
         presolve_run(args, model, overrides, idirs, extra, out, work_root, manifest, model_name, variant,
                      ppm_coef_here=bool(only) and not ((out / "ppm").is_dir() and (out / "coef").is_dir()))
-    if only and "convert" not in only:
-        return finish(out, manifest, model_name, variant)
-    convert_run(args, model, overrides, idirs, extra, out, work_root, manifest, model_name, variant)
-    return finish(out, manifest, model_name, variant)
+    if not only or "convert" in only:
+        convert_run(args, model, overrides, idirs, extra, out, work_root, manifest, model_name, variant)
+    status = finish(out, manifest, model_name, variant)
+    (work_root / RAM_KNOWN_FILE).unlink(missing_ok=True)          # the manifest holds it now
+    return status
 
 
 def keep_steps(work: Path, out: Path, manifest: dict, tag: str, sysdir: str | None) -> int:
@@ -599,6 +821,10 @@ def presolve_run(args, model, overrides, idirs, extra, out, work_root, manifest,
                    final_gdx=True, gdx_name="tjl_presolve", limits=args.limits)
     res["gams_version"] = gams_version_line(work / f"tjl_{tag}.lst")
     res["abort_lines"] = abort_lines(work / f"tjl_{tag}.lst")
+    # no solve, but the hook names the rule: it tells a --only pass that the kept solve runs are mixed-integer
+    mip = mixed_integer_record(work, tag, args.solvers[0])
+    if mip is not None:
+        res["mixed_integer"] = mip
     manifest["runs"][tag] = res
     manifest["dumps"]["presolve"] = convert(work / "tjl_presolve.gdx", out / "presolve", args.sysdir)
     for name in CHECKPOINTS:
@@ -640,6 +866,10 @@ def convert_run(args, model, overrides, idirs, extra, out, work_root, manifest, 
     for k, p in enumerate(points, start=1):
         shutil.copy(p, work / p.name)
         (work / optfile_name("convert", k)).write_text(step_convert_opt(base_opt.read_text(), k))
+    if not points and sets_duc((work / runfile).read_text(), extra):
+        # DUC YES makes CONVERT read option file 2 (INDIC_FILE above). Not built for a stepped run, whose
+        # convert.op2 is step 2's: step 1 would write step 2's files, and its missing matrix is CHECK.
+        (work / optfile_name("convert", 2)).write_text(base_opt.read_text())
     if points:
         extra = [*extra, *STEP_LOAD_FLAGS]
     shutil.copy(work / runfile, out / "raw" / f"tjl_{tag}.run")
@@ -654,6 +884,12 @@ def convert_run(args, model, overrides, idirs, extra, out, work_root, manifest, 
     res["gams_version"] = gams_version_line(work / f"tjl_{tag}.lst")
     res["abort_lines"] = abort_lines(work / f"tjl_{tag}.lst")
     res["solveinfo"] = read_solveinfo(work / "tjl_solveinfo.gdx", args.sysdir)
+    mip = mixed_integer_record(work, tag, "CONVERT")
+    if mip is not None:
+        res["mixed_integer"] = mip
+    indic = indicator_record(work, tag, "CONVERT")
+    if indic is not None:
+        res["indicators"] = indic
     manifest["runs"][tag] = res
     if points:
         # each step's model must have the size it had in the solve run: the check that the loaded
@@ -726,36 +962,79 @@ def abort_check(out: Path, manifest: dict, expect: dict) -> dict:
             "as_expected": bool(runs) and all(x["matched"] for x in runs.values())}
 
 
+def missing_outputs(manifest: dict) -> list[str]:
+    """The dumps and Veda files that the runs of a reference should have given and did not."""
+    # gdx2veda (harness 0.3.10): each solve run it was called for must have given a .vd file
+    return [k for k, v in (manifest.get("dumps") or {}).items() if v is None] + [
+        k for k, v in manifest.get("vd", {}).items()
+        if v.get("returncode") != 0 or not any(f.lower().endswith(".vd") for f in v.get("files", {}))]
+
+
+def solve_problems(runs: dict) -> dict[str, list[str]]:
+    """What is wrong with the solves of a reference, by kind; each text starts with the name of its run."""
+    return {"not optimal": solve_status_problems(runs), "not the required gap": gap_problems(runs),
+            "not the solver asked for": solver_problems(runs),
+            "solved without its indicator constraints": indicator_problems(runs)}
+
+
+def writers(output: str, tags: list[str]) -> list[str]:
+    """The runs, of ``tags``, that a missing output (missing_outputs) is held against. Where the name does not
+    tell which solve run should have written it, all of them."""
+    solves = [t for t in tags if t.startswith("solve_")]
+    if output.rsplit("/", 1)[-1] in ("matrix", "matrix_dictmap"):
+        return ["convert"]
+    if output in ("presolve", *CHECKPOINTS, STEPPED_CHECKPOINT):
+        return ["presolve"]
+    if output in ("ppm", "coef"):                     # the first solve run, or the pre-solve run of a --only pass
+        return [*solves, "presolve"]
+    if output.startswith(("final_", "vd_")):
+        return [f"solve_{output.split('_', 1)[1]}"]
+    return solves
+
+
+def runs_ok(out: Path, manifest: dict) -> dict[str, bool]:
+    """Whether each run of a reference was OK, by the rules ``finish`` gives the whole reference its status with,
+    applied to the run alone (ram_known): its return code, its solves, its outputs; for a case made to abort, the
+    abort it should end with. Judged from the records, not from a stored ``status``: harness 0.3.10 and earlier
+    called a reference OK whose solve was not optimal."""
+    runs = manifest.get("runs") or {}
+    expect = expected_abort(manifest)
+    if expect is None:
+        found = [p for ps in solve_problems(runs).values() for p in ps]
+        ok = {t: r.get("returncode") == 0 and not any(p.startswith((f"{t}:", f"{t} ")) for p in found)
+              for t, r in runs.items()}
+    else:
+        ok = {t: x["matched"] for t, x in abort_check(out, manifest, expect)["runs"].items()}
+    bad = {t for o in missing_outputs(manifest) for t in writers(o, list(runs))}
+    return {t: ok[t] and t not in bad and r.get("steps_match_solve", True) for t, r in runs.items()}
+
+
 def finish(out: Path, manifest: dict, model_name: str, variant: str) -> str:
     # written first, so that nothing below can lose the record of the GAMS runs; again with the status
     (out / "manifest.json").write_text(json.dumps(manifest, indent=1, default=str))
-    missing = [k for k, v in manifest["dumps"].items() if v is None]
+    missing = missing_outputs(manifest)
     runs = manifest["runs"].values()
-    # gdx2veda (harness 0.3.10): each solve run it was called for must have given a .vd file
-    missing += [k for k, v in manifest.get("vd", {}).items()
-                if v.get("returncode") != 0 or not any(f.lower().endswith(".vd") for f in v.get("files", {}))]
     # A crafted case made to stop (expect_abort, reference/crafted.toml; e.g. a FATAL QA error): its runs
     # must abort as stated. An abort that matches counts as a clean end; another abort, or no abort, is CHECK.
     expect = expected_abort(manifest)
     # A reference solve must be optimal (harness 0.3.11; q1 of 18 Dec 2026, answered no by James on
     # 21 Dec 2026): a solve run not 1/1 is CHECK. A case made to abort has no solve to judge: its abort
     # check stands in for the return codes and for this rule alike.
-    not_optimal = []
+    problems = {}
     if expect is None:
         ended = all(r["returncode"] == 0 for r in runs)
-        not_optimal = solve_status_problems(manifest["runs"])
+        problems = solve_problems(manifest["runs"])
     else:
         manifest["abort_check"] = abort_check(out, manifest, expect)
         ended = manifest["abort_check"]["as_expected"]
-    status = "OK" if (not missing and ended and not not_optimal
+    status = "OK" if (not missing and ended and not any(problems.values())
                       and all(r.get("steps_match_solve", True) for r in runs)) else "CHECK"
     manifest["status"] = status
     (out / "manifest.json").write_text(json.dumps(manifest, indent=1, default=str))
     note = []
     if missing:
         note.append(f"missing: {', '.join(missing)}")
-    if not_optimal:
-        note.append(f"not optimal: {'; '.join(not_optimal)}")
+    note += [f"{what}: {'; '.join(found)}" for what, found in problems.items() if found]
     if expect is not None:
         ac = manifest["abort_check"]
         note.append("aborted as expected" if ac["as_expected"] else
@@ -796,7 +1075,8 @@ def solve_status_problems(runs: dict) -> list[str]:
     reference is CHECK, never OK (q1 of 18 Dec 2026, answered no by James on 21 Dec 2026). Checked:
     TJL_SOLVEINFO's codes (``solveinfo``: modelstat, solvestat; the run's last SOLVE), and every SOLVE
     of the run's listing (``solves``, else a stepped run's ``steps``: model_status, solver_status of
-    each SOLVE SUMMARY). A solve run with no codes recorded is not shown optimal, so it is listed too.
+    each SOLVE SUMMARY). A SOLVE recorded without an objective (``objective`` None, harness 0.3.12) is
+    listed whatever its codes say. A solve run with no codes recorded is not shown optimal, so it is listed too.
     The pre-solve and CONVERT runs solve nothing and are not checked here; neither is a case made to
     abort (finish, expect_abort)."""
     code = lambda x: "?" if x is None else (int(x) if float(x).is_integer() else x)  # noqa: E731
@@ -815,6 +1095,85 @@ def solve_status_problems(runs: dict) -> list[str]:
             m, s = st.get("model_status"), st.get("solver_status")
             if (m, s) != (1, 1):
                 out.append(f"{tag} solve {st.get('step', '?')}: model status {code(m)}, solver status {code(s)}")
+            if "objective" in st and st["objective"] is None:
+                out.append(f"{tag} solve {st.get('step', '?')}: no objective value")
+    return out
+
+
+def unseen_solves(rec: dict, what: str = "mixed-integer solve") -> str | None:
+    """Why the ``solves`` of a record (``mixed_integer``, or ``solvers_ran`` with ``what`` = solve) cannot be
+    all of the run's, None when they can: the listing has another number of SOLVE SUMMARYs than the log has
+    solver calls (OPTION SOLPRINT=SILENT leaves them out), or it has no such solve."""
+    n, calls = rec.get("solve_summaries"), rec.get("solver_calls")
+    if n is None or n != calls:
+        return f"{'?' if n is None else n} solves in the listing, {'?' if calls is None else calls} solver calls in the log"
+    return None if rec["solves"] else f"no {what} in the listing"
+
+
+def gap_problems(runs: dict) -> list[str]:
+    """The mixed-integer solves (``mixed_integer``, mixed_integer_record) not made with the gap their rule
+    requires: relative 0, and then an absolute gap of 0 too, or ETL's relative 1e-6 (plan-q38). A gap the
+    log does not show is listed too: it is the solver's default or unknown, not the required one. So is a
+    solve run with solves that its record does not show (unseen_solves), and, when any run of the
+    reference is mixed-integer, a solve run without a record (one kept by a --only pass from harness
+    0.3.11 or earlier). Only the solve runs: CONVERT and the pre-solve run solve nothing.
+
+    Open: under ETL's rule an absolute gap above 0 is recorded (``optca``) and not judged."""
+    out = []
+    mixed = [tag for tag, r in runs.items() if r.get("mixed_integer")]
+    for tag, r in runs.items():
+        if not tag.startswith("solve_"):
+            continue
+        mip = r.get("mixed_integer")
+        if not mip:
+            if mixed:
+                out.append(f"{tag}: no record of its gap and solver, but the reference is mixed-integer ({', '.join(mixed)})")
+            continue
+        unseen = unseen_solves(mip)
+        if unseen:
+            out.append(f"{tag}: {unseen}")
+        need = mip.get("optcr_required")
+        for st in mip["solves"]:
+            got, where = st["optcr"], f"{tag} solve {st['step']} ({st['solver']})"
+            if need is None:
+                out.append(f"{where}: {st['type']}, but the run named no rule for its gap")
+            elif got is None:
+                out.append(f"{where}: optcr {need:g} required, none shown in the log")
+            elif not math.isclose(got, need, rel_tol=1e-9):
+                out.append(f"{where}: optcr {got:g}, {need:g} required")
+            elif need == 0 and st["optca"] is None:
+                out.append(f"{where}: optca 0 required, none shown in the log")
+            elif need == 0 and st["optca"] != 0:
+                out.append(f"{where}: optca {st['optca']:g}, 0 required")
+    return out
+
+
+def solver_problems(runs: dict) -> list[str]:
+    """The solves, of any model type, that GAMS gave to another solver than the one asked for, in any case
+    of its name. The solver of each SOLVE SUMMARY (``solvers_ran``) must be the run's own
+    (``solvers_asked.run``: a run called solve_highs must not hold a CPLEX solve; in the CONVERT run
+    another solver means that no matrix was written) and the one the command line names last for that model
+    type (``solvers_asked.command_line``: a ``MIP=`` of the suite's ``gams_args`` that an OPTION statement
+    overrides must not pass unnoticed). A run with solves that its record does not show, or with none, is
+    listed too (unseen_solves). Not the pre-solve run, which has no SOLVE.
+
+    A run without ``solvers_ran`` was made by an older harness and kept by a --only pass: nothing is known of
+    the solver of its LP solves, and it is not listed for that. Its ``mixed_integer`` record, if it has one
+    (harness 0.3.12), is checked as that harness did; a solve run without that one is in gap_problems."""
+    out = []
+    for tag, r in runs.items():
+        ran, mip = r.get("solvers_ran"), r.get("mixed_integer")
+        if tag == "presolve" or not (ran or mip):
+            continue
+        unseen = (unseen_solves(ran, "solve") if ran else None) or (unseen_solves(mip) if mip else None)
+        if unseen:
+            out.append(f"{tag}: {unseen}")
+        asked = r["solvers_asked"] if ran else {"run": mip["solver_asked"], "command_line": {}}
+        for st in (ran or mip)["solves"]:
+            want = dict.fromkeys(s.upper() for s in (asked["run"], asked["command_line"].get(st["type"], asked["run"])))
+            if list(want) != [st["solver"].upper()]:
+                out.append(f"{tag} solve {st['step']} ({st['type']}): {st['solver']} ran, {' and '.join(want)} "
+                           f"{'was' if len(want) == 1 else 'were'} asked for")
     return out
 
 
@@ -902,6 +1261,8 @@ def main(argv=None):
     check_roots(suite, models)
     check_override_roots(suite, models)
     check_expect_abort(suite, models)
+    if not parse_only(a.only):
+        check_indicator_solvers(suite, models, a.solvers)
     results = {}
     for m in models:
         for v in variants:

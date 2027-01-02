@@ -52,18 +52,18 @@
 # (d3); MERGE YES (d4); ERR_ABORT NO (d2); and the options the second pass found read by GAMS and neither
 # translated nor refused (d1): a solve method other than LP (MIXLP, NONLP), SOLMIP YES, GAMS_CGI WWW,
 # DATAGDXI YES with DATAGDX YES, the data loaded from a GDX file (DATAGDX), POWERFLO and IREAUXBAL set by
-# the run, VDA not YES and the extended QA checks, and an extension named as an argument of initmty.mod
+# the run, VDA not YES, and an extension named as an argument of initmty.mod
 # that has stage files. They read the compiled state where the run reaches maindrv.mod, exact there for
 # their switches (the switch table of lane B's change 8 handoff, 28 Dec 2026) but in four cases: SOLMIP,
 # which prepret.dsc L39 can set YES after maindrv.mod under any DSC YES that reaches it without
-# init_ext.dsc's global NO, e.g. a run file's own $SET DSC YES (let through;
-# DSC's pending); MIXLP, NONLP and SOLMIP under the run's own SOLVE_NOW NO, and VDA Yes (both wider than
+# init_ext.dsc's global NO, e.g. a run file's own $SET DSC YES (stopped since
+# change 18: DSC's pending); MIXLP, NONLP and SOLMIP under the run's own SOLVE_NOW NO, and VDA Yes (both wider than
 # GAMS); the 17 names of d3 (wider than GAMS, as d3 is worded). They stop a run
 # compiled from its DD files (run_model, scripts/m13_gate.jl --from-dd); a model built from a GAMS dump
 # with switches given by hand does not pass through them. The split of 28 Dec 2026 (James: "Yes Change
 # 8 split") took out the rule for an option set in a form run_switches reads otherwise than GAMS: it read
 # the value at the maindrv.mod line, not where GAMS reads it. M1.5 change 18 ("run switches read as GAMS
-# compiles them") takes that gap up (BOTIME's pending line holds it for every such option). DAMAGE NO and SOLVE_NOW NO are translated in
+# compiles them") closed that gap: the translated code reads the reader's compiled table (BOTIME's pending line). DAMAGE NO and SOLVE_NOW NO are translated in
 # changes 9 and 10; PUNITS, RPT_TOP and SOLVEDA 1 are M1.6 (#223 d1).
 
 # --- translated -------------------------------------------------------------
@@ -76,24 +76,21 @@ note = "set by TIMESTEP (+) or FIXBOH (-), initmty.mod L445-446"
 pending = "the FIXBOH value (-) is refused until the restart points are translated"
 [OBJ]
 class = "translated"
-note = "AUTO, MOD, ALT, LIN, STD: initmty.mod L421-432, eqobj.mod L59 (objective_switches)"
-pending = "OBJ STD has never been compared with GAMS: no crafted case (m15-g5)"
+note = "AUTO, MOD, ALT, LIN, STD: initmty.mod L421-432, eqobj.mod L59 (objective_switches). OBJ STD is set by the crafted case demo12_optstd (1 Jan 2027, M1.5 change 17; m15-g5): layers 1 to 3 pass against GAMS, both variants"
 [OBLONG]
 class = "translated"
 note = "initmty.mod L427-432; coef_alt.lin; ppmain.mod L159. One rule, oblong_yes (src/coef/coef_cpt.jl): the run file's own OBLONG if it has one, else YES under OBJ MOD (G85, G111)"
 pending = "OBJ MOD with the run file's own OBLONG NO: the reference of the crafted case demo12_oblno is made and the gate from the DD files passed layers 1 to 3 on both variants (31 Dec 2026); from the input dump reduce_off passes and as_run waits for the gate script's fix (the as-run build without the reduction, M1.5 change 9)"
 [VARCOST]
 class = "translated"
-note = "LIN: coef_obj.mod L136, eqobjvar.mod L17, eqbndcst.mod L86-87"
-pending = "never compared with GAMS as set by the run file: no crafted case (m15-g5)"
+note = "LIN: coef_obj.mod L136, eqobjvar.mod L17, eqbndcst.mod L86-87; set by the run file's own $SET in TIMES-NZ (steady-v308, shift-v308) and OTUS9r (reference, tax1_wo_mou), whose references the gates compare. No open model with it has cost bounds, so eqbndcst.mod L86-87 is not reached by a reference"
 [MID_YEAR]
 class = "translated"
-note = "maindrv.mod L71 sets DISCSHIFT 0.5 (discshift, src/model/eqobjinv_prep.jl)"
-pending = "never compared with GAMS: no crafted case (m15-g5)"
+note = "maindrv.mod L71 sets DISCSHIFT 0.5 (discshift, src/model/eqobjinv_prep.jl); set by the run file's own $SET in TIMES-NZ (steady-v308, shift-v308) and OTUS9r (reference, tax1_wo_mou), whose references the gates compare"
 [DISCSHIFT]
 class = "translated"
-note = "eqobjinv.mod L19, L76-80"
-pending = "never compared with GAMS: no crafted case (m15-g5); rpt_obj.rpt L23, L35 is M1.6"
+note = "eqobjinv.mod L19, L76-80. Set by the crafted case demo12_optstd (0.3; 1 Jan 2027, M1.5 change 17): layers 1 to 3 pass against GAMS, both variants. The value 0.5 is compared through MID_YEAR"
+pending = "rpt_obj.rpt L23, L35 is M1.6"
 [ANNCOST]
 class = "translated"
 note = "LEV: coef_obj.mod L31-32 (M1.3 change 29; demo12_lev, demo12_levstd)"
@@ -101,7 +98,7 @@ pending = "its report side: cost_ann.rpt L165-167 and wrtbprice.mod L30 (M1.6 ch
 [TIMESED]
 class = "translated"
 note = "elastic demand, linear form: M1.3 change 69"
-pending = "wrtbprice.mod L21-25 (damage from a base run, change 69b) and L30 (ANNCOST LEV, M1.6 change 11) are refused. Gap (M1.5 change 18; a known issue of the release, James, 28 Dec 2026): a $SETGLOBAL TIMESED line in the run file before maindrv.mod is reset to 0 by setglobs.gms L339 (maindrv.mod L23), so GAMS builds no elastic demand, while run_switches reads the line and TIMES.jl builds it (a DD file's $SETGLOBAL: both read 0); a run file's own $SET hides L339's global and is read alike by both. Read from the source and G62, not run"
+pending = "wrtbprice.mod L21-25 (damage from a base run, change 69b) and L30 (ANNCOST LEV, M1.6 change 11) are refused. M1.5 change 18: a $SETGLOBAL TIMESED line of the run is set to 0 again by setglobs.gms L339 (maindrv.mod L23), and TIMES.jl now reads 0 there too (maindrv_switches, src/dd/controls.jl; G94); a run file's own $SET hides L339's global and is read alike by both. The crafted case demo12_edglob (demo12 with $SETGLOBAL TIMESED YES) passes layers 1 to 3 from the DD files, both variants (31 Dec 2026)"
 [STSFLX]
 class = "translated"
 note = "storage flexibility: coef_ext.vda L32, M1.3 change 52"
@@ -119,19 +116,19 @@ class = "translated"
 note = "initmty.mod L454; prepret.dsc, init_ext.vda, pp_prelv.vda, ppm_ext.vda"
 [RETIRE]
 class = "translated"
-note = "YES: prepret.dsc"
-pending = "any other value is refused (prepret_unported, prepret.dsc L16-18): to read which values GAMS takes and where they belong"
+note = "YES: prepret.dsc (initmty.mod L454 sets it with PGPRIM 'ACT', the default, so in every ordinary run)"
+pending = "any other value is refused: with PGPRIM ACT, the default, by the DD reader (controls_unported, src/dd/controls.jl: initmty.mod L454, as retire_switch takes RETIRE as YES there), with another PGPRIM by prepret_unported. What GAMS does with it, from prepret.dsc, letter case ignored ($IFI, L16, L18, L39-40): NO kills PRC_RCAP (L16): with members in it the set is no longer DEFINED, so the file exits at L20 and there is no retirement; without any, $KILL makes it DEFINED (G141; GAMS 54.6.1, compile only), so L17 and the rest of PREP are compiled, and PRC_RCAP gets the refits of PRC_REFIT alone (L31-35); any value but YES skips the shift of L18, so L20 looks at PRC_RCAP alone, and the OPTION of L24 is not compiled (its test %TST%==%1 is then PRC_RCAP==PREP), so RCAP_BND does not add to PRC_RCAP; MIP also sets SOLMIP YES (L40); DSC YES at L39 would set SOLMIP to the value itself (init_ext.dsc L23 has made DSC NO by then, unless there are lumpy investments)"
 [DSCAUTO]
 class = "translated"
-note = "initmty.mod L453: loads the DSC extension (dsc_loaded); a model with discrete or semi-continuous capacity data is refused (after M1.7)"
+note = "initmty.mod L453: loads the DSC extension (dsc_loaded); early retirement in blocks (RCAP_BLK data) is translated on this route (M1.7 change 2: init_ext.dsc L19 sets SOLMIP YES); a model with lumpy investment data (PRC_DSCNCAP, NCAP_DISC, NCAP_SEMI, PRC_SEMI) is refused"
 [DSC]
 class = "translated"
-note = "as DSCAUTO: init_ext.dsc L11-23 for a model without discrete capacity data; with such data refused (after M1.7)"
-pending = "gap (M1.5 change 18): a run file's own $SET DSC YES on a model without discrete data. init_ext.dsc L15 and L23 make the global DSC NO, which TIMES.jl follows (init_ext_dsc!, src/ext/dsc/init_ext.jl L55); the run's scoped value hides that global (G62), so the files after it read YES: prep_ext.dsc L12, ppm_ext.dsc L12, equ_ext.dsc L11 and mod_ext.dsc L9 go past their $EXIT, prepret.dsc L39 ($IFI) sets the global SOLMIP to %RETIRE% (YES in every suite run) where retirement data reach it, and solve.mod L31 then makes the method a MIP, with prepret.dsc L45 (%MIP%) declaring integer variables; also powerflo.vda L165, L229. The value must be exactly YES: initmty.dsc L8-9 set the global YES and abort when %DSC% is not exactly YES there, so a run file's own $SET DSC Yes stops GAMS at compile time, while TIMES.jl (dsc_loaded, any case) runs. The same holds for any DSC YES that reaches those files without init_ext.dsc's global NO: a $SETGLOBAL DSC YES after $BATINCLUDE initmty.mod on a run that did not load the DSC extension there (initmty.mod L467), so that init_ext.dsc never runs. Neither refused today. Read from the source and G62, not run"
+note = "as DSCAUTO: init_ext.dsc L11-23 for a model without lumpy investment data, RCAP_BLK data included (M1.7 change 2); with such data refused"
+pending = "M1.5 change 18 (G95): the two forms in which a DSC YES reaches the files after init_ext.dsc without its global NO are refused where the run reaches maindrv.mod (controls_unported, src/dd/controls.jl): a run file's own $SET DSC YES on a model without PRC_DSCNCAP ('init_ext.dsc L15-23 (DSC set YES by the run file's own $SET ...)'), and a DSC or DSCAUTO set or hidden so that GAMS and dsc_loaded disagree on loading the extension ('initmty.mod L453, L467 (the DSC extension: ...)'). A run file's own $SET DSC in another case than YES stops GAMS at compile time (initmty.dsc L9) and the DD reader at the same line. The values at the maindrv.mod line were seen in compile-only runs (G95); what the later files read is from the source and G62. James accepted the two refusals on 1 Jan 2027 (plan-q50)"
 [VAR_UC]
 class = "translated"
-note = "YES (every crafted run file; set by a stepped run, initmty.mod L447): translated"
-pending = "not YES is refused: eqmain.mod L204-207, L229-232; equcwrap.mod L13 (v4.9.7); in the M1.5 gate"
+note = "YES, the slack form, and not YES, the typed rows EQE_, EQG_ and EQL_ (eqmain.mod L205-232, equcwrap.mod L13, equserco.mod L112-114; M1.5 change 25). Unset, or a global set before $BATINCLUDE initmty.mod, becomes YES in a stepped run (initmty.mod L447) and at licence level 2 (L448; the licence_level of run_model); a global set after it replaces that YES; UC_TIME or UC_UCN data make either YES (eqmain.mod L197); the run file's own $SET hides all three (maindrv_switches, src/dd/controls.jl; var_uc_value, src/model/equserco.jl). A value other than YES stops a stepped run (solve.stp L14), a scoped one also a stochastic run (stages.stc L21). Exact case, but for pp_qack.mod L53 ($IFI)"
+pending = "report side: both forms are translated, but their steps are not yet in RPT_STEPS: the slack levels and marginals, skipped when not YES, rptmisc.rpt L166 (src/report/rptmisc_uc.jl, M1.6 change 13), and the marginals of the typed rows, par_uc.rpt by rptlite.rpt L161 (src/report/par_uc.jl, M1.6 change 20). rptmain.rpt L253 is the legacy report, not translated (m16-q6): its refusal is M1.6 change 18"
 [REDUCE]
 class = "translated"
 note = "pp_reduce.red, M1.3; every model is checked with REDUCE off and as run. With ETL YES refused (pp_reduce.red L43), as ETL is"
@@ -139,80 +136,76 @@ note = "pp_reduce.red, M1.3; every model is checked with REDUCE off and as run. 
 [BOTIME]
 class = "translated"
 note = "the first year of ALLYEAR, 1850 unless the run sets it: initsys.mod L35, L40-43 (src/dd/compile.jl); ppmain.mod L215, L221 (src/prep/ppmain.jl). All 93 crafted run files set 1960 on a plain $SET line"
-pending = "gap (M1.5 change 18, run switches read as GAMS compiles them; the change 8 split of 28 Dec 2026): set in a form run_switches does not read, the run's BOTIME is used by GAMS and by the DD reader, and src/prep/ppmain.jl L654 takes 1850 without a message: there TIMES.jl neither translates nor refuses it today. The forms: in the run file, a $SET or $SETGLOBAL behind a $IF or second on a dollar line; in a file included before initsys.mod, a $SETGLOBAL only. A $SET or $SETLOCAL inside an included file is not one of them: it is gone when that file ends, so GAMS and the DD reader take 1850 there too (the source relies on this: readbprice.mod L23 with maindrv.mod L30 carries TIMESED out through the global MX, and the $SET MX of initmty.vda L21 does not trip the guard of setglobs.gms L356-357). The other way round, run_switches reads a $SETLOCAL line of the run file, which the files it includes do not see (G62), and a line inside $ONTEXT or after maindrv.mod. One gap for every option read through gswitch, not BOTIME's own; and where the source sets the option again after maindrv.mod L23 (TIMESED: setglobs.gms L339; POWERFLO: init_ext.vda L134-135; DSC: init_ext.dsc L23; SOLMIP: init_ext.dsc L19-20, prepret.dsc L39-40, gasgrids.vda L30, eqlducs.vda L129), the value GAMS reads is not the one at the maindrv.mod line: change 8's rule for it compared that one and was taken out (third reading, 27 Dec 2026). Read from the code and G62, not run"
+pending = "M1.5 change 18 (G93): the translated code takes BOTIME and every other option read through gswitch from the table the DD reader keeps where the run reaches maindrv.mod (maindrv_switches, src/dd/controls.jl; run_switches compiles the run file with the same reader), so a $SET or $SETGLOBAL behind a $IF or second on a dollar line, a $SETGLOBAL in an included file, quotes, a $SETLOCAL, a line inside $ONTEXT or after maindrv.mod are read as GAMS reads them. What stays: where the source sets an option again after maindrv.mod L23, the translated step applies that line itself (maindrv.mod L25-26, L33-36, L71; POWERFLO: init_ext.vda L134-135; DSC: init_ext.dsc L23), and where the table at that line does not give the translated code what GAMS reads elsewhere the run is refused (controls_unported): OBLONG as the translated code reads it against GAMS's value, %CTST% (fixed inside initmty.mod L426-430) against what the table's OBJ and OBLONG give, RETIRE under PGPRIM ACT, the loading of the DSC extension, DSC after init_ext.dsc L23, a value that keeps quotes of its own, a $DROPGLOBAL of a global the source set, and a control that initsys.mod or initmty.mod reads (INIT_READ, BOTIME among them) given another value after that file, in the run file or in any file it includes. Not refused and not followed through every read: VARCOST set by the run file's own $SET (VAR_UC is followed since M1.5 change 25: see [VAR_UC]). The table was compared with GAMS 54.6.1 at the maindrv.mod line on 62 run files (31 Dec 2026, G119, G120); the crafted cases demo12_edglob, demo12_oblglob, demo12_qavda and demo12_damloc carry the forms through layers 1 to 3 (from the DD files, both variants, 31 Dec 2026)"
 [CUCSCAL]
 class = "translated"
-note = "the scaling of VAR_CUMCOM, 1000 unless the run sets it (eqmain.mod L17): eqcumcom.mod L26, bnd_cum.mod L39-40, equserco.mod L49 (src/model/eqcumcom.jl, bndmain.jl, equserco.jl)"
-pending = "never compared with GAMS as set by the run file: no crafted case. sensis.stc L26-27 comes with the stochastic changes (71 to 76); solve.stp L186 with FIXBOH and REG_FIXT"
+note = "the scaling of VAR_CUMCOM, 1000 unless the run sets it (eqmain.mod L17): eqcumcom.mod L26, bnd_cum.mod L39-40, equserco.mod L49 (src/model/eqcumcom.jl, bndmain.jl, equserco.jl). Set by the crafted case demo12_optscal (400; 1 Jan 2027, M1.5 change 17): layers 1 to 3 pass against GAMS, both variants"
+pending = "solputta.ans L195-196 reads it under SOLANS only; sensis.stc L26-27 comes with the stochastic changes (71 to 76); solve.stp L186 with FIXBOH and REG_FIXT"
 [CUFSCAL]
 class = "translated"
-note = "the scaling of VAR_CUMFLO, 10 unless the run sets it (eqmain.mod L16): eqcumflo.mod L39, bnd_cum.mod L23-24, uc_flo.mod L77 (src/model/eqcumflo.jl, bndmain.jl, equserco.jl)"
-pending = "never compared with GAMS as set by the run file: no crafted case. Its report side, rptmisc.rpt L151-152, is M1.6 change 12; sensis.stc L23-24 comes with the stochastic changes; solve.stp L188 with FIXBOH and REG_FIXT"
+note = "the scaling of VAR_CUMFLO, 10 unless the run sets it (eqmain.mod L16): eqcumflo.mod L39, bnd_cum.mod L23-24, uc_flo.mod L77 (src/model/eqcumflo.jl, bndmain.jl, equserco.jl). Set by the crafted case demo12_optscal (25; 1 Jan 2027, M1.5 change 17): layers 1 to 3 pass against GAMS, both variants"
+pending = "its report side, rptmisc.rpt L151-152, is M1.6 change 12; sensis.stc L23-24 comes with the stochastic changes; solve.stp L188 with FIXBOH and REG_FIXT"
 [DAMAGE]
 class = "translated"
 note = "not set (or any value but NO and NLP): damage costs in linear form, eqdamage.mod L79-87, L93-110, L140-146 (src/model/eqdamage.jl, M1.3 change 56, demo12_dam). NO, as written (the tests are $IF, case-exact: damage_no, src/model/eqdamage.jl; M1.5 change 9, crafted case demo12_damno): eqdamage.mod still runs its data statements (L11-69) and FINISH (L158-161); L73 takes the OBJDAM records out of SUM_OBJ (dam_prep! alone, whatever L28 leaves of DAM_COST; sum_obj, src/model/eqobj.jl, takes the OBJDAM record for EQ_OBJ from the stored SUM_OBJ) and L75 jumps over EQ_DAMAGE, EQ_OBJDAM, DAM_NUM (L140) and the bounds of VAR_DAM (eq_damage!, bnd_dam!, dam_prep!); mod_equa.mod L209-210 keeps the two equations out of the model. With or without NO, L68 (no DAM_COST record left after L28, every record being EPS: SUM_OBJ('OBJDAM',ITEM)=0) is the same statement in dam_prep! (crafted cases demo12_dameps and demo12_damepsno). NLP is refused (L89, L138; solve.mod L27; after M1.7)"
-pending = "DAMAGE NO matches GAMS on demo12_damno at layers 1 to 3, both variants, from the input dump and from DD files (30 Dec 2026); a fixture for CI is to make. The all-EPS cases demo12_dameps and demo12_damepsno (31 Dec 2026) have their GAMS references (made on Linux, 31 Dec 2026): GAMS's matrix has no VAR_OBJ(R,'OBJDAM',CUR) column and no EQ_DAMAGE or EQ_OBJDAM row in either, as read from the source, and TIMES.jl generates the same model for both, plain demo12's and the EQE_COMPRD rows and VAR_COMPRD columns of REG2's TOTCO2 (ppmain.mod L1039, DAM_ELAST 'N'; unit test); layers 1 to 3 on both are the gate's to record. Open, M1.5 change 23 (U39): a DAM_COST that is DEFINED with no record at all (an empty data statement) leaves two VAR_OBJ(R,'OBJDAM',CUR) columns in TIMES.jl's EQ_OBJ, where GAMS by reading has none (eqdamage.mod L68). Gap, M1.5 change 18 (run switches read as GAMS compiles them; U17): damage_no reads the value run_switches takes from the run file, so a run file's own $SETLOCAL DAMAGE NO is NO for TIMES.jl, where the files maindrv.mod includes do not see it (G62) and GAMS builds the linear form; the same for a $SET behind a $IF or in an included file (BOTIME's pending line). A value in either kind of quotes ($SET DAMAGE 'NO' or \"NO\") is NO, as for the DD reader (gsetvalue, src/dd/compile.jl; run_switches takes off single quotes only, damage_no a matched pair of either kind: 'NO\" is not NO). By reading, not run: a stepped run with DAM_COST data stays refused with DAMAGE NO (stp_unported, solve.stp L212), where GAMS runs it (U18; change 77c); damage_unported upper-cases the value while L89, L138 and solve.mod L27 are $IF, so `nlp` is refused where GAMS builds the linear form; eqdamage.mod L29 (under STAGES YES, an EPS record of DAM_COST where S_DAM_COST has one at stage '1') is not translated (change 74): L68 counts such a record as it would stand. Also open: DAMAGE NLP without DAM_COST data passes without a message (GAMS solves it as an NLP, solve.mod L27); the damage report rpt_dam.mod runs with NO too (rptmain.mod L38) and is M1.6 change 16; the STAGES indexes wait for changes 71 to 76"
+pending = "DAMAGE NO matches GAMS on demo12_damno at layers 1 to 3, both variants, from the input dump and from DD files (30 Dec 2026); a fixture for CI is to make. The all-EPS cases demo12_dameps and demo12_damepsno (31 Dec 2026) have their GAMS references (made on Linux, 31 Dec 2026): GAMS's matrix has no VAR_OBJ(R,'OBJDAM',CUR) column and no EQ_DAMAGE or EQ_OBJDAM row in either, as read from the source, and TIMES.jl generates the same model for both, plain demo12's and the EQE_COMPRD rows and VAR_COMPRD columns of REG2's TOTCO2 (ppmain.mod L1039, DAM_ELAST 'N'; unit test); layers 1 to 3 pass on both cases, both variants. A DAM_COST that is DEFINED with no record at all (an empty data statement) is settled by M1.5 change 23 (U39): layers 1 to 3 pass on demo12_damempty, both variants. damage_no reads the value as GAMS compiles it (the table of M1.5 change 18; U17): a run file's own $SETLOCAL DAMAGE NO is not seen, as in GAMS (crafted case demo12_damloc: layers 1 to 3 pass from the DD files, both variants, 31 Dec 2026). A value in either kind of quotes ($SET DAMAGE 'NO' or \"NO\") is NO; one that keeps quotes of its own stops the run. By reading, not run: a stepped run with DAM_COST data stays refused with DAMAGE NO (stp_unported, solve.stp L212), where GAMS runs it (U18; change 77c); damage_unported upper-cases the value while L89, L138 and solve.mod L27 are $IF, so `nlp` is refused where GAMS builds the linear form; eqdamage.mod L29 (under STAGES YES, an EPS record of DAM_COST where S_DAM_COST has one at stage '1') is not translated (change 74): L68 counts such a record as it would stand. Also open: DAMAGE NLP without DAM_COST data passes without a message (GAMS solves it as an NLP, solve.mod L27); the damage report rpt_dam.mod runs with NO too (rptmain.mod L38) and is M1.6 change 16; the STAGES indexes wait for changes 71 to 76"
 [DATAGDX]
 class = "translated"
 note = "YES: the filter of records outside their domain sets (setglobs.gms L13-24 with gdxfilter.gms; gdomain_filter!, src/dd/compile.jl), preppm.mod L11 (src/prep/preppm.jl) and the QA log text of ppmain.mod L34 (src/prep/qalog.jl). All 93 crafted run files set YES Loading the data from the run's ~data.gdx or _dd_.gdx file (initmty.mod L492-506) is refused where the DD reader meets the $INCLUDE _dd_.dd of L502: 'initmty.mod L492-506 (DATAGDX: ...)' (gcontrol_include!, src/dd/controls.jl; #223 d1, M1.5 change 8)"
-pending = "the GDX files GAMS leaves (_dd_.gdx, setglobs.gms L15-18; prepxtra.mod L88-91) are not written. src/prep/preppm.jl L103 and src/prep/qalog.jl L223 read DATAGDX through run_switches: set in a form run_switches reads otherwise (BOTIME's pending, M1.5 change 18), they read another value than GAMS"
+pending = "the GDX files GAMS leaves (_dd_.gdx, setglobs.gms L15-18; prepxtra.mod L88-91) are not written."
 [DEBUG]
 class = "translated"
 note = "YES turns on the extended QA checks, as XTQA YES does: pp_qack.mod L212-213 (src/model/qack_prep.jl). It also unloads DATADUMP.gdx (maindrv.mod L62), a debugging file with no effect on the model, the solve or the reports, which TIMES.jl does not write"
 pending = "DEBUG YES has no crafted case: all 93 run files set DEBUG NO with XTQA YES, which takes the same branch"
 [DEF_IEBD]
 class = "translated"
-note = "the default interpolation option of the parameters prepparm.gms handles, 10 unless the run sets it: preppm.mod L55, prepparm.gms L26 (L22: a call's argument 8 replaces it). src/prep/interp.jl"
-pending = "never compared with GAMS as set by the run file: no crafted case"
+note = "the default interpolation option of the parameters prepparm.gms handles, 10 unless the run sets it: preppm.mod L55, prepparm.gms L26 (L22: a call's argument 8 replaces it). src/prep/interp.jl. Set by the crafted case demo12_optprep (3; 1 Jan 2027, M1.5 change 17): layers 1 to 3 pass against GAMS, both variants"
 [EOTIME]
 class = "translated"
-note = "the last year of ALLYEAR, 2200 unless the run sets it: initsys.mod L36, L38-41 (src/dd/compile.jl), init_ext.vda L120 (src/ext/vda/init_ext.jl), bnd_cum.mod L13, L19, L27, L34 (src/model/bndmain.jl)"
-pending = "never compared with GAMS as set by the run file: no crafted case. ppm_ext.cli L60 and initmty.cli L116 are the climate extension (after M1.7)"
+note = "the last year of ALLYEAR, 2200 unless the run sets it: initsys.mod L36, L38-41 (src/dd/compile.jl), init_ext.vda L120 (src/ext/vda/init_ext.jl), bnd_cum.mod L13, L19, L27, L34 (src/model/bndmain.jl). Set by the crafted case demo12_optscal (2100; 1 Jan 2027, M1.5 change 17): layers 1 to 3 pass against GAMS, both variants"
+pending = "ppm_ext.cli L60 and initmty.cli L116 are the climate extension (after M1.7)"
 [ERR_ABORT]
 class = "translated"
 note = "a user switch in the source's own words: initsys.mod L160-162 ('control sets, expected in *.RUN file') and L173-174 ('user set to NO to not abort when error condition fails'; $SET ERR_ABORT YES). Under YES GAMS aborts after a compile or execution error (err_stat.mod L47-52) and after a solve that is not optimal (L63-69). NO skips both (L47, L65). YES is what TIMES.jl does: an error stops it, run_model returns not ok after a solve that is not optimal and a stepped run stops at such a step (src/model/solve_stp.jl). NO, as err_stat.mod L47 tests it (case-exact), stops the DD reader: 'err_stat.mod L47, L65 (ERR_ABORT NO: ...)' (controls_unported, src/dd/controls.jl; #223 d2, James, 19 Dec 2026: refused, no known difference; M1.5 change 8). The harness passes --ERR_ABORT=NO on GAMS's command line to its CONVERT run only, which the DD reader does not compile"
 [GDXPATH]
 class = "translated"
-note = "the folder prefix of the files one run leaves for another: initmty.mod L415 empties it, L416 sets gamssave/ when that folder exists; a run file may set it after initmty.mod. Followed for the base prices (readbprice.mod L14, wrtbprice.mod L34: src/dd/compile.jl, src/prep/elastic.jl L348) and prepxtra.mod L81 (src/prep/preppm.jl)"
-pending = "never compared with GAMS as set by a run: no crafted case. initmty.mod L416 (the gamssave folder) is not reproduced (src/dd/compile.jl L847-851), and what GAMS on Linux does with that test is unchecked. Its uses in init_ext.vda L141-149 and spoint.mod L10 are refused with GDX_IREBND, GDX_IPRIC and the restart points"
+note = "the folder prefix of the files one run leaves for another: initmty.mod L415 empties it, L416 sets gamssave/ when that folder exists; a run file may set it after initmty.mod. Followed for the base prices (readbprice.mod L14, wrtbprice.mod L34: src/dd/compile.jl, src/prep/elastic.jl L348) and prepxtra.mod L81 (src/prep/preppm.jl). initmty.mod L416 (`$IFI EXIST gamssave\\nul`) is true on Linux only for a file of that very name, backslash included: a folder gamssave, empty or with a file nul in it, leaves GDXPATH empty (GAMS 54.6.1, 1 Jan 2027), as TIMES.jl does; on Windows GAMS would take the folder, by the source. Set by the crafted case demo12_optpath (opt_; 1 Jan 2027, M1.5 change 17): layers 1 to 3 pass against GAMS, both variants, and GAMS left the base-price file opt_demo12_optpath_dp.gdx in the case's solve folders, the name wrtbprice.mod L34 gives (the harness runs GAMS with lower-case file names). The gates do not show the option: it changes neither the LP nor the QA log, and the scratch Z of prepxtra.mod L81 is overwritten before the next checkpoint"
+pending = "its read at readbprice.mod L14 needs a TIMESED that names a file (U44). Its uses in init_ext.vda L141-149 and spoint.mod L10 are refused with GDX_IREBND, GDX_IPRIC and the restart points"
 [MAXSOW]
 class = "translated"
-note = "initsys.mod L107 sets the global 96 for ALLSOW (L108). A run that sets it before initsys.mod gets L38 (BOH and 1 to EOTIME enter the label order first; not under SHELL ANSWER, L37) and, with a scoped $SET, its own size of ALLSOW. The DD reader compiles both lines as text (src/dd/compile.jl)"
-pending = "to confirm: never compared with GAMS, and no crafted case sets MAXSOW. Needs one case with $SET MAXSOW n before initsys.mod: the input dump (ALLSOW, the label order) and the order of the LP's rows and columns against GAMS; and how GAMS scopes --MAXSOW=n on the command line. More than SOW 1 is used only in a stochastic run (refused until changes 71 to 76). src/ names MAXSOW nowhere"
+note = "initsys.mod L107 sets the global 96 for ALLSOW (L108). A run that sets it before initsys.mod gets L38 (BOH and 1 to EOTIME enter the label order first; not under SHELL ANSWER, L37) and, with a scoped $SET, its own size of ALLSOW. The DD reader compiles both lines as text (src/dd/compile.jl). A $SETGLOBAL of the run fires L38 but L107 replaces its value, so ALLSOW keeps 96; --MAXSOW=n on GAMS's command line acts as a $SET of the run file: L107 does not replace it (GAMS 54.6.1, small programs, 1 Jan 2027). Set by the crafted case demo12_optsow (5; 1 Jan 2027, M1.5 change 17): layers 1 to 3 pass against GAMS, both variants; ALLSOW and the label order are compared at the gate's step from the DD files to the input dump (dd_input, scripts/m13_gate.jl). The order of the LP's rows and columns is not compared with GAMS's: layer 2 matches them by name"
+pending = "more than SOW 1 is used only in a stochastic run (refused until changes 71 to 76)"
 [POWERFLO]
 class = "translated"
 note = "the grid extension powerflo.vda: init_ext.vda L134-135 set it YES from the data (PRC_REACT, GR_PTDF, GG_KGF; data_switches!, src/model/equations.jl); read at prep_ext.vda L37, pp_prelv.vda L114, mod_ext.vda L45, equ_ext.vda L101 (src/ext/vda/powerflo.jl, gasgrids.jl). Its mixed-integer parts are refused (after M1.7) A run file's own $SET POWERFLO with a value that is not YES in any case (the four reads are $IFI), on a model with grid data (the tests of init_ext.vda L133-135), stops the DD reader: GAMS would leave out powerflo.vda PREP, the include at pp_prelv.vda L114 and the grid equations (mod_ext.vda L45-46, equ_ext.vda L101), still including DECL (mod_vars.mod L95, which does not read POWERFLO); data_switches! turns it on ('init_ext.vda L134-135 (POWERFLO ...)', controls_unported, src/dd/controls.jl; #223 d1, M1.5 change 8). No crafted case sets POWERFLO; test/unit/test_m15_controls.jl sets it on demo12_pf"
 [RUNTIMES]
 class = "translated"
-note = "only the title: when set, initsys.mod L17-19 adds ' -- Restart (v...)' to the listing title, which heads the QA log (pp_qaput.mod L10); qa_title in src/prep/qalog.jl"
-pending = "never compared with GAMS: no crafted run file sets it. Two differences by reading: the wording 'Runtime' of initsys.mod L18 (licence level 2) is not followed, and qa_title takes the switch wherever the run file sets it, while GAMS tests it only at initsys.mod L19"
+note = "only the title: when set, initsys.mod L17-19 adds ' -- Restart (v...)' to the listing title, which heads the QA log (pp_qaput.mod L10); qa_title in src/prep/qalog.jl. Set to nothing it gives `(v)` (L19 asks only whether it is set); Runtime in place of Restart at licence level 2 (L18); the QA log has 43 places for the title and cuts what is longer (GAMS 54.6.1, 1 Jan 2027; the three corrected in M1.5 change 17). A run that sets it after initsys.mod is stopped (INIT_READ, M1.5 change 18). Set by the crafted cases demo12_optprep (4.9.8) and demo12_optsow (4.9.8-demo12, a title that is cut) (1 Jan 2027, M1.5 change 17): the QA logs are equal to GAMS's, both variants"
+pending = "the word Runtime (L18) is from the source alone: no GAMS of licence level 2 was at hand"
 [RUN_NAME]
 class = "translated"
 note = "the run's name in file names: the base-price file of elastic demand (wrtbprice.mod L34, src/prep/elastic.jl) and one scratch value (prepxtra.mod L81, src/prep/preppm.jl). With DATAGDX it also names the data GDX file GAMS loads when it exists (initmty.mod L494-506): TIMES.jl reads no such file and its compile stops at L502 when it finds one"
 pending = "a run file with no $SET RUN_NAME line (the harness's template; the name comes on the GAMS command line): src/prep/preppm.jl L101 and src/prep/elastic.jl L348 take an empty name, while the compile has the run file's name (src/run.jl L221, L225); what GAMS gives there is checked by no case. initmty.mod L494-506 goes with DATAGDX. Its other uses wait with SPOINT and LPOINT, SOLANS, ETL and DATAGDXI"
 [SHARELAX]
 class = "translated"
-note = "on unless NO: the share that makes a FLO_SHAR group infeasible is dropped (pp_qafs.mod L59-60, L76, L100); src/prep/pp_qafs.jl L61"
-pending = "never compared with GAMS as set by the run file: no crafted case. One difference by reading: pp_qafs.jl L61 upper-cases the value, while GAMS tests `$IF NOT %SHARELAX%==NO` (case-exact), so `SHARELAX no` keeps the relaxation on in GAMS and turns it off in TIMES.jl"
+note = "on unless NO: the share that makes a FLO_SHAR group infeasible is dropped (pp_qafs.mod L59-60, L76, L100); src/prep/pp_qafs.jl L61. The tests are `$IF`, case-exact: `no` leaves it on (GAMS 54.6.1, 1 Jan 2027; TIMES.jl took any case until M1.5 change 17). Set by the crafted cases demo12_optsow (NO) and demo12_optprep (no, which leaves the relaxation on) (1 Jan 2027, M1.5 change 17): layers 1 to 3 pass against GAMS, both variants, and the QA logs are equal"
 [SHARETOL]
 class = "translated"
-note = "the tolerance of the FLO_SHAR checks, 9E-5 unless the run sets it (pp_qafs.mod L41; read at L43-44, L58, L75, L77, L95-96); src/prep/pp_qafs.jl L60"
-pending = "never compared with GAMS as set by the run file: no crafted case"
+note = "the tolerance of the FLO_SHAR checks, 9E-5 unless the run sets it (pp_qafs.mod L41; read at L43-44, L58, L75, L77, L95-96); src/prep/pp_qafs.jl L60. Set by the crafted case demo12_optprep (0.01; 1 Jan 2027, M1.5 change 17): layers 1 to 3 pass against GAMS, both variants, and the QA logs are equal"
 [SOLVE_NOW]
 class = "translated"
 note = "NO, case-exact, skips GAMS's SOLVE statement (solve.mod L22) and everything from maindrv.mod L115 to L131 (L114): the reports, the base prices, the renaming of the saved point; not set unless the run sets it (initsys.mod L178 is a $SET inside initsys.mod). run_model compiles every run with its own NO, reads the run's own value first as maindrv.mod would see it (run_solve_now, solve_now_copy; src/run.jl) and, with NO, ends after generation without a solve, whatever its solve keyword says (M1.5 change 10)"
-pending = "never compared with GAMS: the crafted case demo12_solvenow has no reference yet, and the harness's solve and CONVERT runs of it solve nothing, so it has no matrix. GAMS stops at compile time (error 141) on a run with SOLVE_NOW NO whose STAGES is not exactly YES, as under SENSIS (solve.stc L56, also L86 and L125, compiles the report code of rptlite.rpt with no SOLVE before it; the call at L14 ends at rptlite.rpt L134, declarations only), where TIMES.jl generates the model (U32: confirmed, GAMS 54: compile error 141; the refusal waits for James); MIXLP, NONLP and SOLMIP YES stay refused under the run's own SOLVE_NOW NO, wider than GAMS (src/dd/controls.jl); scripts/m13_gate.jl --from-dd makes its own copy of the run file and does not read the run's SOLVE_NOW; a quoted 'NO' is NO by reading, since $SET does not keep the quotes (solve.stp L16 with L43, maindrv.mod L36, L39), and was not run in GAMS for this name (U31)"
+pending = "compared with GAMS before the solve only: the harness's solve and CONVERT runs of the crafted case demo12_solvenow solve nothing, so its reference (31 Dec 2026) has no matrix; layer 1 passes on it from the DD files, both variants (run on the integration branch of M1.5 change 18). Two kinds of stochastic run with SOLVE_NOW NO are refused (solve_now_unported, src/dd/controls.jl; M1.5 change 24, m15-q1), since TIMES v4.9.8 on GAMS 54.6.1 does not compile them with NO and does with YES (U32, error 141): a SENSIS run without SPINES and without TIMESTEP, where solve.stc L56 includes the report code of rptlite.rpt with no SOLVE before it (also through solve.stp L292-294 where STEPPED is set without TIMESTEP), and a SPINES run with TIMESTEP, where solve.stp L316 includes pextlevs.stc; STAGES YES alone and SPINES YES without TIMESTEP compile with NO in GAMS and are not refused for it, nor is a run with INTEXT_ONLY YES (maindrv.mod L57); such a run with NO and its own $ONIMPLICITASSIGN compiles in GAMS and is refused all the same (wider than GAMS); MIXLP, NONLP and SOLMIP YES stay refused under the run's own SOLVE_NOW NO, wider than GAMS (src/dd/controls.jl); scripts/m13_gate.jl --from-dd makes its own copy of the run file and does not read the run's SOLVE_NOW; a quoted 'NO' is NO in GAMS too (U31, seen in compile-only runs)"
 [TRIVINT]
 class = "translated"
-note = "coef_csv.mod L21 (6 unless the run sets it), L33: how far apart the first and last vintage must be before a simulated-vintage process gets one in between; src/model/coef_csv.jl L132"
-pending = "never compared with GAMS at a value other than 6: no crafted case sets it (U6 in docs/discrepancies.md; docs/m13-plan.md L2222)"
+note = "coef_csv.mod L21 (6 unless the run sets it), L33: how far apart the first and last vintage must be before a simulated-vintage process gets one in between; src/model/coef_csv.jl L132. Set by the crafted case demo12_optscal (10; 1 Jan 2027, M1.5 change 17): layers 1 to 3 pass against GAMS, both variants (U6 in docs/discrepancies.md)"
 [VDA]
 class = "translated"
-note = "GAMS sets it YES itself in every run (initmty.mod L458, L468; initmty.vda L8) and TIMES.jl always loads the VDA extension (src/ext/vda; src/model/generate.jl L70). Tested at eqmain.mod L23, uc_cap.mod L36, pp_qack.mod L213, rptmain.mod L17 and L48 (reports, M1.6) and rpt_ext.ier L9 (IER, outside) A VDA that is not exactly YES where GAMS reads it (eqmain.mod L23, uc_cap.mod L36: a run file's own $SET, or a $SETGLOBAL after initmty.mod; nothing in the source sets VDA after maindrv.mod), and a run where GAMS and TIMES.jl would disagree on the extended QA checks (pp_qack.mod L212-213: VDA YES from initmty.vda L8, the run file without a $SET VDA line), stop the DD reader (controls_unported, src/dd/controls.jl; #223 d1, M1.5 change 8)"
+note = "GAMS sets it YES itself in every run (initmty.mod L458, L468; initmty.vda L8) and TIMES.jl always loads the VDA extension (src/ext/vda; src/model/generate.jl L70). Tested at eqmain.mod L23, uc_cap.mod L36, pp_qack.mod L213, rptmain.mod L17 and L48 (reports, M1.6) and rpt_ext.ier L9 (IER, outside) A VDA that is not exactly YES where GAMS reads it (eqmain.mod L23, uc_cap.mod L36: a run file's own $SET, or a $SETGLOBAL after initmty.mod; nothing in the source sets VDA after maindrv.mod), stops the DD reader (controls_unported, src/dd/controls.jl; #223 d1, M1.5 change 8). A run file without a $SET VDA line has VDA YES from initmty.vda L8 in TIMES.jl too (maindrv_switches, M1.5 change 18)"
 pending = "its report side: rptmain.mod L17, L48 (M1.6 changes 3, 15 and 18). A VDA that is YES in another case (Yes) is refused on every model, wider than GAMS: GAMS differs from YES only at uc_cap.mod L36, whose $GOTO END jumps over the ON-line capacity term (L37-43, a user constraint with UC_ATTR ONLINE) and the ABS reserve-flow term (L44-50), and at rpt_ext.ier L9 (IER reports); to settle: narrow the refusal to those data, or keep it (question in the change 8 handoff, 28 Dec 2026)"
 [XTQA]
 class = "translated"
-note = "pp_qack.mod L212-213: with XTQA YES, or DEBUG YES (L212), the extended QA checks of L214-379 go to the QA log (no abort, no change to the model); src/model/qack_prep.jl L316-320 and qack_xtqa! (src/model/qack_log.jl). The crafted run files set it Where GAMS and TIMES.jl disagree on the checks (L213 joins '%VDA%%XTQA%', XTQA YES under DEBUG YES by L212; nothing else sets the three after maindrv.mod), e.g. with XTQA or DEBUG YES and no $SET VDA YES line in the run file, the DD reader stops ('pp_qack.mod L212-213 (the extended QA checks: ...)', controls_unported, src/dd/controls.jl; #223 d1, M1.5 change 8)"
+note = "pp_qack.mod L212-213: with XTQA YES, or DEBUG YES (L212), the extended QA checks of L214-379 go to the QA log (no abort, no change to the model); src/model/qack_prep.jl L316-320 and qack_xtqa! (src/model/qack_log.jl). The crafted run files set it. TIMES.jl reads VDA, XTQA and DEBUG from the compiled table, as GAMS has them, so the refusal of a run file with XTQA or DEBUG YES and no $SET VDA YES line (#223 d1, M1.5 change 8) went with M1.5 change 18; crafted case demo12_qavda, QA log identical"
 
 # --- translated: report options, not in src/ yet (M1.6) -------------------------
 [PUNITS]
@@ -236,13 +229,14 @@ pending = "gap: TIMES.jl neither translates nor refuses it today (reports only),
 [OBJANN]
 class = "translated"
 note = "YES: eqobj.mod L70 includes eqobjann.tm (with eqobjcst.tm); mod_equa.mod L31 takes EQ_OBJFIX, EQ_OBJINV, EQ_OBJSALV and EQ_OBJVAR out of the model and L49 adds EQ_OBJANN, EQ_ANNFIX, EQ_ANNINV, EQ_ANNVAR; maindrv.mod L36 sets it NO under STAGES or SPINES YES. objann_on, eqobjann_prep!, eq_objann! in src/model/eqobjann.jl (M1.5 change 11; demo12_objann, demo12_objannret). MACRO's uses (mod_equa.tm L32, mod_vars.msa L33, equ_ext.msa L11-12, solprep.msa L38, L42, solve.msa L70) are outside Phase 1"
-pending = "four combinations are still refused with a message (objann_unported): DAM_COST data (eqobjcst.tm L55-56), which GAMS does not compile (G107); TIMESED YES with a demand aggregate of MI_DMAS that has no MI_ESUB record, EPS included (eqobjcst.tm L57-61: GAMS would generate it with an empty term, so this one is refused by choice, for want of a reference; the term itself is translated, M1.5 change 22 b; its reference demo12_objannagg is owed); a stepped run (TIMESTEP) with early retirements (eqobjann.tm L27-28, eqobjcst.tm L39: refused by choice, for want of a reference; a stepped run without them is translated, M1.5 change 22 c, crafted case demo12_objannstp, whose gates passed); and SENSIS YES (maindrv.mod L34, L36), whose GAMS behaviour is not confirmed (U20). ANNCOST LEV with OBJANN (eqobjann.tm L69) has no crafted case"
+pending = "four combinations are still refused with a message (objann_unported): DAM_COST data (eqobjcst.tm L55-56), a lasting refusal, since GAMS does not compile the combination in TIMES v4.9.8 (G107; m15-q3, James, 1 Jan 2027); TIMESED YES with a demand aggregate of MI_DMAS that has no MI_ESUB record, EPS included (eqobjcst.tm L57-61: GAMS would generate it with an empty term, so this one is refused by choice, for want of a reference; the term itself is translated, M1.5 change 22 b; layers 1 to 3 pass on its crafted case demo12_objannagg, both variants); a stepped run (TIMESTEP) with early retirements (eqobjann.tm L27-28, eqobjcst.tm L39: refused by choice, for want of a reference; a stepped run without them is translated, M1.5 change 22 c, crafted case demo12_objannstp, whose gates passed); and SENSIS YES (maindrv.mod L34, L36), whose GAMS behaviour is not confirmed (U20). ANNCOST LEV with OBJANN (eqobjann.tm L69) has no crafted case"
 [VINTOPT]
-class = "refused"
-note = "1: fillvint.gms, prep_ext.vda L42-43 (v4.9.7), refused. 2 is translated (ppmain, coef_csv)"
+class = "translated"
+note = "1: fillvint.gms L22-35 with its seven calls, prep_ext.vda L42-43 and preppm.mod L245-251 (v4.9.8): fillvint!, src/prep/fillvint.jl (M1.5 change 12; demo12_vintopt1). 2: fillvint.gms L15 (src/prep/preppm.jl, ppmain_life.jl, src/model/coef_csv.jl)"
+pending = "2: no run sets it (U6 c)"
 [WAVER]
-class = "refused"
-note = "fillwave.gms; coef_ext.vda L14-17 (v4.9.7)"
+class = "translated"
+note = "YES in any case: fillwave.gms L8-21 with its two calls, coef_ext.vda L12-17 (fillwave!, src/coef/fillwave.jl), prep_ext.vda L63 (prc_resid_vda!, src/ext/vda/prep_ext.jl) and init_ext.vda L60 (init_ext_vda!, src/ext/vda/init_ext.jl), v4.9.8 (M1.5 change 13; demo12_waver)"
 [GDX_IREBND]
 class = "refused"
 note = "init_ext.vda L139-145: loads PAR_IRE of an earlier run; bnd_ire.vda. Waits for M1.6's PAR_IRE (m15-g4)"
@@ -275,23 +269,20 @@ note = "the MERGE link of TIMES-MACRO (Version.log L549-550); the source never s
 class = "refused"
 note = "initmty.mod L21 sets it YES on GAMS 23.0 or later; TIMES.jl translates the YES side only (src/coef/coef_obj.jl, src/prep/timslice.jl, src/ext/vda/eqlducs.jl). The source does not guard it, so GAMS would read a run file's own value in its place (eqlducs.vda L9, mod_ext.vda L33-37, coef_obj.mod L98, L156, timslice.mod L32-40, setglobs.gms L212): to refuse unless YES Set by a file of the run's own (the run file, a DD file), in any form that is compiled: the DD reader stops, naming the name, the file and line that set it and the source's own lines (#223 d3, James, 19 Dec 2026; gcontrol_set!, src/dd/controls.jl, M1.5 change 8). Read from the code and G62, not run"
 
-# --- refused: report options, the refusal is M1.6 change 18 --------------------
+# --- refused: report options (reports_unported, src/dd/controls.jl, M1.5 change 27) ---
 [BENCOST]
 class = "refused"
-note = "YES adds the cost-benefit and ranging indicators of VAR_NCAP to the reports (rpt_objc.rpt L20-21, L90-126) and renames timesrng.inc before the solve (pp_clean.mod L24-26). Reports only; stays refused (m16-q6)"
-pending = "no file in src/ names it yet, so nothing refuses it today: the refusal is M1.6 change 18 (raised before the solve), and change 8 leaves out rpt_objc.rpt L90-126 (docs/m16-plan.md)"
+note = "YES in any case, without a blank (rpt_objc.rpt L21, L90: $IFI '%BENCOST%'==YES), adds the cost-benefit and ranging indicators of VAR_NCAP to the reports (L90-126). Reports only; refused with a message before the solve (m16-q6), but not where GAMS does not read it: %STAGES% exactly YES (L20 sets NO), a run whose reports are skipped (maindrv.mod L57, L114). Any value but NO also makes pp_clean.mod L24-26 rename a file timesrng.inc before the solve, which only the refused lines use"
 [DUMPSOL]
 class = "refused"
-note = "YES writes a text dump of levels and marginals after the solve (rptmain.mod L14-15: dumpsol.mod, dumpsol1.mod, dumpsolv.mod), not with STAGES. Reports only; refused in Phase 1 (m16-g4). All 93 crafted run files set NO"
-pending = "no file in src/ names it yet, so nothing refuses it today: the refusal is M1.6 change 18, raised before the solve (docs/m16-plan.md)"
+note = "YES in capitals writes a text dump of levels and marginals after the solve (rptmain.mod L14-15: dumpsol.mod, dumpsol1.mod, dumpsolv.mod; L15 compares with 'YES' in quotes, which GAMS takes off: G119), not with %STAGES% exactly YES. Reports only; refused with a message before the solve (m16-g4), but not in a run whose reports are skipped (maindrv.mod L57, L114). The crafted run files set NO"
 [SOLANS]
 class = "refused"
-note = "YES writes the ANSWER report (rptmain.mod L47, solputta.ans) and sets RPT_OPT('FLO','5') (rptmisc.rpt L195). Reports only; to be refused with a message (m16-g4)"
-pending = "no file in src/ names it yet, so a run file with SOLANS YES runs without a word today: the refusal is M1.6 change 18, raised before the solve (rptmain.mod L47; m16-g4)"
+note = "YES in any case writes the ANSWER report (rptmain.mod L47, $IFI, solputta.ans); in capitals it also sets RPT_OPT('FLO','5') (rptmisc.rpt L195, $IF). Reports only; refused with a message before the solve (m16-g4), but not in a run whose reports are skipped (maindrv.mod L57, L114)"
 [SOLVEDA]
 class = "refused"
-note = "1 set by the run file keeps rptlite.rpt's SOW arguments (L10, L134; rpt_dam.mod L11; solsetv.v3 L15-16) and with SPINES changes the model (recurrin.stc L96, L163); YES without VDA takes the legacy rptmain.rpt (rptmain.mod L25, m16-q6). With VDA YES rptmain.mod L17 sets its own 1, for L19 and L25-26 only"
-pending = "gap: TIMES.jl neither translates nor refuses it today (src/ names it nowhere). SOLVEDA YES without VDA is covered: refused in M1.6 change 18. SOLVEDA 1 set by the run file is in no plan: to refuse in change 18 (naming rptlite.rpt L10), or to translate with the stochastic report (m16-q10) and changes 71 to 76"
+note = "1 set by the run file keeps rptlite.rpt's SOW arguments (L10, L134; rpt_dam.mod L11; solsetv.v3 L15-16) and with SPINES changes the model (recurrin.stc L96, L163); YES without VDA takes the legacy rptmain.rpt (rptmain.mod L25): refused with a message before the solve (m16-q6, M1.5 change 27), as a VDA that is not YES is on its own. With VDA YES rptmain.mod L17 sets its own 1, for L19 and L25-26 only"
+pending = "gap: SOLVEDA 1 set by the run file: TIMES.jl neither translates nor refuses it, and the run goes on with no message. Not decided: to refuse (naming rptlite.rpt L10), or to translate with the stochastic report (m16-q10) and changes 71 to 76"
 
 # --- refused until the stochastic changes (Phase 1, docs/m13-plan.md 71-76) ---
 [STAGES]
@@ -327,8 +318,9 @@ note = "TIMES-Micro, after M1.7 (26 Nov 2026)"
 class = "outside"
 note = "climate extension, after M1.7; init_ext.vda L129"
 [ABS]
-class = "outside"
-note = "after M1.7; coef_ext_unported"
+class = "translated"
+note = "YES: the ABS extension, ancillary balancing services (M1.7 change 7; src/ext/abs, abs_on). initmty.mod L469 puts it in %EXTEND%; also read at uc_cap.mod L44-50 and eqlducs.vda L60-61. With STAGES YES or DUC YES the run is refused by those switches. ABS as an argument of initmty.mod is refused"
+pending = "its report lines, rptlite.rpt L172-173 (reserve provision in PAR_POUT under RPT_OPT('RATE','1')), M1.6; the GAMS gates of the crafted cases demo12_absstp and demo12_abstso"
 [PEAKCHP]
 class = "outside"
 note = "IER extension (prep_ext.ier L21): eqpeak.mod L49 refused when set (src/model/eqpeak.jl)"
@@ -356,7 +348,7 @@ class = "outside"
 note = "solve.mod L25 keeps a value the run file sets: NL makes the solve USING NLP (L32, L37) and, with MACRO MLF, picks the nonlinear form (equ_ext.mlf L88, L179; mod_equa.tm L50; rpt_ext.mlf L15). A nonlinear solve is after M1.7, like %DAMAGE% NLP, TIMES-Micro and MACRO, which set the same switch (solve.mod L27-29) Set by the run so that the method of L32-33 is not LP, it stops the DD reader: 'solve.mod L25, L32 (NONLP ...)' (controls_unported, src/dd/controls.jl; #223 d1, James, 19 Dec 2026: refused until after M1.7, plan-q18; M1.5 change 8)"
 [SOLMIP]
 class = "outside"
-note = "YES solves as a MIP (solve.mod L31) and turns on the discrete forms (prepret.dsc L10, L45, L120; gasgrids.vda L61-62, L106; powerflo.vda L165, L229; mod_ext.dsc L9). After M1.7 (26 Nov 2026); refused in src/ext/vda/gasgrids.jl and powerflo.jl, and through the data that set it (src/ext/dsc/init_ext.jl; DUC in src/model/generate.jl) A run file's own SOLMIP YES, as solve.mod L31 tests it (case-exact), stops the DD reader: 'solve.mod L31 (SOLMIP YES: ...)' (controls_unported, src/dd/controls.jl; #223 d1, James, 19 Dec 2026: refused until the mixed-integer features are translated; M1.5 change 8). The source sets the global itself with discrete data (init_ext.dsc L19-20), gas-grid pressure points (gasgrids.vda L30) and DUC (eqlducs.vda L129), all refused on their data, and in prepret.dsc L39-40 (to %RETIRE% under DSC YES, and YES under RETIRE MIP, which is refused); a run file's own $SET hides them all (G62). Where any DSC YES reaches prepret.dsc L39 without init_ext.dsc's global NO (a run file's own $SET DSC YES, or a $SETGLOBAL DSC YES after $BATINCLUDE initmty.mod on a run that did not load the DSC extension there, L467, so that init_ext.dsc does not run), L31 makes the method a MIP and TIMES.jl does not refuse (DSC's pending, M1.5 change 18)"
+note = "YES solves as a MIP (solve.mod L31) and turns on the discrete forms (prepret.dsc L10, L45, L120; gasgrids.vda L61-62, L106; powerflo.vda L165, L229; mod_ext.dsc L9). The YES that init_ext.dsc L19 sets on RCAP_BLK data is translated (M1.7 change 2: `dsc_data_switches!`, src/ext/dsc/init_ext.jl). The rest is refused: in src/ext/vda/gasgrids.jl and powerflo.jl, and through the data that set it (lumpy investments in src/ext/dsc/init_ext.jl; DUC in src/model/generate.jl). A run file's own SOLMIP YES, as solve.mod L31 tests it (case-exact), stops the DD reader: 'solve.mod L31 (SOLMIP YES: ...)' (controls_unported, src/dd/controls.jl; #223 d1, James, 19 Dec 2026: refused until the mixed-integer features are translated; M1.5 change 8). The source sets the global itself with retirement blocks (init_ext.dsc L19, translated), lumpy investments (L20), gas-grid pressure points (gasgrids.vda L30) and DUC (eqlducs.vda L129), the last three refused on their data, and in prepret.dsc L39-40 (to %RETIRE% under DSC YES, and YES under RETIRE MIP, which is refused); a run file's own $SET hides them all (G62). Where any DSC YES reaches prepret.dsc L39 without init_ext.dsc's global NO (a run file's own $SET DSC YES, or a $SETGLOBAL DSC YES after $BATINCLUDE initmty.mod on a run that did not load the DSC extension there, L467, so that init_ext.dsc does not run), L31 makes the method a MIP; both forms are refused since M1.5 change 18 (DSC's pending)"
 
 # --- none: no effect on the model, the solve or the reports -------------------
 [BY]
@@ -521,7 +513,7 @@ class = "internal"
 note = "solve.mod L32-33 builds the solve type from %MIXLP% and %NONLP% (LP when both are empty) for the SOLVE of L37; rpt_ext.mlf L14-15 sets its own (MACRO MLF, outside). TIMES.jl hands the solver an LP (src/model/generate.jl). A run file that sets MIXLP or NONLP changes it: see those two"
 [MIP]
 class = "internal"
-note = "prepret.dsc L10 sets it on every call to the test %SOLMIP%==YES; read at L45 (VAR_DRCAP declared INTEGER) and L120 (RCAP_BLK cleared unless true). Block retirements (RCAP_BLK data) are refused (src/ext/dsc/init_ext.jl, prepret.jl), so both sides of the test give the same rows in TIMES.jl"
+note = "prepret.dsc L10 sets it on every call to the test %SOLMIP%==YES; read at L45 (VAR_DRCAP declared INTEGER) and L120 (RCAP_BLK cleared unless true). `solmip` (src/ext/dsc/init_ext.jl) is the test, case-exact; RCAP_BLK data with SOLMIP not YES, which GAMS clears at L120, is refused (`rcap_blk_unported`)"
 [MODEL_NAME]
 class = "internal"
 note = "maindrv.mod L24 sets it to TIMES before any file reads it (L27: times when not on Windows; L31: TIMES_MACRO under MACRO), which hides a run file's own value. The model's name in the SOLVE statements (solve.mod L14-37, err_stat.mod L56-64) and in the save-point file name (spoint.mod L17-18); TIMES.jl's model has no name"
@@ -742,7 +734,7 @@ class = "internal"
 note = "maindrv.mod L39 sets it T, L40 SUBT(T) in a stepped run; read in eqire.mod L14, eqirebnd.mod L18 and eqxbnd.mod L17 (eq_periods in src/model/eqire.jl L71, eqirebnd.jl L97, eqxbnd.jl L79)"
 [UCBD]
 class = "internal"
-note = "eqmain.mod L205 ($SETLOCAL, empty; ',BD' when VAR_UC is not YES, L206), read at L207-208 and L217-224; src/model/eqmain_prep.jl follows the empty form and refuses the other with VAR_UC (L31)"
+note = "eqmain.mod L205 ($SETLOCAL, empty; ',BD' when VAR_UC is not YES, L206), read at L207-208 and L217-224; both forms in uc_setup, src/model/equserco.jl (M1.5 change 25)"
 [UCLIM]
 class = "internal"
 note = "eqmain.mod L205-206 set it ($SETLOCAL) and no file of the source reads %UCLIM%: it changes nothing"

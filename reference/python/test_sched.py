@@ -549,6 +549,70 @@ class LearningTests(unittest.TestCase):
         self.assertEqual(sched.gap_for(job("a", model="M"), gaps), 4.0)                 # no stages named: the largest
         self.assertEqual(sched.gap_for(job("a", model="other"), gaps), 0.0)
 
+    # the last line of scripts/gate_exit.jl, as test/unit/test_gate_exit.jl has it
+    GATE_END = "g.jl: exit code 1 (a comparison failed): 2 comparisons passed, 1 failed, 0 refused [job j1]\n"
+    GATE_BROKE = "g.jl: exit code 1 (a comparison failed; the script ended in an error): 2 comparisons passed, 1 failed, 0 refused, 1 error [job j1]\n"
+
+    def test_the_last_line_of_a_gate_script(self):
+        self.assertNotIn("exit_line", sched.log_metrics(self.LOG)[1])                     # an older log
+        times, verdicts = sched.log_metrics(self.LOG + self.GATE_END + "[pool_run] exit code 1\n")
+        self.assertEqual((len(times), verdicts), (5, {"PASS": 3, "FAIL": 1, "REFUSED": 0, "exit_line": {"j1": 1}}))
+        self.assertEqual(sched.log_metrics(self.LOG + self.GATE_BROKE + "ERROR: boom\n")[1]["exit_line"], {"j1": "error"})
+        two = self.GATE_END + self.GATE_END.replace("code 1", "code 4").replace("j1", "j2") + self.GATE_END.replace(" [job j1]", "")
+        self.assertEqual(sched.log_metrics(two)[1]["exit_line"], {"j1": 1, "j2": 4, "": 1})     # two jobs on one log; one run by hand
+
+    def test_a_line_without_a_compared_symbol_is_no_verdict(self):
+        """scripts/m13_gate.jl and m13_probe.jl where a dump holds none of the symbols (test/unit/test_gate_exit.jl)."""
+        times, verdicts = sched.log_metrics(
+            "== M/reduce_off input -> presolve: no symbol compared (0 symbols, 823 of the start dump are not in this one, 0 GAMS records; coef -> presolve in 0.1 s)\n"
+            "== M/reduce_off: M1.3 chain PASS to presolve (TIMES.jl 0.4 s; no symbol compared at presolve)\n"
+            "== M/reduce_off bnd_data: no symbol compared (0 symbols, 0 GAMS records at presolve, 0.02 s)\n"
+            "== M/reduce_off input -> coef: PASS (949 symbols, 3 of the start dump are not in this one, 9 GAMS records; ppm -> coef in 0.3 s)\n")
+        self.assertEqual(verdicts, {"PASS": 1, "FAIL": 0, "REFUSED": 0})
+        self.assertEqual(times, {"M/reduce_off input -> presolve | coef -> presolve": 0.1, "M/reduce_off input -> coef | ppm -> coef": 0.3})
+
+    def test_the_times_of_a_job_count_if_its_script_came_to_its_own_end(self):
+        def res(state, code, said=None, fail=0):
+            return {"id": "j1", "state": state, "exit": code, "verdicts": {"FAIL": fail, **({} if said is None else {"exit_line": {"j1": said}})}}
+        for code in (1, 4, 5):
+            self.assertTrue(sched.timed(res("failed", code, code)))                         # 1 without a FAIL line too: a CHECK line
+        self.assertTrue(sched.timed(res("done", 0, 0)) and sched.timed({"state": "done", "exit": 0}))
+        self.assertFalse(sched.timed(res("failed", 1, "error", fail=1)))                    # broke off after a FAIL line
+        self.assertFalse(sched.timed(res("failed", 1, fail=1)))                             # the same, before gate_exit or in another script
+        self.assertFalse(sched.timed(res("failed", None, fail=1)) or sched.timed(res("failed", -9, 1, fail=1)))   # killed
+        self.assertFalse(sched.timed(res("failed", 4)) or sched.timed(res("failed", 5)))    # a code alone says nothing
+        self.assertFalse(sched.timed(res("cancelled", None, 1, fail=1)))
+        other = {"FAIL": 1, "exit_line": {"j2": 1}}                                         # another job's line in the same log
+        self.assertFalse(sched.timed({"id": "j1", "state": "failed", "exit": 1, "verdicts": other}))
+        self.assertTrue(sched.timed({"id": "j1", "state": "done", "exit": 0, "verdicts": other}))
+
+    def test_a_job_that_broke_off_is_in_no_table(self):
+        """The case of the first reading: cut off at 30 s after a FAIL line, between two whole runs."""
+        rs = [{"id": f"j{k}", "key": "chain-M", "state": "failed", "exit": 1, "commit": "c1", "times": {"M | ppm": t},
+               "verdicts": {"FAIL": 1, "exit_line": {f"j{k}": said}}} for k, (said, t) in enumerate([(1, 10.0), (1, 10.2), ("error", 99.0)])]
+        self.assertEqual([x["n"] for x in sched.spread(rs)], [2])
+        bis = {"key": "chain-M", "what": "whole job", "from": "a", "to": "c", "order": ["b"]}
+        rs = [{"id": c, "key": "bisect:chain-M" if c == "b" else "chain-M", "state": "failed", "exit": 1, "commit": c, "times": {},
+               "wall_s": t, "ended": k, "verdicts": {"FAIL": 1, "exit_line": {c: "error" if c == "b" else 1}},
+               "bisect": bis if c == "b" else None} for k, (c, t) in enumerate([("a", 210.0), ("b", 30.0), ("c", 300.0)])]
+        (t,) = [t for t in sched.bisect_table(rs) if t["what"] == "whole job"]
+        self.assertEqual(([x["s"] for x in t["rows"]], t["first_slower"], t["open"]), ([210.0, None, 300.0], "c", 1))
+
+    def test_a_job_that_broke_off_is_not_in_the_report_of_times(self):
+        """The case of the second reading: whole 300 s, broken off at 30 s, whole 301 s, on three commits."""
+        def res(k, s, said, commit):
+            return {"id": f"j{k}", "key": "chain-M", "state": "failed", "exit": 1, "commit": commit, "wall_s": s, "ended": k,
+                    "times": {"M | ppm": s - 10}, "verdicts": {"FAIL": 1, "exit_line": {f"j{k}": said}}}
+        rs = [res(1, 300.0, 1, "a"), res(2, 30.0, "error", "b"), res(3, 301.0, 1, "c")]
+        for some, last in ((rs, 291.0), (rs[:2], 290.0)):                                   # the broken one between, and last
+            r = sched.report(some)
+            self.assertEqual((r["faster"], r["slower"]), ([], []))
+            self.assertEqual([x["s"] for x in r["hot"]], [last])
+        self.assertEqual([(x["state"], x["exit"], x["commit"]) for x in r["failing"]], [("failed", 1, "b")])      # listed, without a time
+        r = sched.report([rs[0], rs[1], res(3, 400.0, 1, "c")])
+        self.assertEqual([(x["what"], x["was_s"], x["now_s"], x["from"]) for x in r["slower"]],
+                         [("M | ppm", 290.0, 390.0, "a"), ("whole job", 300.0, 400.0, "a")])       # against the last whole run
+
     def test_spread(self):
         def res(k, key, s, commit="c1", busy=0.0, state="done"):
             return {"id": f"j{k}", "key": key, "state": state, "commit": commit, "times": {"M | model": s}, "busy_at_start": busy}
@@ -667,14 +731,34 @@ class LearningTests(unittest.TestCase):
         sched.record_history(h, j)
         j2 = dict(j, state="failed", wall_s=200.0, peak_ram_gb=4.0, commit="c2")
         sched.record_history(h, j2)
-        self.assertEqual(h["a"]["wall_s"], 150.0)
+        self.assertEqual(h["a"]["wall_s"], 100.0)                      # it broke off: its length is not in the mean
         self.assertEqual(h["a"]["peak_ram_gb"], 8.0)
         self.assertEqual((h["a"]["last_commit"], h["a"]["last_pass_commit"], h["a"]["last_state"], h["a"]["runs"]), ("c2", "c1", "failed", 2))
         self.assertEqual(sched.job_ram(job("a"), h), 9.3)
-        self.assertEqual(sched.job_est(job("a"), h), 150.0)
+        self.assertEqual(sched.job_est(job("a"), h), 100.0)
         self.assertEqual(sched.job_ram(job("a", ram_gb=40), h), 40.0)
         self.assertEqual(sched.job_ram(job("a", ram_guess_gb=120), h), 9.3)          # a guess only for a job never run
         self.assertEqual(sched.job_ram(job("new", ram_guess_gb=120), h), 120.0)
+        whole = {"FAIL": 1, "exit_line": {j["id"]: 1}}
+        sched.record_history(h, dict(j, state="failed", exit=1, wall_s=200.0), whole)           # a comparison failed, a whole run
+        self.assertEqual(h["a"]["wall_s"], 150.0)
+        sched.record_history(h, dict(j, state="failed", exit=1, wall_s=2.0), {"FAIL": 1, "exit_line": {j["id"]: "error"}})
+        self.assertEqual(h["a"]["wall_s"], 150.0)
+        g = {}
+        sched.record_history(g, dict(j, state="failed", exit=1, wall_s=2.0))                    # never whole: no length known
+        self.assertEqual((sched.job_est(job("a"), g), g["a"]["last_state"]), (None, "failed"))
+
+    def test_an_unmeasured_peak_is_left_out(self):
+        # tree_stats gives 0.0 GB when it cannot read the job's processes: no peak is kept, and the job's
+        # next run is planned as one never measured
+        with tempfile.TemporaryDirectory() as d:
+            daemon = tq.Daemon(sched.Queue(Path(d) / "q"), Cfg(), slot_dir=None, measure=False, say=lambda *_: None)
+            j = dict(job("a"), pid=1)
+            for ram, want in ((0.0, None), (0.0271, 0.027), (0.0, 0.027), (1.5, 1.5), (0.2, 1.5)):
+                with mock.patch.object(sched, "tree_stats", lambda _: ({}, ram)):
+                    daemon._measure(j, 100.0)
+                self.assertEqual(j.get("peak_ram_gb"), want)
+                self.assertEqual("peak_ram_gb" in j, want is not None)
 
 
 # The command of a test job: each argument is one step.
@@ -688,7 +772,9 @@ def put(ext, obj):
     os.replace(tmp, os.path.join(gate, me + "." + ext))
 for step in sys.argv[1:]:
     what, _, arg = step.partition(":")
-    if what == "say":
+    if what == "end":                         # as scripts/gate_exit.jl ends a log: the line with the job's id
+        print("%s [job %s]" % (arg, me), flush=True)
+    elif what == "say":
         print(arg, flush=True)
     elif what == "wait":
         while not os.path.exists(arg):
@@ -874,6 +960,49 @@ class DaemonTests(unittest.TestCase):
         h = self.q.history()["gate"]
         self.assertEqual((h["last_state"], h.get("last_pass_commit")), ("failed", None))       # not skipped as unchanged next time
         self.assertTrue(self.add("gate", "exit:0")["failed_before"])
+
+    def test_the_codes_of_the_gate_scripts_are_not_a_pass(self):
+        """scripts/gate_exit.jl: 1 with FAIL lines, 4 where TIMES.jl refuses a run, 5 where nothing was compared."""
+        for code, said in ((1, "FAIL (1 symbols)"), (4, "not translated"), (5, "no reference")):
+            a = self.add(f"gate{code}", f"say:== m/v: {said}", f"exit:{code}", group=f"g{code}", ladder=True, rung=0, commit="c1")
+            b = self.add("large", "say:never", group=f"g{code}", ladder=True, rung=3, after=[f"gate{code}"])
+            c = self.add(f"next{code}", "exit:0", group=f"g{code}", after=[f"gate{code}"])
+            self.until(lambda: self.job(b)["state"] == "cancelled" and self.job(c)["state"] == "done",
+                       "the ladder's higher rung cancelled, a job that only comes after it run")
+            self.assertEqual((self.job(a)["state"], self.job(a)["exit"]), ("failed", code))
+            self.assertIsNone(self.q.history()[f"gate{code}"].get("last_pass_commit"))
+
+    def test_the_daemon_keeps_what_the_last_line_says(self):
+        """From the log of a real job to ``timed``: what its script said of its own end is in results.jsonl."""
+        fail = "say:== m/v ppm: FAIL (1 symbols; ppm in 9.0 s)"
+        end, broke = (f"end:{ln.split(' [job')[0]}" for ln in (LearningTests.GATE_END, LearningTests.GATE_BROKE))
+        check = "end:g.jl: exit code 1 (a reference step is unusable): 2 comparisons passed, 0 failed, 0 refused, 1 stopped by the reference"
+        want = {}
+        for name, cmd, counts in (("whole", (fail, end, "exit:1"), True), ("check", (check, "exit:1"), True),
+                                  ("broke", (fail, broke, "exit:1"), False), ("early", (fail, "exit:1"), False),
+                                  ("old", (fail, "exit:0"), True), ("killed", (fail, end, "exit:137"), False)):
+            j = self.add(name, *cmd)
+            self.until(lambda: self.job(j)["state"] in ("done", "failed"), f"{name} over")
+            want[name] = counts
+        res = [json.loads(ln) for ln in (self.q.dir / "results.jsonl").read_text().splitlines()]
+        self.assertEqual({r["name"]: sched.timed(r) for r in res}, want)
+        self.assertEqual({n: "wall_s" in h for n, h in self.q.history().items()}, want)      # the length that orders the queue
+
+    def test_jobs_that_share_a_log_keep_their_own_last_lines(self):
+        """Three jobs given one log (``--log``; the gate and probe jobs of a full check have their own): a job that
+        broke off without a line of its own is not taken for the one that ended beside it, and a job of an older commit still
+        counts. Only the last lines are kept apart, not the step times and FAIL lines (``log_metrics``)."""
+        log, go = str(self.d / "shared.log"), str(self.d / "go")
+        end = f"end:{LearningTests.GATE_END.split(' [job')[0]}"
+        early = self.add("early", f"wait:{go}", "exit:1", log=log)
+        old = self.add("old", f"wait:{go}", "exit:0", log=log)
+        self.until(lambda: all(self.job(j)["state"] == "running" for j in (early, old)), "both running")
+        whole = self.add("whole", end, "exit:1", log=log)
+        self.until(lambda: self.job(whole)["state"] == "failed", "the third over")
+        Path(go).touch()
+        self.until(lambda: self.job(early)["state"] == "failed" and self.job(old)["state"] == "done", "the others over")
+        res = [json.loads(ln) for ln in (self.q.dir / "results.jsonl").read_text().splitlines()]
+        self.assertEqual({r["name"]: sched.timed(r) for r in res}, {"early": False, "old": True, "whole": True})
 
     def test_the_solve_gate_raises_and_lowers_the_charge(self):
         g1, g2, e1, e2 = (str(self.d / n) for n in ("g1", "g2", "e1", "e2"))

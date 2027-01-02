@@ -11,26 +11,11 @@
 # preparation, `eqactups_prep!` in ext/vda/eqactups.jl) and L33 (RP_UPR, outside the dispatching
 # IF, so in every model), eqlducs.vda L46-51 (the unit-commitment processes, `eqlducs_equ!` in
 # ext/vda/eqlducs.jl), ucbet.vda L11-40 (equ_ext.vda L99, when UC_FLOBET is DEFINED: `ucbet_prep!` in
-# ext/vda/ucbet.jl, M1.3 change 47). The other includes have no data
+# ext/vda/ucbet.jl, M1.3 change 47); last, under ABS YES, equ_ext.abs L11-31 (`equ_ext_abs!`, src/ext/abs,
+# M1.7 change 7). The other includes have no data
 # statements that act here: eqflomrk.mod, eqashar.vda and pp_actef.vda jump to their equations
 # under the arguments eqmain.mod and equ_ext.vda pass.
-#
-# Not translated (UnportedError): VAR_UC not YES (L205-206).
-
-"""
-    eqmain_prep_unported(tm) -> Vector{String}
-
-The data that would take eqmain.mod / equ_ext.vda preparation not translated.
-"""
-function eqmain_prep_unported(tm::TimesModel)
-    d = tm.data
-    out = String[]
-    has_uc = !isempty(gparam_opt(d, "UC_RHS", 2)) || !isempty(gparam_opt(d, "UC_RHSR", 3)) ||
-             !isempty(gparam_opt(d, "UC_RHST", 3)) || !isempty(gparam_opt(d, "UC_RHSRT", 4)) ||
-             !isempty(gparam_opt(d, "UC_RHSTS", 4)) || !isempty(gparam_opt(d, "UC_RHSRTS", 5))
-    (has_uc && !var_uc(tm)) && push!(out, "eqmain.mod L205-226: user constraints with VAR_UC not YES")
-    return out
-end
+# The user-constraint maps of both forms (L205-206, VAR_UC YES or not) are `uc_setup`'s (M1.5 change 25).
 
 """
     eqmain_prep_symbols(tm) -> Vector{String}
@@ -50,7 +35,8 @@ eqmain_prep_symbols(tm) = vcat(["AFS", "SUPERYR", "REG_CUMCST", "YK1", "RT_IAN",
                                eqactups_dispatching(tm.data) ? ["UNCD7"] : String[],   # eqactups.vda L10, L28
                                obj_lin(tm) ? ["RTP_EQSTK"] : String[],                 # eqstgips.lin L12-18
                                simv_defined(tm) ? coef_csv_symbols(tm) : String[],
-                               ucbet_symbols(tm))   # ucbet.vda L11-40
+                               ucbet_symbols(tm),   # ucbet.vda L11-40
+                               abs_symbols(tm))     # mod_vars.abs, equ_ext.abs L11-31
 
 """
     eqmain_prep!(tm) -> tm
@@ -83,8 +69,6 @@ GAMS: eqcapact.mod L18-20, coef_csv.mod L24-74, eqbndcst.mod L14-77, eqmain.mod 
 eqactups.vda L9-33, eqlducs.vda L46-51, v4.9.7.
 """
 function eqmain_prep!(tm::TimesModel)
-    u = eqmain_prep_unported(tm)
-    isempty(u) || throw(UnportedError(join(u, "; ")))
     d = tm.data
     S(name, n) = gset_opt(d, name, n)
     P(name, n) = gparam_opt(d, name, n)
@@ -325,7 +309,11 @@ function eqmain_prep!(tm::TimesModel)
     setup = uc_setup(tm)
     gput!(tm, "UC_RHSMAP", Set(setup.rhsmap.keys)); gput!(tm, "UC_RTSUC", Set(setup.rtsuc.keys))
     gput!(tm, "UC_UT", Set(setup.ut.keys)); gput!(tm, "UC_UTS", Set(setup.uts.keys))
-    gput!(tm, "UC_RHSTMP", Set{NTuple{5,String}}()); gput!(tm, "RUCTS", Set{NTuple{4,String}}())
+    if var_uc(tm)                                                           # L207, L209 (%UCBD%, %TMP%)
+        gput!(tm, "UC_RHSTMP", Set{NTuple{5,String}}()); gput!(tm, "RUCTS", Set{NTuple{4,String}}())
+    else
+        gput!(tm, "UC_RHSTMP", Set{NTuple{6,String}}()); gput!(tm, "RUCTS", Set{NTuple{5,String}}())
+    end
     if !isempty(P("UC_RHSRT", 4))                                           # L219, inside the IF
         gput!(tm, "R_UC", Set{NTuple{2,String}}()); gput!(tm, "R_UCT", Set{NTuple{3,String}}())
     end
@@ -350,6 +338,7 @@ function eqmain_prep!(tm::TimesModel)
     ucbet_prep!(tm)
     obj_lin(tm) && rtp_eqstk!(tm)
     resloadc_equa!(tm)                   # equ_ext.vda L102: resloadc.vda EQUA L67 (M1.3 change 55)
+    abs_on(tm) && equ_ext_abs!(tm)       # maindrv.mod L80: equ_ext.abs L11-31 (src/ext/abs, M1.7 change 7)
     return tm
 end
 

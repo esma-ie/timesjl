@@ -57,11 +57,17 @@ include("gdx_labels.jl")  # M1.6 change 2: the label table of a GDX file (GAMS's
 include("rpt_state.jl")   # M1.6 change 2: ReportState, the state the reports read and write; RPT_STEPS, run_reports!
 include("layer4.jl")      # M1.6 change 2: layer 4, the state after the reports against GAMS's final/
 include("vdfiles.jl")     # M1.6 change 2: the .vd, .vde, .vds files parsed and compared
+include("vdwrite.jl")     # M1.6 change 17: the .vd, .vde, .vds files written from the report parameters, times2veda.vdd as a table (write_veda)
 include("rptlite.jl")     # M1.6 change 4: rptlite.rpt L10-134, what is held for all reports (rptlite!, RPTLITE_STEP)
 include("rpt_obj.jl")     # M1.6 change 6: the objective by component, investment and fixed costs, lump-sum investments (rpt_obj.rpt L1-127)
+include("cost_ann.jl")  # M1.6 change 9: cost_ann.rpt L15-123, the annual investment, decommissioning and fixed costs: CST_INVC, CST_INVX, CST_DECC, CST_FIXC, CST_FIXX (cost_ann!)
 include("cost_ann_ire.jl") # M1.6 change 10: cost_ann.rpt L124-161, the marginal costs of trade: PAR_IPRIC, REG_IREC, CST_IREC (cost_ann_ire!)
 include("sol_flo.jl")     # M1.6 change 5: sol_flo.red, the flow levels and marginals, substituted flows put back (sol_flo!)
 include("sol_ire.jl")     # M1.6 change 5: sol_ire.rpt, the trade flows and their auxiliary flows (sol_ire!)
 include("rptmisc.jl")     # M1.6 change 12: rptmisc.rpt L11-108 (rptmisc_part1!, RPTMISC_STEP_1) and L109-153, L159-162 (rptmisc_part2!, RPTMISC_STEP_2); L155-158 are not translated
+include("rptmisc_uc.jl") # M1.6 change 13: rptmisc.rpt L163-192, user-constraint levels and marginals, UCMAX (rptmisc_uc!, RPTMISC_UC_STEP)
 include("eqobjvar_rpt.jl") # M1.6 change 7: eqobjvar.rpt, the variable costs of the solution by process and commodity (eqobjvar_rpt!)
 include("rpt_obj_var.jl") # M1.6 change 7: rpt_obj.rpt L128-147, variable and elastic demand costs of the objective by component (rpt_obj_var!)
+include("rpt_dam.jl")    # M1.6 change 16: rpt_dam.mod L10-54, the damage report: CST_DAM, DAM_OBJ, the damage items of REG_ACOST, CST_PVC and REG_WOBJ (rpt_dam!)
+include("rpt_objc.jl")    # M1.6 change 8: rpt_objc.rpt L1-89, L127-128, the objective coefficients of VAR_NCAP (rpt_objc!; RPT_OBJC_STEP, not registered)
+include("par_uc.jl")      # M1.6 change 20: par_uc.rpt (rptlite.rpt L161-164), the user-constraint marginals of a run with VAR_UC not YES (par_uc_rptlite!; PAR_UC_STEP, not registered)
