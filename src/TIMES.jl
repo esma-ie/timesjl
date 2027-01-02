@@ -142,6 +142,7 @@ include("pool.jl")                # the run pool's phase markers (reference/pyth
 # list can use any type or constant defined above. Each file's header says why it sits here.
 include("report/report.jl")       # hub: the new report files (M1.6, docs/m16-plan.md); after the solution they read
 include("ext/stc/stc.jl")         # hub: the new stochastic files (M1.3 changes 71, 72, 74-76); after the reports they run again
+include("ext/abs/abs.jl")         # hub: the ABS extension, ancillary balancing services (M1.7 change 7)
 include("run.jl")                 # run_model: a model from its run and DD files, without GAMS (18 Nov 2026)
 
 export run_model

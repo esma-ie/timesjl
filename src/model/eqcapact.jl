@@ -37,11 +37,10 @@
 #   equ_ext.vda L79 (VDA: NCAP_AFCS(R,T,P,'ACT',S)),
 #   eqactups.vda L11 (VDA dispatching: the entries that go to AFUPS, for
 #     processes with RP_UPL(R,P,'FX'); they get EQ_CAPLOAD rows instead),
-#   equ_ext.abs L24 (ABS extension, out of Phase 1 scope).
-# coef_csv.mod L74, equ_ext.vda L79 and eqactups.vda L11 are translated (afs_solve;
+#   equ_ext.abs L24 (ABS: the processes that provide reserves; they get EQ_BS09 or EQ_BS23).
+# All four are translated (afs_solve;
 # the entries coef_csv.mod takes out are AFSV, afsv_solve, the rows of EQ(l)_CAPVAC
-# in eqcapvac.jl). equ_ext.abs L24 needs the ABS extension, which generate! refuses
-# by its switch. AFS cannot be checked against a dump directly
+# in eqcapvac.jl; equ_ext.abs L22-24 is `abs_afs_off`, src/ext/abs). AFS cannot be checked against a dump directly
 # (solsetv.v3 L203 clears it after the solve); the generated rows check it.
 #
 # Storage (L28, L50 for RP_STG processes): the storage level VAR_ACT of the
@@ -100,9 +99,8 @@ end
 Throw an `UnportedError` when the data would make another GAMS file remove
 AFS entries before the CAPACT rows are generated (eqcapact.mod header in
 eqcapact.jl lists them); otherwise return nothing. No data does so now:
-coef_csv.mod L74, equ_ext.vda L79 and eqactups.vda L11 are translated
-(`afs_solve`), and equ_ext.abs L24 is behind the ABS switch, which
-`generate!` refuses.
+coef_csv.mod L74, equ_ext.vda L79, eqactups.vda L11 and equ_ext.abs L24 are
+translated (`afs_solve`).
 """
 function capact_unported_afs_changes(tm::TimesModel)
     return nothing
@@ -132,7 +130,7 @@ with VDA (initmty.vda L26). RTP is read from the pre-solve dump: the only
 later change to it, pp_qack.mod L54 `RTP(NO_RVP) = NO`, removes nothing
 without PRC_SIMV, because ppmain.mod L552 clears NO_RVP; with PRC_SIMV
 (L590) NO_RVP holds entries of the simulated processes only, and those
-have left AFS. Cached per model.
+have left AFS. Under ABS YES, equ_ext.abs L24 comes last (`abs_afs_off`). Cached per model.
 """
 function afs_solve(tm::TimesModel)
     return get!(tm.cache, "AFS/solve") do
@@ -153,6 +151,11 @@ function afs_solve(tm::TimesModel)
         # eqactups.vda L11: the entries that go to AFUPS leave AFS
         afups = afups_from_afs(keys, tm.data)
         isempty(afups) || (keys = [k for k in keys if !((k[1], k[2], k[3], k[4]) in afups)])
+        # equ_ext.abs L22-24: the processes that provide reserves (src/ext/abs, M1.7 change 7)
+        if abs_on(tm)
+            isoff = abs_afs_off(tm)
+            keys = [k for k in keys if !(k[5] == "UP" && isoff(k[1], k[3], k[4]))]
+        end
         keys === afs.keys && return afs
         return GamsSet{5}("AFS", keys, Set(keys))
     end::GamsSet{5}

@@ -1,0 +1,32 @@
+* TIMES.jl crafted case demo12_optstd (reference/crafted.toml, 1 Jan 2027): the standard objective, OBJ STD,
+* with DISCSHIFT 0.3 (M1.5 change 17). Added to TIMES_Demo demo12 (etsap-TIMES/TIMES_Demo @ 962db86,
+* CC BY 4.0) with demo12_objinv/objinv.dd, which has what DISCSHIFT acts on: an own discount rate
+* (NCAP_DRATE, eqobjinv.mod L76-79) and a lead time (NCAP_ILED, L80).
+* - The periods B to E. demo12 gives them for a milestone year every five years; with the years of this
+*   run they would leave gaps. They are written here without gaps, and for 2010, 2020 and 2030 the middle
+*   year is not the milestone year. 2005 has two years: with three its middle year would be 2006, when the
+*   residual capacity of the demand devices has already fallen (prep_ext.vda L53-57), and the dummy
+*   imports would meet part of the demand. Under OBJ STD they are kept as given. With OBJ not set the same data
+*   give the periods of the alternative objective (ppmain.mod L146, L150-156).
+$ONEMPTY
+$ONEPS
+$ONWARNING
+PARAMETER
+B ' '/
+2005 2005
+2010 2007
+2015 2013
+2020 2018
+2030 2025
+2050 2040
+/
+
+PARAMETER
+E ' '/
+2005 2006
+2010 2012
+2015 2017
+2020 2024
+2030 2039
+2050 2060
+/

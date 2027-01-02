@@ -23,6 +23,12 @@
 "The init_ext.vda paths this model would take that are not translated; empty when init_ext_vda! can run."
 function init_ext_vda_unported(tm)
     out = String[]
+    # STAGES, SENSIS, SPINES: maindrv.mod L33-35, `$IFI` without quotes: any case, blanks dropped (G119; `switch_yes`). L133
+    # itself is a `$IF`, and reads the YES that L33 or L35 made
+    # CLI: L129 is a `$IF` without quotes: YES in capitals alone, blanks dropped (`cli_exact`). initmty.mod L466 has quotes, so
+    # "YES " loads no extension (`cli_yes`) and L129 names symbols that are not declared: GAMS stops (errors 120, 140, 170).
+    # "yes " is false on both lines, the plain model; YES and yes load the extension (src/ext/cli, M1.7 change 8)
+    (cli_exact(tm) && !cli_yes(tm)) && push!(out, "init_ext.vda L129 (CLI YES with a blank or quotes of its own: no extension is loaded, and GAMS does not compile the line)")
     switch_yes(tm.switches, "STAGES") && push!(out, "init_ext.vda L133 (STAGES YES)")
     # SPINES or SENSIS turns the stochastic extension on too (initmty.mod L435-437, maindrv.mod L33-36; `$IFI`,
     # so any case), though the run file does not set STAGES: translated in M1.3 changes 71-76 (docs/m13-plan.md)
@@ -53,6 +59,7 @@ function init_ext!(tm)
     readbprice!(tm)                                   # maindrv.mod L28-29 (M1.3 change 69)
     dsc_loaded(tm) && init_ext_dsc!(tm)
     init_ext_vda!(tm)
+    abs_on(tm) && init_ext_abs!(tm)                   # init_ext.abs (src/ext/abs, M1.7 change 7)
     return tm
 end
 

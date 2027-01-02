@@ -814,7 +814,7 @@ end
         PROD(UC_ATTR(R,UC_N,SIDE,'CAP','CAPACT'),PRC_CAPACT(R,P)) * PROD(L('N'),1))
 
 GAMS: uc_cap.mod L3-34, v4.9.7 (L36-50, VDA ONLINE and ABS reserves, only
-for the RS family: ONLINE is `uc_cap_online!`, ABS is refused).
+for the RS family: ONLINE is `uc_cap_online!`, the reserves `uc_cap_reserve!`, src/ext/abs).
 """
 function uc_cap!(expr::JuMP.AffExpr, tm::TimesModel, n::String, r::String, t::String;
                  side::String="LHS", k0::GNum=GNum(1.0), lagt=nothing, tc::String=t, several::Bool=false, sws::Bool=false)
@@ -1427,7 +1427,7 @@ The flow-type files (uc_flo L5, uc_act L15, uc_com L14, uc_ire L15) add the
 factor `1/G_YRFR(R,S)` for %6 = S; uc_ncap and uc_cap have none. uc_cap.mod
 L36-50 (VDA ONLINE and ABS reserve terms, compiled for %VDA%%5 = YESS): the
 ONLINE term is [`uc_cap_online!`](@ref), right after the CAP term (M1.3
-change 44); ABS is refused by the generation driver.
+change 44); the ABS terms are `uc_cap_reserve!` (src/ext/abs, M1.7 change 7).
 
 GAMS: equcwrap.mod L42 with equserco.mod L23-46, uc_flo.mod L5, uc_act.mod
 L15, uc_com.mod L14, uc_ire.mod L15, uc_cap.mod L15-27, v4.9.7.
@@ -1448,6 +1448,9 @@ function uc_rs_lhs!(expr::JuMP.AffExpr, tm::TimesModel, n::String, r::String, t:
     end
     for (side, s) in pairs
         uc_cap_online!(expr, tm, n, r, t, s; side, k0=sgn(side))
+    end
+    for (side, s) in pairs
+        abs_on(tm) && uc_cap_reserve!(expr, tm, n, r, t, s; side, k0=sgn(side))     # uc_cap.mod L44-50 (src/ext/abs)
     end
     for (side, s) in pairs
         uc_act!(expr, tm, n, r, t, s; side, k0=per_s(side, s))

@@ -35,7 +35,8 @@ function untranslated_families(tm::TimesModel)
     P(name, N) = gparam_opt(d, name, N)
 
     # --- run switches selecting other formulations ---------------------------
-    for sw in ("STAGES", "SPINES", "VALIDATE", "ETL", "ABS", "ECB", "MCA")
+    for sw in ("STAGES", "SPINES", "VALIDATE", "ETL", "ECB", "MCA")
+        # STAGES after maindrv.mod L33-35, SPINES as L35 compares it: any case, blanks dropped; initmty.mod L461-470 tests ECB, ETL, MCA in quotes
         (sw == "STAGES" ? stages_yes(tm) : sw == "SPINES" ? switch_yes(tm.switches, sw) : yes(sw)) && note!("(variant $sw)", "mod_equa.mod / main_ext.mod", "switch $sw = YES")
     end
     # CLI YES, the climate extension, is translated (M1.7 change 8) but for what `cli_unported` lists. A run that
@@ -64,7 +65,9 @@ function untranslated_families(tm::TimesModel)
     # since change 67 (the demo12_tsoff_* cases); user constraints lose them in dynslite.vda BOUNDS (UC_RHSMAP).
     uppercase(gswitch(tm, "MACRO", "NO")) in ("YES", "CSA", "MSA", "MLF") &&
         note!("(MACRO)", "eqmacro.tm, mod_ext.msa/mlf", "switch MACRO = $(gswitch(tm, "MACRO", ""))")
+    # BS_RVT (init_ext.abs L9) without ABS = YES: reserve data that TIMES.jl would leave out unseen
     for (sym, ext) in (("BS_RVT", "ABS"), ("TEG", "ETL"), ("ECT_CHP", "IER"), ("NITER", "MSA/MLF"))
+        ext == "ABS" && abs_on(tm) && continue
         Reference.has_symbol(d.dump, sym) && note!("(extension $ext)", "equ_ext.$(lowercase(split(ext, '/')[1]))", "$sym is declared")
     end
 
@@ -118,6 +121,8 @@ function generate!(tm::TimesModel)
     (stepped(tm) && !stp_is_step(tm)) &&
         throw(ArgumentError("generate!: a stepped run (TIMESTEP = $(gswitch(tm, "TIMESTEP", ""))) has no single model; " *
                             "solve_stepped! generates and solves the model of each step (solve.stp)"))
+    mod_vars_cli!(tm)                # mod_vars.cli L10-13, before mod_vars.abs (%EXTEND% order, src/ext/cli)
+    abs_on(tm) && abs_vars!(tm)      # mod_vars.abs L11-12, before the equations that use them (src/ext/abs)
     n = eq_obj!(tm)                  # eqmain.mod L34
     n += eq_actflo!(tm)              # L41
     n += eq_actbnd!(tm)              # L47-49
@@ -166,6 +171,7 @@ function generate!(tm::TimesModel)
     n += eq_gr_demall!(tm)           #   powerflo.vda L314-340 (M1.3 change 27b-2)
     n += eq_gr_xbnd!(tm)             #   powerflo.vda L341-359
     n += eq_gg!(tm)                  #   powerflo.vda L360: gasgrids.vda MODEL (M1.3 change 61)
+    n += eq_bs!(tm)                  # ABS: equ_ext.abs L51-208 (M1.7 change 7); no row without ABS YES
     n += eq_ret!(tm)                 # DSC: mod_equa.mod L212 (prepret.dsc EQOBJ; RP_RTF marks VNRET)
     apply_bounds!(tm)                # maindrv.mod L92
     dynslite_bounds_on(tm) && holdfixed!(tm)   # dynslite.vda L114: %MODEL_NAME%.HOLDFIXED=1

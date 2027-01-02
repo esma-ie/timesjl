@@ -54,16 +54,16 @@
 # - `gg_ire!` (src/ext/vda/gasgrids.jl) names VAR_ACT and VAR_IRE as written, with
 #   `tagged=false`: after the call here they are not declared, so it stops with a `KeyError`.
 # - `eq_objann!` (src/model/eqobjann.jl) names VAR_NCAP, VAR_OBJ and VAR_SCAP with `tagged=false`.
-#   GAMS sets OBJANN to NO under the tags (maindrv.mod L36), and `objann_on` follows that for a
-#   value without quotes. It does not drop quotes, so a quoted STAGES or SPINES beside OBJANN YES
-#   leaves OBJANN on there; `generate!` refuses the run before it asks.
+#   GAMS sets OBJANN to NO under the tags (maindrv.mod L36), and `objann_on` follows that through
+#   `stages_switch`, so the tags and OBJANN cannot both be on.
 #
 # Not here: the variables the extensions declare with the same tags, some with the SOW index
 # not last. Of the translated extensions, each with the part of change 74 that translates its
 # family: prepret.dsc L46 `%VAR%_DRCAP(R,ALLYEAR,LL,P%SWD%,J)`; mod_vars.dsc L14-15
 # `%VAR%_DNCAP(R,ALLYEAR,P%SWD%,UNIT)` and `%VAR%_SNCAP(R,ALLYEAR,P%SWD%)`; powerflo.vda
 # L209-211 `%VAR%_GRIDIO`, `%VAR%_XCAP` and `%VAR%_COMAUX`, and L401 `%VAR%_GRIDIO` again. The
-# extensions that are not translated declare more (mod_vars.abs L11-13, mod_vars.cli L11-12,
+# ABS extension declares mod_vars.abs L11-13 (src/ext/abs/mod_vars.jl); ABS with STAGES YES is
+# refused. The extensions that are not translated declare more (mod_vars.cli L11-12,
 # mod_vars.etl L13-19, equ_ext.ecb L28). L94-96 of mod_vars.mod (prepret.dsc DECL, powerflo.vda
 # DECL, the parameter VAR_STS) are not variable lines of this file.
 

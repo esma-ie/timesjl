@@ -2,8 +2,10 @@
 #
 # GAMS (v4.9.7): coef_ext.vda L12-83, as maindrv.mod L73 includes it through
 # main_ext.mod for the VDA extension (initmty.mod L458: VDA is always in
-# %EXTEND%). The other extensions' coef_ext files (coef_ext.etl, .cli, .abs
-# and the MACRO ones) are refused when their switch is set.
+# %EXTEND%). The other extensions' coef_ext files: coef_ext.abs is
+# `coef_ext_abs!` (src/ext/abs/coef_ext.jl, M1.7 change 7), coef_ext.cli `coef_ext_cli!`
+# (src/ext/cli/coef_ext.jl, M1.7 change 8); coef_ext.etl and the MACRO ones are refused
+# when their switch is set.
 #
 # Paths:
 # - L12-13: VDA_DISC declared and cleared; L14-17 (WAVER YES): the weighted
@@ -44,8 +46,8 @@
 # - L81-83: COEF_PVT defaults to FPD; VDA_DISC; COEF_ILED of processes with
 #   an NCAP_BND 'N'.
 #
-# coef_ext.cli runs before this file with CLI YES (`coef_ext_cli!`, src/ext/cli/coef_ext.jl, M1.7 change 8).
-# Refused: the ETL, ABS and MACRO extensions;
+# CLI: coef_ext.cli runs before this file (`coef_ext_cli!`, src/ext/cli/coef_ext.jl, M1.7 change 8); ABS: coef_ext.abs
+# after it (`coef_ext_abs!`, src/ext/abs, M1.7 change 7). Refused: the ETL and MACRO extensions;
 # reduced flows (RPC_FFUNC or RPCG_PTRAN not empty: L62-69, which coef_ptr
 # also refuses through KEEP_FLOF).
 
@@ -53,7 +55,7 @@
 function coef_ext_unported(tm)
     out = String[]
     yes(n) = uppercase(gswitch(tm, n, "")) == "YES"
-    for n in ("ETL", "ABS")
+    for n in ("ETL",)
         yes(n) && push!(out, "coef_ext.$(lowercase(n)) ($n YES)")
     end
     gswitch(tm, "MACRO", "") == "" || push!(out, "coef_ext.msa/mlf (MACRO set)")
@@ -431,5 +433,6 @@ function coef_ext!(tm)
         gassign!(coef_iled, (r, t, p), m + gif(GEPS, haskey(ncap_iled, (r, t, p))))
     end
     gput!(tm, "COEF_ILED", coef_iled)
+    abs_on(tm) && coef_ext_abs!(tm)                          # coef_ext.abs (src/ext/abs, M1.7 change 7)
     return tm
 end

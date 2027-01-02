@@ -110,6 +110,11 @@ end
     # 1. %DATAGDX% is not YES, so no filter runs and GAMS keeps the records (the comparison is case-sensitive)
     @test_throws UnportedError compile_files(Dict("m.run" => head * data * MAIN))
     @test_throws UnportedError compile_files(Dict("m.run" => "\$SET DATAGDX yes\n" * head * data * MAIN))
+    #    L13 is a `$IF` without quotes: a blank is dropped, so the filter runs for "YES " and " YES" (G119), not for "yes "
+    for v in ("YES ", " YES", "YES\t", "\tYES")
+        @test length(compile_files(Dict("m.run" => "\$SET DATAGDX \"$v\"\n" * head * data * MAIN)).outside) == 4
+    end
+    @test_throws UnportedError compile_files(Dict("m.run" => "\$SET DATAGDX \"yes \"\n" * head * data * MAIN))
     # 2. a record of a one-dimensional set or parameter: the filter loads no one-dimensional symbol again,
     #    so GAMS keeps it (demo12 with such records under GAMS 54.6.1, 14 Nov 2026: BLE(COM), G_OFFTHD(ALLYEAR)
     #    and REG(ALL_REG) keep the record, and TIMES's code runs with it)
@@ -156,6 +161,14 @@ end
     @test gsym(g, "IGNORED") === nothing && gsym(g, "SKIPPED") === nothing
     @test first(grecords(g, gsym(g, "E"))) == [["2001"], ["2002"], ["2003"], ["EOH"]]
     @test first(grecords(g, gsym(g, "M"))) == [["2001", "2002"], ["2001", "2003"]]
+end
+
+@testset "a \$MACRO continued over a \$IF line (eqlducs.vda L60-61, SPRSV under ABS)" begin
+    body = "\$ macro SP \\\n\$IFI %ABS%==YES -sum(a,x(a))\$b(a)\n*-- comment\nSET AFTER / z /;\n"
+    for abs in ("YES", "NO")
+        g = compile_files(Dict("m.run" => "\$SET ABS $abs\n\$BATINCLUDE sys.mod\n" * MAIN, "sys.mod" => body))
+        @test "SP" in g.macros && first(grecords(g, gsym(g, "AFTER"))) == [["z"]]
+    end
 end
 
 @testset "GDX label order is the order of first writing (G55)" begin

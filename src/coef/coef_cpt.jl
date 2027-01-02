@@ -60,13 +60,14 @@ oblong_yes(tm::TimesModel) = oblong_yes(tm.switches)
 The value of `%CTST%` (initmty.mod L426-430): `'**EPS'` for OBJ ALT or LIN,
 `'**0'` when OBLONG is YES (`oblong_yes`: OBJ MOD sets OBLONG, L427, unless the run
 file's own OBLONG hides it), `''` otherwise; the last applicable line wins, comparisons
-case-insensitive (`\$IFI`).
+case-insensitive (`\$IFI`). L429 has no quotes, so it takes `"YES "`, with a blank, as YES (`switch_yes`), where the
+quoted tests `oblong_yes` stands for do not (G119); `controls_unported` stops a run with such an OBLONG.
 
 # GAMS: initmty.mod L426-430, v4.9.8
 """
 function ctst(switches::AbstractDict)
     obj = uppercase(get(switches, "OBJ", ""))
-    oblong = oblong_yes(switches)                                      # L427, L429
+    oblong = haskey(switches, "OBLONG") ? switch_yes(switches, "OBLONG") : oblong_yes(switches)   # L429, L427
     c = ""                                                             # L426
     obj == "ALT" && (c = "**EPS")                                      # L428
     oblong && (c = "**0")                                              # L429

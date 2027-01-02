@@ -801,7 +801,8 @@ function bndmain(tm::TimesModel)
         ret_bounds!(bt, tm)       # mod_vars.mod L94: prepret.dsc DECL (early retirement), before bndmain
         bnd_powerflo!(bt, tm)     # mod_vars.mod L95: powerflo.vda DECL L223 (reference phase angles)
         bnd_gasgrids!(bt, tm)     #   powerflo.vda L249: gasgrids.vda DECL L115-126
-        bnd_cli!(bt, tm)          # maindrv.mod L78: mod_vars.cli L25-26 (VAR_CLITOT may be negative)
+        bnd_cli!(bt, tm)          # maindrv.mod L78: mod_vars.cli L25-26 (VAR_CLITOT may be negative), before mod_vars.abs
+        bnd_abs!(bt, tm)          # mod_vars.abs L41, L47-49 (src/ext/abs, M1.7 change 7)
         bnd_rld!(bt, tm)          # equ_ext.vda L102: resloadc.vda L69 (VAR_RLD at RL-DISP is free)
         bnd_dam!(bt, tm)          # eqmain.mod L262: eqdamage.mod L141-146 (damage steps)
         timesed_on(tm) && bnd_elas!(bt, tm)   # L19-21: bnd_elas.mod L19-24 (M1.3 change 69)

@@ -169,11 +169,10 @@ mv_refusal(f, tm) = try (f(tm); "") catch e; e isa TIMES.UnportedError ? sprint(
             @test TIMES.init_ext_vda_unported(tm) ==
                   vcat(on(st) ? ["init_ext.vda L133 (STAGES YES)"] : String[],
                        ["maindrv.mod L33-36 ($n YES: the stochastic extension)" for (n, v) in (("SPINES", sp), ("SENSIS", se)) if on(v)])
-            # the other readers of maindrv.mod L33-35: `stages_stc` on every value, `objann_on` (L36, a copy of the
-            # lines) on a value without quotes, which it does not drop
+            # the other readers of maindrv.mod L33-35, on every value: `stages_stc`, and `objann_on` (L36)
             @test TIMES.stages_stc(tm) == Dict('S' => "YES", 'y' => "Yes", '-' => "")[g]
             tm.switches["OBJANN"] = "YES"
-            "'YES'" in (st, sp, se) || @test TIMES.objann_on(tm) == (g != 'S')
+            @test TIMES.objann_on(tm) == (g != 'S')
         end
     end
 end
@@ -193,6 +192,14 @@ const MV_QUOTED = [
     "'YES'" => (true, true), "\"YES\"" => (true, true), "'yes'" => (true, false),
     " 'YES'" => (true, true), "'YES' " => (true, true), " \"YES\" " => (true, true),           # blanks outside
     " YES" => (true, true), "YES " => (true, true), " yes " => (true, false),
+    # a tab: GAMS has blanks for it where it reads the line of the run file (2 Jan 2027)
+    "YES\t" => (true, true), "yes\t" => (true, false), "\tYES" => (true, true), "\tYES\t" => (true, true),
+    "YES \t" => (true, true), "YES\t " => (true, true), "\t YES" => (true, true), " \tYES" => (true, true),
+    "'YES'\t" => (true, true), "\t'YES'" => (true, true), "\"YES\"\t" => (true, true), "\t\"YES\"" => (true, true),
+    "'YES\t'" => (false, false), "'\tYES'" => (false, false), "\"YES\t\"" => (false, false), "\"\tYES\"" => (false, false),
+    "NO\t" => (false, false), "\t" => (false, false),
+    # a no-break space is no blank: not YES, and GAMS goes on
+    "YES\u00a0" => (false, false), "\u00a0YES" => (false, false),
 ]
 
 @testset "one of STAGES, SPINES, SENSIS with its quotes kept" begin
@@ -202,7 +209,8 @@ const MV_QUOTED = [
             sw = Dict(n => v)
             tm = TimesModel(data; switches=merge(MV_SWITCHES, sw))
             stages = !ifi ? "" : n == "SENSIS" ? "Yes" : "YES"                                # L33-35
-            @test TIMES.switch_yes(sw, n) == ifi
+            @test TIMES.switch_yes(sw, n) == TIMES.yes_ifi(sw, n) == ifi
+            @test TIMES.gif_equal(v, "YES") == exact
             @test TIMES.stages_switch(sw) == stages
             @test TIMES.stages_stc(tm) == stages
             @test TIMES.sensis_stc(tm) == (n == "SENSIS" && exact)                            # stages.stc L16, L220: $IF

@@ -1,0 +1,31 @@
+* TIMES.jl crafted case data (reference/crafted.toml, 1 Jan 2027): demo12_abs/abs.dd on the two timeslice trees
+* of demo12_tsoff/tsoff.dd and demo12_tsoff2/tsoff2.dd (the season A with AD and AN up to 2015, S and W from
+* 2020): what abs.dd gives by timeslice, for A, AD and AN too. M1.7 change 7.
+$ONEMPTY
+$ONEPS
+$ONWARNING
+PARAMETER
+NCAP_AF ' '/
+REG1.2005.RSVBAT.AD.UP 0.85
+REG1.2005.RSVBAT.AN.UP 0.9
+/
+
+PARAMETER
+BS_OMEGA ' '/
+REG1.2005.MFRP.A 3
+/
+
+PARAMETER
+BS_DEMDET ' '/
+REG1.2005.EXOGEN.MFRP.A 4.5
+/
+
+PARAMETER
+BS_SIGMA ' '/
+REG1.2005.AFRP.WIND.A 0.11
+/
+
+PARAMETER
+BS_BNDPRS ' '/
+REG1.2010.ELCTEGAS00.FCRP.AD.LO 0.5
+/

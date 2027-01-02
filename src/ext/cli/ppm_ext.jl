@@ -10,23 +10,24 @@
 """
     cli_yes(tm) -> Bool
 
-`\$IFI %CLI%==YES`: the climate extension is loaded (initmty.mod L466 adds CLI to %EXTEND%), YES in any case,
-blanks around it apart (G119).
+`\$IFI '%CLI%' == YES`: the climate extension is loaded (initmty.mod L466 adds CLI to %EXTEND%). The test has quotes,
+so YES counts in any case of letters but not with a blank or a tab beside it, nor with quotes of its own (G119).
 
 # GAMS: initmty.mod L466, v4.9.8
 """
-cli_yes(tm) = uppercase(strip(gswitch(tm, "CLI", ""))) == "YES"
+cli_yes(tm) = gif_equal("'" * gswitch(tm, "CLI", "%CLI%") * "'", "YES"; ci=true)
 
 """
     cli_exact(tm) -> Bool
 
-`\$IF %CLI%==YES`, which tells capitals from small letters: init_ext.vda L129, equserco.mod L101, eqdamage.mod L25
-and L84. initmty.cli L10 sets the global CLI to YES, so only a run whose own `\$SET CLI yes` hides that global (G62)
-loads the extension without these lines.
+`\$IF %CLI%==YES`, which tells capitals from small letters and has no quotes: init_ext.vda L129, equserco.mod L101,
+eqdamage.mod L25 and L84. initmty.cli L10 sets the global CLI to YES, so only a run whose own `\$SET CLI yes` hides that
+global (G62) loads the extension without these lines. With a blank beside YES the lines are compiled and the
+extension is not loaded (`cli_yes`): GAMS stops there, and `init_ext_vda_unported` refuses the run.
 
 # GAMS: initmty.cli L10; init_ext.vda L129; equserco.mod L101; eqdamage.mod L25, L84, v4.9.8
 """
-cli_exact(tm) = strip(gswitch(tm, "CLI", "")) == "YES"
+cli_exact(tm) = gif_equal(gswitch(tm, "CLI", "%CLI%"), "YES")
 
 """
     cli_unported(tm) -> Vector{String}
@@ -47,7 +48,7 @@ function cli_unported(tm)
     out = String[]
     cli_yes(tm) || return out
     for n in ("STAGES", "SENSIS", "SPINES")
-        uppercase(strip(gswitch(tm, n, ""))) == "YES" && push!(out, "coef_ext.cli L77, L87, L114-117, L184-202 (CLI YES with $n YES)")
+        switch_yes(tm.switches, n) && push!(out, "coef_ext.cli L77, L87, L114-117, L184-202 (CLI YES with $n YES)")
     end
     gswitch(tm, "TIMESTEP", "") == "" || push!(out, "solve.stp L91, L149, clearsol.stp L26 (CLI YES with TIMESTEP)")
     d = tm.data

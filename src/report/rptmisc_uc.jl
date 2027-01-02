@@ -28,9 +28,9 @@
 #   it, and declare UC_RHSMAP(REG,T,UC_N,UC_NUMBER,S) under YES and
 #   UC_RHSMAP(REG,T,UC_N,UC_NUMBER,S,BD) otherwise: so the test is the dimension of UC_RHSMAP
 #   (`rptmisc_var_uc`). Like L166 it is case-exact (`yes` is not YES, G112).
-#   This holds for a state read from a GAMS dump. TIMES.jl's own UC_RHSMAP has five indices whatever
-#   %VAR_UC% is (`uc_setup`, src/model/equserco.jl): a state made from a TIMES.jl solve must be given
-#   GAMS's form, or the test must change with it (U49).
+#   This holds for a state read from a GAMS dump and for TIMES.jl's own UC_RHSMAP, which has six indices
+#   when %VAR_UC% is not YES since M1.5 change 25 (`uc_setup`, src/model/equserco.jl), also without a
+#   member: so the test also serves a state made from a TIMES.jl solve (U49).
 #   Not YES: L168-190 are not compiled and only the filter of L192 is run. Nothing before it in
 #   the reports writes PAR_UCSL, so PAR_UCSL stays empty there; the marginals then come from
 #   par_uc.rpt (rptlite.rpt L161-164, M1.6 change 20).

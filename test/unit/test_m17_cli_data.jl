@@ -93,7 +93,13 @@ end
 @testset "the switch, and what stays refused" begin
     @test cli_yes(CLI_P) && cli_exact(CLI_P) && isempty(cli_unported(CLI_P))
     sw(d...) = (m = deepcopy(CLI_P); merge!(m.switches, Dict(d...)); m)
-    @test cli_yes(sw("CLI" => " yes ")) && !cli_exact(sw("CLI" => "yes")) && !cli_yes(sw("CLI" => "NO"))
+    # initmty.mod L466 has quotes: a blank or a tab beside YES, or quotes of its own, and the extension is not loaded (G119)
+    for (v, loaded, exact) in (("YES", true, true), ("yes", true, false), ("Yes", true, false), ("YES ", false, true), (" YES", false, true),
+                               ("YES\t", false, true), ("yes ", false, false), ("'YES'", false, true), ("NO", false, false))
+        m = sw("CLI" => v)
+        @test (cli_yes(m), cli_exact(m)) == (loaded, exact)
+        @test any(contains("init_ext.vda L129"), TIMES.init_ext_vda_unported(m)) == (exact && !loaded)
+    end
     for (n, v) in ("STAGES" => "YES", "SENSIS" => "yes", "SPINES" => "YES", "TIMESTEP" => "10")
         m = sw(n => v)
         @test length(cli_unported(m)) == 1 && occursin(n, only(cli_unported(m)))

@@ -16,8 +16,8 @@
 # RPC or not in the group" (G46). A loop with a `$`-condition on a scalar
 # the loop body sets (`LOOP(RP_GIC(...)$Z, ...)`) stops at the first member
 # that sets it to 0 (G46). Loops run in GAMS order. %SHARETOL% is 9E-5
-# unless set; %SHARELAX% is on unless NO, and the `$IF` of L59 applies to
-# L60 (G47).
+# unless set; %SHARELAX% is on unless NO, in capitals (`$IF`: `no` leaves it
+# on), and the `$IF` of L59 applies to L60 (G47).
 #
 # The QA log (L15-18, L31-34, L51-57, L72-80, L92-100, L109) is written in
 # LOOP order (M1.3 change 25b-1). `1-%SHARETOL%$(NOT Z)` (L77) is 1 less
@@ -58,7 +58,7 @@ GAMS: pp_qafs.mod L9-110, v4.9.7.
 """
 function pp_qafs!(tm)
     tol = parse(Float64, strip(get(tm.switches, "SHARETOL", "9E-5")))                 # L41
-    lax = uppercase(strip(get(tm.switches, "SHARELAX", ""))) != "NO"                 # L59, L76, L100
+    lax = !gif_equal(gswitch(tm, "SHARELAX", ""), "NO")                               # L59, L76, L100: $IF, case-exact
     fs = gvalues(tm, "FLO_SHAR", 7)
     modl = Set(k[1] for k in gset(tm, "MODLYEAR").keys)
     rtp = gset(tm, "RTP").members

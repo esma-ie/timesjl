@@ -62,14 +62,11 @@ the run's OBJ, OBLONG and VARCOST (initmty.mod L426-431, eqobj.mod L59).
 function objective_switches(tm::TimesModel)
     obj = uppercase(gswitch(tm, "OBJ", ""))
     oblong = oblong_yes(tm)                                                  # initmty.mod L427 (src/coef/coef_cpt.jl)
-    ctst = ""                                                                # L426
-    obj == "ALT" && (ctst = "**EPS")                                         # L428
-    oblong && (ctst = "**0")                                                 # L429
-    obj == "LIN" && (ctst = "**EPS")                                         # L430
+    ct = ctst(tm)                                                            # L426-430 (src/coef/coef_cpt.jl)
     varcost = uppercase(gswitch(tm, "VARCOST", ""))
     oblong && obj == "ALT" && (varcost = "LIN")                              # L431, eqobj.mod L59
     objvar_obj = (oblong && obj == "ALT") ? "LIN" : obj                      # eqobj.mod L59
-    return (; obj, oblong, ctst, varcost, objvar_obj)
+    return (; obj, oblong, ctst=ct, varcost, objvar_obj)
 end
 
 function objective_unported(tm::TimesModel)
@@ -515,7 +512,13 @@ returned, `body!(lhs, r, cur, t)` adding the terms of L25-107 of period `t`
 alone to `lhs` (`eq_objann!`, eqobjann.jl, is the only caller that passes
 it). Without `rows` every period is summed, as before.
 
-GAMS: eqobjvar.mod L14-113, v4.9.7; eqobjcst.tm L49-51, v4.9.8.
+The vintages of every sum (RTP_VINTYR(R,V,T,P), VNT(V,T)) are those in V: a
+stepped run takes the vintages after the step out of V (`V(FORWARD) = NO;`,
+solve.stp L115), while T keeps every period. The dispatching costs (L36-39) and
+the capacity-related flows (cal_caps.mod L17) test it since M1.3 change 86.
+
+GAMS: eqobjvar.mod L14-113, v4.9.7; L36-39 and L98-100 (cal_caps.mod L17-28),
+v4.9.8; eqobjcst.tm L49-51, v4.9.8.
 """
 function eq_objvar!(tm::TimesModel; rows::Union{Nothing,Function}=nothing)
     x = objective_context(tm)
@@ -601,7 +604,7 @@ function eq_objvar!(tm::TimesModel; rows::Union{Nothing,Function}=nothing)
         for (rr, p) in ups_rp
             (rr == r && (r, p, "ACT", cur) in rpc_cur) || continue
             for (_, v, t, _) in get(vint_of_rp, (r, p), NO4)             # RTP_VINTYR(R,V,T,P)
-                tok(t) || continue
+                ((v,) in x.v && tok(t)) || continue                      # V(FORWARD) = NO (solve.stp L115)
                 pvt = gv(obj_pvt, (r, t, cur))
                 for (_, _, tsl, l) in get(ups_of_rp, (r, p), NO4)
                     l == "UP" || continue
@@ -702,7 +705,7 @@ function eq_objvar!(tm::TimesModel; rows::Union{Nothing,Function}=nothing)
         #     (VAR_NCAP(R,V,P)$T(V) + NCAP_PASTI(R,V,P) - SUM(VNTRT(V,MODLYEAR(T)),VAR_SCAP(R,V,T,P))$PRC_RCAP(R,P)) *
         #     SUM(RPCS_VAR(R,P,C,TS), RS_FR(R,TS,S) * [the costs]) * (1+COEF_CIO(R,V,T,P,C,IO)))
         for (rr, v, p, c) in capflo
-            rr == r || continue
+            (rr == r && (v,) in x.v) || continue                         # V(FORWARD) = NO (solve.stp L115)
             for (_, t) in get(vnt_of_v, (v,), NTuple{2,String}[])
                 tok(t) || continue
                 k0 = gv(coef_icom, (r, v, t, p, c)) + gv(coef_ocom, (r, v, t, p, c))

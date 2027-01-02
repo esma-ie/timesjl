@@ -2202,3 +2202,146 @@ redistribute = "public"
 kind = "run"
 run_file = "{crafted}/demo12_cliuc/demo12_cliuc.run"
 idirs = ["{times_demo}/model", "{crafted}/demo12_cliuc"]
+
+# TIMES_Demo demo12 + demo12_abs/abs.dd with $SET ABS YES (1 Jan 2027): the ABS extension, ancillary balancing
+# services (equ_ext.abs: EQ_BS00 to EQ_BS28; the reserve flows of uc_cap.mod L44-50 and eqlducs.vda L60-61),
+# M1.7 change 7. The head of abs.dd says what each process and reserve is for.
+[[model]]
+name = "TIMES_Demo-demo12_abs"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_abs/demo12_abs.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_abs"]
+
+# demo12_abs with dynamic timeslices (1 Jan 2027): $SET DYNTS YES, the trees of demo12_tsoff and demo12_tsoff2 and
+# demo12_abstso/abstso.dd, what abs.dd gives by timeslice for the second tree (RTS(S) in equ_ext.abs) (M1.7 change 7).
+[[model]]
+name = "TIMES_Demo-demo12_abstso"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_abstso/demo12_abstso.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_abs", "{crafted}/demo12_tsoff", "{crafted}/demo12_tsoff2", "{crafted}/demo12_abstso"]
+
+# demo12_abs as a stepped run, TIMESTEP 20 (1 Jan 2027): SUBT(T) in equ_ext.abs (M1.7 change 7).
+[[model]]
+name = "TIMES_Demo-demo12_absstp"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_absstp/demo12_absstp.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_abs", "{crafted}/demo12_absstp"]
+
+# TIMES_Demo demo12 with OBJ STD and DISCSHIFT 0.3, + demo12_objinv/objinv.dd and demo12_optstd/optstd.dd
+# (1 Jan 2027): the standard objective on periods of its own (ppmain.mod L142-165, ALTOBJ 0; eqobjinv.mod L265,
+# eqobjfix.mod L172) and the discounting shift (eqobjinv.mod L76-80). M1.5 change 17.
+[[model]]
+name = "TIMES_Demo-demo12_optstd"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_optstd/demo12_optstd.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_objinv", "{crafted}/demo12_optstd"]
+
+# TIMES_Demo demo12 with CUCSCAL 400, CUFSCAL 25, EOTIME 2100 and TRIVINT 10, + demo12_cumc/cumc.dd,
+# demo12_capvac/capvac.dd and demo12_optscal/optscal.dd (1 Jan 2027): the scaling of VAR_CUMCOM and VAR_CUMFLO, the
+# last year of ALLYEAR, and when a simulated vintage gets one in between (coef_csv.mod L33-39). M1.5 change 17.
+[[model]]
+name = "TIMES_Demo-demo12_optscal"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_optscal/demo12_optscal.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_cumc", "{crafted}/demo12_capvac", "{crafted}/demo12_optscal"]
+
+# TIMES_Demo demo12 with DEF_IEBD 3, SHARETOL 0.01, SHARELAX no (not NO: the relaxation stays on) and RUNTIMES
+# 4.9.8, + demo12_optprep/optprep.dd (1 Jan 2027): the default interpolation option of the bounds (prepparm.gms L26),
+# the checks of FLO_SHAR (pp_qafs.mod L41-100) and the title of the QA log (initsys.mod L19). M1.5 change 17.
+[[model]]
+name = "TIMES_Demo-demo12_optprep"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_optprep/demo12_optprep.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_optprep"]
+
+# TIMES_Demo demo12 with MAXSOW 5, SHARELAX NO and a RUNTIMES too long for the title of the QA log, +
+# demo12_optsow/optsow.dd (1 Jan 2027): the label order that initsys.mod L38 gives (a user constraint named 1500
+# comes before demo12's: the order of rows and columns), the size of ALLSOW, and FLO_SHAR without the relaxation
+# (pp_qafs.mod L59-60, L76, L100). M1.5 change 17.
+[[model]]
+name = "TIMES_Demo-demo12_optsow"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_optsow/demo12_optsow.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_optsow"]
+
+# TIMES_Demo demo12 with TIMESED NO (as demo12_edbase) and GDXPATH opt_ (1 Jan 2027). The model is demo12's: GDXPATH
+# changes only names of files. After the solve wrtbprice.mod L34 writes opt_demo12_optpath_DP.gdx, which the gate does
+# not compare: look for it in the work folder. M1.5 change 17.
+[[model]]
+name = "TIMES_Demo-demo12_optpath"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_optpath/demo12_optpath.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_optpath"]
+
+# TIMES_Demo demo12 without its VAR_UC line + demo12_rptucn/rptucn.dd (2 Jan 2027): user constraints with no
+# slack variables whose LO and UP rows bind, one of each in the eleven row families; par_uc.rpt L12-28, the
+# marginals of EQG_UC* and EQL_UC*. M1.6 change 20. The step is not registered yet: `par_uc_rptlite!` is
+# applied by hand (test/unit/test_rpt_par_uc.jl with TIMESJL_LAYER4_REFERENCE).
+[[model]]
+name = "TIMES_Demo-demo12_rptucn"
+threads = 6
+tier = "crafted"
+source_repo = "etsap-TIMES/TIMES_Demo"
+licence_url = "https://github.com/etsap-TIMES/TIMES_Demo/blob/master/NOTICE-CC-BY-4.0.txt"
+licence_checked = "2026-10-27"
+licence = "CC-BY-4.0"
+redistribute = "public"
+kind = "run"
+run_file = "{crafted}/demo12_rptucn/demo12_rptucn.run"
+idirs = ["{times_demo}/model", "{crafted}/demo12_rptucn"]

@@ -1,3 +1,0 @@
-kind: harness-note
----
-- The indicator constraints of the discrete unit commitment (`DUC YES`) are not in the model GAMS generates: `eqlducs.vda` L145-154 writes them as lines of `cplex.op2` (or `xpress.op2`), and only if `cplex.opt` is in the work folder when GAMS compiles L153. Without them `eq_sdind_0` and `eq_sdind_1` (L158-175) hold together, which is another model. Harness 0.3.13 (1 Jan 2027) places the file, records the lines (`runs.<run>.indicators`, `raw/tjl_<run>_indic.txt`), ends with CHECK where a solve run's option file lacks them, and refuses another solver than CPLEX and Xpress. CONVERT has no option for an indicator, so `matrix/` holds the two equations as ordinary rows. Not yet run with GAMS.

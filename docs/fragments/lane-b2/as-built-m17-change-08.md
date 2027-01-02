@@ -44,7 +44,8 @@ The statements, when they run, and what holds them:
   temperature boxes follow it.
 - **Order of calls.** `ppm_ext_cli!` is the first call of `ppm_ext_actef!`, and
   `coef_ext_cli!` the first of `coef_ext!`, as %EXTEND% has CLI before DSC and VDA. No
-  step of `PRESOLVE_STEPS` is new. `eq_cli!` comes between `eq_blnd!` and `eq_acteff!`.
+  step of `PRESOLVE_STEPS` is new. `eq_cli!` comes between `eq_blnd!` and `eq_acteff!`. The two
+  variables are declared just before those of ABS (`mod_vars_cli!`, called by `generate!`).
 - **OPTION CM_COUPMAP.** ppm_ext.cli L28 (`<=`) makes it (agent, gas, box) and
   coef_ext.cli L51 (`<`) makes it again as (gas, agent, box), the order
   equ_ext.cli L39 reads.
@@ -54,14 +55,19 @@ The statements, when they run, and what holds them:
   default -1); a year between two milestone years is a limit on the line
   between them, and a limit in the first period has no term on a concentration.
 - **As GAMS has it, worth knowing.** Three places where a term counts for less than a
-  reader would expect: see the candidate rows in docs/discrepancies.md (UC_CLI on a
-  concentration, CH4-MT or N2O-MT as the agent of CM_COUPLE, UC_CLI with UC_T_SUCC).
+  reader would expect: UC_CLI on a concentration (D88),
+  CH4-MT or N2O-MT as the agent of CM_COUPLE (D89), UC_CLI with UC_T_SUCC (D90).
 - **What still stops a run** (`cli_unported`; each was part of the stop on CLI YES):
   CLI with STAGES, SENSIS, SPINES or TIMESTEP, and a damage cost or
   damage quantity of a climate variable in a run with a DAM_COST. A stepped run needs more than solve.stp L91 and L149: clearsol.stp L26
   sets the levels of VAR_CLIBOX to 0 between the steps, and the rows of equ_ext.cli run over T, not
   over the periods of the step, beside commodity balances that exist for the step only. A dump that declares the extension without the switch CLI
-  in its table stops too, as before.
+  in its table stops too, as before. So do two runs that stopped with the rest of CLI: a CLI YES
+  in capitals with a blank beside it, for which GAMS loads no extension and then does not
+  compile init_ext.vda L129 (`init_ext_vda_unported`), and a run that reads initmty.cli by hand,
+  for which GAMS has the global CLI YES and no other file of the extension
+  (`controls_unported`, initmty.mod L466).
+  CLI named as an argument of initmty.mod (L473) has its own stop, from before this change.
 - **Reports.** rpt_ext.cli, rpt_par.cli and rpt_dam.mod L19-20 are not translated
   (M1.6). They read CM_BOXMAP, CM_PHI, CM_STAT0, CM_CONST, CM_CALIB, CM_LED,
   CM_EXOFORC, CM_OFOR, CM_FORCMAP, CM_LINFOR, CM_PPM, CM_TKIND, CM_EMIS, SUPERYR,
@@ -80,4 +86,49 @@ more once they were made stricter, and the one left changes nothing: ppm_ext.cli
 leaves out CO2-GTC, which L51 has left out already, because of its FORC-CO2 in initmty.cli L74. demo12_cli, demo12_clifor and demo12_cliuc run from their DD files to
 the optimum with HiGHS. In demo12_cli the boxes and temperatures of the optimum are those of a
 simulation year by year from its emissions, and without its limits the objective is
-demo12's own. Layers 1 to 3 wait for the GAMS references of the three cases.
+demo12's own. Against GAMS 54.6.1 with CPLEX (references of
+2 Jan 2027, `as_run` and `reduce_off`), layers 1 to 3 pass on the three cases: in each of the
+six gates 24 checks of 24 from the DD files and 22 of 22 from the dump, the objectives equal to
+1e-14 (relative). Those gates ran on the change before the join below.
+
+### The join with the day's branch (2 Jan 2027)
+
+The change was built beside the ABS extension (M1.7 change 7) and M1.5 changes 26 and 27. The
+conflicts of the merge (C), and the places that merged without one but met in meaning (S):
+
+| | Where | What GAMS does | What was kept |
+| --- | --- | --- | --- |
+| C | `reference/crafted.toml` | nothing | the cases of both sides |
+| C | `coef_ext_unported`, `coef_ext!` (`src/coef/coef_ext.jl`) | coef_ext.cli, .vda, .abs in that order (%EXTEND%, initmty.mod L466-469) | both extensions run, in that order; ETL and MACRO stay refused |
+| C | `init_ext_vda_unported` (`src/ext/vda/init_ext.jl`) | L129 is `$IF %CLI%==YES`, without quotes; initmty.mod L466 has `'%CLI%'` | the refusal stays for `"YES "` and `" YES"`, which load no extension and do not compile (errors 120, 140, 170); YES and yes go on |
+| C | `prep_ext_unported` (`src/ext/vda/prep_ext.jl`) | there is no prep_ext.cli; prep_ext.abs runs | neither is refused |
+| C | `bndmain` (`src/model/bndmain.jl`) | mod_vars.cli before mod_vars.abs (maindrv.mod L78) | `bnd_cli!`, then `bnd_abs!` |
+| C | `untranslated_families` (`src/model/generate.jl`) | the switches of initmty.mod L461-470 | neither is refused by its switch; CM_PREDEF or BS_RVT declared without the switch still is |
+| S | the order of the columns (`generate!`) | VAR_CLITOT and VAR_CLIBOX are declared before VAR_COMLV and VAR_BSPRS | `mod_vars_cli!` before `abs_vars!`; the merge alone put the climate variables after them |
+| S | `cli_yes`, `cli_exact` (`src/ext/cli/ppm_ext.jl`) | a blank or a tab counts in `'%CLI%' == YES` and not in `%CLI%==YES` (G119) | the comparison of change 26 (`gif_equal`); before, `cli_yes` took `"yes "` as YES, where GAMS makes the plain model |
+| S | STAGES, SENSIS, SPINES in `cli_unported` | maindrv.mod L33-35, without quotes | `switch_yes`, as in the other refusals of a stochastic run |
+| S | the global CLI in change 26's table of source globals (`src/dd/controls.jl`) | initmty.cli L10 sets it also in a run that reads the file by hand, and then %EXTEND% has no CLI | that run stays refused, now by `controls_unported` |
+| S | change 26's tests, which expected CLI refused | | the six values of CLI against each reader again; whole runs for YES, yes, `"yes "`, `$DROP CLI` and initmty.cli by hand |
+| S | `reference/stages.toml` (which files a stage reads) | | `src/model/eqdamage.jl` counts for every stage: `cli_unported` calls it |
+| S | `rpt_dam!`, `stp_unported` | rpt_dam.mod L19-20; solve.stp L149 | looked at, unchanged: both still refuse CLI |
+
+M1.5 change 27 (BENCOST, DUMPSOL, SOLANS and SOLVEDA refused before the solve) has no line about CLI.
+
+**CLI YES and ABS YES in one run.** What one extension reads of what the other writes, by name
+over the files of both (the reports left out):
+
+- RC: prep_ext.abs L10 adds the reserves, and ppm_ext.cli L16 and L25 read it. It matters only for
+  a reserve that CM_GHGMAP or IRE_CCVT converts to a gas.
+- RHS_COMBAL and RCS_COMBAL: coef_ext.cli L166-167 writes them, then coef_ext.abs L87-88 for the
+  reserves alone. For a reserve converted to a gas the last word is therefore ABS's. An 'N'
+  record of RCS_COMBAL can stay beside it (coef_ext.vda L46-47); it makes no row. EQ_CLITOT reads the
+  net production of such a reserve, and of no other.
+- RTCS_VARC is read by both and written by neither.
+- UNCD7, F and Z are scratch; ABS clears or sets them before it reads them (equ_ext.abs L27-30),
+  after the last use in the climate files.
+
+So without such a conversion the two stand side by side. `test_m17_cli_model.jl` generates demo12_cli
+with the data of demo12_abs: every row of demo12_abs is there unchanged, what comes with CLI are
+the climate rows and the balance of TOTCO2, each as in demo12_cli, and variables and rows stand
+in the order of %EXTEND%. A second test converts a reserve to a gas. There is no GAMS reference
+with both switches.

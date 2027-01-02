@@ -4,6 +4,7 @@
 # 1. The rows, written out by hand from the GAMS statements, on demo12 (CC BY 4.0) with a small set of made-up climate
 #    coefficients (round numbers, all different) in place of those of coef_ext.cli.
 # 2. The crafted cases demo12_cli, demo12_clifor and demo12_cliuc from their DD files to the optimum (HiGHS).
+# 3. demo12_cli with the reserves of demo12_abs: CLI YES and ABS YES in one run.
 using Test
 import JuMP
 using TIMES: TIMES, TimesModel, UnportedError, PRESOLVE_STEPS, compile_run, write_dump, maindrv_switches, times_demo_dir, gput!,
@@ -285,6 +286,73 @@ end
     # the concentration names a column of its own, which nothing else holds; the reservoir of its mass counts as it is
     @test same(term("EQE_UCSU", "UC_CLIPP", "2030"),
                Dict("VAR_CLIBOX(CO2-PPM,ATM,2030)" => 0.5 / 2.13, box("CO2-ATM", "ATM", "2030") => 0.25, "VAR_UCT(UC_CLIPP,2030)" => -1), 0)
+end
+
+"demo12_cli with the data of demo12_abs, from run files; `edit` changes the state before ppm_ext.cli; generated when `gen`."
+function cli_abs(; cli=true, abs=true, edit=identity, gen=true)
+    t = read(joinpath(crafted_dir("demo12_cli"), "demo12_cli.run"), String)
+    put(t, p) = (@test count(p[1], t) == 1; replace(t, p))
+    abs && (t = put(put(t, "\$BATINCLUDE cli.dd\n" => "\$BATINCLUDE cli.dd\n\$BATINCLUDE abs.dd\n"), "\$SET CLI YES\n" => "\$SET CLI YES\n\$SET ABS YES\n"))
+    cli || (t = put(put(t, "\$BATINCLUDE cli.dd\n" => ""), "\$SET CLI YES\n" => ""))
+    dir = mktempdir()
+    write(joinpath(dir, "both.run"), t)
+    g = compile_run(joinpath(dir, "both.run"); dirs=[times_demo_dir(), crafted_dir("demo12_cli"), crafted_dir("demo12_abs")],
+                    globals=Dict("RUN_NAME" => "demo12"))
+    tm = TimesModel(write_dump(g, mktempdir(); source="both"); switches=maindrv_switches(g), reduce=true)
+    for (_, name, f) in PRESOLVE_STEPS
+        name == "ppm_ext_actef" && edit(tm)
+        f(tm)
+    end
+    gen && generate!(tm)
+    return tm
+end
+
+@testset "CLI YES with ABS YES: the rows of both, each as in its own run" begin
+    both, cli, abs = cli_abs(), cli_abs(abs=false), cli_abs(cli=false)
+    rows(tm) = Dict((u, k) => (func(JuMP.constraint_object(r).func, r), typeof(JuMP.constraint_object(r).set))
+                    for (u, f) in tm.eqs.families for (k, r) in f.refs)
+    b, c, a = rows(both), rows(cli), rows(abs)
+    climate, reserve = filter(x -> startswith(x[1], "EQ_CLI"), keys(c)), filter(x -> startswith(x[1], "EQ_BS"), keys(a))
+    @test length(climate) > 50 && length(reserve) > 1000
+    @test !any(x -> startswith(x[1], "EQ_BS"), keys(c)) && !any(x -> startswith(x[1], "EQ_CLI"), keys(a))
+    # every row of demo12_abs is there, unchanged; what comes with CLI is the climate, and the balance of TOTCO2 as an
+    # equation with VAR_COMNET (coef_ext.cli L166-167); each such row is that of demo12_cli
+    @test all(k -> haskey(b, k) && b[k] == a[k], keys(a))
+    new = setdiff(keys(b), keys(a))
+    @test climate ⊆ new && all(k -> b[k] == c[k], new)
+    balance = setdiff(new, climate)
+    @test !isempty(balance) && all(k -> k[1] == "EQE_COMBAL" && k[2][3] == "TOTCO2", balance)
+    # the order of %EXTEND% (initmty.mod L466-469: CLI, DSC, VDA, ABS): mod_vars.cli before mod_vars.abs, equ_ext.cli
+    # before equ_ext.vda and equ_ext.abs
+    at(v, n) = something(findfirst(==(n), v))
+    @test at(both.vars.order, "VAR_CLITOT") + 1 == at(both.vars.order, "VAR_CLIBOX") < at(both.vars.order, "VAR_COMLV") < at(both.vars.order, "VAR_BSPRS")
+    e = both.eqs.order
+    @test at(e, "EQE_COMBAL") < at(e, "EQ_CLITOT") < at(e, "EQ_CLIMAX") < at(e, "EQE_ACTEFF") < at(e, "EQ_BS00")
+    # bounds of both
+    low(v, k...) = JuMP.lower_bound(both.vars.families[v].refs[k])
+    @test low("VAR_CLITOT", "CO2-GTC", "2030") == -15
+    @test all(k -> JuMP.has_lower_bound(both.vars.families["VAR_BSPRS"].refs[k]) == JuMP.has_lower_bound(abs.vars.families["VAR_BSPRS"].refs[k]),
+              abs.vars.families["VAR_BSPRS"].keys)
+end
+
+@testset "a reserve converted to a climate gas: coef_ext.abs L87-88 come after coef_ext.cli L164-167" begin
+    # prep_ext.abs L10 puts the reserve in RC, which ppm_ext.cli L16 reads
+    ghg(tm) = (g = gvalues(tm, "CM_GHGMAP", 3); g[("REG1", "FCRP", "CO2-GTC")] = 2.0; g[("REG1", "FCRP", "OWNGAS")] = 1.0;
+               p = gvalues(tm, "CM_PPM", 1); p[("OWNGAS",)] = 1.0;
+               register_uel!(tm.data, "OWNGAS"); gput!(tm, "CM_GHGMAP", g); gput!(tm, "CM_PPM", p))
+    m, plain = cli_abs(edit=ghg), cli_abs(cli=false, gen=false)
+    of(tm, n, N) = Set(k for k in gmembers(tm, n, N) if k[1] == "REG1" && k[3] == "FCRP")
+    @test ("REG1", "FCRP") in gmembers(m, "RC", 2) && ("OWNGAS",) in gmembers(m, "CM_HISTS", 1)
+    # coef_ext.cli L166 gives FCRP a balance at every timeslice of RTCS_VARC; L87 leaves those of BS_COMTS alone
+    @test !isempty(of(plain, "RHS_COMBAL", 4)) && of(m, "RHS_COMBAL", 4) == of(plain, "RHS_COMBAL", 4)
+    # coef_ext.vda L46-47, between the two, takes every record of RCS_COMBAL from a commodity without RHS_COMBAL: with the
+    # balance of L166 FCRP keeps its 'N' (COM_LIM N), which makes no row
+    fx(tm) = filter(k -> k[5] == "FX", of(tm, "RCS_COMBAL", 5))
+    @test fx(m) == fx(plain) == of(plain, "RCS_COMBAL", 5)
+    @test Set((k[1:4]..., "N") for k in fx(m)) == setdiff(of(m, "RCS_COMBAL", 5), fx(m))
+    terms = row(m, "EQ_CLITOT", "CO2-GTC", "2010", "2010")[1]
+    fcrp = [k[4] for k in of(m, "RTCS_VARC", 4) if k[2] == "2010"]
+    @test !isempty(fcrp) && all(s -> terms["VAR_COMNET(REG1,2010,FCRP,$s)"] == 2.0, fcrp)
 end
 
 @testset "what generate! refuses" begin
