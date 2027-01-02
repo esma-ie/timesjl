@@ -35,9 +35,13 @@ function untranslated_families(tm::TimesModel)
     P(name, N) = gparam_opt(d, name, N)
 
     # --- run switches selecting other formulations ---------------------------
-    for sw in ("STAGES", "SPINES", "VALIDATE", "ETL", "CLI", "ABS", "ECB", "MCA")
+    for sw in ("STAGES", "SPINES", "VALIDATE", "ETL", "ABS", "ECB", "MCA")
         (sw == "STAGES" ? stages_yes(tm) : sw == "SPINES" ? switch_yes(tm.switches, sw) : yes(sw)) && note!("(variant $sw)", "mod_equa.mod / main_ext.mod", "switch $sw = YES")
     end
+    # CLI YES, the climate extension, is translated (M1.7 change 8) but for what `cli_unported` lists. A run that
+    # declares it without the switch in its table would lose its rows without a word: it stays refused.
+    foreach(w -> note!("(variant CLI)", "mod_equa.mod / main_ext.mod", w), cli_unported(tm))
+    (Reference.has_symbol(d.dump, "CM_PREDEF") && !cli_yes(tm)) && note!("(extension CLI)", "equ_ext.cli", "CM_PREDEF is declared, and the switch CLI is not YES")
     # A stepped (myopic) run: %R_T% is 'R,SUBT(T)' (maindrv.mod L38-40), so every equation is generated for
     # the periods of one step, and solve.stp solves step by step (maindrv.mod L111-113): `solve_stepped!`
     # (M1.5). What solve.stp does under controls that are not translated is listed here (`stp_unported`)
@@ -60,7 +64,7 @@ function untranslated_families(tm::TimesModel)
     # since change 67 (the demo12_tsoff_* cases); user constraints lose them in dynslite.vda BOUNDS (UC_RHSMAP).
     uppercase(gswitch(tm, "MACRO", "NO")) in ("YES", "CSA", "MSA", "MLF") &&
         note!("(MACRO)", "eqmacro.tm, mod_ext.msa/mlf", "switch MACRO = $(gswitch(tm, "MACRO", ""))")
-    for (sym, ext) in (("BS_RVT", "ABS"), ("CM_PREDEF", "CLI"), ("TEG", "ETL"), ("ECT_CHP", "IER"), ("NITER", "MSA/MLF"))
+    for (sym, ext) in (("BS_RVT", "ABS"), ("TEG", "ETL"), ("ECT_CHP", "IER"), ("NITER", "MSA/MLF"))
         Reference.has_symbol(d.dump, sym) && note!("(extension $ext)", "equ_ext.$(lowercase(split(ext, '/')[1]))", "$sym is declared")
     end
 
@@ -103,7 +107,7 @@ step (`stp_model`); [`solve_stepped!`](@ref) runs the steps.
 GAMS: eqmain.mod L34 (objective), L41 (EQ_ACTFLO), L47-49 (EQ(l)_ACTBND), L54-59 (EQ(l)_BNDNET, EQ(l)_BNDPRD), L64-66 (EQ_CAPACT), L67 (EQ(l)_CAPVAC, coef_csv.mod L75-77), L92
 (EQ_CUMFLO), L98-106 (EQ_COMBAL, EQE_COMPRD), L146 (EQ_IRE), L152-154 (EQ(l)_IREBND), L159 (EQ_PEAK), L164
 (EQ_PTRANS), L169 (EQ_STGIPS), L170 (EQ_STGAUX), L175 (EQ_STGTSS, EQ_STSBAL), L180-185 (EQ(l)_STGIN/STGOUT), L192 (EQ_BNDCST), L229 (EQE_UCT/UCRT/UCTS/UCRTS, the dynamic EQE_UCSU/UCRSU/UCRSUS/UCSUS and EQE_UCRS), L241-243 (EQ(l)_XBND); equ_ext.vda L85 (EQE_ACTEFF);
-equ_ext.vda L88-89 (EQ(l)_CAFLAC, EQL_CAPFLO); equ_ext.vda L90 (EQ_CAPLOAD, EQ_ACTRAMP, EQ(l)_ACTUPS, EQL_ACTUPC, EQ_ACTPL, EQ_ACTRMPC, EQ_SLSIFT);
+equ_ext.cli L16-110 (EQ_CLITOT, EQ_CLICONC, EQ_CLITEMP, EQ_CLIBEOH, EQ_CLIMAX, v4.9.8); equ_ext.vda L88-89 (EQ(l)_CAFLAC, EQL_CAPFLO); equ_ext.vda L90 (EQ_CAPLOAD, EQ_ACTRAMP, EQ(l)_ACTUPS, EQL_ACTUPC, EQ_ACTPL, EQ_ACTRMPC, EQ_SLSIFT);
 equ_ext.vda L91 (eq_sdlogic, eq_sudupt, eq_sdslant, eq_sdminon, eq_sudload, eq_sudtime, eq_sudpll);
 equ_ext.vda L94-96 (EQ(l)_ASHAR); equ_ext.vda L99 (EQG_UCMAX, EQG_UCSUMAX); equ_ext.vda L105-106 (EQN/EQE_UCRTP, EQN_UCRTC); bndmain.mod; solve.mod L37, v4.9.7.
 """
@@ -141,6 +145,7 @@ function generate!(tm::TimesModel)
     n += eq_uc!(tm)                  # L229
     n += eq_xbnd!(tm)                # L241-243
     n += eq_blnd!(tm)                # L249-252
+    n += eq_cli!(tm)                 # CLI: equ_ext.cli L16-110, before equ_ext.vda (%EXTEND% order; M1.7 change 8)
     n += eq_acteff!(tm)              # VDA: equ_ext.vda L85 (pp_actef.vda L56)
     n += eq_caflac!(tm)              # VDA: equ_ext.vda L88-89
     n += eq_actups!(tm)              # VDA: equ_ext.vda L90 (eqactups.vda L39-117)

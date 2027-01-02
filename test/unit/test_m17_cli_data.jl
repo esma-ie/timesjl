@@ -103,10 +103,14 @@ end
     # a damage cost: of a commodity of the region nothing new, of a climate variable eqdamage.mod L84
     dam(c) = with(CLI_P, ["DAM_COST" => [("REG1", "2010", c, "MEURO05") => 5]])
     @test isempty(cli_unported(dam("TOTCO2"))) && occursin("DELTA-ATM", only(cli_unported(dam("DELTA-ATM"))))
+    # a damage quantity of one counts when the run has a damage cost at all: eqdamage.mod L25
+    bq = "DAM_BQTY" => [("REG1", "DELTA-ATM") => 2]
+    @test isempty(cli_unported(with(CLI_P, [bq])))
+    @test occursin("DELTA-ATM", only(cli_unported(with(CLI_P, [bq, "DAM_COST" => [("REG1", "2010", "TOTCO2", "MEURO05") => 5]]))))
 end
 
 @testset "init_ext.vda L129: UC_ATTR of a user constraint with a climate term" begin
-    m = with(CLI_P, ["UC_CLI" => [("AU_NUC_MaxCAP", "RHS", "REG1", "2010", "CO2-PPM") => 0.0, ("AU_NUC_MaxCAP", "LHS", "REG2", "0", "TOTCO2") => 1]])
+    m = with(CLI_P, ["UC_CLI" => [("AU_NUC_MaxCAP", "LHS", "REG1", "2010", "CO2-PPM") => 0.0, ("AU_NUC_MaxCAP", "RHS", "REG2", "0", "TOTCO2") => 1]])
     before = mem(m, "UC_ATTR")
     uc_cli_attr!(m)
     # EPS counts, and the side is RHS whatever that of the data; TOTCO2 is no member of CM_VAR here
@@ -130,7 +134,7 @@ end
 @testset "ppm_ext.cli L21-45: coupled gases, life times" begin
     # CH4-MT makes a gas TRACO2; the impact is 0.2 in 2010 and 0.4 in 2020
     m = ppm(CH4, "CM_COUPLE" => [("CH4-MT", "2010", "TRACO2", "N") => 0.2, ("CH4-MT", "2020", "TRACO2", "N") => 0.4,
-                                 ("CH4-MT", "2010", "TRACO2", "ATM") => 99, ("CH4-MT", "2010", "AGRCO2", "FX") => 5],
+                                 ("CH4-MT", "2015", "TRACO2", "ATM") => 99, ("CH4-MT", "2010", "AGRCO2", "FX") => 5],
             "CM_DECAY" => [("N2O-MT", "UP") => 0.02])
     c = gvalues(m, "CM_COUPLE", 4)
     @test [c[("CH4-MT", t, "TRACO2", "ATM")] for t in CLI_T] ≈ [0.2, 0.2, 0.3, 0.4, 0.4, 0.4]     # interpolated, flat outside
@@ -157,10 +161,13 @@ end
     own = ["CM_GHGMAP" => [("REG1", "TOTCO2", "TRACO2") => 1, ("REG1", "TOTCO2", "CH4-MT") => 1], "CM_PPM" => [("TRACO2",) => 1]]
     lin = "CM_LINFOR" => [("2010", "TRACO2", "N") => 0.1, ("2010", "CH4-MT", "N") => 0.1, ("2010", "CO2-GTC", "N") => 0.1]
     m = ppm(own..., lin)
-    # CH4-MT has its FORC-CH4 (initmty.cli L74), CO2-GTC is left out (L53)
+    # CH4-MT has its FORC-CH4 (initmty.cli L74), CO2-GTC is no gas of this run
     @test ("TRACO2", "TRACO2") in mem(m, "CM_FORCMAP") && !(("CH4-MT", "CH4-MT") in mem(m, "CM_FORCMAP"))
     @test mem(m, "CM_OFOR") == Set([("FORC-CH4",), ("FORC-N2O",), ("FORC-FGS",), ("TRACO2",)])
     @test mem(ppm(own...), "CM_OFOR") == Set([("FORC-CH4",), ("FORC-N2O",), ("FORC-FGS",)])
+    # CO2-GTC with a slope has its FORC-CO2 (initmty.cli L74; L53 says the same once more)
+    m = ppm("CM_GHGMAP" => [("REG1", "TOTCO2", "CO2-GTC") => 1, ("REG1", "TOTCO2", "TRACO2") => 1], "CM_PPM" => [("TRACO2",) => 1], lin)
+    @test ("TRACO2",) in mem(m, "CM_OFOR") && !(("CO2-GTC",) in mem(m, "CM_OFOR")) && !(("CO2-GTC", "CO2-GTC") in mem(m, "CM_FORCMAP"))
     k(m, n) = val(m, "CM_CONST", n)
     m = ppm()
     @test k(m, "GAMMA") == 3.81924 && k(m, "CS") == 3 && k(m, "LAMBDA") ≈ 1.27308     # GAMMA/CS, not the table's 1.2731
@@ -191,6 +198,9 @@ end
     # CM_STATS is a concentration for the gases but CO2-GTC, and goes before CM_HISTORY
     m = coef(CO2, CH4, hist, "CM_STATS" => [("CH4-MT", "2000", "ATM") => 1000, ("CO2-GTC", "2000", "ATM") => 650])
     @test val(m, "CM_STAT0", "CH4-MT", "ATM") ≈ 2840 && val(m, "CM_STAT0", "CO2-GTC", "ATM") ≈ 650
+    # a statistic given as N is the atmosphere's; N is no box of its own in CM_STAT0 (L32)
+    m = coef(CO2, "CM_STATS" => [("CO2-GTC", "2000", "N") => 650])
+    @test val(m, "CM_STAT0", "CO2-GTC", "ATM") ≈ 650 && val(m, "CM_STAT0", "CO2-GTC", "N") === nothing
     # CM_CALIB B: from the start of the first period; with B 2002 and M 2005 four years, to 2001. M: EPS, 2005 itself
     early(c) = gput!(c, "B", merge(gvalues(c, "B", 1), Dict(("2005",) => 2002.0)))
     m = coef(CO2, hist; calib="b", edit=early)
@@ -200,6 +210,7 @@ end
     # a gas without CM_PHI of its own: one box with the decay; its reservoir is that of its CM_ATMAP
     m = coef("CM_GHGMAP" => [("REG1", "TOTCO2", "TRACO2") => 1], "CM_PPM" => [("TRACO2",) => 2], "CM_DECAY" => [("TRACO2", "N") => 0.25])
     @test val(m, "CM_PHI", "TRACO2", "ATM", "ATM") == 0.75 && ("TRACO2", "TRACO2", "ATM") in mem(m, "CM_BOXMAP")
+    @test val(m, "CM_PHI", "TRACO2", "UP", "UP") === nothing                              # a box the gas has not (L137)
     # L43-50: coupling to N2O-MT. N is (reference + upper box / life) * decay / ppm of the agent
     m = coef(CH4, "CM_GHGMAP" => [("REG1", "TOTCO2", "N2O-MT") => 1], "CM_COUPLE" => [("CH4-MT", "2010", "N2O-MT", "N") => 0.5])
     @test val(m, "CM_COUPLE", "CH4-MT", "2030", "N2O-MT", "FX") ≈ 382 * 0.0087          # start mass times decay
@@ -217,19 +228,37 @@ end
     @test kinds(CO2, "CM_MAXC" => [("2050", "DELTA-ATM") => 2])[1] == Set([co2, forc])   # a temperature limit
     @test kinds(CO2, "UC_CLI" => [("AU_NUC_MaxCAP", "RHS", "REG1", "2010", "CO2-PPM") => 1])[1] == Set([co2, forc])
     @test kinds(CO2, "CM_MAXC" => [("2050", "FORC-CH4") => 2]) == (Set([co2]), Set([co2, ("FORC-CH4",)]))
+    # L78: a damage quantity of the forcing, in a run with a damage cost; without one the line is not compiled. FORCING is
+    # a commodity of the region here: if not, eqdamage.mod L25 is reached, which is refused
+    bqty, cost = "DAM_BQTY" => [("REG1", "FORCING") => 2], "DAM_COST" => [("REG1", "2010", "TOTCO2", "MEURO05") => 5]
+    function with_dam(x...; rc=[("REG1", "FORCING")])
+        edit(c) = for (n, r) in ("RC" => rc, x...)
+            foreach(k -> foreach(l -> register_uel!(c.data, l), k isa Pair ? k[1] : k), r)
+            gput!(c, n, isaset(c, n) ? union(gmembers(c, n, dimof(c, n)), r) : Dict(k => Float64(v) for (k, v) in r))
+        end
+        mem(coef(CO2; edit), "CM_KIND")
+    end
+    @test with_dam(bqty, cost) == Set([co2, forc]) && with_dam(bqty) == with_dam(cost) == Set([co2])
+    @test with_dam(bqty, "OBV" => [("OBJDAM",)]) == Set([co2, forc])      # DEFINED by an empty data statement (eqdamage.mod L72)
+    @test_throws UnportedError with_dam(bqty, cost; rc=NTuple{2,String}[])
     m = coef(CO2, CH4)
     # the Kyoto basket and the total take every gas of a CM_PPM; a forcing function of a gas that is not modelled stays as data
     f = mem(m, "CM_FORCMAP")
     @test all(k -> k in f, [("FORC-KYO", "CO2-GTC"), ("FORC-KYO", "CH4-MT"), ("FORCING", "N2O-MT"), ("FORCING", "FORC-FGS")])
     @test !(("FORCING", "FORC-CO2") in f)
+    # with the F-gases modelled FORC-FGS is the forcing of a gas: no longer a part of the totals beside the gas itself (L76)
+    f = mem(coef(CO2, "CM_GHGMAP" => [("REG1", "TOTCO2", "FGS-MT") => 1], "CM_PPM" => [("FGS-MT",) => 1], "CM_DECAY" => [("FGS-MT", "N") => 0.1]), "CM_FORCMAP")
+    @test ("FORC-FGS", "FGS-MT") in f && ("FORCING", "FGS-MT") in f && !any(k -> k[2] == "FORC-FGS", f)
 end
 
 @testset "coef_ext.cli L82-109, L169-174: years beyond the horizon" begin
     no = coef(CO2)
     @test gvalues(no, "CM_LED", 1) == Dict(("2005",) => 1, ("2010",) => 5, ("2015",) => 5, ("2020",) => 5, ("2030",) => 10, ("2050",) => 20)
+    @test all(t -> val(no, "CM_EVAR", "CO2-GTC", t) == 1, CLI_T)                          # L109
     @test mem(no, "PRET") == Set(zip(CLI_T[2:end], CLI_T[1:end-1]))
-    # EXT-EOH 2100 and steps of 25 years; a CO2 emission limit of 6 in 2120 is an emission given after the horizon
-    m = coef(CO2, "CM_CONST" => [("EXT-EOH",) => 2100, ("BEOHMOD",) => 25], "CM_MAXC" => [("2120", "CO2-GTC") => 6, ("2030", "CO2-GTC") => 9])
+    # EXT-EOH 2100 and steps of 25 years; a CO2 emission limit of 6 in 2120 is an emission given after the horizon, one
+    # before EXT-EOH (2080) adds no year (L90)
+    m = coef(CO2, "CM_CONST" => [("EXT-EOH",) => 2100, ("BEOHMOD",) => 25], "CM_MAXC" => [("2080", "CO2-GTC") => 7, ("2120", "CO2-GTC") => 6, ("2030", "CO2-GTC") => 9])
     led = gvalues(m, "CM_LED", 1)
     @test Dict(k[1] => v for (k, v) in led if !(k[1] in CLI_T)) == Dict("2075" => 25, "2100" => 25, "2120" => 20)
     @test val(m, "CM_BEMI", "CO2-GTC", "2120") == 6 && val(m, "CM_BEMI", "CO2-GTC", "2100") === 0.0

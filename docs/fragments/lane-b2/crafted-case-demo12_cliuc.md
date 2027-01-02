@@ -1,0 +1,3 @@
+kind: crafted-case
+---
++ | `demo12_cliuc/` | TIMES_Demo demo12 (`etsap-TIMES/TIMES_Demo` @ `962db86`, CC BY 4.0) | `demo12_cliuc.run`: `demo12.run` with `$SET CLI YES`, OBJ LIN in place of OBJ MOD, and the include of `cliuc.dd`. `cliuc.dd`: three user constraints with UC_CLI (emissions with PERIOD, temperature with GROWTH, a concentration), and an emission limit in 2025 | M1.7 change 8, 2 Jan 2027: uc_cli.mod, init_ext.vda L129, and with OBJ LIN the emissions on a line between the milestone years (coef_ext.cli L154-160) and TPULSE in EQ_CLIMAX (equ_ext.cli L99). The emission limit and one user constraint bind |

@@ -176,7 +176,7 @@ function coef_ext_cli!(tm)
     foreach(v -> haskey(ppm, (v,)) && push!(forcmap, (forc, v)), histl)
     grouped = Set(v for (v, e) in forcmap if (e,) in emis)              # L76
     filter!(k -> !((k[1],) in hists && (k[2],) in hists && k[2] in grouped && !((k[2],) in emis)), forcmap)
-    if !isempty(gparam_opt(d, "DAM_COST", 4))                           # L78: $IF DEFINED DAM_COST
+    if damage_on(tm) || dam_included(tm)                                # L78: $IF DEFINED DAM_COST, also with no record
         bqty, reg = gparam(tm, "DAM_BQTY"), gset(tm, "REG")
         any(k -> (k[1],) in reg && k[2] in (forc, "DELTA-ATM") && !iszero(gv(bqty, (k[1], forc)) + gv(bqty, (k[1], "DELTA-ATM"))),
             keys(bqty.values)) && setforc!(true)

@@ -37,8 +37,9 @@ itself until M1.7 change 8:
 - a stochastic run (STAGES, SENSIS, SPINES): coef_ext.cli L77, L87, L114-117, L184-185 and L196-202, equ_ext.cli
   under the SOW tags, sensis.stc and solve.stc;
 - a stepped run (TIMESTEP): solve.stp L91 and L149, clearsol.stp L26;
-- a damage cost on a climate variable (a member of CM_HISTS that is a commodity, and no commodity of the region):
-  eqdamage.mod L25 and L84.
+- a damage cost or quantity (DAM_COST, DAM_BQTY, DAM_TQTY) of a climate variable (a member of CM_HISTS that is a
+  commodity, and no commodity of the region), in a run with a DAM_COST: eqdamage.mod L25 puts it in RTC, and L84 takes
+  its level into EQ_DAMAGE.
 
 # GAMS: coef_ext.cli, equ_ext.cli, solve.stp, clearsol.stp, eqdamage.mod, v4.9.8
 """
@@ -50,12 +51,13 @@ function cli_unported(tm)
     end
     gswitch(tm, "TIMESTEP", "") == "" || push!(out, "solve.stp L91, L149, clearsol.stp L26 (CLI YES with TIMESTEP)")
     d = tm.data
-    if cli_exact(tm) && !isempty(gparam_opt(d, "DAM_COST", 4))            # $IF DEFINED DAM_COST (eqmain.mod L262)
+    if cli_exact(tm) && (damage_on(tm) || dam_included(tm))              # $IF DEFINED DAM_COST (eqmain.mod L262)
         hists, com, rc = gset_opt(d, "CM_HISTS", 1), gset_opt(d, "COM", 1), gset_opt(d, "RC", 2)
-        ks = unique!(sort!([(k[1], k[3]) for k in keys(gparam(d, "DAM_COST").values)]))
+        ks = [(k[1], k[3]) for n in ("DAM_COST" => 4, "DAM_TQTY" => 3) for k in gparam_opt(d, n...).keys]
+        ks = unique!(sort!(append!(ks, gparam_opt(d, "DAM_BQTY", 2).keys)))
         for (r, c) in ks
             ((c,) in hists && (c,) in com && !((r, c) in rc)) &&
-                push!(out, "eqdamage.mod L25, L84 (CLI YES with a damage cost on the climate variable $c in $r)")
+                push!(out, "eqdamage.mod L25, L84 (CLI YES with a damage cost or quantity of the climate variable $c in $r)")
         end
     end
     return out
@@ -66,6 +68,8 @@ end
 
 init_ext.vda L129: a user constraint with a climate term is a dynamic one of the kind 'CLI', for the regions of its
 data. CM_VAR holds only the names initmty.cli gives CM_HISTS here (ppm_ext.cli L18 adds the user's own later).
+The mark turns the constraint to the RHS direction, the only one with a climate term (equserco.mod L101), when it has no
+UC_T_SUCC of the user (ppmain.mod L1167-1168); with UC_T_SUCC and no GROWTH, GAMS leaves the term out.
 
     \$IF %CLI%==YES LOOP((UC_N,SIDE,R,LL,CM_VAR)\$UC_CLI(UC_N,SIDE,R,LL,CM_VAR),UC_ATTR(R,UC_N,'RHS','CLI','YES')=YES);
 

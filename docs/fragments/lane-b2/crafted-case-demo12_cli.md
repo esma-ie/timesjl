@@ -1,0 +1,3 @@
+kind: crafted-case
+---
++ | `demo12_cli/` | TIMES_Demo demo12 (`etsap-TIMES/TIMES_Demo` @ `962db86`, CC BY 4.0) | `demo12_cli.run`: `demo12.run` with `$SET CLI YES` before initmty.mod and the include of `cli.dd`. `cli.dd`: demo12's TOTCO2 as CO2, CH4 and N2O (CM_GHGMAP, scaled up so that it moves a world climate), the range of CO2's linear forcing, slope and constant for CH4 and N2O, and three limits | M1.7 change 8, 2 Jan 2027: the climate extension with the three gases, the forcing and the temperature. The limits of 2025 (CO2-PPM, between two milestone years) and 2050 (DELTA-ATM) bind, that of 2030 does not |

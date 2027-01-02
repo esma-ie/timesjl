@@ -1,0 +1,86 @@
+* TIMES.jl crafted case demo12_clifor (M1.7 change 8, 2 Jan 2027): the parts of the climate extension
+* that demo12_cli leaves out: the second calibration set, years beyond the horizon, conversions by
+* IRE_CCVT, a gas of the user's own (AGRCO2 stands for it) with a decay and a linear forcing of its
+* own, methane that turns into CO2, forcings that are not modelled, and limits on forcings, emissions
+* and CO2 as a mass. The numbers are made up for the test (CC BY 4.0).
+$ONEMPTY
+$ONEPS
+$ONWARNING
+* kt of CO2 to GtC and to Mt of CH4, by IRE_CCVT; the user's gas by CM_GHGMAP
+PARAMETER IRE_CCVT /
+REG1.TOTCO2.REG1.CO2-GTC 0.000005
+REG2.TOTCO2.REG2.CO2-GTC 0.000005
+REG1.TOTCO2.REG1.CH4-MT 0.00015
+REG2.TOTCO2.REG2.CH4-MT 0.00015
+/
+;
+PARAMETER CM_GHGMAP /
+REG1.TOTCO2.AGRCO2 0.00002
+/
+;
+PARAMETER CM_PPM /
+AGRCO2 20
+/
+;
+PARAMETER CM_DECAY /
+AGRCO2.N 0.02
+/
+;
+PARAMETER CM_STATS /
+AGRCO2.2000.N 1.5
+/
+;
+* each Mt of CH4 and of the user's gas that decays leaves so many GtC
+PARAMETER CM_COUPLE /
+CH4-MT.2010.CO2-GTC.N 0.000748
+AGRCO2.2010.CO2-GTC.N 0.02
+AGRCO2.2050.CO2-GTC.N 0.03
+/
+;
+* calibration set 1; the years 2060, 2080, 2085, 2100 after the horizon, and those of the limits; two
+* constants of the user
+PARAMETER CM_CONST /
+CALIBSET 1
+EXT-EOH 2085
+BEOHMOD 20
+CS 3.2
+SIGMA3 0.01
+/
+;
+PARAMETER CM_HISTORY /
+2000.DELTA-ATM 0.8
+2010.DELTA-ATM 0.95
+/
+;
+* CO2 relative to the pre-industrial mass; the user's gas in ppb
+PARAMETER CM_LINFOR /
+2010.CO2-ATM.LO 1.4
+2010.CO2-ATM.UP 2
+2010.CH4-MT.N 0.0004
+2010.CH4-MT.FX -0.19
+2010.AGRCO2.N 0.01
+2010.AGRCO2.FX 0.001
+/
+;
+PARAMETER CM_EXOFORC /
+2005 0.05
+2050 0.25
+2110 0.1
+/
+;
+* FORC-FGS is not modelled: its limits are its values. CM_MAXC is not interpolated by default: option 3 for it
+PARAMETER CM_MAXC /
+0.FORC-FGS 3
+2005.FORC-FGS 0.02
+2050.FORC-FGS 0.06
+2030.FORC-KYO 4.65
+2012.CO2-GTC 18.1
+2050.FORCING 6.8
+2070.CO2-PPM 735
+2110.CO2-GTC 6
+/
+;
+PARAMETER CM_MAXCO2C /
+2015 929
+/
+;

@@ -1,0 +1,83 @@
+* TIMES.jl crafted case demo12_cliuc (M1.7 change 8, 2 Jan 2027): climate terms in user constraints
+* (UC_CLI, uc_cli.mod), under OBJ LIN, whose emissions run on a line between the model years. The
+* numbers are made up for the test (CC BY 4.0).
+$ONEMPTY
+$ONEPS
+$ONWARNING
+PARAMETER CM_GHGMAP /
+REG1.TOTCO2.CO2-GTC 0.000005
+REG2.TOTCO2.CO2-GTC 0.000005
+/
+;
+PARAMETER CM_LINFOR /
+2005.CO2-PPM.LO 375
+2005.CO2-PPM.UP 550
+/
+;
+* an emission limit between two model years (TPULSE)
+PARAMETER CM_MAXC /
+2025.CO2-GTC 23.5
+/
+;
+SET UC_N /
+UC_CLIGR 'the rise of the CO2 emissions from one model year to the next'
+UC_CLIDT 'the temperature may rise by a factor'
+UC_CLIPP 'a term on a concentration'
+/
+;
+SET UC_R_EACH /
+REG1.UC_CLIGR
+REG2.UC_CLIDT
+/
+;
+SET UC_R_SUM /
+REG1.UC_CLIPP
+REG2.UC_CLIPP
+/
+;
+* a constraint with a climate term and no UC_T_SUCC of its own is made one between two model years
+SET UC_T_EACH /
+REG1.UC_CLIGR.2015
+REG1.UC_CLIGR.2020
+REG1.UC_CLIGR.2030
+REG1.UC_CLIPP.2010
+REG2.UC_CLIPP.2010
+REG1.UC_CLIPP.2030
+REG2.UC_CLIPP.2030
+/
+;
+* with GROWTH it may have UC_T_SUCC
+SET UC_T_SUCC /
+REG2.UC_CLIDT.2015
+REG2.UC_CLIDT.2020
+REG2.UC_CLIDT.2030
+/
+;
+SET UC_ATTR /
+REG1.UC_CLIGR.RHS.CLI.PERIOD
+REG2.UC_CLIDT.RHS.CLI.GROWTH
+/
+;
+PARAMETER UC_CLI /
+UC_CLIGR.LHS.REG1.2010.CO2-GTC 1
+UC_CLIGR.RHS.REG1.2010.CO2-GTC 0.2
+UC_CLIDT.LHS.REG2.2010.DELTA-ATM 1
+UC_CLIDT.RHS.REG2.2010.DELTA-ATM 1.03
+UC_CLIPP.LHS.REG1.2010.CO2-PPM 0.5
+UC_CLIPP.LHS.REG2.2010.CO2-ATM 0.25
+/
+;
+PARAMETER UC_RHSRT /
+REG1.UC_CLIGR.2015.UP 1.3
+REG1.UC_CLIGR.2020.UP 1.3
+REG1.UC_CLIGR.2030.UP 1.3
+REG2.UC_CLIDT.2015.UP 0
+REG2.UC_CLIDT.2020.UP 0
+REG2.UC_CLIDT.2030.UP 0
+/
+;
+PARAMETER UC_RHST /
+UC_CLIPP.2010.UP 400
+UC_CLIPP.2030.UP 400
+/
+;
