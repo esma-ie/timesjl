@@ -7,6 +7,4 @@ since M1.5 change 25: `uc_setup` (src/model/equserco.jl) gives UC_RHSMAP the six
 is not YES. Proposed text: "TIMES.jl's own UC_RHSMAP has the same number of indices (`uc_setup`,
 src/model/equserco.jl), so the test also serves a state from a TIMES.jl solve (row 18)."
 
-The head of src/report/rptmisc_uc.jl (L31-33, "This holds for a state read from a GAMS dump. TIMES.jl's
-own UC_RHSMAP has five indices whatever %VAR_UC% is ...") says the same and wants the same correction.
-That file belongs to change 13, so this lane left it alone.
+The head of src/report/rptmisc_uc.jl (L31-33) said the same and is corrected with M1.6 change 20.

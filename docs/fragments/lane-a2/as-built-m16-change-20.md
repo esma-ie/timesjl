@@ -29,13 +29,13 @@ runs after every step of rptmisc.rpt and before rptlite.rpt L168).
 - **An absent or EPS COEF_PVT** is GAMS's division by zero, and stops with a
   `DomainError` in the same states as GAMS: absent where there is an entry to
   undiscount, EPS anywhere. COEF_PVT is a sum of discount factors
-  (coef_obj.mod L64), and no reference has either.
+  (coef_obj.mod L64), and no reference has either (G34, G166).
 - **The arguments.** S and `'1',` (a run file with SOLVEDA 1) are translated.
   The legacy report's FXM, LOM and UPM (rptmain.rpt L255-257; refused,
   m16-q6) are the argument `suffix`; nothing calls them.
 - **Proof.** Layer 4 at 1e-6 and exact: PAR_UCSM, PAR_RTUS and PAR_URTS on the
-  6 runs of demo12_ucnoslk, demo12_ucnot and demo12_ucyes, from `postsolve/`
-  (CPLEX). HiGHS has no `postsolve/`: there the state is `final_highs/`
+  8 runs of demo12_ucnoslk, demo12_ucnot, demo12_ucyes and demo12_rptucn (REDUCE
+  off and as run), from `postsolve/` (CPLEX). HiGHS has no `postsolve/`: there the state is `final_highs/`
   without its PAR_UCSM, since the reports change none of the symbols the step
   reads (checked on the CPLEX runs); exact as well. On 16 runs with
   %VAR_UC% YES the step writes nothing. par_uc.rpt itself, included in a
@@ -45,27 +45,34 @@ runs after every step of rptmisc.rpt and before rptlite.rpt L168).
   other 61 are equal. The rule for EPS was found on an earlier set of 300 such
   states (4 differed); the 400 were drawn after the correction. INF, NA and
   UNDF marginals were not tried.
-- **Line by line.** Lines are numbered as in par_uc.rpt.
+- **Line by line.** Lines are numbered as in par_uc.rpt; "the three" are
+  demo12_ucnoslk, demo12_ucnot and demo12_ucyes. demo12_rptucn has a marginal
+  that is a value in all eleven EQG_UC\* and all eleven EQL_UC\*, in both
+  variants and with both solvers, and none in an EQE_UC\*.
 
-  | Line | A marginal (value or EPS) in a reference | Otherwise |
-  | --- | --- | --- |
-  | L12, L14, L18 with L22 | EQE: demo12_ucnoslk | EQG, EQL: random states; demo12_rptucn |
-  | L13 | EQE: all three | the same |
-  | L15, L16 | none | random states; demo12_rptucn for EQG, EQL |
-  | L19 with L23 | EQE: demo12_ucnoslk; EQL: all three | EQG: the same |
-  | L20 with L23 | EQE: demo12_ucnoslk; EQL: demo12_ucnot, and EPS in demo12_ucyes | EQG: the same |
-  | L24 with L28 | EQE: demo12_ucnoslk; EQG: all three | EQL: the same |
-  | L25, L26 with L28 | EQE: demo12_ucnoslk | EQG, EQL: the same |
-  | L21, L27, L29 | all three (the scratch symbols end empty) | |
-  | L10-11 | declarations | |
+  | Line | EQE: a marginal (value or EPS) in | EQG in | EQL in |
+  | --- | --- | --- | --- |
+  | L12, L14, L18 with L22 | demo12_ucnoslk | demo12_rptucn | demo12_rptucn |
+  | L13 | the three | demo12_rptucn | demo12_rptucn |
+  | L15, L16 | no reference: random states | demo12_rptucn | demo12_rptucn |
+  | L19 with L23 | demo12_ucnoslk | demo12_rptucn | the three, demo12_rptucn |
+  | L20 with L23 | demo12_ucnoslk | demo12_rptucn | demo12_ucnot, demo12_ucyes (EPS), demo12_rptucn |
+  | L24 with L28 | demo12_ucnoslk | the three, demo12_rptucn | demo12_rptucn |
+  | L25, L26 with L28 | demo12_ucnoslk | demo12_rptucn | demo12_rptucn |
 
-  Two rows at one entry (static and dynamic, two levels of TSL, or a LO and a UP
-  row both with a marginal) are in no reference: random states and the
-  hand-made dump only. The first does not come from TIMES data (ppmain.mod
-  L1177).
+  L10-11 are declarations. L21, L27 and L29 run in all four cases: the scratch
+  symbols end empty.
+- **What no reference proves.** The order of the three includes (EQE, EQG,
+  EQL), and with it which of a LO and a UP row at one entry is kept: no
+  reference has a marginal in both. Nor two rows of one include at one entry:
+  static and dynamic (which does not come from TIMES data, ppmain.mod L1177),
+  or two levels of TSL. These rest on GAMS's own par_uc.rpt on the random
+  states and on the hand-made dump.
 - **The crafted case** `demo12_rptucn`: one LO and one UP row that bind in each
-  of the eleven families (all 22 have a marginal in TIMES.jl's own solve from
-  the DD files with HiGHS), and one constraint with LO and UP of the same value,
-  of which only the LO row has a marginal there: it does not prove the order of
-  the includes. Its GAMS reference is still to be made.
+  of the eleven families, and the constraint LU_UCRT with LO and UP of the same
+  value. In the GAMS reference, as in TIMES.jl's own solve, only the LO row of
+  LU_UCRT has a marginal (EQG_UCRT; none in EQL_UCRT), in both variants and with
+  both solvers, so it does not prove the order of the includes. The reference
+  (GAMS 54.6.1, 2 Jan 2027, REDUCE off and as run) passes layers 1 to 3 from
+  the DD files and from the input dump.
 - rptlite.rpt L158, just before these lines, is row 15's.

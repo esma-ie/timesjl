@@ -24,8 +24,9 @@
 # solve.stp L14): neither reaches par_uc.rpt.
 #
 # GAMS semantics relied on (docs/discrepancies.md): G3 and G24 (`$=`: an EPS is assigned, an absent
-# value leaves the entry alone), G6 (EPS arithmetic, `GNum`), G8 and G27 (index filters), G26 and
-# G45 (`OPTION a < b`; here it also replaces all that `a` held).
+# value leaves the entry alone), G6 (EPS arithmetic, `GNum`), G8 and G27 (index filters), G26, G45 and
+# G167 (`OPTION a < b`: the match of the indices; it replaces all that `a` held), G34 and G166 (division by
+# EPS is an execution error; where GAMS evaluates `x*(1/a)`: the `DomainError` of L23 and L28).
 
 """
     par_uc!(st, suffix, eq; prefix="", index2=nothing) -> st

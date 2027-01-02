@@ -131,7 +131,7 @@ pending = "M1.5 change 18 (G95): the two forms in which a DSC YES reaches the fi
 [VAR_UC]
 class = "translated"
 note = "YES, the slack form, and not YES, the typed rows EQE_, EQG_ and EQL_ (eqmain.mod L205-232, equcwrap.mod L13, equserco.mod L112-114; M1.5 change 25). Unset, or a global set before $BATINCLUDE initmty.mod, becomes YES in a stepped run (initmty.mod L447) and at licence level 2 (L448; the licence_level of run_model); a global set after it replaces that YES; UC_TIME or UC_UCN data make either YES (eqmain.mod L197); the run file's own $SET hides all three (maindrv_switches, src/dd/controls.jl; var_uc_value, src/model/equserco.jl). A value other than YES stops a stepped run (solve.stp L14), a scoped one also a stochastic run (stages.stc L21). Exact case, but for pp_qack.mod L53 ($IFI)"
-pending = "report side: the slack levels and marginals, skipped when not YES, rptmisc.rpt L166 (M1.6 change 13); par_uc.rpt, rptmain.rpt L253 and rptlite.rpt L161 (M1.6 change 20)"
+pending = "report side: both forms are translated, but their steps are not yet in RPT_STEPS: the slack levels and marginals, skipped when not YES, rptmisc.rpt L166 (src/report/rptmisc_uc.jl, M1.6 change 13), and the marginals of the typed rows, par_uc.rpt by rptlite.rpt L161 (src/report/par_uc.jl, M1.6 change 20). rptmain.rpt L253 is the legacy report, not translated (m16-q6): its refusal is M1.6 change 18"
 [REDUCE]
 class = "translated"
 note = "pp_reduce.red, M1.3; every model is checked with REDUCE off and as run. With ETL YES refused (pp_reduce.red L43), as ETL is"
