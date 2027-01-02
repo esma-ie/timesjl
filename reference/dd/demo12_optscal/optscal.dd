@@ -1,0 +1,35 @@
+* TIMES.jl crafted case demo12_optscal (reference/crafted.toml, 1 Jan 2027): the run options CUCSCAL 400,
+* CUFSCAL 25, EOTIME 2100 and TRIVINT 10 (M1.5 change 17). Added to TIMES_Demo demo12 (etsap-TIMES/TIMES_Demo
+* @ 962db86, CC BY 4.0) with demo12_cumc/cumc.dd (cumulative bounds and a user constraint on cumulative
+* emissions) and demo12_capvac/capvac.dd (processes with simulated vintages, which read TRIVINT):
+* - CF_REG1: a user constraint on REG1's cumulative oil from MINOIL2 over 2010-2030 (UC_CUMFLO), the one
+*   place that reads CUFSCAL which cumc.dd does not reach (uc_flo.mod L77).
+* - NCAP_BND N 2300 on REG1's COTNBIO1 from 2015: a year after the last of ALLYEAR, which init_ext.vda L120
+*   takes back to %EOTIME%.
+$ONEMPTY
+$ONEPS
+$ONWARNING
+SET UC_N
+/
+CF_REG1 'Cumulative oil from MINOIL2, REG1 2010-2030'
+/
+
+SET UC_R_EACH
+/
+REG1.CF_REG1
+/
+
+PARAMETER
+UC_CUMFLO ' '/
+CF_REG1.REG1.MINOIL2.OIL.2010.2030 1
+/
+
+PARAMETER
+UC_RHSR ' '/
+REG1.CF_REG1.UP 12000
+/
+
+PARAMETER
+NCAP_BND ' '/
+REG1.2015.COTNBIO1.N 2300
+/
