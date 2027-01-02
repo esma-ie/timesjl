@@ -194,10 +194,11 @@ c26_set(k, v) = "\$SET $k " * (v == strip(v) ? v : "\"$v\"")
     @test six(() -> !isempty(TIMES.eqobjinv_prep_unported(tm)), "STAGES") == any_case
     # the families: STAGES, SPINES by maindrv.mod L33, L35; the extensions by initmty.mod L461-470, `$IFI` with quotes
     family(k) = () -> "(variant $k)" in [x.family for x in TIMES.untranslated_families(tm)]
-    for (k, want) in ("STAGES" => any_case, "SPINES" => any_case, "ETL" => quoted, "CLI" => quoted, "ABS" => quoted,
+    for (k, want) in ("STAGES" => any_case, "SPINES" => any_case, "ETL" => quoted, "CLI" => quoted,
                       "ECB" => quoted, "MCA" => quoted)
         @test six(family(k), k) == want
     end
+    @test !any(six(family("ABS"), "ABS"))             # translated (M1.7 change 7): refused for no value
     # solve.stp L10-13 (`$IFI`) and L149 with clearsol.stp L26 (`$IFI %CLI%==YES`)
     for k in ("STAGES", "SENSIS", "SPINES")
         @test six(() -> "solve.stp L10-13" in first.(TIMES.stp_unported(tm)), k) == any_case
