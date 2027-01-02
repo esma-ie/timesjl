@@ -19,8 +19,11 @@ runs after every step of rptmisc.rpt and before rptlite.rpt L168).
   not asked. In a reference folder it is GAMS's own symbol in `postsolve/`;
   in a run of TIMES.jl it is `uc_setup`'s, which follows `var_uc` (M1.5
   change 25), also when the set is empty. The state from a TIMES.jl solve
-  (row 18) does not exist yet: it has to carry UC_RHSMAP with its dimension.
-  A state without UC_RHSMAP stops (`KeyError`), as change 13 does.
+  (row 18) does not exist yet. It has to carry UC_RHSMAP with its dimension,
+  and to declare all 33 rows EQE_UC\*, EQG_UC\* and EQL_UC\*, PAR_UCSM,
+  PAR_RTUS and PAR_URTS, also where they are empty: a solution written by
+  TIMES.jl today leaves out a row family without a member. A state without one
+  of these stops (`KeyError`), as change 13 does for UC_RHSMAP.
 - **Exactly one writer of PAR_UCSM**: change 13 under YES, this one otherwise.
   Stepped and stochastic runs are YES.
 - **An absent or EPS COEF_PVT** is GAMS's division by zero, and stops with a
@@ -38,7 +41,10 @@ runs after every step of rptmisc.rpt and before rptlite.rpt L168).
   %VAR_UC% YES the step writes nothing. par_uc.rpt itself, included in a
   small GAMS program after 300 random small states, in the forms with SM, with
   S and `'1',`, and with FXM, LOM and UPM: equal exactly (88,048 records, 25,871
-  of them EPS). With absent or EPS divisors, 400 states: the same 339 stop.
+  of them EPS). With absent or EPS divisors, 400 states: the same 339 stop, and the
+  other 61 are equal. The rule for EPS was found on an earlier set of 300 such
+  states (4 differed); the 400 were drawn after the correction. INF, NA and
+  UNDF marginals were not tried.
 - **Line by line.** Lines are numbered as in par_uc.rpt.
 
   | Line | A marginal (value or EPS) in a reference | Otherwise |
@@ -59,6 +65,7 @@ runs after every step of rptmisc.rpt and before rptlite.rpt L168).
   L1177).
 - **The crafted case** `demo12_rptucn`: one LO and one UP row that bind in each
   of the eleven families (all 22 have a marginal in TIMES.jl's own solve from
-  the DD files), and one constraint with LO and UP of the same value. Its GAMS
-  reference is still to be made.
+  the DD files with HiGHS), and one constraint with LO and UP of the same value,
+  of which only the LO row has a marginal there: it does not prove the order of
+  the includes. Its GAMS reference is still to be made.
 - rptlite.rpt L158, just before these lines, is row 15's.

@@ -6,7 +6,8 @@
 * - LO rows: gasoline imports, coal step 3 and the oil plants, which the model would rather not use;
 * - UP rows: coal steps 1 and 2, the gas plants and the existing wind plants, which it would rather use more;
 * - *SU, *SUS, *RSU, *RSUS: dynamic, a period less the next one (LHS direction);
-* - LU_UCRT: LO and UP with the same value, two rows for one entry of PAR_UCSM.
+* - LU_UCRT: LO and UP with the same value, two rows for one entry of PAR_UCSM (in an optimum only one of
+*   them need have a marginal, so the case does not show by itself which include writes last).
 $ONEMPTY
 $ONEPS
 $ONWARNING

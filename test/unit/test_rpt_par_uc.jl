@@ -136,6 +136,7 @@ const PUC_E = Dict{Any,Any}(
     rtus = [("REG2", "0", "U1", "ANNUAL") => 5.0, ("REG2", "2010", "U1", "ANNUAL") => 6.0, ("REG2", "2010", "U1", "WD") => 7.0, ("REG2", "2000", "U1", "ANNUAL") => 8.0]
     st = par_uc!(puc_state(; rtus, urts=[("U2", "REG1", "0", "ANNUAL") => 1.0, ("U2", "REG1", "2010", "WD") => 1.0]), "SM", "EQE")
     @test puc_vals(st, "PAR_UCSM") == merge(PUC_E, Dict(("U1", "REG2", PUC_N, PUC_N) => 5.0, ("U1", "REG2", "2010", PUC_N) => 3.0))
+    @test isempty(puc_vals(st, "PAR_RTUS")) && isempty(puc_vals(st, "PAR_URTS"))
     # the members of the set ANNUAL (L18-20), of which L22-23 read the label ANNUAL
     regional = filter(p -> p.first[2] != PUC_N && p.first[4] == PUC_N, PUC_E)
     st = par_uc!(puc_state(annual=[("WD",)]), "SM", "EQE")
