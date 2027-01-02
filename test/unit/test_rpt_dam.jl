@@ -274,7 +274,7 @@ if haskey(ENV, "TIMESJL_LAYER4_REFERENCE")
             run_reports!(st; steps=[RPTMISC_STEP_1, RPTMISC_STEP_2])
             # the items of the other reports (M1.6 changes 6, 7 and 11), from final/, without the damage items
             for (n, i) in (("REG_ACOST", 3), ("CST_PVC", 1), ("REG_WOBJ", 2))
-                v = filter(p -> !(uppercase(p.first[i]) in ("DAM", "DAS", "DAM-EXT+")), GamsParam(read_symbol(f, n)).values)
+                v = filter(p -> !(uppercase(p.first[i]) in ("DAM", "DAS", "DAM-EXT+")), TIMES._column_param(n, read_symbol(f, n), "value").values)   # NA in a mixed-integer run
                 rpt_put!(st, n, GamsParam{3}(n, collect(keys(v)), v))
             end
             run_reports!(st; steps=[RPT_DAM_STEP])
