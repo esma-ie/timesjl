@@ -688,19 +688,36 @@ end
 # --- M1.3 (27b): DECL (mod_vars.mod L95) and POWFLO (equ_ext.vda L101) ---------------------------
 
 """
-The variables powerflo.vda DECL declares (L196-199), only under %POWERFLO% (as
+The variables powerflo.vda DECL declares (L208-211, v4.9.8), only under %POWERFLO% (as
 `\$IF DEFINED PRC_REACT` at mod_vars.mod L95): VAR_GRIDIO and VAR_XCAP
 positive, the phase angle VAR_COMAUX free.
 """
 const POWERFLO_VARS = VariableSpec[
-    VariableSpec("VAR_GRIDIO", ["R", "YEAR", "C", "C", "S", "IO"], true, "Flows between grid nodes and their commodity (powerflo.vda L197)", 95),
-    VariableSpec("VAR_XCAP", ["R", "YEAR", "ITEM"], true, "Virtual capacity of a candidate line (powerflo.vda L198)", 95),
-    VariableSpec("VAR_COMAUX", ["R", "T", "C", "S"], false, "Phase angle of a grid node (powerflo.vda L199)", 95),
+    VariableSpec("VAR_GRIDIO", ["R", "YEAR", "C", "C", "S", "IO"], true, "Flows between grid nodes and their commodity (powerflo.vda L209)", 95),
+    VariableSpec("VAR_XCAP", ["R", "YEAR", "ITEM"], true, "Virtual capacity of a candidate line (powerflo.vda L210)", 95),
+    VariableSpec("VAR_COMAUX", ["R", "T", "C", "S"], false, "Phase angle of a grid node (powerflo.vda L211)", 95),
 ]
 
-"Declare powerflo.vda's variables in the model's variable store (once)."
+"""
+    powerflo_vars!(tm) -> tm
+
+Declare powerflo.vda's variables in the model's variable store (once):
+
+    POSITIVE VARIABLES
+     %VAR%_GRIDIO(R,YEAR,C,C,S,IO%SWD%)
+     %VAR%_XCAP(R,YEAR,ITEM%SWD%) //;
+    VARIABLES %VAR%_COMAUX(R,T,C,S%SWD%);
+
+With the SOW tags (M1.3 change 74f; stages.stc L12: %VAR% is VAS, %SWD% is `,WW`) each is
+VAS_X with the SOW as its last index, and no VAR_X is declared; VAS_COMAUX is free as VAR_COMAUX is.
+L401 (OBJBAL) declares %VAR%_GRIDIO again with the same text, which adds nothing.
+
+GAMS: powerflo.vda L208-211, L401; mod_vars.mod L95; stages.stc L12, v4.9.8.
+"""
 function powerflo_vars!(tm)
-    for spec in POWERFLO_VARS
+    for det in POWERFLO_VARS
+        spec = tm.tags.stochastic ? VariableSpec("VAS_" * det.name[5:end], vcat(det.domain, ["WW"]), det.positive,
+                                                 det.description, det.line) : det
         n = uppercase(spec.name)
         haskey(tm.vars.families, n) && continue
         tm.vars.families[n] = VarFamily(spec)

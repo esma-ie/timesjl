@@ -16,7 +16,8 @@
 # OBJBAL (L398-434) sums the costs, weighted by OBJ_LINT over the periods, into VAR_OBJ(R,'OBJBAL',CUR),
 # which EQ_OBJ counts through OBV (L374 adds OBJBAL to OBV at compile time, so every dump has it).
 #
-# Not translated: the stochastic indexes (%STAGES%, refused for the whole model).
+# The stochastic indexes of EQ_OBJBAL (L403-408) are in place (M1.3 changes 73 and 74f); a STAGES run is
+# still refused for the whole model.
 
 """
     cstbal_prep!(tm) -> tm

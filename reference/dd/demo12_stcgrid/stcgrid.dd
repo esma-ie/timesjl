@@ -1,0 +1,36 @@
+* TIMES.jl crafted case demo12_stcgrid (reference/crafted.toml, 2 Jan 2027): a power-flow line whose cost and bound
+* differ by SOW (M1.3 change 74f), on demo12_stc's tree (stage 2 from 2020, three SOWs).
+* - TB_ELC_REG1_REG2_01, the reactance line between REG1 and REG2, gets an investment cost in REG2, dearer in SOW 2
+*   (S_NCAP_COST), a life of 40 years, and a capacity bound that differs by SOW (S_CAP_BND: UP in SOW 3, LO in SOW 1). The line has a
+*   past investment in REG2 (pfx.dd), so the rows ES_GR_XBND (powerflo.vda L343-358) hold the capacity of vintages
+*   before 2020, which is SOW 1's, and from 2020, which is each SOW's own.
+* - The gas pipeline of gg.dd and gg2.dd keeps its Weymouth constant GG_KGF in the data: GAMS clears it in a
+*   stochastic run (init_ext.vda L133), so no row and no variable of gasgrids.vda is made and the pipeline is an
+*   ordinary trade process. Its pressure bounds GG_PRBD stay, and make GAS a node of a second grid (powerflo.vda L42-51).
+* - GAS and the gas trade link of demo12 are made DAYNITE: a line or node of a region's grids that is not DAYNITE
+*   takes the region's electricity nodes out of the power-flow grid (powerflo.vda L88-95).
+$ONEMPTY
+$ONEPS
+$ONWARNING
+SET COM_TSL /
+REG1.GAS.DAYNITE
+REG2.GAS.DAYNITE
+/;
+SET PRC_TSL /
+REG1.TU_GAS_REG2_REG1_01.DAYNITE
+REG2.TU_GAS_REG2_REG1_01.DAYNITE
+/;
+PARAMETER NCAP_COST /
+REG2.2005.TB_ELC_REG1_REG2_01.MEURO05 200
+/;
+PARAMETER NCAP_TLIFE /
+REG2.2005.TB_ELC_REG1_REG2_01 40
+/;
+PARAMETER S_NCAP_COST /
+REG2.2020.TB_ELC_REG1_REG2_01.2.2 1.5
+/;
+PARAMETER S_CAP_BND /
+REG2.2030.TB_ELC_REG1_REG2_01.LO.2.1 4
+REG2.2030.TB_ELC_REG1_REG2_01.UP.2.3 2.5
+REG2.2050.TB_ELC_REG1_REG2_01.UP.2.3 1
+/;

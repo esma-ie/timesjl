@@ -500,8 +500,8 @@ rows.
 
 The SOW tags (sow_tags.jl): gasgrids.vda has none. Its rows are plain
 `EQ_GG_x(...)` and its variables literal `VAR_GG_x`, `VAR_IRE` and `VAR_ACT`
-(L154-204), so every term here is `tagged=false` and the rows keep their names
-and indices in a stochastic run too.
+(L154-204), so every term here is `tagged=false`. A stochastic run never has these
+rows: init_ext.vda L133 clears GG_KGF when %STAGES% is YES, and L8 exits (M1.3 change 74f).
 
 GAMS: gasgrids.vda L141-205, v4.9.7.
 """

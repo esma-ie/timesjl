@@ -222,6 +222,9 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "Stochastic: the uncertain data of the equation files and eqdamage.mod (M1.3 change 74e)" begin
         include("unit/test_stc_eq_ext.jl")
     end
+    @testset "Stochastic: the power-flow grid and the gas grid (M1.3 change 74f)" begin
+        include("unit/test_stc_grid.jl")
+    end
     @testset "Preprocessing: preppm.mod L218-252, ppmain.mod L249-328 (M1.3)" begin
         include("unit/test_m13_ppmain_topo.jl")
     end

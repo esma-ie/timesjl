@@ -1,0 +1,45 @@
+kind: as-built
+target: docs/m13-plan.md
+before: ### Left open by changes 74a and 74b (1 Jan 2027)
+---
+### Change 74f as built (2 Jan 2027)
+
+The power-flow grid and the gas grid in a stochastic run (STAGES or SPINES
+YES), v4.9.8. Change 73 had already put the tags on every row and term of
+powerflo.vda. One function was wrong, `powerflo_vars!`, and the gas grid does
+not exist in such a run.
+
+The texts below are what GAMS 54 makes of the tags at the place of each line:
+compile-only programs that include maindrv.mod and write the expanded text
+with `$ECHO` (2 Jan 2027).
+
+| powerflo.vda (v4.9.8) | Text under STAGES YES | TIMES.jl | Before this change |
+| --- | --- | --- | --- |
+| L209-211: GRIDIO, XCAP (positive), COMAUX (free); L401: GRIDIO again | `VAS_GRIDIO(R,YEAR,C,C,S,IO,WW)`, `VAS_XCAP(R,YEAR,ITEM,WW)`, `VAS_COMAUX(R,T,C,S,WW)` | `powerflo_vars!` | **wrong**: the VAR_ names whatever the tags, so every builder stopped with a `KeyError` |
+| L213-219: the row declarations | `ES_GR_x(..,T,WW)` | `eqtag`, `swt` | right |
+| L224: the reference node's angle | `VAS_COMAUX.FX(R,T,C,S,SOW)=EPS`: every T, S and SOW | `bnd_powerflo!` | right on the columns the rows made, once they are declared |
+| L229: the discrete candidate lines | `SUM(SW_TSW(SOW,V,W),VAS_DNCAP(r,v,p,W),unit)`: not GAMS syntax | refused in every run (`ptdf_mip`) | not reached |
+| L231: VAR_GRVIRT | `SUM(IE(XPT),VAS_IRE(r,t,t,p,'ACT',s,ie,SOW))` | `grvirt!` | right |
+| L234-246: GR_CAPUP, CAP_BND, RTP_VARP of a candidate line | no tag: the deterministic CAP_BND alone. An S_CAP_BND bounds VAS_CAP (bnd_set.mod L31-33) and does not change GR_CAPUP | `ptdf_candidates!` | right |
+| L247: the virtual flow is free | `VAS_IRE.LO(..,'EXP',SOW)=-INF`, every SOW | `bnd_powerflo!` | right |
+| L254-340: POWFLO, PTDFLO, VIRTCAP, VIRTBND, GENALL, DEMALL | the row at `SW_T(T,SOW)`, every variable at `,SOW` | `eq_gr_powflo!` to `eq_gr_demall!` | right |
+| L343-358: XBND | the capacity as `SUM(SW_TSW(SOW,V,W),VAS_NCAP(R,V,P ,W))`: the SOW alive in the vintage's period | `eq_gr_xbnd!` (`at = v`) | right |
+| L363-370: IREAUX in EQ_COMBAL and EQ_PEAK | `,SOW` | `ireaux!` | right |
+| L402-433: OBJBAL | `EQ_OBJBAL(RDCUR(R,CUR),SOW)`; L407-408 set %SOW% to `,WW` inside `SUM(SW_TSW(SOW,T,WW),..)` | `eq_objbal!` (`at = t`) | right |
+| L437-459: RPTB | the reports of a stochastic run | not translated | not reached |
+
+**gasgrids.vda.** It has no tag: its rows name `VAR_IRE` and `VAR_ACT`, which
+a stochastic run has not declared when they are compiled. It is never
+compiled there: init_ext.vda L133 (`$ IF %STAGES%==YES $CLEAR GG_KGF`) empties
+GG_KGF at compile time, and L8 exits at each of the three includes. Seen in
+GAMS 54: with GG_KGF data, CARD(GG_KGF) is 0 at all three under STAGES YES and
+positive without it. So a gas pipeline is an ordinary trade process in a
+stochastic run. Nothing is refused and nothing was to be translated; the DD
+reader already does the clear. A SENSIS run has %STAGES% `Yes`, is not
+cleared, and keeps its gas grid (change 76). Only GG_KGF is cleared: GG_PRBD
+still makes the gas nodes grid nodes (L42-51).
+
+The crafted case demo12_stcgrid reaches every line above but the PTDF ones
+(L70 takes the reactance off each node with PTDF data, so one grid cannot have
+both). The PTDF rows have tests with values by hand
+(`test/unit/test_stc_grid.jl`).
