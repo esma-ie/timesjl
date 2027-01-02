@@ -1,0 +1,3 @@
+kind: crafted-case
+---
++ | `demo12_ffcx/` | TIMES_Demo demo12 (`etsap-TIMES/TIMES_Demo` @ `962db86`, CC BY 4.0) | `demo12_ffcx.run`: `demo12.run` with the include of `ffcx.dd`. `ffcx.dd`, on the vintaged ELCTNGAS01 of REG1: FLO_EMIS for ELCCO2, FLO_FUNCX with a SHAPE row that rises with age, ACT_BND LO, and FLO_COST and FLO_CUM on the emission | M1.3 change 88, 2 Jan 2027: the shape factor 1+RTP_FFCX of an emission flow, which GAMS leaves out of the cost and cumulative rows with REDUCE off and keeps with REDUCE YES (D87). The two variants have different optima. GAMS reference still to be made |
