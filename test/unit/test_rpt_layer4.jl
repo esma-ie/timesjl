@@ -809,7 +809,9 @@ if haskey(ENV, "TIMESJL_LAYER4_REFERENCE")
             # as final/ has it is :pass, and :mismatch at 1e-5 only.
             un = [x.name for x in r.symbols if x.status == :unchanged && x.kind == :parameter && x.n_final > 0]
             pname = first(n for n in un if any(y -> abs(y) > 2, TIMES.Reference.read_symbol(fin, n).values["value"]))
-            rname = first(x.name for x in worklist(r) if x.kind == :parameter && x.n_post == 0 && x.n_final > 10)
+            # (one without NA, which a report of a mixed-integer run may hold: `vals` below takes EPS alone as special)
+            rname = first(x.name for x in worklist(r) if x.kind == :parameter && x.n_post == 0 && x.n_final > 10 &&
+                          !any(==(TIMES.Reference.SV_NA), TIMES.Reference.read_symbol(fin, x.name).special["value"]))
             frec = TIMES.Reference.read_symbol(fin, rname)
             vals = Dict(k => (frec.special["value"][i] == TIMES.Reference.SV_EPS ? 0.0 : frec.values["value"][i])
                         for (i, k) in enumerate(frec.keys)

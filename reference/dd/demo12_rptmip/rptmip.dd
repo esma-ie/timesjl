@@ -1,0 +1,9 @@
+* TIMES.jl crafted case demo12_rptmip (reference/crafted.toml, 2 Jan 2027; M1.6 change 24): the report options
+* that take the remaining reports from marginals, for a mixed-integer run, whose marginals are NA (v4.9.8):
+* FLO.3, the values of the process flows (VAL_FLO, rptmisc.rpt L135-142), and COMPRD.4, the marginals of the
+* market-share constraints (PAR_UCMRK, rptmisc.rpt L159-162).
+* Added to TIMES_Demo demo12 (etsap-TIMES/TIMES_Demo @ 962db86, CC BY 4.0).
+PARAMETER RPT_OPT /
+  FLO.3     1
+  COMPRD.4  1
+/;

@@ -288,7 +288,7 @@ function rptmisc_cap!(st::ReportState)
     capM = copy(rpt_marginal(st, "VAR_CAP").values)
     eqm = rpt_marginal(st, "EQE_CPT")
     for (k, x) in eqm.values
-        (k in rtp && !haskey(capM, k)) && (capM[k] = x)
+        (k in rtp && (!haskey(capM, k) || rpt_isna(capM[k]))) && (capM[k] = x)   # NOT NA holds in GAMS
     end
     rpt_put_attr!(st, "VAR_CAP", "marginal", GamsParam{3}("VAR_CAP", collect(keys(capM)), capM))
     # L33, L34

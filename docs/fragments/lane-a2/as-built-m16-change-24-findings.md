@@ -4,8 +4,8 @@ before: ## Gate
 ---
 ## Change 24, part 1: the reports of a mixed-integer run, findings (2 Jan 2027)
 
-Written before the code. GAMS 54.6.1; small programs without TIMES data, and the reference of
-`demo12_rcapblk` (as_run and reduce_off, CPLEX and HiGHS).
+Written before the code; the rows on a product with an absent factor were completed with part 2. GAMS 54.6.1;
+small programs without TIMES data, and the reference of `demo12_rcapblk` (as_run and reduce_off, CPLEX and HiGHS).
 
 ### (a) Why the marginals are NA
 
@@ -48,6 +48,7 @@ In an indexed statement GAMS skips records, so the form decides what an absent f
 | --- | --- |
 | `p(i)*q(i)`, two parameters, either order, `=` or `$=`, in a SUM too | NA (the effect of G136) |
 | `v.M(i)*q(i)`, a marginal and a parameter, either order | 0, no record; with q EPS: NA |
+| `v.M(i)*q(i)*f(i)*...`, q absent | 0; but NA when a factor after q has an EPS or infinite entry anywhere, also at labels the statement never reads (G136's rule; found with the random states of part 2) |
 | `SUM(j$q(j), q(j)*v.M(j))` | 0 |
 | `ROUND(v.M(i)*q(i),7)$Z` | NA: ROUND is evaluated for the record of the `$` on its left; 0 when Z is 0 |
 | `x(i)$(v.M(i)*q(i)) = v.M(i)/q(i)` | nothing is assigned; with q EPS the condition holds: division by zero, UNDF |
@@ -68,7 +69,7 @@ one place, `_column_param` (src/report/rpt_state.jl), at the first NA of the col
 | sol_ire.rpt L15 (PAR_IREM) | VAR_IRE.M, VAR_ACT.M | stops | NA | yes |
 | rpt_obj.rpt, eqobjvar.rpt, cost_ann.rpt L13-121 | no marginal | goes on | | |
 | rpt_objc.rpt L9 | VAR_NCAP.M: removes those of RTP_OFF | stops | the others stay NA | yes |
-| cost_ann.rpt L127-146 (PAR_IPRIC, PAR_XPRI) | EQ_IRE.M | stops | NA; L130, L135: 0 where a factor is absent; L139: the maximum is NA if one price is | yes, not L143 |
+| cost_ann.rpt L127-146 (PAR_IPRIC, PAR_XPRI) | EQ_IRE.M | stops | NA; L136, an absent IRE_FLO: the third row of the table above; L139: the maximum is NA if one price is | yes, not L143 |
 | cost_ann.rpt L148, L159 (PRC_YMAX, CST_IREC) | PAR_IPRIC | stops | parameter times parameter: NA also where PAR_IRE has no record | yes |
 | cost_ann.rpt L150-152 | PRC_YMAX, PAR_IPRIC | stops | NA | yes, not L152 |
 | rptmisc.rpt L21 (PAR_ACTM) | VAR_ACT.M | stops | NA, also where R_DF is absent; nothing with RPT_OPT(ACT,2) < 0 | yes, not the second |

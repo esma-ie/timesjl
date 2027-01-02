@@ -802,7 +802,7 @@ let refs = filter(!isempty, split(get(ENV, "TIMESJL_LAYER4_REFERENCE", ""), ';')
             end
             a, b = rpt_records(st, "VAR_NCAP"), TIMES.Reference.read_symbol(fd, "VAR_NCAP")
             @test a.keys == b.keys && a.special["marginal"] == b.special["marginal"]
-            @test a.values["marginal"] == b.values["marginal"]
+            @test all(x == y || (isnan(x) && isnan(y)) for (x, y) in zip(a.values["marginal"], b.values["marginal"]))   # NA in a mixed-integer run
             # PAR_OBJSAL (L80-87) is cleared before final/ (solsetv.v3 L203). cost_ann.rpt L205 and L208 make CST_SALV
             # from it: PAR_OBJSAL * VAR_NCAP.L where NCAP_YES (the set as final/ has it), summed over RDCUR. The
             # processes of TEG get one more term at L207 and are left out.
