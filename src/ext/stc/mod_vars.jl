@@ -44,15 +44,15 @@
 # call `mod_vars_stc!` too: without it a term written with `tagged=false` would find the VAR_
 # family still declared and make a VAR_ column, with no error.
 #
-# Known stops under the stochastic tags, left to the part of change 74 that translates the
-# extensions' stochastic families (74f):
-# - `powerflo_vars!` (src/ext/vda/powerflo.jl) declares VAR_GRIDIO, VAR_XCAP and VAR_COMAUX
-#   whatever the tags, where powerflo.vda L209-211 declares `%VAR%_...(..%SWD%)`. Its builders
-#   ask for the VAS_ names, so a %POWERFLO% model under the tags stops with a `KeyError`.
-# - `bnd_powerflo!` (same file) returns without a bound when VAS_COMAUX is not declared: under
-#   the tags it would be silent, were the builders not to stop first.
-# - `gg_ire!` (src/ext/vda/gasgrids.jl) names VAR_ACT and VAR_IRE as written, with
-#   `tagged=false`: after the call here they are not declared, so it stops with a `KeyError`.
+# The grids (M1.3 change 74f). `powerflo_vars!` (src/ext/vda/powerflo.jl) declares VAS_GRIDIO, VAS_XCAP
+# and VAS_COMAUX under the tags (powerflo.vda L209-211), for the rows and bounds of powerflo.vda.
+# gasgrids.vda has no tag at all: its rows name VAR_ACT and VAR_IRE (`gg_ire!`), which are not
+# declared here under the tags. GAMS never compiles that text in such a run: init_ext.vda L133
+# (`$ IF %STAGES%==YES $CLEAR GG_KGF`, the value L66 tests too) empties GG_KGF at compile time, and
+# gasgrids.vda L8 exits without it. The input dump and the DD reader hold GG_KGF as GAMS leaves it,
+# empty; only data put into a model by hand could reach `gg_ire!`, which then stops with a `KeyError`.
+#
+# Known stop under the stochastic tags:
 # - `eq_objann!` (src/model/eqobjann.jl) names VAR_NCAP, VAR_OBJ and VAR_SCAP with `tagged=false`.
 #   GAMS sets OBJANN to NO under the tags (maindrv.mod L36), and `objann_on` follows that through
 #   `stages_switch`, so the tags and OBJANN cannot both be on.

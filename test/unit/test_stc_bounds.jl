@@ -350,7 +350,8 @@ if haskey(ENV, "TIMESJL_STC_REFERENCE")
                       TIMES.eq_stgaux!, TIMES.eq_stgtss!, TIMES.eq_stgflo!, TIMES.eq_bndcst!, TIMES.eq_uc!, TIMES.eq_xbnd!,
                       TIMES.eq_blnd!, TIMES.eq_acteff!, TIMES.eq_caflac!, TIMES.eq_actups!, TIMES.eql_stgccl!, TIMES.eq_slsift!,
                       TIMES.eq_lducs!, TIMES.eq_damage!, TIMES.eq_ashar!, TIMES.eq_ucbet!, TIMES.eq_objbal!, TIMES.eq_rl!,
-                      TIMES.eq_ucrtp!, TIMES.eq_ret!)
+                      TIMES.eq_ucrtp!, TIMES.eq_gr_powflo!, TIMES.eq_gr_ptdflo!, TIMES.eq_gr_virtcap!, TIMES.eq_gr_virtbnd!,
+                      TIMES.eq_gr_genall!, TIMES.eq_gr_demall!, TIMES.eq_gr_xbnd!, TIMES.eq_gg!, TIMES.eq_ret!)
     bst_eq(x, y) = x == y || isapprox(x, y; rtol=1e-9, atol=0.0)
     bst_eq2(a, b) = bst_eq(a[1], b[1]) && bst_eq(a[2], b[2])
     "`bndmain` itself, past its refusal of STAGES (`bounds_unported`, which change 74g takes out): the tags stay stochastic."
@@ -368,11 +369,12 @@ if haskey(ENV, "TIMESJL_STC_REFERENCE")
 
     roots = split(ENV["TIMESJL_STC_REFERENCE"], ':'; keepempty=false)
     bst_dir(root, c, var) = joinpath(root, "TIMES_Demo-demo12_" * c, var)
-    bst_cases = [(c, var) for c in ("stc", "stc3", "stcext", "stclam", "stcmx", "stcdat", "stczfr", "spines", "tradeoff") for var in ("reduce_off", "as_run")]
+    bst_cases = [(c, var) for c in ("stc", "stc3", "stcext", "stclam", "stcmx", "stcdat", "stczfr", "stcgrid", "stcptdf", "spines", "tradeoff") for var in ("reduce_off", "as_run")]
     @testset "a root holds GAMS's matrix of $c/$var" for (c, var) in bst_cases
         found = any(r -> isdir(joinpath(bst_dir(r, c, var), "presolve")) && isdir(joinpath(bst_dir(r, c, var), "matrix")), roots)
-        # demo12_stczfr (change 74e): its reference was made on 2 Jan 2027, and the whole LP is equal in both variants; where no root given has it, it shows as broken
-        if c == "stczfr" && !found
+        # demo12_stczfr (change 74e): its reference was made on 2 Jan 2027, and the whole LP is equal in both variants; where no root given has it, it shows as broken.
+        # demo12_stcgrid and demo12_stcptdf (change 74f): the references of both were made on 2 Jan 2027, and the whole LP is equal in both variants
+        if c in ("stczfr", "stcgrid", "stcptdf") && !found
             println("   NOT CHECKED, no reference yet: ", c, "/", var); @test_skip found
         else
             @test found
@@ -416,6 +418,23 @@ if haskey(ENV, "TIMESJL_STC_REFERENCE")
                     ub = TIMES.dam_ub(tm)
                     mine = merge(Dict{Tuple,Tuple{Float64,Float64}}(k => (0.0, TIMES.dam_up(tm, ub, k[1:5], k[6])) for k in Tuple.(r.keys)), mine)
                 end
+                # powerflo.vda L224 fixes the phase angle of each grid's reference node at every T, S and SOW, also where no
+                # row has the column; `bnd_powerflo!` gives it to the columns the rows made
+                if fam == "VAS_COMAUX" && !isempty(r.keys)
+                    mine = merge(Dict{Tuple,Tuple{Float64,Float64}}((rr, t, cc, s, w) => (0.0, 0.0) for (rr, cc) in TIMES.powerflo_reference_nodes(tm),
+                                     (t,) in TIMES.gset(tm, "MILESTONYR").keys, (s,) in TIMES.gset(tm, "S").keys, (w,) in TIMES.gset(tm, "SOW").keys), mine)
+                end
+                # powerflo.vda L247 frees the virtual flow of a candidate line below at every SOW, in a stage-1 period too, where
+                # the rows have the columns of SOW 1 alone; `bnd_powerflo!` gives it to the columns the rows made
+                if fam == "VAS_IRE" && !isempty(r.keys)
+                    ts = TIMES.gset(tm, "PRC_TS").keys
+                    mine = merge(Dict{Tuple,Tuple{Float64,Float64}}((rr, t, t, p, "ACT", s, "EXP", w) => (-Inf, Inf)
+                                     for (rr, t, p) in TIMES.gset_opt(tm.data, "GR_CANDID", 3).members for (r1, p1, s) in ts if (r1, p1) == (rr, p)
+                                     for (w,) in TIMES.gset(tm, "SOW").keys), mine)
+                end
+                # clearsol.stc L9-10 (spoint.mod L22) includes powerflo.vda DECL once more without the tags: L224 runs on
+                # VAR_COMAUX, which no row of a stochastic model has
+                fam == "VAR_COMAUX" && tm.tags.stochastic && continue
                 gams = Dict{Tuple,Tuple{Float64,Float64}}(Tuple(k) => (r.values["lower"][i], r.values["upper"][i]) for (i, k) in enumerate(r.keys))
                 # solve.stc sets bounds of VAS_UC between the solves of a tradeoff run (L94-98), before the dump
                 c == "tradeoff" && fam == "VAS_UC" && continue
@@ -430,7 +449,7 @@ if haskey(ENV, "TIMESJL_STC_REFERENCE")
             @test nrec > 1500 && bad == 0
             # every family of the table is a variable of the dump
             @test all(f -> TIMES.Reference.has_symbol(ref.dump, f), keys(bt.recs))
-            if matrix && c in ("stc", "stc3", "stcext", "stclam", "stcmx", "stcdat", "stczfr")
+            if matrix && c in ("stc", "stc3", "stcext", "stclam", "stcmx", "stcdat", "stczfr", "stcgrid", "stcptdf")
                 # (3) the columns of GAMS's matrix; a column without a record has its family's declared bounds
                 lp = TIMES.Reference.canonical_from_dump(joinpath(dir, "matrix"), joinpath(dir, "matrix_dictmap"))
                 tab = Dict(TIMES.Reference.canonical_key(f, k) => v for (f, m) in bt.recs for (k, v) in m)
