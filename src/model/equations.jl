@@ -274,15 +274,19 @@ before any code that reads %POWERFLO% (prep_ext.vda L37, pp_prelv.vda L114,
 mod_ext.vda L45, equ_ext.vda L101). A dump keeps the data but not the
 switch, so a model built from any checkpoint (`input` to `presolve`) must
 derive it again, or the POWERFLO refusals would not fire. `init_ext!` calls
-this too. Not confirmed for every model: powerflo.vda zeroes PRC_REACT
-entries (L40: processes outside the grid; L65: values <= 0), so a model
-whose PRC_REACT it emptied would lose the switch in the dumps after
-`prelv` (JRC-EU-TIMES-cli_ll keeps some there).
+this too. The data can be gone by then: powerflo.vda zeroes PRC_REACT
+entries (L40: processes outside the grid; L65: values <= 0) and small
+GR_PTDF ones (L174), fillparm.gms resets an option that stands alone, and
+gasgrids.vda L94 clears GG_KGF. A GAMS dump still shows the switch: GR_TOP
+is declared (powerflo.vda L16, compiled only under it, pp_prelv.vda L114).
+Within a run of TIMES.jl the switch itself is carried. GG_KGF is asked
+through `gasgrid_on`, for every test of it alike.
 """
 function data_switches!(tm)
-    any(n -> !isempty(gparam_opt(tm.data, n[1], n[2])), (("PRC_REACT", 3), ("GR_PTDF", 6), ("GG_KGF", 4))) &&
-        (tm.switches["POWERFLO"] = "YES")
+    (any(n -> !isempty(gparam_opt(tm.data, n[1], n[2])), (("PRC_REACT", 3), ("GR_PTDF", 6))) || gasgrid_on(tm) ||
+     declared(tm.data, "GR_TOP")) && (tm.switches["POWERFLO"] = "YES")
     dsc_data_switches!(tm)              # init_ext.dsc L19: SOLMIP YES with RCAP_BLK data (src/ext/dsc/init_ext.jl)
+    gasgrid_switches!(tm)               # gasgrids.vda L30: SOLMIP YES with GG_PP data (src/ext/vda/gasgrids.jl)
     return tm
 end
 

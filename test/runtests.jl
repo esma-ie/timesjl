@@ -309,6 +309,12 @@ const FIXTURES = joinpath(@__DIR__, "fixtures")
     @testset "Early retirement in blocks, a mixed-integer model: RCAP_BLK (M1.7 change 2)" begin
         include("unit/test_rcap_blk.jl")
     end
+    @testset "M1.7 change 3: gas grids with pressure points (GG_PP, a mixed-integer model), against GAMS on random grids" begin
+        include("unit/test_gasgrids_mip.jl")
+    end
+    @testset "M1.7 change 3: gas grids with pressure points, the crafted case demo12_ggpp" begin
+        include("unit/test_gg_pp.jl")
+    end
     @testset "Cumulative bounds: bnd_cum.mod L12-40 on demo12_cumc (M1.3)" begin
         include("unit/test_bnd_cum.jl")
     end

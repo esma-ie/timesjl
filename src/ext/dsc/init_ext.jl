@@ -85,7 +85,7 @@ end
 `\$ IF DEFINED RCAP_BLK \$SETGLOBAL SOLMIP YES` for a run compiled from its DD files (`g`) whose RCAP_BLK is
 DEFINED without a record, e.g. by `PARAMETER RCAP_BLK //;` or `\$CLEAR RCAP_BLK` (`dsc_data_switches!` has the runs with records). GAMS
 then solves as a MIP. Without other discrete forms no column is integer; with a gas grid the direction columns
-are binary, which `gasgrids_unported` refuses. L19 replaces a SOLMIP the run gave with `\$SETGLOBAL`; the run
+are binary (gasgrids.vda L106). L19 replaces a SOLMIP the run gave with `\$SETGLOBAL`; the run
 file's own `\$SET SOLMIP` hides L19's global (G62).
 
 GAMS: init_ext.dsc L19; initmty.mod L202, L455, v4.9.8 (DEFINED: G40, G141).

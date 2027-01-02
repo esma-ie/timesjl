@@ -1,0 +1,370 @@
+{
+ "format": "timesjl-dump",
+ "format_version": 1,
+ "source": "<scripts/make_gasgrid_unit.jl>",
+ "uels": "uels.arrow",
+ "symbols": [
+  {
+   "name": "GG_DENS",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 2,
+   "domain": [
+    "R",
+    "C"
+   ],
+   "description": "",
+   "records": 6,
+   "file": "GG_DENS.arrow"
+  },
+  {
+   "name": "GG_GAMMA",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 4,
+   "domain": [
+    "R",
+    "YEAR",
+    "P",
+    "C"
+   ],
+   "description": "",
+   "records": 9,
+   "file": "GG_GAMMA.arrow"
+  },
+  {
+   "name": "GG_KGF",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 4,
+   "domain": [
+    "R",
+    "YEAR",
+    "P",
+    "C"
+   ],
+   "description": "",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "GG_KLP",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 4,
+   "domain": [
+    "R",
+    "YEAR",
+    "P",
+    "C"
+   ],
+   "description": "",
+   "records": 7,
+   "file": "GG_KLP.arrow"
+  },
+  {
+   "name": "GG_PRBD",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 4,
+   "domain": [
+    "R",
+    "YEAR",
+    "C",
+    "LIM"
+   ],
+   "description": "",
+   "records": 33,
+   "file": "GG_PRBD.arrow"
+  },
+  {
+   "name": "GG_PP",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 6,
+   "domain": [
+    "R",
+    "YEAR",
+    "P",
+    "C",
+    "L",
+    "J"
+   ],
+   "description": "",
+   "records": 78,
+   "file": "GG_PP.arrow"
+  },
+  {
+   "name": "GG_ARC",
+   "kind": "set",
+   "type": "",
+   "dimension": 4,
+   "domain": [
+    "ALL_REG",
+    "C",
+    "ALL_REG",
+    "C"
+   ],
+   "description": "Undirected grid edges",
+   "records": 3,
+   "file": "GG_ARC.arrow"
+  },
+  {
+   "name": "GG_TOP",
+   "kind": "set",
+   "type": "",
+   "dimension": 5,
+   "domain": [
+    "ALL_R",
+    "C",
+    "ALL_R",
+    "C",
+    "P"
+   ],
+   "description": "Undirected grid pipeline topology",
+   "records": 3,
+   "file": "GG_TOP.arrow"
+  },
+  {
+   "name": "GG_LINK",
+   "kind": "set",
+   "type": "",
+   "dimension": 5,
+   "domain": [
+    "ALL_R",
+    "P",
+    "C",
+    "ALL_R",
+    "C"
+   ],
+   "description": "Directed grid pipeline topology",
+   "records": 6,
+   "file": "GG_LINK.arrow"
+  },
+  {
+   "name": "GG_EDGE",
+   "kind": "set",
+   "type": "",
+   "dimension": 3,
+   "domain": [
+    "ALL_R",
+    "P",
+    "ALL_R"
+   ],
+   "description": "Undirected grid pipeline topology",
+   "records": 6,
+   "file": "GG_EDGE.arrow"
+  },
+  {
+   "name": "GG_WINK",
+   "kind": "set",
+   "type": "",
+   "dimension": 5,
+   "domain": [
+    "ALL_R",
+    "P",
+    "C",
+    "ALL_R",
+    "C"
+   ],
+   "description": "Alternate Weymouth topology",
+   "records": 2,
+   "file": "GG_WINK.arrow"
+  },
+  {
+   "name": "GG_RTC",
+   "kind": "set",
+   "type": "",
+   "dimension": 3,
+   "domain": [
+    "R",
+    "YEAR",
+    "C"
+   ],
+   "description": "Grid nodes by period",
+   "records": 17,
+   "file": "GG_RTC.arrow"
+  },
+  {
+   "name": "GG_RTPC",
+   "kind": "set",
+   "type": "",
+   "dimension": 4,
+   "domain": [
+    "R",
+    "MILESTONYR",
+    "P",
+    "C"
+   ],
+   "description": "Grid pipelines by period",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "GG_WTX",
+   "kind": "set",
+   "type": "",
+   "dimension": 3,
+   "domain": [
+    "R",
+    "P",
+    "C"
+   ],
+   "description": "Pipelines with Taylor expansion",
+   "records": 4,
+   "file": "GG_WTX.arrow"
+  },
+  {
+   "name": "OMG",
+   "kind": "set",
+   "type": "",
+   "dimension": 1,
+   "domain": [
+    "J"
+   ],
+   "description": "",
+   "records": 5,
+   "file": "OMG.arrow"
+  },
+  {
+   "name": "GG_M1",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 0,
+   "domain": [],
+   "description": "",
+   "records": 1,
+   "file": "GG_M1.arrow"
+  },
+  {
+   "name": "GG_MM",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 4,
+   "domain": [
+    "R",
+    "T",
+    "P",
+    "C"
+   ],
+   "description": "Big-M estimates",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "GG_PPM",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 7,
+   "domain": [
+    "R",
+    "YEAR",
+    "P",
+    "C",
+    "R",
+    "C",
+    "J"
+   ],
+   "description": "Alternate pressure points",
+   "records": 380,
+   "file": "GG_PPM.arrow"
+  },
+  {
+   "name": "GG_PPW",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 7,
+   "domain": [
+    "R",
+    "YEAR",
+    "P",
+    "C",
+    "R",
+    "C",
+    "J"
+   ],
+   "description": "Alternate Weymouth points",
+   "records": 76,
+   "file": "GG_PPW.arrow"
+  },
+  {
+   "name": "IRE_FLOSUM",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 8,
+   "domain": [
+    "R",
+    "YEAR",
+    "P",
+    "C",
+    "TS",
+    "IE",
+    "C",
+    "IO"
+   ],
+   "description": "",
+   "records": 0,
+   "file": null
+  },
+  {
+   "name": "CNT",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 0,
+   "domain": [],
+   "description": "",
+   "records": 1,
+   "file": "CNT.arrow"
+  },
+  {
+   "name": "F",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 0,
+   "domain": [],
+   "description": "",
+   "records": 1,
+   "file": "F.arrow"
+  },
+  {
+   "name": "Z",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 0,
+   "domain": [],
+   "description": "",
+   "records": 1,
+   "file": "Z.arrow"
+  },
+  {
+   "name": "DFUNC",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 0,
+   "domain": [],
+   "description": "",
+   "records": 1,
+   "file": "DFUNC.arrow"
+  },
+  {
+   "name": "MY_F",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 0,
+   "domain": [],
+   "description": "",
+   "records": 1,
+   "file": "MY_F.arrow"
+  },
+  {
+   "name": "DONE",
+   "kind": "parameter",
+   "type": "",
+   "dimension": 0,
+   "domain": [],
+   "description": "",
+   "records": 1,
+   "file": "DONE.arrow"
+  }
+ ]
+}

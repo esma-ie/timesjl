@@ -71,9 +71,10 @@ struct BoundTable
 end
 BoundTable() = BoundTable(Dict{String,Dict{Tuple,Tuple{Float64,Float64}}}(), Dict{String,Dict{Tuple,Tuple{Bool,Bool}}}())
 
-"The declared default bounds of variable family `name`: (0, Inf) if POSITIVE, else (-Inf, Inf)."
+"The declared default bounds of variable family `name`: (0, 1) if BINARY, (0, Inf) if POSITIVE, else (-Inf, Inf)."
 function default_bounds(tm::TimesModel, name::AbstractString)
     spec = varfamily(tm.vars, name).spec
+    spec.vartype === :binary && return (0.0, 1.0)
     return spec.positive ? (0.0, Inf) : (-Inf, Inf)
 end
 

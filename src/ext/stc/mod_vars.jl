@@ -50,7 +50,9 @@
 # declared here under the tags. GAMS never compiles that text in such a run: init_ext.vda L133
 # (`$ IF %STAGES%==YES $CLEAR GG_KGF`, the value L66 tests too) empties GG_KGF at compile time, and
 # gasgrids.vda L8 exits without it. The input dump and the DD reader hold GG_KGF as GAMS leaves it,
-# empty; only data put into a model by hand could reach `gg_ire!`, which then stops with a `KeyError`.
+# empty, and `gasgrid_on` says no under STAGES YES whatever the data hold (M1.7 change 3), so the main block and DECL
+# do nothing. Only a state whose GG_RTPC a run without STAGES had filled could reach `gg_ire!`, which then stops with a
+# `KeyError`.
 #
 # Known stop under the stochastic tags:
 # - `eq_objann!` (src/model/eqobjann.jl) names VAR_NCAP, VAR_OBJ and VAR_SCAP with `tagged=false`.
