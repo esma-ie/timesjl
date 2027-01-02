@@ -6,7 +6,7 @@
 module GgPp
 using Test
 import JuMP, HiGHS
-using TIMES: TIMES, TimesModel, UnportedError, generate!, gvalues, gmembers, gput!, gscalar, run_model, times_demo_dir, solmip,
+using TIMES: TIMES, TimesModel, DumpData, UnportedError, generate!, gvalues, gmembers, gput!, gscalar, run_model, times_demo_dir, solmip,
              discrete_columns, gasgrids_unported, gasgrid_switches!, gasgrid_on, gg_taylor, gasgrids_main!
 using TIMES.Reference: canonical_from_jump, canonical_from_dump, compare_lp, evaluate_point, ispass, jump_name_key
 
@@ -240,6 +240,13 @@ end
     @test on() && on("SENSIS" => "YES") && !on("STAGES" => "YES") && !on("SPINES" => "YES") && on("STAGES" => "YES", "SENSIS" => "YES")
     @test TimesModel(GG.model.data; switches=Dict("SENSIS" => "YES")).switches["SOLMIP"] == "YES"
     @test !haskey(TimesModel(GG.model.data; switches=Dict("STAGES" => "YES")).switches, "SOLMIP")
+    # nor does GG_KGF set POWERFLO then (L135, after L133); GR_TOP, which the run compiled without STAGES declares, taken away
+    function input(sw)
+        dd = DumpData(GG.out)
+        delete!(dd.dump.symbols, "GR_TOP")
+        return TimesModel(dd; switches=Dict(sw => "YES")).switches
+    end
+    @test !haskey(input("STAGES"), "POWERFLO") && input("SENSIS")["POWERFLO"] == input("REDUCE")["POWERFLO"] == "YES"
 end
 
 @testset "demo12_gg and demo12_gg2 from their DD files: GAMS's matrix (no points, the main block run here)" begin

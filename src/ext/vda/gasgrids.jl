@@ -34,8 +34,9 @@ The run can empty GG_KGF after that: fillparm.gms resets an option at year 0 tha
 gasgrids.vda L94 clears the pipelines left without a pressure point. Each checkpoint shows the fact:
 - the input and init states, from DD files or a dump: the records themselves (here `data_switches!` keeps it);
 - a later state of TIMES.jl's own run: the key `GG_KGF_CARD`, and GG_M1 once the main block has run;
-- any GAMS dump, `prep` with an emptied GG_KGF too: GG_M1 is declared (gasgrids.vda L24). A dump holds every
-  symbol the program declares, also before the line that declares it, and L24 is compiled only past L8.
+- any dump, `prep` with an emptied GG_KGF too: GG_M1 is declared (gasgrids.vda L24). A dump holds every
+  symbol the program declares, also before the line that declares it, and L24 is compiled only past L8. A dump
+  TIMES.jl writes from DD files declares it too.
 
 STAGES YES clears GG_KGF before all of these (init_ext.vda L133, `\$IF`: YES in capitals, which STAGES and SPINES
 give and SENSIS, `Yes`, does not; `stages_switch`), so the answer is no there, whatever the data hold.
@@ -53,7 +54,7 @@ Keep `gasgrid_on` (`GG_KGF_CARD`), and set what gasgrids.vda sets while GAMS com
 record of GG_PP counts, EPS, the 'N' counts and an interpolation option at year 0 too. Like POWERFLO (`data_switches!`) the
 switch is set from the data at whatever checkpoint the model is built from. Past the interpolation GG_PP can have
 lost every record; then a GAMS dump shows the switch by the type of VAR_GG_Y, which is declared binary under it
-(L106; the type is in every dump, as the symbol is), and GG_M1 (L62) shows it once the main block has run.
+(L106; the type is in every GAMS dump, as the symbol is; a dump TIMES.jl writes gives no type, K2), and GG_M1 (L62) shows it once the main block has run.
 
 A SOLMIP the run gives is left alone: a `\$SET` of the run file hides the global of L30 and a `\$SETGLOBAL` is
 replaced by it (G62), which the table of controls does not tell apart: refused unless YES (`gasgrids_unported`).

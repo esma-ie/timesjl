@@ -20,7 +20,7 @@
 #
 # Writes <out dir>/<seed>/{in,out,eqire,matrix,dictmap}, or <out dir>/<kind>-<seed>/... The fixture,
 # test/fixtures/gasgrid_unit_gams: seeds 1 (G_NOINTERP 1), 17 (no GG_PP) and 18 (an 'N' count at one end), and
-# of the other kinds emptied-285, kgfoption-228 (GG_KGF empty and rows of RPC_EQIRE deleted in both), ppoption-245 and
+# of the other kinds emptied-203 (UP equal to LO), kgfoption-228 (GG_KGF empty and rows of RPC_EQIRE deleted in both), ppoption-245 and
 # solmip-276. Compared on 2 Jan 2027, all equal: 520 grids, the seeds from 201 on (60 any, 60 negative, 100, 80, 110 and 110).
 
 using Random

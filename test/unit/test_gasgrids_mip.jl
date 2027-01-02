@@ -18,8 +18,8 @@ const GG_SCRATCH = ["CNT", "F", "Z", "DFUNC", "MY_F", "DONE"]                   
 
 """
 The model of one instance, after the main block. What GAMS counts when it compiles (GG_KGF: L8; GG_PP: L30) is known
-- `:data`: from the records of the input state, as in a run from DD files: the dump's signs (GG_M1 declared, the type of
-  VAR_GG_Y) are taken away, and the switches go along from step to step. SOLMIP is given where GG_PP does not set it;
+- `:data`: from the records of the input state alone: the dump's signs (GG_M1 declared, the type of VAR_GG_Y, which a
+  run from DD files does not have) are taken away, and the switches go along from step to step. SOLMIP is given where GG_PP does not set it;
 - `:dump`: from the signs of a GAMS dump alone: a new model without a switch at every step.
 """
 function gg_state(dir, way)

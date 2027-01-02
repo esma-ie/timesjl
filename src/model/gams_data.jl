@@ -374,9 +374,9 @@ end
 """
     declared(data, name) -> Bool
 
-The symbol is declared: by the GAMS program a dump comes from, with or without records (a dump holds every
-symbol of the program, whatever line declares it), or by TIMES.jl, which has computed it (`gput!`). A dump
-TIMES.jl writes from DD files holds only what the code before maindrv.mod declares.
+The symbol is declared: by the program a dump comes from, with or without records (a dump holds every
+symbol of the program, whatever line declares it, and so does one TIMES.jl writes from DD files,
+`write_dump`), or by TIMES.jl, which has computed it (`gput!`).
 """
 declared(d::DumpData, name::AbstractString) =
     haskey(d.sets, uppercase(name)) || haskey(d.params, uppercase(name)) || Reference.has_symbol(d.dump, name)
