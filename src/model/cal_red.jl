@@ -33,10 +33,11 @@ with %1 = c, %3 = ts, %4 = p, %5 = t and `mode` = %7:
 %SHP3% is empty in every mode, so the term has no shape factor: neither 1+RTP_FFCX (FLO_FUNCX) nor 1+RTP_FFCS
 (S_FLO_FUNC), although L18 and L19 write them. L15 opens with `\$SETLOCAL SHP3 ""`, L18 and L19 set SHP3 with `\$SET`,
 and `%SHP3%` takes the local value before the one of `\$SET` (G62; D87). cal_red.red sets its names with `\$SET` alone
-and has both factors (`cal_red!`), and so has the commodity balance with REDUCE off, which takes the emission from
-cal_fflo.mod L16-30 and not from this file (eqcombal.jl). Confirmed with the GAMS matrix of demo12_stcdat with REDUCE
-off (RTP_FFCS, M1.3 change 74e) and with a small program that includes cal_nored.red and cal_red.red in the
-three modes (GAMS 54.6.1, M1.3 change 88).
+and has both factors (`cal_red!`). With REDUCE off the rows that take the flow from cal_fflo.mod L16-30 and not from
+this file have them too: the commodity balance (eqcombal.mod L27, L72) and the peak equation (eqpeak.mod L44, L65),
+both through `cal_fflo!` (eqcombal.jl). Confirmed with the GAMS matrices, REDUCE off, of demo12_stcdat (RTP_FFCS, M1.3
+change 74e) and demo12_ffcx (RTP_FFCX, change 88), and with a small program that includes cal_nored.red and
+cal_red.red in the three modes (GAMS 54.6.1, change 88).
 %8/%9 (a SUM over vintages wrapped around the whole term, used only by
 cal_fflo.mod) are not supported here.
 
