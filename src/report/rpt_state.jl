@@ -296,7 +296,9 @@ const RPT_ATTRS = ("level", "marginal", "lower", "upper", "scale")
 # - NA times an absent factor where GAMS has NA: two parameters (cost_ann.rpt L148, L160), and a product
 #   in which a factor after the absent one has a special entry anywhere (G136; cost_ann.rpt L136);
 # - `$(NOT x)`, which holds for NA (rptmisc.rpt L31).
-# A `$x` needs nothing: NA has an entry, and `iszero` is false for it.
+# A `$x` needs nothing: NA has an entry, and `iszero` is false for it. Powers (`gpow`, `gpower`) do not follow
+# GAMS for NA: a base or an exponent that is NA can give a plain NaN, a number or a stop. No report line translated
+# so far has an NA in a power.
 #
 # A NaN that Julia makes itself (INF-INF, 0*INF) has no such mark and is never written as NA: it stays a NaN
 # without a code, which layer 4 reports as a difference.
@@ -317,11 +319,17 @@ rpt_gmin(a::GNum, b::GNum) = rpt_isna(a) ? a : rpt_isna(b) ? b : gmin(a, b)
 
 The parameters the reports make from marginals: these may hold NA, and `rpt_param` reads it (also under the
 prefix S). In every other parameter, and in a level or a bound, an NA is refused, as UNDEF is everywhere.
-REG_ACOST is here for its item 'IRE' (cost_ann.rpt L182, M1.6 change 11).
+The list holds the names that the files of the standard report (rptlite.rpt and what it includes) fill from a
+marginal, directly or through another name of the list, and keep for a later statement. Ahead of their change:
+- change 11: REG_ACOST for its item 'IRE' (cost_ann.rpt L195), CST_PVP for its item 'IRE' (L182);
+- change 14: PAR_UCRTP (rptmisc.rpt L157-158), VDA_EMCB (L223), PAR_RTCS (L238), PAR_NCAPR (L241-265).
+F_INOUTS is not here: it holds flows, and an NA only between L139 and L141 of rptmisc.rpt, inside `rptmisc_valflo!`.
+The other names left out: docs/m16-plan.md, "Change 24, part 2".
 """
 const RPT_NA_PARAMS = Set(["PAR_FLOM", "PAR_IREM", "PAR_IPRIC", "PAR_XPRI", "PRC_YMAX", "REG_IREC", "CST_IREC", "REG_ACOST",
                            "PAR_ACTM", "PAR_CAPM", "PAR_NCAPM", "PAR_COMPRDM", "PAR_COMNETM", "PAR_COMBALEM", "PAR_PEAKM",
-                           "VAL_FLO", "PAR_CUMFLOM", "PAR_UCRTP", "PAR_UCMRK", "PAR_UCSM", "PAR_RTUS", "PAR_URTS"])
+                           "VAL_FLO", "PAR_CUMFLOM", "PAR_UCRTP", "PAR_UCMRK", "PAR_UCSM", "PAR_RTUS", "PAR_URTS",
+                           "CST_PVP", "VDA_EMCB", "PAR_RTCS", "PAR_NCAPR"])
 
 _na_read(name::AbstractString, col::AbstractString) =
     col == "marginal" || (col == "value" && (n = uppercase(name); n in RPT_NA_PARAMS || (startswith(n, 'S') && chop(n; head=1, tail=0) in RPT_NA_PARAMS)))

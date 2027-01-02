@@ -31,7 +31,8 @@ small programs without TIMES data, and the reference of `demo12_rcapblk` (as_run
 
 | Expression | Result |
 | --- | --- |
-| NA with `+`, `-`, `*`, `/`, `**`; a number, EPS, zero or INF on the other side | NA (0*NA and EPS*NA too, both operands scalars) |
+| NA with `+`, `-`, `*`, `/`, `**`; a number, EPS, zero or INF on the other side | NA (0*NA, EPS*NA and NA**0 too, both operands scalars), but for the next row and NA/0, NA/EPS below |
+| a negative base (also -INF) `**` NA | execution error, UNDF |
 | NA with UNDF | UNDF |
 | NA/0, NA/EPS | execution error, UNDF |
 | -NA; ABS, ROUND, SIGN, SQR, EXP, LOG, FLOOR, POWER of NA | NA |

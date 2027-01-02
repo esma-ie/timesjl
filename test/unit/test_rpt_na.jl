@@ -5,7 +5,7 @@
 #    is still refused; a NaN that Julia makes itself is not NA.
 # 2. Hand-made states (Arrow format v1, in temporary folders) for the report lines that read a marginal.
 #    The expected values are GAMS 54.6.1's: the report lines as they stand in the source were run on the same states
-#    (2 Jan 2027).
+#    (2 Jan 2027). Except the state `trade(; out=true)`: its values are worked out by hand from cost_ann.rpt L127-160.
 # 3. With ENV["TIMESJL_LAYER4_REFERENCE"] (reference run folders, `;` between them), not in CI: for a run with
 #    NA marginals, every step that reads a marginal on `postsolve/` against `final/` (layer 4, 1e-6), and with
 #    HiGHS's variables and equations against `final_highs/`; the other runs are skipped.
@@ -94,11 +94,13 @@ flows() = vcat(base(), Any[
 
 """
 cost_ann.rpt L126-160: P1 carries C1 from R1 to R2 and to C2 of R2. `gap`: IRE_FLO of the second link has no record at S1;
-`eps`: RS_FR has an EPS at R2, which no statement reads here.
+`eps`: RS_FR has an EPS at R2, which no statement reads here. `out`: the only NA is at S2, a timeslice outside RPCS_VAR
+and RTPCS_VARF.
 """
-function trade(; gap=false, eps=false)
+function trade(; gap=false, eps=false, out=false)
     m = Any[("R2", "2010", "P1", "C1", "IMP", "S1") => 3.0, ("R2", "2010", "P1", "C2", "IMP", "S1") => :na,
             ("R2", "2020", "P1", "C1", "IMP", "S1") => 2.0, ("R2", "2020", "P1", "C2", "IMP", "S1") => 1.0]
+    out && (m[2] = m[2].first => 1.0; push!(m, ("R2", "2010", "P1", "C1", "IMP", "S2") => :na))
     ts = ("S1",)
     return vcat(base(), Any[
         set("RTP", 3, [(r, t, "P1") for r in ("R1", "R2") for t in ("2010", "2020")]), set("CG_GRP", 4),
@@ -213,6 +215,25 @@ end
     @test na_recs(st, "VAR_X", "marginal") == Dict(k2 => :na)
 end
 
+@testset "the parameters that may hold NA" begin
+    # by name, not from RPT_NA_PARAMS: a name that leaves the list fails here
+    H = RptNaHelpers
+    k = ("R1", "2010")
+    made = ["PAR_FLOM", "PAR_IREM", "PAR_IPRIC", "PAR_XPRI", "PRC_YMAX", "REG_IREC", "CST_IREC", "REG_ACOST", "CST_PVP", "PAR_ACTM", "PAR_CAPM", "PAR_NCAPM",
+            "PAR_COMPRDM", "PAR_COMNETM", "PAR_COMBALEM", "PAR_PEAKM", "VAL_FLO", "PAR_CUMFLOM", "PAR_UCRTP", "PAR_UCMRK", "PAR_UCSM", "PAR_RTUS", "PAR_URTS",
+            "VDA_EMCB", "PAR_RTCS", "PAR_NCAPR"]
+    other = ["F_INOUTS", "PASTSUM", "CST_PVC", "REG_WOBJ", "PAR_IRE", "PAR_UCSL", "PAR_COMBALGM"]
+    # the others: not made from a marginal in a run TIMES.jl reports, or NA only inside one step (F_INOUTS)
+    st = na_state(vcat(H.base(), Any[H.prm(s * n, 2, [k => :na]) for s in ("", "S") for n in vcat(made, other)]))
+    reads_na(n) = try rpt_isna(rpt_param(st, n)[k]) catch e; e isa ArgumentError ? false : rethrow() end
+    for s in ("", "S"), n in made
+        @test (n, s, reads_na(s * n)) == (n, s, true)
+    end
+    for s in ("", "S"), n in other
+        @test_throws "is SV_NA" rpt_param(st, s * n)
+    end
+end
+
 @testset "sol_flo.red and sol_ire.rpt" begin
     st = na_state(RptNaHelpers.flows())
     TIMES.sol_flo!(st, "PAR_FLO", "M", ".M")
@@ -239,6 +260,15 @@ end
         @test na_recs(st, "CST_IREC") == Dict(cst("R1", "2010", "2010") => (x10 === :na ? :na : 4x10), cst("R1", "2010", "2020") => 4x20, cst("R2", "2010", "2010") => -12.0,
                                               cst("R2", "2010", "2010", "C2") => :na)
     end
+    # L148 sums over RPCS_VAR and L160 over RTPCS_VARF: an NA price at a timeslice outside them (L127 has no such condition) is
+    # kept as a price and reaches neither sum. By hand from the source, not run in GAMS
+    st = na_state(RptNaHelpers.trade(; out=true))
+    TIMES.cost_ann_ire!(st)
+    @test na_recs(st, "PAR_IPRIC") == Dict(imp("2010", "C1") => -6.0, imp("2010", "C2") => -2.0, imp("2020", "C1") => -4.0, imp("2020", "C2") => -2.0,
+                                           ("R2", "2010", "P1", "C1", "S2", "IMP") => :na, exp_("2010") => 3.0, exp_("2020") => 2.0)
+    @test na_recs(st, "PRC_YMAX") == Dict(("R1", "P1") => 10.0, ("R2", "P1") => -6.0)
+    @test na_recs(st, "REG_IREC") == Dict(("R1",) => 10.0, ("R2",) => -6.0)
+    @test na_recs(st, "CST_IREC") == Dict(cst("R1", "2010", "2010") => 12.0, cst("R1", "2010", "2020") => 8.0, cst("R2", "2010", "2010") => -12.0)
 end
 
 @testset "rptmisc.rpt L11-64" begin
