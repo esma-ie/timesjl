@@ -353,6 +353,9 @@ const M13_CHANGES = [
   ["83",null,"eqdamage.mod L30: a damage cost counts when any region discounts in its currency (demo12_damcur)","","review","damage cost: currency"],
   ["85",null,"dynslite.vda L85-86: the 'N' records of a timeslice turned off","","review","dynamic TS: N records"],
   ["86",null,"solve.stp L115: a step's dispatching costs take only the plants of that step","","review","stepped: vintages"],
+  ["88",null,"cal_nored.red L15-27: the plant-age factor on emission flows with REDUCE off (demo12_ffcx)","","review","plant age: emissions"],
+  ["90",null,"gasgrids.vda L8, L35: nodes without GG_DENS, explicit zeros, in the gas grids","","review","gas grids: EPS"],
+  ["91",null,"%name% and %1 put in by the DD reader as GAMS does, in one pass","","review","DD reader: names"],
 ];
 const M13_NOTE = "docs/m13-plan.md · merged to main up to #230 (1 Jan) · gate passed 25 Nov, scope narrowed · 74 (in part), 81, 83, 85, 86, 88, 90 and 91 in review; 74 to 76, 77c: before Phase 1 closes";
 // scripts/m13_gate.jl on James's workstation: the chain from GAMS's input dump through every checkpoint to the
