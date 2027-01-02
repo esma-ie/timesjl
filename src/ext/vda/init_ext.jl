@@ -10,7 +10,7 @@
 # are compile-time directives ($KILL, $CLEAR, $GDXIN/$LOAD): their data
 # effects are already in the input dump, taken after compilation. The
 # $GDXIN/$LOAD of an earlier run's trade bounds and prices (GDX_IREBND,
-# GDX_IPRIC) is refused, as are CLI YES (L129) and STAGES YES (L133), and
+# GDX_IPRIC) is refused, as are STAGES YES (L133), and
 # SPINES or SENSIS YES, which turn STAGES on (maindrv.mod L33-36).
 #
 # Index sets: R is REG, T is MILESTONYR, LL and YEAR are ALLYEAR, C is COM;
@@ -23,8 +23,6 @@
 "The init_ext.vda paths this model would take that are not translated; empty when init_ext_vda! can run."
 function init_ext_vda_unported(tm)
     out = String[]
-    yes(n) = uppercase(gswitch(tm, n, "")) == "YES"
-    yes("CLI") && push!(out, "init_ext.vda L129 (CLI YES: climate extension, outside Phase 1)")
     switch_yes(tm.switches, "STAGES") && push!(out, "init_ext.vda L133 (STAGES YES)")
     # SPINES or SENSIS turns the stochastic extension on too (initmty.mod L435-437, maindrv.mod L33-36; `$IFI`,
     # so any case), though the run file does not set STAGES: translated in M1.3 changes 71-76 (docs/m13-plan.md)
@@ -360,6 +358,7 @@ function init_ext_vda!(tm)
 
     # --- UC_CLI, UC_DYNBND and UC_ACTBET (L127-135) ----------------------------
     equcrtp_init_ext!(tm)                                             # L128: $BATINCLUDE equcrtp.vda INIT_EXT
+    uc_cli_attr!(tm)                                                  # L129: $IF %CLI%==YES (src/ext/cli/ppm_ext.jl)
     # L130: LOOP(UC_ATTR(R,UC_N,SIDE,UC_GRPTYPE,UC_NAME(TSL)),UC_TSL(R,UC_N,SIDE,TSL)=YES)
     attr = gset_opt(tm.data, "UC_ATTR", 5)
     if !isempty(attr)

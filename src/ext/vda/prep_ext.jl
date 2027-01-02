@@ -21,7 +21,7 @@
 # %EXTEND% holds VDA always, DSC with %DSC% YES (initmty.mod L453-468), and the
 # harness's TJLREF. prep_ext.dsc exits unless %DSC% is YES (L12), which
 # init_ext.dsc leaves YES only with discrete-capacity data (refused there,
-# init_ext.jl). The other extensions (ECB, MACRO, ETL, CLI, ABS, MCA) are
+# init_ext.jl). The other extensions (ECB, MACRO, ETL, ABS, MCA) are
 # refused, as are gas grids under %POWERFLO%
 # YES (L37, powerflo.vda PREP: `powerflo_prep!`, M1.3 change 27a).
 # %VINTOPT% 1 (L42-43): `fillvint!` (src/prep/fillvint.jl, M1.5 change 12). L63 is compiled only
@@ -35,7 +35,7 @@ function prep_ext_unported(tm)
     yes(n) = uppercase(strip(gswitch(tm, n, ""), ['\'', '"'])) == "YES"
     # preppm.mod L216 (v4.9.8), STAGES YES: prep_ext.stc is translated (M1.3 change 71, src/ext/stc/prep_ext.jl);
     # a STAGES run is still refused at init_ext.vda L133 and in the model until change 74
-    for n in ("ECB", "ETL", "CLI", "ABS", "MCA")
+    for n in ("ECB", "ETL", "ABS", "MCA")               # CLI has no prep_ext file (M1.7 change 8)
         yes(n) && push!(out, "main_ext.mod prep_ext ($n YES: the $n extension)")
     end
     gswitch(tm, "MACRO", "") == "" || push!(out, "prep_ext.tm/.mlf (MACRO set)")
